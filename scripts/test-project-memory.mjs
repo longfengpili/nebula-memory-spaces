@@ -1,0 +1,291 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { spawn, execFileSync } from 'node:child_process'
+import { once } from 'node:events'
+import http from 'node:http'
+import { createInterface } from 'node:readline'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { ProjectMemory } from '../lib/project-memory.mjs'
+
+const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value))
+function setup(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-spaces-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const service = new ProjectMemory(path.join(root, 'spaces'))
+  function addCompany(name) {
+    const home = path.join(root, name)
+    const project = path.join(home, 'work')
+    const records = path.join(project, '.data-agent')
+    const platform = path.join(home, 'platform')
+    const memory = path.join(platform, 'knowledge', 'memory', 'P001')
+    fs.mkdirSync(memory, { recursive: true })
+    fs.mkdirSync(records, { recursive: true })
+    writeJson(path.join(platform, 'project-index.json'), { schema_version: 1, projects: [
+      { work_directory: project, project_path: records }
+    ] })
+    writeJson(path.join(records, 'memory-binding.json'), { schema_version: 1, project_id: 'P001', context_id: 'C001' })
+    service.createWorkspace({ workspace_id: name, name, data_agent_root: platform })
+    service.bind({ workspace_id: name, work_directory: project })
+    return { project, memory, platform, scope: { workspace_id: name, project_id: 'P001', context_id: 'C001' } }
+  }
+  return { root, service, addCompany }
+}
+
+function page(work, file, data = {}) {
+  const p = path.join(work.memory, file + '.md')
+  const attributes = {
+    type: 'project_memory', status: 'confirmed', project_id: 'P001', context_ids: ['C001'],
+    concept_key: 'funnel', scope: '注册后观察', confirmed_at: '2025-01-01',
+    confirmation_ref: 'analysis-runs/R1/planning/confirmations.json', source_ids: ['S000001/v001'],
+    aliases: ['注册漏斗', 'dws_funnel_di'], ...data
+  }
+  fs.writeFileSync(p, ['---', ...Object.entries(attributes).map(([key, value]) => key + ': ' + JSON.stringify(value)),
+    '---', '# 注册漏斗', '## 口径', '使用用户注册时间计算观察窗口。'].join('\n'))
+  return p
+}
+
+test('同名项目按公司和上下文隔离，画像仅取显式标记的确认页', (t) => {
+  const { service, addCompany } = setup(t)
+  const a = addCompany('alpha')
+  const b = addCompany('beta')
+  page(a, 'current')
+  page(a, 'timezone', { concept_key: 'timezone', project_profile: true })
+  page(a, 'draft', { status: 'draft', project_profile: true })
+  page(a, 'wrong-context', { context_ids: ['C002'] })
+  page(b, 'different-company')
+  assert.deepEqual(service.search({ ...a.scope, query: 'dws_funnel_di' }).hits.map(x => x.path),
+    ['knowledge/memory/P001/current.md', 'knowledge/memory/P001/timezone.md'])
+  assert.deepEqual(service.profile(a.scope).items.map(x => x.concept_key), ['timezone'])
+  assert.throws(() => service.search({ ...a.scope, context_id: 'C002', query: '注册漏斗' }), /绑定/)
+  assert.throws(() => service.bind({ workspace_id: 'beta', work_directory: a.project }), /登记/)
+  assert.equal(service.search({ ...b.scope, query: 'dws_funnel_di' }).hits[0].path, 'knowledge/memory/P001/different-company.md')
+})
+
+test('版本冲突可见，检索不修改正式记忆，撤回立即生效', (t) => {
+  const { service, addCompany } = setup(t)
+  const a = addCompany('alpha')
+  const current = page(a, 'current', { versions: ['v2'] })
+  page(a, 'old', { versions: ['v1'], scope: '历史窗口' })
+  const query = { ...a.scope, query: '注册漏斗' }
+  const original = fs.readFileSync(current)
+  const first = service.search(query)
+  assert.equal(first.conflicts[0].concept_key, 'funnel')
+  assert.deepEqual(service.search(query), first)
+  assert.deepEqual(fs.readFileSync(current), original)
+  assert.equal(service.search({ ...query, version: 'v2' }).hits.length, 1)
+  assert.deepEqual(service.search({ ...query, version: 'v3' }).hits, [])
+  page(a, 'current', { status: 'withdrawn', versions: ['v2'] })
+  assert.deepEqual(service.search({ ...query, version: 'v2' }).hits, [])
+  assert.deepEqual(service.search({ ...query, query: 'unrelatedxyz' }).hits, [])
+})
+
+test('同一个已登记空间不能跨公司重复绑定，原文读取受上下文约束', (t) => {
+  const { service, addCompany } = setup(t)
+  const a = addCompany('alpha')
+  page(a, 'current')
+  page(a, 'wrong', { context_ids: ['C002'] })
+  assert.throws(() => service.createWorkspace({
+    workspace_id: 'beta', name: 'Another', data_agent_root: a.platform
+  }), /归属/)
+  assert.match(service.source({ ...a.scope, path: 'knowledge/memory/P001/current.md' }).text, /观察窗口/)
+  assert.throws(() => service.source({ ...a.scope, path: 'knowledge/memory/P001/wrong.md' }), /不属于/)
+  assert.throws(() => service.source({ ...a.scope, path: '../project-index.json' }), /不属于/)
+})
+
+test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库仍可使用', async (t) => {
+  const { root, service, addCompany } = setup(t)
+  const a = addCompany('alpha')
+  const b = addCompany('beta')
+  page(a, 'alpha-only')
+  page(b, 'beta-only')
+  const env = {
+    ...process.env, NEBULA_SPACES_DIR: service.root, NEBULA_DATA_DIR: path.join(root, 'legacy'),
+    MEMORY_NEBULA_DATA_DIR: path.join(root, 'http-legacy'), MEMORY_NEBULA_DISABLE_HINDSIGHT: '1',
+    NEBULA_WORKSPACE_ID: ''
+  }
+  // 原语义是未配置值走默认库。清掉宿主继承的设置。
+  delete env.NEBULA_WORKSPACE_ID
+  fs.mkdirSync(env.NEBULA_DATA_DIR)
+  fs.writeFileSync(path.join(env.NEBULA_DATA_DIR, 'nodes.jsonl'), JSON.stringify({
+    id: 'old-id', text: 'historicalfixture', kind: 'fact', importance: 1
+  }) + '\n')
+  const args = { ...a.scope, query: '注册漏斗' }
+  const expected = service.search(args)
+  const cli = execFileSync(process.execPath, ['scripts/project-memory.mjs', 'search', '--workspace', 'alpha',
+    '--work-directory', a.project, '--query', args.query], { encoding: 'utf8', env })
+  assert.deepEqual(JSON.parse(cli), expected)
+
+  const oldRoot = process.env.NEBULA_SPACES_DIR
+  process.env.NEBULA_SPACES_DIR = service.root
+  const { handleProjectMemory } = await import('../lib/project-memory-http.mjs')
+  if (oldRoot === undefined) delete process.env.NEBULA_SPACES_DIR
+  else process.env.NEBULA_SPACES_DIR = oldRoot
+  const server = http.createServer((req, res) => {
+    handleProjectMemory(req, res, new URL(req.url, 'http://127.0.0.1'))
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  t.after(() => { server.closeAllConnections(); server.close() })
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/project-memory/search?' + new URLSearchParams(args)
+  assert.deepEqual(await (await fetch(url)).json(), expected)
+  assert.equal((await fetch(url, { headers: { Origin: 'https://example.test' } })).status, 403)
+  assert.equal((await fetch(url, { method: 'POST' })).status, 405)
+  const topLevelPanel = new URL('/projects', url)
+  const response = await fetch(topLevelPanel, { headers: { 'Sec-Fetch-Site': 'cross-site' } })
+  assert.equal(response.status, 200)
+  assert.match(response.headers.get('content-security-policy'), /frame-ancestors 'none'/)
+  assert.match(await response.text(), /Nebula Memory Spaces/)
+
+  const child = spawn(process.execPath, ['mcp-server.mjs'], { env, stdio: ['pipe', 'pipe', 'inherit'] })
+  t.after(async () => {
+    if (child.exitCode === null) {
+      const closed = once(child, 'exit')
+      child.stdin.end()
+      await closed
+    }
+  })
+  const replies = createInterface({ input: child.stdout })[Symbol.asyncIterator]()
+  let id = 0
+  async function request(method, params) {
+    child.stdin.write(JSON.stringify({ jsonrpc: '2.0', method, id: ++id, params }) + '\n')
+    const { value } = await replies.next()
+    const message = JSON.parse(value)
+    assert.equal(message.id, id)
+    assert.equal(message.error, undefined, JSON.stringify(message.error))
+    return message.result
+  }
+  const call = async (name, arguments_) => (await request('tools/call', { name, arguments: arguments_ })).content[0].text
+  assert.equal((await request('initialize')).serverInfo.name, 'agent-memory')
+  const names = (await request('tools/list')).tools.map(tool => tool.name)
+  for (const name of ['remember', 'recall', 'stats', 'forget', 'compact', 'project_memory_search', 'project_profile_get']) {
+    assert.ok(names.includes(name))
+  }
+  assert.deepEqual(JSON.parse(await call('project_memory_search', args)), expected)
+  assert.deepEqual(JSON.parse(await call('project_profile_get', a.scope)), service.profile(a.scope))
+  assert.match(await call('recall', { query: 'historicalfixture' }), /historicalfixture/)
+  await call('remember', { workspace_id: 'alpha', namespace: 'notes', text: '隔离普通记忆 onlyalphafixture' })
+  assert.match(await call('recall', { workspace_id: 'alpha', namespace: 'notes', query: 'onlyalphafixture' }), /onlyalphafixture/)
+  assert.doesNotMatch(await call('recall', { workspace_id: 'beta', namespace: 'notes', query: 'onlyalphafixture' }), /onlyalphafixture/)
+  const record = JSON.parse(await call('remember', { text: 'ordinary regression fixture' }))
+  assert.equal(JSON.parse(await call('forget', { id: record.id })).ok, true)
+  assert.equal(JSON.parse(await call('compact', {})).ok, true)
+})
+test('画像标记与原文分开保存，原文修订后须重新指定画像', (t) => {
+  const { service, addCompany } = setup(t)
+  const a = addCompany('alpha')
+  const source = page(a, 'current', { aliases: [] })
+  const bytes = fs.readFileSync(source)
+  service.annotate({ ...a.scope, path: 'knowledge/memory/P001/current.md', project_profile: true,
+    aliases: ['新人流程'] })
+  assert.deepEqual(fs.readFileSync(source), bytes)
+  assert.equal(service.profile(a.scope).items[0].concept_key, 'funnel')
+  assert.equal(service.search({ ...a.scope, query: '新人流程' }).hits.length, 1)
+  page(a, 'current', { aliases: [], scope: '已修订的窗口' })
+  assert.equal(service.profile(a.scope).items.length, 0)
+  assert.deepEqual(service.search({ ...a.scope, query: '新人流程' }).hits, [])
+})
+
+test('同一概念的冲突定义不会自动注入项目画像', (t) => {
+  const { service, addCompany } = setup(t)
+  const a = addCompany('alpha')
+  page(a, 'current', { project_profile: true })
+  page(a, 'conflict', { scope: '另一个业务场景' })
+  const result = service.profile(a.scope)
+  assert.deepEqual(result.items, [])
+  assert.deepEqual(result.conflicts.map(item => item.concept_key), ['funnel'])
+})
+test('data-agent 授权的空间是接入真源，撤回后前台与查询立即失效', (t) => {
+  const { service, addCompany } = setup(t)
+  const a = addCompany('alpha')
+  const binding = path.join(a.project, '.data-agent', 'memory-binding.json')
+  const identity = { schema_version: 1, project_id: 'P001', context_id: 'C001' }
+  writeJson(binding, { ...identity, nebula: { workspace_id: 'alpha', port: 8898 } })
+  const registered = service.registerDataAgent({ data_agent_root: a.platform, work_directory: a.project })
+  assert.deepEqual(registered, a.scope)
+  assert.equal(service.projects('alpha')[0].connection, 'data-agent')
+  page(a, 'current')
+  assert.equal(service.search({ ...a.scope, query: '注册漏斗' }).hits.length, 1)
+  writeJson(binding, { ...identity, nebula: { workspace_id: 'beta', port: 8898 } })
+  assert.equal(service.projects('alpha')[0].connection, 'needs_review')
+  assert.throws(() => service.search({ ...a.scope, query: '注册漏斗' }), /绑定/)
+})
+test('分层检索只纳入明确关联、同公司共用和显式选择的个人经验', (t) => {
+  const { service, addCompany } = setup(t)
+  const a = addCompany('alpha')
+  const b = addCompany('beta')
+  page(a, 'product')
+  page(b, 'other-company')
+  const vault = path.join(a.platform, 'knowledge')
+  const config = path.join(vault, 'memory-scopes')
+  const write = (relative, value) => {
+    const file = path.join(config, relative)
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    writeJson(file, value)
+  }
+  const work = path.join(a.platform, '..', 'scene')
+  const records = path.join(work, '.data-agent')
+  fs.mkdirSync(records, { recursive: true })
+  writeJson(path.join(records, 'memory-binding.json'), { schema_version: 1, project_id: 'P002', context_id: 'C001' })
+  const index = path.join(a.platform, 'project-index.json')
+  const data = JSON.parse(fs.readFileSync(index, 'utf8'))
+  data.projects.push({ work_directory: work, project_path: records })
+  writeJson(index, data)
+  service.bind({ workspace_id: 'alpha', work_directory: work })
+  const sceneDir = path.join(vault, 'memory', 'P002')
+  fs.mkdirSync(sceneDir)
+  const scenePage = page({ memory: sceneDir }, 'scene', { project_id: 'P002', applicable_projects: ['P001'] })
+  page({ memory: sceneDir }, 'not-applicable', { project_id: 'P002', applicable_projects: ['P009'] })
+  write('projects/P001.json', { workspace_id: 'alpha', project_id: 'P001', project_type: 'product' })
+  write('projects/P002.json', { workspace_id: 'alpha', project_id: 'P002', project_type: 'scene' })
+  write('links/P001_P002.json', { workspace_id: 'alpha', product_id: 'P001', scene_id: 'P002', exposures: [{ path: 'memory/P002/scene.md', product_context_id: 'C001', scene_context_ids: ['C001'], revision: createHash('sha256').update(fs.readFileSync(scenePage)).digest('hex') }] })
+  const personal = path.join(service.root, 'personal-knowledge')
+  fs.mkdirSync(personal, { recursive: true })
+  writeJson(path.join(personal, 'methods.json'), { id: 'methods', status: 'confirmed', level: 'personal',
+    title: '漏斗方法', concept_key: 'funnel-method', scope: '漏斗分析', definition: '核对注册漏斗分母。' })
+  const company = { id: 'common', status: 'published', level: 'company', workspace_id: 'alpha',
+    targets: ['P001'], title: '注册漏斗共用', concept_key: 'funnel', scope: '公司新用户',
+    definition: '公司共用注册漏斗。', path: 'wiki/concepts/common.md',
+    review_ref: 'curation/2025-01-01_001/review.md', fixed_ref: 'curation/2025-01-01_001/fixed.md.snapshot' }
+  write('company/common.json', company)
+  const refs = ['memory/P001/product.md', 'memory/P002/scene.md']
+  write('drafts/common/draft.json', { ...company, sources: refs })
+  const put = (relative, contents) => {
+    const target = path.join(vault, relative)
+    fs.mkdirSync(path.dirname(target), { recursive: true })
+    fs.writeFileSync(target, contents)
+    return target
+  }
+  refs.forEach((ref, index) => put('memory-scopes/drafts/common/source-' + index + '.snapshot',
+    fs.readFileSync(path.join(vault, ref))))
+  const pinned = '# 注册漏斗共用\n\n## 口径\n公司共用注册漏斗。'
+  const published = put(company.path, pinned)
+  const fixed = put(company.fixed_ref, pinned)
+  put('memory-scopes/drafts/common/approved-wiki.snapshot', pinned)
+  put('index.md', '[公司共用](' + company.path + ')')
+  put('curation/2025-01-01_001/publish.md', company.path)
+  const review = put(company.review_ref, 'Reviewer r1\n固定稿 PASS\n')
+  writeJson(path.join(path.dirname(review), 'memory-approval.json'), {
+    promotion_id: 'common', decision: 'PASS', confirmed: true, reviewer: 'r1', maintainer: 'm1',
+    scope: company.scope, targets: company.targets, target: company.path
+  })
+  const input = { ...a.scope, query: '注册漏斗' }
+  assert.equal(service.search(input).hits.length, 1)
+  const result = service.search({ ...input, layered: true, include_personal: true })
+  assert.deepEqual(result.hits.map(item => item.level), ['project', 'linked_scene', 'company', 'personal'])
+  assert.ok(result.hits.every(hit => !/other-company|not-applicable/.test(hit.path)))
+  assert.equal(service.search({ ...input, layered: true }).hits.length, 3)
+  for (const file of [published, fixed]) fs.appendFileSync(file, '\n## 后加部分')
+  let stale = service.search({ ...input, layered: true })
+  assert.deepEqual(stale.review_required.map(item => item.level), ['company'])
+  assert.deepEqual(stale.hits.map(item => item.level), ['project', 'linked_scene'])
+  fs.writeFileSync(published, pinned)
+  fs.writeFileSync(fixed, pinned)
+  fs.appendFileSync(review, '固定稿 FAIL\n')
+  stale = service.search({ ...input, layered: true })
+  assert.deepEqual(stale.review_required.map(item => item.level), ['company'])
+  fs.appendFileSync(scenePage, '\n更改场景口径')
+  assert.deepEqual(service.search({ ...input, layered: true }).hits.map(item => item.level), ['project'])
+})

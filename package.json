@@ -12,6 +12,7 @@
     ".": "./index.js",
     "./client": "./client.js",
     "./server": "./server.js",
+    "./project-memory": "./lib/project-memory.mjs",
     "./package.json": "./package.json"
   },
   "files": [
@@ -34,6 +35,7 @@
     "config.example.json",
     ".env.example",
     "README.md",
+    "docs/project-memory-spaces.md",
     "LICENSE",
     "CONTRIBUTING.md",
     "SECURITY.md",

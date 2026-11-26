@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>项目记忆 · 记忆星域</title>
+<link rel="icon" href="/icon.svg">
+<style>
+:root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #0e1526; color: #e5eafb; }
+body { margin: 0; }
+main { max-width: 1080px; margin: auto; padding: 36px 24px 60px; }
+header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
+h1 { font-size: 2rem; margin: 0 0 6px; }
+h2 { font-size: 1.2rem; margin: 0 0 12px; }
+p { margin: 6px 0 12px; }
+a { color: #a9c7ff; }
+fieldset, section { margin: 18px 0 0; background: #151e33; border: 1px solid #2c3d59; border-radius: 12px; padding: 18px; }
+fieldset { display: flex; gap: 14px; flex-wrap: wrap; }
+label { display: grid; align-content: end; gap: 6px; min-width: 10rem; }
+label.query { flex: 1; min-width: min(18rem, 100%); }
+input, select, button { font: inherit; color: inherit; background: #0e1526; border: 1px solid #4f6389; border-radius: 6px; padding: .5em .7em; }
+button { cursor: pointer; }
+button:disabled { opacity: .55; cursor: default; }
+form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
+article { border-top: 1px solid #2c3d59; padding: 12px 0; }
+article h3 { margin: 0; font-size: 1.05rem; }
+small, .muted { color: #afbdd7; }
+.warning { color: #ffce95; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+dialog { width: min(780px, 85vw); background: #151e33; color: inherit; border: 1px solid #4f6389; border-radius: 10px; padding: 20px; }
+dialog::backdrop { background: #070b13bb; }
+[hidden] { display: none; }
+</style>
+</head>
+<body>
+<main>
+<header><div><h1>项目记忆</h1><p class="muted">记忆星域 · Nebula Memory Spaces</p></div><nav aria-label="页面导航"><a href="#connections">设置</a> · <a href="/">返回记忆星云</a></nav></header>
+<fieldset><legend>检索范围</legend>
+<label>工作空间<select id="workspace"><option value="">选择工作空间</option></select></label>
+<label>项目与上下文<select id="context" disabled><option value="">选择项目与上下文</option></select></label>
+</fieldset>
+<p id="status" class="muted" role="status"></p>
+<section id="profile-section" hidden><h2>项目画像</h2><div id="profile"></div></section>
+<section id="search-section" hidden><h2>检索业务记忆</h2>
+<form id="search"><label class="query">问题或关键词<input id="query" required maxlength="2000" placeholder="例如：注册漏斗"></label>
+<label>适用版本<input id="version" placeholder="可选，例如 v2"></label>
+<label>检索范围<span><input id="personal" type="checkbox"> 包含个人方法</span></label><button id="submit" type="submit">搜索</button></form>
+<div id="results" aria-live="polite"></div></section>
+<section id="connections" aria-labelledby="connection-title">
+<h2 id="connection-title">项目接入设置</h2>
+<p class="muted">请在 data-agent 侧发起绑定。这里显示所选工作空间的接入状态。</p>
+<button type="button" id="refresh-connections" disabled>刷新接入状态</button>
+<div id="connection-list" aria-live="polite"><p class="muted">请选择工作空间。</p></div>
+</section>
+<dialog id="source"><form method="dialog"><button>关闭原文</button></form><pre id="source-text"></pre></dialog>
+</main>
+<script>
+const byId = id => document.getElementById(id)
+const workspace = byId('workspace')
+const context = byId('context')
+const results = byId('results')
+const connectionList = byId('connection-list')
+const refreshConnections = byId('refresh-connections')
+refreshConnections.addEventListener('click', () => workspace.dispatchEvent(new Event('change')))
+let generation = 0
+let scopes = []
+const report = message => { byId('status').textContent = message }
+const scope = () => ({ workspace_id: workspace.value, ...scopes[context.selectedIndex - 1] })
+async function api(operation, args = {}) {
+  const reply = await fetch('/api/project-memory/' + operation + '?' + new URLSearchParams(args), { cache: 'no-store' })
+  const data = await reply.json()
+  if (!reply.ok) throw new Error(data.error)
+  return data
+}
+function text(tag, value, className) {
+  const node = document.createElement(tag)
+  node.textContent = value
+  if (className) node.className = className
+  return node
+}
+function record(container, entry, selected) {
+  const node = document.createElement('article')
+  const evidence = [...entry.source_ids, ...entry.evidence_refs, entry.confirmation_ref].join(' · ')
+  node.append(text('h3', entry.title), text('p', entry.definition), text('p', '适用范围：' + entry.scope, 'muted'))
+  const levelLabels = { project: '当前项目', linked_scene: '关联场景', company: '公司共用', personal: '个人方法' }
+  if (entry.level) node.append(text('p', '归属：' + levelLabels[entry.level], 'muted'))
+  if (entry.reason) node.append(text('p', '命中原因：' + entry.reason, 'muted'))
+  if (entry.versions.length) node.append(text('p', '适用版本：' + entry.versions.join('、'), 'muted'))
+  node.append(text('p', '依据：' + evidence, 'muted'))
+  const link = text('button', '查看原文')
+  link.type = 'button'
+  link.addEventListener('click', async () => {
+    const before = generation
+    try {
+      const data = await api('source', { ...selected, path: entry.path, layered: true, include_personal: entry.level === 'personal' })
+      if (before !== generation) return
+      byId('source-text').textContent = data.text
+      byId('source').showModal()
+    } catch (error) { if (before === generation) report(error.message) }
+  })
+  node.append(link)
+  container.append(node)
+}
+function resetView() {
+  results.replaceChildren()
+  byId('profile').replaceChildren()
+  byId('profile-section').hidden = true
+  byId('search-section').hidden = true
+  byId('source').close()
+}
+workspace.addEventListener('change', async () => {
+  const before = ++generation
+  sessionStorage.setItem('nebula-project-workspace', workspace.value)
+  resetView()
+  context.replaceChildren(new Option('选择项目与上下文', ''))
+  context.disabled = true
+  scopes = []
+  report('')
+  refreshConnections.disabled = !workspace.value
+  connectionList.replaceChildren(text('p', workspace.value ? '正在读取接入状态…' : '请选择工作空间。', 'muted'))
+  if (!workspace.value) return
+  try {
+    const list = await api('projects', { workspace_id: workspace.value })
+    if (before !== generation) return
+    scopes = list.map(({ project_id, context_id }) => ({ project_id, context_id }))
+    connectionList.replaceChildren()
+    const connectionLabels = {
+      'data-agent': '已连接 · 由 data-agent 管理',
+      legacy: '已连接 · 兼容旧绑定',
+      needs_review: '待核对 · 绑定已变更或不可读取'
+    }
+    const typeLabels = { product: '产品', scene: '场景', unclassified: '未分类' }
+    const names = new Map(list.map(item => [item.project_id, item.name]))
+    list.forEach(({ name, project_id, context_id, connection, project_type, related_project_ids }, index) => {
+      const title = name + '［' + (typeLabels[project_type] ?? '未分类') + '］ · ' + project_id + ' / ' + context_id
+      const item = new Option(title, String(index))
+      item.disabled = connection === 'needs_review'
+      context.add(item)
+      const card = document.createElement('article')
+      card.append(text('h3', title), text('p', connectionLabels[connection] ?? '状态未知',
+        connection === 'needs_review' ? 'warning' : 'muted'))
+      if (related_project_ids?.length) card.append(text('p', '关联：' +
+        related_project_ids.map(id => names.get(id) ?? id).join('、'), 'muted'))
+      connectionList.append(card)
+    })
+    context.disabled = !list.some(item => item.connection !== 'needs_review')
+    if (!list.length) connectionList.append(text('p', '此工作空间暂无已绑定项目。', 'muted'))
+  } catch (error) {
+    if (before !== generation) return
+    connectionList.replaceChildren(text('p', error.message, 'warning'))
+    report(error.message)
+  }
+})
+context.addEventListener('change', async () => {
+  const before = ++generation
+  resetView()
+  report('')
+  if (context.selectedIndex < 1) return
+  const selected = scope()
+  try {
+    const data = await api('profile', selected)
+    if (before !== generation) return
+    byId('profile-section').hidden = false
+    byId('search-section').hidden = false
+    const target = byId('profile')
+    for (const conflict of data.conflicts ?? []) {
+      target.append(text('p', conflict.concept_key + ' 有多个定义，请通过检索查看差异。', 'warning'))
+    }
+    if (!data.items.length) target.append(text('p', '当前项目尚无已确认的画像条目。', 'muted'))
+    data.items.forEach(entry => record(target, entry, selected))
+  } catch (error) { if (before === generation) report(error.message) }
+})
+let searchSequence = 0
+byId('search').addEventListener('submit', async event => {
+  event.preventDefault()
+  const before = generation
+  const sequence = ++searchSequence
+  const selected = scope()
+  results.replaceChildren(text('p', '正在检索…', 'muted'))
+  try {
+    const data = await api('search', { ...selected, query: byId('query').value, version: byId('version').value, layered: true, include_personal: byId('personal').checked })
+    if (before !== generation || sequence !== searchSequence) return
+    results.replaceChildren()
+    for (const item of data.review_required ?? []) {
+      results.append(text('p', '待复核：' + item.concept_key + ' · ' + item.path, 'warning'))
+    }
+    for (const conflict of data.conflicts) {
+      const section = text('p', conflict.concept_key + ' 有多个定义，请核对适用版本和范围。', 'warning')
+      results.append(section)
+      const variants = document.createElement('ul')
+      for (const item of conflict.variants) variants.append(text('li',
+        (item.versions.join('、') || '未标注版本') + ' · ' + item.scope + ' · ' + item.path))
+      results.append(variants)
+    }
+    if (!data.hits.length) results.append(text('p', '没有匹配的已确认记忆。', 'muted'))
+    data.hits.forEach(entry => record(results, entry, selected))
+  } catch (error) {
+    if (before === generation && sequence === searchSequence) results.replaceChildren(text('p', error.message, 'warning'))
+  }
+})
+api('workspaces').then(list => {
+  list.forEach(space => workspace.add(new Option(space.name, space.workspace_id)))
+  const saved = sessionStorage.getItem('nebula-project-workspace')
+  if (list.some(space => space.workspace_id === saved)) {
+    workspace.value = saved
+    workspace.dispatchEvent(new Event('change'))
+  }
+}).catch(error => report(error.message))
+</script>
+</body>
+</html>

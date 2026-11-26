@@ -28,6 +28,16 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { ProjectMemory } from './lib/project-memory.mjs'
+
+const projectMemory = new ProjectMemory()
+const workspaceField = { type: 'string', description: '指定已登记的工作空间 ID' }
+const projectScopeFields = {
+  workspace_id: workspaceField,
+  work_directory: { type: 'string', description: '已绑定的业务绝对目录。也可同时指定 project_id 和 context_id' },
+  project_id: { type: 'string', description: '当前项目 ID' },
+  context_id: { type: 'string', description: '当前上下文 ID' }
+}
 
 const require = createRequire(import.meta.url)
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
@@ -63,15 +73,20 @@ function normalizeNamespace(ns) {
   return s
 }
 
-async function getMemory(ns) {
-  if (ns == null) return null // 调用方改用默认单库实例
-  if (!memCache.has(ns)) {
-    const dir = path.join(NS_ROOT, ns)
-    const m = new NebulaMemory({ dir, log: () => {} })
-    await m.init()
-    memCache.set(ns, m)
+async function getMemory(ns, workspaceId = 'default') {
+  if (workspaceId === 'default' && ns == null) return null
+  const key = JSON.stringify([workspaceId, ns])
+  if (!memCache.has(key)) {
+    const dir = workspaceId === 'default' ? path.join(NS_ROOT, ns) : projectMemory.ordinaryDirectory(workspaceId)
+    const target = workspaceId !== 'default' && ns ? path.join(dir, '__ns__', ns) : dir
+    const memory = new NebulaMemory({ dir: target, log: () => {} })
+    const ready = memory.init().then(() => memory).catch(error => {
+      memCache.delete(key)
+      throw error
+    })
+    memCache.set(key, ready)
   }
-  return memCache.get(ns)
+  return memCache.get(key)
 }
 
 // ── stdio 行缓冲读写 ─────────────────────────────────────────────────────
@@ -104,6 +119,25 @@ function err(id, code, message) { send({ jsonrpc: '2.0', id, error: { code, mess
 // ── MCP 工具定义 ─────────────────────────────────────────────────────────
 const TOOLS = [
   {
+    name: 'project_memory_search',
+    description: '在已绑定的项目上下文中只读检索正式业务记忆。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        ...projectScopeFields, query: { type: 'string' }, version: { type: 'string' },
+        layered: { type: 'boolean', description: '检索当前项目、关联场景和公司共用记忆' },
+        include_personal: { type: 'boolean', description: '分层检索时同时查看个人方法' },
+        top_k: { type: 'integer', minimum: 1, maximum: 30 }
+      },
+      required: ['query']
+    }
+  },
+  {
+    name: 'project_profile_get',
+    description: '读取已绑定项目上下文中明确标记并已确认的项目画像。',
+    inputSchema: { type: 'object', properties: projectScopeFields }
+  },
+  {
     name: 'remember',
     description: '写入一条记忆。可选 importance（0~1，1.0 表示置顶/永久事实，永不受时间衰减，用于存 API 密钥、用户称呼偏好等关键信息）、kind（episode/fact/note/profile）、tags。',
     inputSchema: {
@@ -113,6 +147,7 @@ const TOOLS = [
         kind: { type: 'string', enum: ['episode', 'fact', 'note', 'profile'], description: '记忆类型，默认 episode' },
         importance: { type: 'number', description: '重要性 0~1，1.0 = 永久置顶', minimum: 0, maximum: 1 },
         tags: { type: 'array', items: { type: 'string' }, description: '标签' },
+        workspace_id: workspaceField,
         namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库；填了写入独立子库，如 work/personal。仅字母数字、_、-，≤64字符。' },
       },
       required: ['text'],
@@ -126,6 +161,7 @@ const TOOLS = [
       properties: {
         query: { type: 'string', description: '要检索的内容' },
         limit: { type: 'number', description: '最多返回条数，默认 6' },
+        workspace_id: workspaceField,
         namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库；填了只在该子库内检索。' },
       },
       required: ['query'],
@@ -136,7 +172,7 @@ const TOOLS = [
     description: '返回当前记忆库的统计信息（节点数、边数等）。',
     inputSchema: {
       type: 'object',
-      properties: { namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库。' } },
+      properties: { workspace_id: workspaceField, namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库。' } },
     },
   },
   {
@@ -146,6 +182,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         id: { type: 'string', description: '记忆 id' },
+        workspace_id: workspaceField,
         namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库。' },
       },
       required: ['id'],
@@ -156,7 +193,7 @@ const TOOLS = [
     description: '手动压缩记忆库文件：清理追加历史，磁盘显著变小、下次启动明显变快。实例保持可用，不影响读写。可选 namespace。',
     inputSchema: {
       type: 'object',
-      properties: { namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库。' } },
+      properties: { workspace_id: workspaceField, namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库。' } },
     },
   },
 ]
@@ -164,8 +201,14 @@ const TOOLS = [
 // ── 工具执行 ─────────────────────────────────────────────────────────────
 // defaultMem：默认单库实例；args.namespace 传了就切到对应子库。
 async function callTool(name, args, defaultMem) {
+  if (name === 'project_memory_search' || name === 'project_profile_get') {
+    const input = { ...args, workspace_id: args.workspace_id ?? process.env.NEBULA_WORKSPACE_ID }
+    const result = name === 'project_memory_search' ? projectMemory.search(input) : projectMemory.profile(input)
+    return { content: [{ type: 'text', text: JSON.stringify(result) }] }
+  }
   const ns = normalizeNamespace(args.namespace)
-  const mem = ns == null ? defaultMem : await getMemory(ns)
+  const workspaceId = args.workspace_id ?? process.env.NEBULA_WORKSPACE_ID ?? 'default'
+  const mem = await getMemory(ns, workspaceId) ?? defaultMem
   switch (name) {
     case 'remember': {
       const input = { text: String(args.text || '') }

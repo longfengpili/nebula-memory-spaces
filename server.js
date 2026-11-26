@@ -24,6 +24,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
+import { handleProjectMemory } from './lib/project-memory-http.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 
@@ -829,9 +830,10 @@ export class MemoryNebulaServer {
   }
 
   async handle(req, res) {
+    const url = new URL(req.url || '/', 'http://127.0.0.1')
+    if (await handleProjectMemory(req, res, url)) return
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
 
-    const url = new URL(req.url || '/', 'http://127.0.0.1')
     const pathname = url.pathname
 
     if (pathname === '/icon.svg') { this.serveIcon(res); return }

@@ -1,0 +1,64 @@
+import { parseArgs } from 'node:util'
+import { ProjectMemory } from '../lib/project-memory.mjs'
+
+const usage = `用法：node scripts/project-memory.mjs <命令> [选项]
+  list
+  create --workspace <id> --name <名称> [--data-agent-root <绝对路径>]
+  rename --workspace <id> --name <名称>
+  attach --workspace <id> --data-agent-root <绝对路径>
+  register --data-agent-root <绝对路径> --work-directory <绝对路径>（由 data-agent 调用）
+  bind --workspace <id> --work-directory <绝对路径>
+  projects --workspace <id>
+  annotate --workspace <id> --work-directory <绝对路径> --page <原文相对路径> [--profile|--no-profile] [--alias <别名>] [--version <版本>]
+  profile --workspace <id> --work-directory <绝对路径>
+  search --workspace <id> --work-directory <绝对路径> --query <问题> [--version <版本>] [--top-k 5] [--layered] [--include-personal] [--rebuild]
+  查询也支持 --project-id <ID> --context-id <ID> 代替 --work-directory`
+
+try {
+  const { values: v, positionals } = parseArgs({
+    allowPositionals: true,
+    options: {
+      workspace: { type: 'string' }, name: { type: 'string' }, 'data-agent-root': { type: 'string' },
+      'work-directory': { type: 'string' }, 'project-id': { type: 'string' }, 'context-id': { type: 'string' },
+      query: { type: 'string' }, version: { type: 'string', multiple: true }, 'top-k': { type: 'string' },
+      page: { type: 'string' }, alias: { type: 'string', multiple: true },
+      profile: { type: 'boolean' }, 'no-profile': { type: 'boolean' },
+      'clear-aliases': { type: 'boolean' }, 'clear-versions': { type: 'boolean' },
+      layered: { type: 'boolean' }, 'include-personal': { type: 'boolean' }, rebuild: { type: 'boolean' }, help: { type: 'boolean' }
+    }
+  })
+  const service = new ProjectMemory()
+  const input = {
+    workspace_id: v.workspace, name: v.name, data_agent_root: v['data-agent-root'],
+    work_directory: v['work-directory'], project_id: v['project-id'], context_id: v['context-id'],
+    query: v.query, version: v.version?.[0], top_k: v['top-k'], rebuild: v.rebuild,
+    layered: v.layered || v['include-personal'], include_personal: v['include-personal'], path: v.page, aliases: v['clear-aliases'] ? [] : v.alias,
+    versions: v['clear-versions'] ? [] : v.version,
+    project_profile: v['no-profile'] ? false : v.profile
+  }
+  const commands = {
+    list: () => service.workspaces(),
+    create: () => service.createWorkspace(input),
+    rename: () => service.rename(input),
+    attach: () => service.attach(input),
+    register: () => service.registerDataAgent(input),
+    bind: () => service.bind(input),
+    projects: () => service.projects(input.workspace_id),
+    annotate: () => service.annotate(input),
+    profile: () => service.profile(input),
+    search: () => service.search(input)
+  }
+  const [command] = positionals
+  if (v.help || !command) console.log(usage)
+  else {
+    if (command === 'register' && v.workspace) throw new Error('注册工作空间以 data-agent 绑定为准')
+    if (command === 'search' && v.version?.length > 1) throw new Error('检索只接受一个版本')
+    if (command === 'annotate' && (v.profile && v['no-profile'] ||
+        v.alias && v['clear-aliases'] || v.version && v['clear-versions'])) throw new Error('记忆标记选项冲突')
+    if (!Object.hasOwn(commands, command) || positionals.length !== 1) throw new Error('未知命令')
+    console.log(JSON.stringify(commands[command](), null, 2))
+  }
+} catch (error) {
+  console.error(error.message)
+  process.exitCode = 1
+}

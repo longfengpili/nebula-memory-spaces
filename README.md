@@ -1,3 +1,9 @@
+# 记忆星域 · Nebula Memory Spaces
+
+面向 AI Agent 的本地长期记忆系统，按个人、公司和项目组织记忆，支持可视化检索与 MCP 接入。
+
+基于 [Nebula Memory](https://github.com/yb-zhai/agent-memory) 增量开发。[工作空间与项目记忆使用说明](docs/project-memory-spaces.md)。
+
 # Nebula Memory
 
 > **零依赖 · 纯本地 · 可视化的 Agent 记忆系统。装完即用，不花钱，不上云。**
