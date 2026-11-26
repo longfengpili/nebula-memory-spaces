@@ -10,9 +10,10 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
-const ROOT = 'E:/DSHN/build/DSH-memory-nebula'
+const ROOT = fileURLToPath(new URL('..', import.meta.url))
 const { NebulaMemory } = require(path.join(ROOT, 'memory', 'store.cjs'))
 
 const now = () => process.hrtime.bigint()
@@ -52,7 +53,7 @@ async function main() {
       const t = now()
       const r = await m.remember({ text: text + ` [${i}]` })   // 加序号避免去重
       arr.push(ms(t))
-      storedLen = r.node?.text?.length || 0
+      storedLen = (r.ids ?? [r.id]).reduce((total, id) => total + (m.nodes.get(id)?.text.length ?? 0), 0)
     }
     const s = st(arr)
     results.push({ inputChars: len, storedChars: storedLen, ...s })
@@ -101,16 +102,18 @@ async function main() {
 
   // 查询会命中枢纽 → 触发大扇出
   const queries = ['系统架构', 'uq1234', 'uq4999']
+  const graphResults = []
   for (const q of queries) {
     const arr = []
     let frags = 0
     for (let i = 0; i < 15; i++) {
       const t = now()
-      const r = await m2.recall(q, { limit: 8 })
+      const r = await m2.recallFragments(q, { topK: 8, trackAccess: false })
       arr.push(ms(t))
-      frags = r.length
+      frags = r.fragments.length
     }
     const s = st(arr)
+    graphResults.push({ query: q, fragments: frags, ...s })
     console.log(`  查询 "${q}" (命中 ${frags} 条) | p50=${s.p50}ms  p90=${s.p90}ms  max=${s.max}ms`)
   }
 
@@ -132,10 +135,11 @@ async function main() {
 
   await mem.close(); await m2.close(); await m3.close()
 
-  const out = path.join(ROOT, 'scripts', 'longtext-results.json')
-  fs.writeFileSync(out, JSON.stringify({ lens: results, supernode: { degree: deg, queries: queries.map((q) => st([0])) }, normal: bs }, null, 2))
+  const out = process.env.NEBULA_LONGTEXT_REPORT || path.join(ROOT, 'scripts', 'longtext-results.json')
+  fs.writeFileSync(out, JSON.stringify({ lens: results, supernode: { degree: deg, queries: graphResults }, normal: bs }, null, 2))
   console.log(`\n结果: ${out}`)
   fs.rmSync(SB, { recursive: true, force: true })
+  if (truncated.length) process.exitCode = 1
 }
 
 main().catch((e) => { console.error(e); process.exit(1) })
