@@ -464,7 +464,7 @@ function hash(s) {
 }
 const businessKinds = {
   project: ['项目', '#4be5ee'],
-  company: ['公司共用', '#98ed6c'],
+  company: ['空间共用', '#98ed6c'],
   personal: ['个人方法', '#f4a261']
 };
 let businessGraph = { nodes: [], edges: [], unavailable: [] };
@@ -508,10 +508,12 @@ async function openBusinessNode(node) {
   detailRequest?.abort();
   const request = new AbortController();
   detailRequest = request;
-  const { level, path, scope, workspaceName, project_id, confirmed_at, confirmation_ref } = node.business;
+  const { level, path, scope, workspaceName, project_id, confirmed_at, confirmation_ref, review_status, publication_mode } = node.business;
+  const review = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }[review_status];
+  const publication = publication_mode === 'automatic_delivery' ? '交付核验后自动收录' : '';
   document.getElementById('memory-node-title').textContent = node.text;
   document.getElementById('memory-node-origin').textContent =
-    [businessKinds[level][0], workspaceName, project_id, confirmed_at, confirmation_ref].filter(Boolean).join(' · ');
+    [businessKinds[level][0], workspaceName, project_id, confirmed_at, publication, review, confirmation_ref].filter(Boolean).join(' · ');
   const output = document.getElementById('memory-node-text');
   output.textContent = '正在读取原文…';
   if (!nodeDialog.open) nodeDialog.showModal();
@@ -3299,6 +3301,7 @@ if ($('ws-save')) $('ws-save').addEventListener('click', async () => {
   } catch (e) { if($('ws-hint')) $('ws-hint').textContent='保存失败：'+e.message; }
 });
 </script>
+<a href="/memory-settings" rel="noopener" onclick="if (window.self !== window.top) this.target = '_blank'" aria-label="设置 · 记忆管理" style="position:fixed;right:198px;bottom:12px;z-index:20;color:#dbe7ff;background:#172a45;border:1px solid #52709a;border-radius:6px;padding:6px 12px;text-decoration:none;font:14px system-ui">设置</a>
 <a href="/memories" rel="noopener" onclick="if (window.self !== window.top) this.target = '_blank'" style="position:fixed;right:106px;bottom:12px;z-index:20;color:#dbe7ff;background:#172a45;border:1px solid #52709a;border-radius:6px;padding:6px 12px;text-decoration:none;font:14px system-ui">记忆总览</a>
 <a href="/projects" rel="noopener" onclick="if (window.self !== window.top) this.target = '_blank'" aria-label="打开项目记忆" style="position:fixed;right:14px;bottom:12px;z-index:20;color:#dbe7ff;background:#172a45;border:1px solid #52709a;border-radius:6px;padding:6px 12px;text-decoration:none;font:14px system-ui">项目记忆</a>
 </body>

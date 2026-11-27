@@ -82,7 +82,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 <body>
 <header class="topbar">
   <div class="heading"><span class="brand">记忆星云</span><h1>记忆总览</h1></div>
-  <nav aria-label="页面导航"><a class="nav-button" href="/">星云首页</a><a class="nav-button" href="/projects">项目管理</a></nav>
+  <nav aria-label="页面导航"><a class="nav-button" href="/">星云首页</a><a class="nav-button" href="/projects">项目记忆</a><a class="nav-button" href="/memory-settings">设置</a></nav>
 </header>
 <main>
 <form id="search-form"><label>搜索记忆<input id="query" type="search" placeholder="按记忆标题、工作空间或项目名称查找" maxlength="200"></label><button type="submit">搜索</button></form>
@@ -117,7 +117,7 @@ const nodeTip = byId('node-tip');
 const theme = getComputedStyle(document.documentElement);
 const tone = name => theme.getPropertyValue('--' + name).trim();
 const tones = {
-  personal: ['个人', tone('personal')], company: ['公司共用', tone('company')],
+  personal: ['个人', tone('personal')], company: ['空间共用', tone('company')],
   project: ['项目', tone('project')], ordinary: ['普通', tone('ordinary')]
 };
 const tau = Math.PI * 2;
@@ -388,7 +388,9 @@ async function openItem(item) {
   const controller = new AbortController();
   request = controller;
   byId('detail-title').textContent = item.title;
-  byId('detail-meta').textContent = [describeItem(item), item.confirmed_at].filter(Boolean).join(' · ');
+  const review = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }[item.review_status];
+  const publication = item.publication_mode === 'automatic_delivery' ? '交付核验后自动收录' : '';
+  byId('detail-meta').textContent = [describeItem(item), item.confirmed_at, publication, review].filter(Boolean).join(' · ');
   byId('detail-ref').textContent = '';
   byId('detail-body').textContent = '正在读取正文…';
   byId('related').replaceChildren();

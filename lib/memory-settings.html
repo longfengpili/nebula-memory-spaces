@@ -1,0 +1,493 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆管理 · 记忆星云</title>
+<link rel="icon" href="/icon.svg">
+<style>
+:root{color-scheme:dark;--background:#05070c;--panel:#0d1520;--field:#070d16;--edge:#26384c;
+  --ink:#dbe7f3;--muted:#a5bbcf;--cyan:#38e1ff;--green:#98ed6c;--warm:#ffd09a;
+  font:14px/1.55 "Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif}
+*{box-sizing:border-box}
+body{margin:0;background:var(--background);color:var(--ink)}
+[hidden]{display:none!important}
+.topbar{min-height:38px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  padding:4px 14px;background:var(--field);border-bottom:1px solid var(--edge)}
+.brand{font-size:12px;font-weight:650;letter-spacing:.04em}
+nav{display:flex;flex-wrap:wrap;gap:6px}
+nav a{border:1px solid var(--edge);border-radius:7px;color:var(--ink);font-size:12px;text-decoration:none;padding:4px 9px}
+main{width:min(100%,1120px);margin:auto;padding:24px clamp(12px,3vw,28px) 36px}
+h1,h2,h3,p{margin:0}
+h1{font-size:clamp(23px,4vw,31px);margin-bottom:12px}
+h2{font-size:17px;margin-bottom:10px}
+h3{font-size:14px;margin-bottom:7px}
+p{overflow-wrap:anywhere}
+.card{min-width:0;margin-bottom:12px;padding:clamp(12px,2vw,18px);background:var(--panel);
+  border:1px solid var(--edge);border-radius:10px}
+.tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:1px solid var(--edge);padding-bottom:7px}
+.tabs button[aria-selected="true"]{color:var(--cyan);border-color:#257386;background:#0b212b}
+.picker{display:grid;gap:7px;max-width:540px;margin-bottom:10px}
+.project-options{margin-top:12px;padding-top:10px;border-top:1px solid var(--edge)}
+.dialog label+label{margin-top:8px}
+#directory option{padding:3px 6px}
+.section-head{display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap}
+.actions,.inline{display:flex;flex-wrap:wrap;gap:7px;align-items:end}
+.inline label{flex:1 1 145px}
+label{display:grid;gap:4px;min-width:0;color:var(--muted)}
+input,select,button{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--edge);
+  border-radius:7px;padding:6px 9px;min-width:0}
+input,select{width:100%}
+button{cursor:pointer}
+button:hover:not(:disabled),nav a:hover{border-color:var(--cyan)}
+button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
+button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.muted,.status{color:var(--muted);font-size:13px}
+.status{margin-top:7px}
+.error{color:var(--warm)}
+.project-list{list-style:none;padding:0;margin:0 0 12px}
+.project-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:8px;
+  padding:9px 0;border-bottom:1px solid var(--edge)}
+.project-name{font-weight:600;overflow-wrap:anywhere}
+.project-meta{font-size:12px;color:var(--muted);margin-top:2px}
+.badge{width:max-content;max-width:100%;border:1px solid var(--edge);border-radius:20px;padding:1px 7px;
+  color:var(--muted);font-size:12px}
+.badge.bound{color:var(--green);border-color:#496938}
+.settings-form{margin-top:12px}
+.toggle{display:flex;align-items:flex-start;gap:8px;padding:8px 0}
+.toggle input{width:17px;height:17px;accent-color:var(--cyan);margin:2px 0 0;flex:none}
+.toggle strong,.toggle small{display:block}
+.toggle strong{color:var(--ink)}
+.toggle small{color:var(--muted);font-size:13px}
+.dialog{max-width:min(500px,calc(100vw - 28px));padding:16px;border:1px solid var(--edge);
+  background:var(--panel);color:var(--ink);border-radius:10px}
+.dialog::backdrop{background:#05070ccd}
+.dialog .actions{margin-top:12px}
+@media(max-width:630px){.project-row{grid-template-columns:minmax(0,1fr)}.actions button{max-width:100%}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">记忆星云</div>
+  <nav aria-label="页面导航">
+    <a href="/">星云首页</a><a href="/memories">记忆总览</a><a href="/projects">项目记忆</a>
+  </nav>
+</header>
+<main>
+  <h1>设置</h1>
+  <div class="tabs" role="tablist" aria-label="设置分类">
+    <button id="management-tab" type="button" role="tab" aria-selected="true" aria-controls="management-panel">记忆管理</button>
+    <button id="behavior-tab" type="button" role="tab" aria-selected="false" aria-controls="behavior-panel" tabindex="-1">全局行为</button>
+  </div>
+  <section id="management-panel" role="tabpanel" aria-labelledby="management-tab">
+    <section class="card" aria-labelledby="workspace-title">
+      <h2 id="workspace-title">空间</h2>
+      <div class="picker">
+        <label>选择空间<select id="workspace" disabled><option value="">正在加载…</option></select></label>
+        <div class="actions"><button id="new-workspace" type="button" aria-label="新建空间">新建</button>
+          <button id="rename-workspace" type="button" disabled>修改空间名称</button></div>
+      </div>
+      <p id="workspace-status" class="status" role="status"></p>
+    </section>
+    <section class="card" aria-labelledby="projects-title">
+      <h2 id="projects-title">项目</h2>
+      <div class="picker">
+        <label>选择项目<select id="bind-project" disabled><option value="">选择项目</option></select></label>
+        <div class="actions"><button id="new-project" type="button" aria-label="新建项目" disabled>新建</button>
+          <button id="edit-project" type="button" disabled>项目设置</button></div>
+      </div>
+      <ul id="projects" class="project-list" aria-label="空间项目"></ul>
+      <p id="projects-status" class="status" role="status"></p>
+    </section>
+    <section class="card" aria-labelledby="bind-title">
+      <div class="section-head"><h2 id="bind-title">绑定业务目录</h2><button id="refresh-directories" type="button">刷新目录</button></div>
+      <p class="muted">目录由 data-agent 提供。可将多个目录绑定到上方选中的同一项目，每个目录保留自己的上下文。</p>
+      <form id="bind-form" class="settings-form">
+        <div class="picker">
+          <label>data-agent 业务目录<select id="directory" required multiple size="5" disabled aria-describedby="directory-hint"></select></label>
+          <p id="directory-hint" class="muted">按住 Ctrl 或 Shift 可多选。</p>
+          <div class="actions"><button type="submit" disabled>绑定所选目录</button></div>
+        </div>
+      </form>
+      <p id="directories-status" class="status" role="status"></p>
+    </section>
+  </section>
+  <section class="card" id="behavior-panel" role="tabpanel" aria-labelledby="behavior-tab" hidden>
+    <h2 id="behavior-title">普通记忆 · 全局行为</h2>
+    <form id="behavior-form">
+      <label class="toggle"><input id="auto-strengthen" type="checkbox" disabled>
+        <span><strong>自动强化</strong><small>允许召回更新普通记忆的激活与关联。关闭后，停止自动更新。</small></span></label>
+      <label class="toggle"><input id="auto-forget" type="checkbox" disabled>
+        <span><strong>自动遗忘</strong><small>允许系统随时间降低旧记忆的召回优先级；记忆正文保留。关闭后，停止自动降权。</small></span></label>
+      <button class="primary" type="submit" disabled>保存普通记忆设置</button>
+    </form>
+    <p id="behavior-status" class="status" role="status">正在加载普通记忆设置…</p>
+  </section>
+</main>
+<dialog class="dialog" id="workspace-dialog" aria-labelledby="workspace-dialog-title">
+  <form id="workspace-form">
+    <h2 id="workspace-dialog-title">新建空间</h2>
+    <label>空间名称<input id="workspace-name" maxlength="80" required autofocus></label>
+    <p id="workspace-error" class="status error" role="status"></p>
+    <div class="actions"><button type="button" data-close>取消</button><button class="primary" type="submit">保存</button></div>
+  </form>
+</dialog>
+<dialog class="dialog" id="project-dialog" aria-labelledby="project-dialog-title">
+  <form id="project-form">
+    <h2 id="project-dialog-title">新建项目</h2>
+    <label>项目名称<input id="project-name" maxlength="120" required autofocus></label>
+    <label id="project-type-row">项目类型<select id="project-type"><option value="product">产品</option><option value="scene">场景</option></select></label>
+    <p id="project-error" class="status error" role="status"></p>
+    <div class="actions"><button type="button" data-close>取消</button><button class="primary" type="submit">保存名称</button></div>
+  </form>
+  <section class="project-options" id="project-options" aria-labelledby="project-auto-title" hidden>
+    <h3 id="project-auto-title">自动记忆</h3>
+    <p class="muted">开启后，交付核验通过的可复用口径直接进入项目正式记忆。</p>
+    <div class="actions"><button id="project-auto" type="button">开启自动记忆</button></div>
+    <p id="project-auto-status" class="status" role="status"></p>
+  </section>
+</dialog>
+<dialog class="dialog" id="permission-dialog" aria-labelledby="permission-title">
+  <form id="permission-form">
+    <h2 id="permission-title">开启项目自动记忆</h2>
+    <p id="permission-text"></p>
+    <p id="permission-error" class="status error" role="status"></p>
+    <div class="actions"><button id="cancel-permission" type="button" autofocus>取消</button>
+      <button class="primary" type="submit">同意并开启</button></div>
+  </form>
+</dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const workspace = byId('workspace');
+const bindProject = byId('bind-project');
+const directory = byId('directory');
+const workspaceForm = byId('workspace-form');
+const projectForm = byId('project-form');
+const bindForm = byId('bind-form');
+const behaviorForm = byId('behavior-form');
+const permissionDialog = byId('permission-dialog');
+const permissionForm = byId('permission-form');
+const projectAuto = byId('project-auto');
+let spaces = [], projects = [], directories = [];
+let projectSequence = 0, directorySequence = 0;
+let binding = false, workspaceEdit, projectEdit, permission;
+
+const typeName = type => ({product:'产品',scene:'场景'})[type] ?? '未分类';
+const submit = form => form.querySelector('button[type=submit]');
+function report(id, message, error = false) {
+  const target = byId(id);
+  target.textContent = message;
+  target.classList.toggle('error', error);
+}
+function text(tag, value, css = '') {
+  const node = document.createElement(tag);
+  node.textContent = value;
+  if (css) node.className = css;
+  return node;
+}
+async function api(operation, {query, body} = {}) {
+  const url = '/api/project-memory/' + operation + (query ? '?' + new URLSearchParams(query) : '');
+  const response = await fetch(url, body ? {
+    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), cache:'no-store'
+  } : {cache:'no-store'});
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.error || '记忆服务暂不可用');
+  return data.result ?? data;
+}
+
+const tabs = [...document.querySelectorAll('[role=tab]')];
+function selectTab(active) {
+  for (const tab of tabs) {
+    const selected = tab === active;
+    tab.tabIndex = selected ? 0 : -1;
+    tab.setAttribute('aria-selected', String(selected));
+    byId(tab.getAttribute('aria-controls')).hidden = !selected;
+  }
+}
+tabs.forEach((tab, index) => {
+  tab.addEventListener('click', () => selectTab(tab));
+  tab.addEventListener('keydown', event => {
+    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    event.preventDefault();
+    const next = tabs[event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
+      (index + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length];
+    selectTab(next);
+    next.focus();
+  });
+});
+
+function canBindDirectory(item) {
+  return !item.workspace_id || item.workspace_id === workspace.value && item.project_id === bindProject.value;
+}
+function updateControls() {
+  const byDirectory = new Map(directories.map(item => [item.id, item]));
+  for (const option of directory.options) {
+    option.disabled = !canBindDirectory(byDirectory.get(option.value));
+    if (option.disabled) option.selected = false;
+  }
+  byId('rename-workspace').disabled = !workspace.value || binding;
+  byId('new-project').disabled = !workspace.value || binding;
+  byId('edit-project').disabled = !bindProject.value || binding;
+  workspace.disabled = !spaces.length || binding;
+  bindProject.disabled = !projects.length || binding;
+  directory.disabled = !directories.some(canBindDirectory) || binding;
+  submit(bindForm).disabled = binding || !workspace.value || !bindProject.value || !directory.selectedOptions.length;
+}
+function renderProjects(selected = bindProject.value) {
+  const list = byId('projects');
+  list.replaceChildren();
+  bindProject.replaceChildren(new Option('选择项目', ''));
+  for (const item of projects) {
+    const row = text('li', '', 'project-row');
+    const name = document.createElement('div');
+    name.append(text('p', item.name, 'project-name'), text('p', typeName(item.project_type), 'project-meta'));
+    const count = item.contexts ? '已绑定 ' + item.contexts + ' 个目录' : '未绑定';
+    row.append(name, text('span', count, item.contexts ? 'badge bound' : 'badge'));
+    list.append(row);
+    bindProject.add(new Option(item.name + ' · ' + typeName(item.project_type), item.project_id));
+  }
+  if (projects.some(project => project.project_id === selected)) bindProject.value = selected;
+  else if (projects.length === 1) bindProject.value = projects[0].project_id;
+  updateControls();
+}
+async function loadProjects(selected = bindProject.value) {
+  const sequence = ++projectSequence;
+  const space = workspace.value;
+  projects = [];
+  renderProjects();
+  report('projects-status', space ? '正在加载项目…' : '请选择或新建空间。');
+  if (!space) return;
+  try {
+    const data = await api('settings-projects', {query:{workspace_id:space}});
+    if (sequence !== projectSequence) return;
+    projects = data.items;
+    renderProjects(selected);
+    report('projects-status', projects.length ? '' : '此空间还没有项目。');
+  } catch (error) {
+    if (sequence === projectSequence) report('projects-status', error.message, true);
+  }
+}
+async function loadWorkspaces(preferred) {
+  spaces = (await api('workspaces')).filter(item => item.storage === 'native');
+  const existing = preferred || workspace.value || sessionStorage.getItem('nebula-settings-workspace');
+  workspace.replaceChildren(new Option(spaces.length ? '选择空间' : '还没有空间', ''));
+  for (const item of spaces) workspace.add(new Option(item.name, item.workspace_id));
+  if (spaces.some(item => item.workspace_id === existing)) workspace.value = existing;
+  else if (spaces.length === 1) workspace.value = spaces[0].workspace_id;
+  if (workspace.value) sessionStorage.setItem('nebula-settings-workspace', workspace.value);
+  await loadProjects();
+}
+async function loadDirectories() {
+  const sequence = ++directorySequence;
+  const selected = new Set(Array.from(directory.selectedOptions, option => option.value));
+  report('directories-status', '正在读取已登记目录…');
+  try {
+    const data = await api('settings-directories');
+    if (sequence !== directorySequence) return;
+    directories = data.items ?? [];
+    directory.replaceChildren(...directories.map(item => {
+      const space = spaces.find(entry => entry.workspace_id === item.workspace_id)?.name;
+      const suffix = item.workspace_id ? ' · 已绑定' + (space ? '到 ' + space : '')
+        : item.context_id ? ' · 已登记项目，待接入' : '';
+      const option = new Option(item.name + suffix, item.id);
+      option.selected = selected.has(item.id);
+      return option;
+    }));
+    const message = !data.available ? 'data-agent 项目索引暂不可用。' : !directories.length ? 'data-agent 还没有登记业务目录。' : '';
+    report('directories-status', message, !data.available);
+  } catch (error) {
+    if (sequence !== directorySequence) return;
+    directories = [];
+    directory.replaceChildren();
+    report('directories-status', error.message, true);
+  }
+  updateControls();
+}
+workspace.addEventListener('change', () => {
+  sessionStorage.setItem('nebula-settings-workspace', workspace.value);
+  loadProjects('');
+});
+directory.addEventListener('change', updateControls);
+bindProject.addEventListener('change', updateControls);
+byId('refresh-directories').addEventListener('click', loadDirectories);
+
+function setupDialog(dialog, form) {
+  const cancel = dialog.querySelector('[data-close]');
+  cancel.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('cancel', event => {
+    if (submit(form).disabled) event.preventDefault();
+  });
+  return busy => { submit(form).disabled = busy; cancel.disabled = busy; };
+}
+const workspaceDialog = byId('workspace-dialog');
+const projectDialog = byId('project-dialog');
+const busyWorkspace = setupDialog(workspaceDialog, workspaceForm);
+const busyProject = setupDialog(projectDialog, projectForm);
+function openWorkspace(item) {
+  workspaceEdit = item?.workspace_id;
+  byId('workspace-dialog-title').textContent = item ? '修改空间名称' : '新建空间';
+  byId('workspace-name').value = item?.name ?? '';
+  report('workspace-error', '');
+  workspaceDialog.showModal();
+}
+byId('new-workspace').addEventListener('click', () => openWorkspace());
+byId('rename-workspace').addEventListener('click', () => {
+  const item = spaces.find(entry => entry.workspace_id === workspace.value);
+  if (item) openWorkspace(item);
+});
+workspaceForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const name = byId('workspace-name').value.trim();
+  if (!name || submit(workspaceForm).disabled) return;
+  const editing = workspaceEdit;
+  busyWorkspace(true);
+  try {
+    const result = await api(editing ? 'settings-workspace-rename' : 'settings-workspace', {
+      body: editing ? {workspace_id:editing, name} : {name}
+    });
+    workspaceDialog.close();
+    await loadWorkspaces(result.workspace_id);
+    await loadDirectories();
+    report('workspace-status', editing ? '已修改空间名称。' : '已新建空间。');
+  } catch (error) {
+    report(workspaceDialog.open ? 'workspace-error' : 'workspace-status', error.message, true);
+  } finally { busyWorkspace(false); }
+});
+
+function syncProjectPolicy() {
+  const item = projects.find(entry => entry.project_id === projectEdit?.project_id);
+  projectAuto.textContent = item?.auto_memory ? '关闭自动记忆' : '开启自动记忆';
+}
+function openProject(item) {
+  projectEdit = {workspace_id:workspace.value, project_id:item?.project_id};
+  byId('project-dialog-title').textContent = item ? '项目设置' : '新建项目';
+  byId('project-name').value = item?.name ?? '';
+  byId('project-type').value = 'product';
+  byId('project-type-row').hidden = Boolean(item);
+  byId('project-options').hidden = !item;
+  submit(projectForm).textContent = item ? '保存名称' : '新建项目';
+  report('project-error', '');
+  report('project-auto-status', '');
+  syncProjectPolicy();
+  projectDialog.showModal();
+}
+byId('new-project').addEventListener('click', () => openProject());
+byId('edit-project').addEventListener('click', () => {
+  const item = projects.find(entry => entry.project_id === bindProject.value);
+  if (item) openProject(item);
+});
+projectForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const name = byId('project-name').value.trim();
+  if (!name || !projectEdit?.workspace_id || submit(projectForm).disabled) return;
+  const editing = projectEdit.project_id;
+  busyProject(true);
+  try {
+    const body = editing ? {...projectEdit, name} : {...projectEdit, name, project_type:byId('project-type').value};
+    const result = await api(editing ? 'settings-project-rename' : 'settings-project', {body});
+    projectDialog.close();
+    await loadProjects(result.project_id);
+    report('projects-status', editing ? '已修改项目名称。' : '已新建项目，可以继续绑定目录。');
+  } catch (error) {
+    report(projectDialog.open ? 'project-error' : 'projects-status', error.message, true);
+  } finally { busyProject(false); }
+});
+
+bindForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  const selection = {workspace_id:workspace.value, project_id:bindProject.value};
+  const selected = [...directory.selectedOptions].map(option => directories.find(item => item.id === option.value));
+  if (binding || !selection.workspace_id || !selection.project_id || !selected.length) return;
+  binding = true;
+  updateControls();
+  let count = 0;
+  const failures = [];
+  try {
+    for (const item of selected) {
+      try {
+        await api('settings-bind', {body:{...selection, directory_id:item.id}});
+        count++;
+      } catch (error) { failures.push(item.name + '：' + error.message); }
+    }
+    await Promise.all([loadDirectories(), loadProjects(selection.project_id)]);
+    report('directories-status', 'data-agent 已完成 ' + count + ' 个目录的绑定。' +
+      (failures.length ? '未完成：' + failures.join('；') : ''), Boolean(failures.length));
+  } finally { binding = false; updateControls(); }
+});
+
+projectAuto.addEventListener('click', async () => {
+  const item = projects.find(entry => entry.project_id === projectEdit?.project_id);
+  if (!item) return;
+  if (!item.auto_memory) {
+    permission = {...projectEdit};
+    byId('permission-text').textContent = '为「' + item.name +
+      '」开启后，交付核验通过的可复用口径会直接进入正式记忆，并可检索、上星图。';
+    report('permission-error', '');
+    permissionDialog.showModal();
+    return;
+  }
+  projectAuto.disabled = true;
+  try {
+    await api('settings-auto-memory', {body:{...projectEdit, enabled:false}});
+    item.auto_memory = false;
+    syncProjectPolicy();
+    report('project-auto-status', '已关闭后续自动收录。');
+  } catch (error) { report('project-auto-status', error.message, true); }
+  finally { projectAuto.disabled = false; }
+});
+byId('cancel-permission').addEventListener('click', () => permissionDialog.close());
+permissionDialog.addEventListener('cancel', event => {
+  if (submit(permissionForm).disabled) event.preventDefault();
+});
+permissionForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!permission || submit(permissionForm).disabled) return;
+  const selection = permission;
+  submit(permissionForm).disabled = true;
+  byId('cancel-permission').disabled = true;
+  try {
+    await api('settings-auto-memory', {body:{...selection, enabled:true}});
+    permissionDialog.close();
+    const item = projects.find(entry => entry.project_id === selection.project_id);
+    if (item) item.auto_memory = true;
+    syncProjectPolicy();
+    report('project-auto-status', '已开启项目自动记忆。');
+  } catch (error) { report('permission-error', error.message, true); }
+  finally { submit(permissionForm).disabled = false; byId('cancel-permission').disabled = false; }
+});
+const strengthen = byId('auto-strengthen');
+const forget = byId('auto-forget');
+let savedBehavior;
+function showBehavior(data) {
+  savedBehavior = data;
+  strengthen.checked = data.auto_strengthen;
+  forget.checked = data.auto_forget;
+}
+async function loadBehavior() {
+  try {
+    showBehavior(await api('settings-behavior'));
+    for (const control of behaviorForm.elements) control.disabled = false;
+    report('behavior-status', '');
+  } catch (error) { report('behavior-status', error.message, true); }
+}
+behaviorForm.addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!savedBehavior || submit(behaviorForm).disabled) return;
+  const body = {auto_strengthen:strengthen.checked, auto_forget:forget.checked};
+  for (const control of behaviorForm.elements) control.disabled = true;
+  try {
+    const result = await api('settings-behavior', {body});
+    showBehavior(typeof result.auto_strengthen === 'boolean' ? result : body);
+    report('behavior-status', '已保存普通记忆设置。');
+  } catch (error) {
+    showBehavior(savedBehavior);
+    report('behavior-status', error.message, true);
+  } finally { for (const control of behaviorForm.elements) control.disabled = false; }
+});
+loadWorkspaces().catch(error => report('workspace-status', error.message, true)).finally(loadDirectories);
+loadBehavior();
+</script>
+</body>
+</html>

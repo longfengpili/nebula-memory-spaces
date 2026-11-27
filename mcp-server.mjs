@@ -29,8 +29,10 @@ import path from 'node:path'
 import os from 'node:os'
 import { fileURLToPath } from 'node:url'
 import { ProjectMemory } from './lib/project-memory.mjs'
+import { createMemoryBehaviorReader } from './lib/memory-behavior-reader.mjs'
 
 const projectMemory = new ProjectMemory()
+const getMemoryBehavior = createMemoryBehaviorReader()
 const workspaceField = { type: 'string', description: '指定已登记的工作空间 ID' }
 const projectScopeFields = {
   workspace_id: workspaceField,
@@ -79,7 +81,7 @@ async function getMemory(ns, workspaceId = 'default') {
   if (!memCache.has(key)) {
     const dir = workspaceId === 'default' ? path.join(NS_ROOT, ns) : projectMemory.ordinaryDirectory(workspaceId)
     const target = workspaceId !== 'default' && ns ? path.join(dir, '__ns__', ns) : dir
-    const memory = new NebulaMemory({ dir: target, log: () => {} })
+    const memory = new NebulaMemory({ dir: target, log: () => {}, getMemoryBehavior })
     const ready = memory.init().then(() => memory).catch(error => {
       memCache.delete(key)
       throw error
@@ -189,6 +191,19 @@ const TOOLS = [
     },
   },
   {
+    name: 'restore',
+    description: '按 id 恢复一条休眠或归档记忆。已删除的记忆无法恢复。',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        id: { type: 'string', description: '记忆 id' },
+        workspace_id: workspaceField,
+        namespace: { type: 'string', description: '目标记忆库（可选）。不填=默认单库。' },
+      },
+      required: ['id'],
+    },
+  },
+  {
     name: 'compact',
     description: '手动压缩记忆库文件：清理追加历史，磁盘显著变小、下次启动明显变快。实例保持可用，不影响读写。可选 namespace。',
     inputSchema: {
@@ -237,6 +252,10 @@ async function callTool(name, args, defaultMem) {
       const r = await mem.forget(String(args.id || ''))
       return { content: [{ type: 'text', text: JSON.stringify(r) }] }
     }
+    case 'restore': {
+      const r = await mem.restore(String(args.id || ''))
+      return { content: [{ type: 'text', text: JSON.stringify(r) }] }
+    }
     case 'compact': {
       const r = await mem.compact()
       const summary = {
@@ -272,7 +291,7 @@ async function main() {
   }
 
   // 默认单库实例（不传 namespace 时用），保持与旧版完全一致的行为。
-  const defaultMem = new NebulaMemory({ dir: DATA_DIR, log: () => {} })
+  const defaultMem = new NebulaMemory({ dir: DATA_DIR, log: () => {}, getMemoryBehavior })
   await defaultMem.init()
 
   readStdinLines(async (line) => {

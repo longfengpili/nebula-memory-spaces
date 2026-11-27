@@ -3,18 +3,24 @@
 记忆星域以 [Nebula Memory](https://github.com/yb-zhai/agent-memory) 的提交
 [`25adc44`](https://github.com/yb-zhai/agent-memory/commit/25adc44cb9926f1931822b3c7d868072d3c0bf60) 为基线。
 原星云面板、普通记忆四臂、MCP 工具、HTTP、Node.js 库、DSH 插件和可选 Hindsight 可照常使用。
-首页星图将普通记忆和本机各工作空间的已确认项目、公司和个人记忆一起展示。
+首页星图将普通记忆和本机各工作空间的已确认项目、空间共用和个人记忆一起展示。
 点击业务节点查看归属、确认依据和原文。普通记忆超过图谱容量时继续抽样，正式业务记忆全部加入；
 待确认候选留在收件箱。星图只读，项目检索仍按项目绑定和现有可见范围执行。
 
-「记忆总览」位于 `/memories`。个人记忆位于中心，公司工作空间形成星系，项目形成星云。
+「记忆总览」位于 `/memories`。个人记忆位于中心，空间形成星系，项目形成星云。
 此处展示本机普通库及已确认业务记忆，每条一个点。悬停可见标题和归属，点击打开正文弹窗。
 搜索匹配标题、工作空间和项目名称。
 正式业务可使用星云原生存储。旧 data-agent Markdown 接入方式继续兼容历史空间。
 
 ## 从空库使用星云原生业务记忆
 
-用独立工作空间启用原生存储：
+在「设置 → 记忆管理」（`/memory-settings`）的新建弹窗里登记空间、产品或场景。
+空间和项目可修改显示名称。在「绑定业务目录」选中一个或多个 data-agent 已登记目录，由 data-agent
+将它们分别绑定到上方选中的同一项目，并保存各自的上下文。未配置本机接入入口时，
+启动星云前设置一次 `NEBULA_DATA_AGENT_ROOT` 为 data-agent 工程绝对路径，并使用可在当前环境运行的 Python。
+此后从页面接入时只选择目录、空间与项目。
+
+也可以用命令创建原生空间：
 
 ```powershell
 node scripts/project-memory.mjs create --native --workspace studio-a --name "公司 A"
@@ -25,11 +31,17 @@ node scripts/project-memory.mjs create --native --workspace studio-a --name "公
 `NEBULA_SPACES_DIR/business-memory`。获准跨公司保留的个人方法另存 `NEBULA_SPACES_DIR/native-personal`，
 只含提炼后的可携带内容。新空间从空库启用。正式业务记忆不会参与普通记忆的自动强化或遗忘。
 
-在 data-agent 执行 `tools/knowledge_memory_capture.py authorize` 授权一次。分析正常交付后用
-`tools/knowledge_memory_capture.py delivered` 将有证据的候选提交到星云。打开 `/projects`，选择工作
-空间和项目，在「待确认记忆」确认，随后即可检索并打开原文。公司和个人升级可用 data-agent 的
-`tools/nebula_memory.py workflow` 提交固定候选和审核、确认依据。每个原生存储目录使用一个星云服务进程负责写入。本机接口依赖本机账号和操作者的信任边界。交付证据
-由 data-agent 收尾工具核对，审核记录由实际独立 Reviewer 提交。
+在「项目设置」开启自动记忆并确认一次授权，或在 data-agent 执行
+`tools/knowledge_memory_capture.py authorize`。data-agent 在分析交付收尾时从已保存的任务证据提取可复用口径，
+使用 `tools/knowledge_memory_capture.py delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
+条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选仍可在项目页处理。
+
+空间共用候选由 data-agent 通过 `tools/nebula_memory.py workflow` 提出并记录独立审核，
+审核通过后由用户在项目页确认发布。个人升级仍通过 data-agent 工作流提交确认依据。
+普通记忆的自动强化和自动遗忘在「全局行为」标签页保存，独立于项目正式记忆。
+
+每个原生存储目录使用一个星云服务进程负责写入。本机接口依赖本机账号和操作者的信任边界。
+交付证据由 data-agent 收尾工具核对，审核记录由实际独立 Reviewer 提交。
 
 原生工作空间仍支持下文的项目画像、版本和别名标记。项目、场景和公司共享检索受当前绑定约束，
 可携带的个人方法在主动勾选时参与检索。
@@ -65,7 +77,7 @@ python -X utf8 tools/nebula_memory.py connect --workspace studio-a --nebula-root
 
 ## 项目画像、检索和来源
 
-data-agent 继续负责候选、用户确认和发布。明确确认某条长期背景及其适用范围后，
+data-agent 负责交付证据核对和发起空间共用候选。明确确认某条长期背景及其适用范围后，
 可在记忆星域中将其标为画像，正式 Markdown 原文继续由 data-agent 管理。
 
 ```powershell
@@ -93,10 +105,10 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/nebula_memory.py profile` 或 `search`。打开命中的原文核对适用范围和实际数据来源。
 共享 Wiki、未确认草稿和编纂材料仍走 data-agent 原来的入口。
 
-## 公司共用与个人经验
+## 空间共用与个人经验
 
 产品和场景是同级项目，由 data-agent 管理类型、关系、审批和升级。被批准的关联场景页可供当前产品上下文检索。
-公司共用知识只对声明的公司与项目可见。个人经验在项目页勾选后加入结果。
+空间共用知识只对登记空间中指定的项目可见。个人经验在项目页勾选后加入结果。
 记忆星域的项目页标明每条结果的层级与待复核状态。
 
 CLI 可在原查询命令后加 `--layered`，需要个人方法时再加 `--include-personal`。

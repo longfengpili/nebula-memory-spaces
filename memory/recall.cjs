@@ -181,6 +181,7 @@ function ensureTset(entry) {
 function runRecall(mem, query, options = {}) {
   const t0 = Date.now();
   const now = num(options.now, Date.now());
+  const agingNow = num(options.agingNow, now);
   const q = query == null ? '' : String(query);
   const topK = clamp(Math.floor(num(options.topK, 8)), 1, 30);
   const opts = {
@@ -276,7 +277,7 @@ function runRecall(mem, query, options = {}) {
   const actPool = [];
   for (const node of mem.nodes.values()) {
     if (!eligible(node, opts)) continue;
-    const act = num(node.importance, 0.5) * dyn.retention(node, now);
+    const act = num(node.importance, 0.5) * dyn.retention(node, agingNow);
     if (act > 0) actPool.push({ id: node.id, act });
   }
   actPool.sort((a, b) => b.act - a.act || a.id.localeCompare(b.id));
@@ -345,7 +346,7 @@ function runRecall(mem, query, options = {}) {
   for (const e of entries) {
     e.lexNorm = maxLex > 0 ? clamp01(e.lex / maxLex) : 0;
     e.actNorm = maxAct > 0 ? clamp01(e.actRaw / maxAct) : 0;
-    e.recency = dyn.retention(e.node, now);
+    e.recency = dyn.retention(e.node, agingNow);
     e.base =
       RECALL_WEIGHTS.lexical * e.lexNorm +
       RECALL_WEIGHTS.activation * e.actNorm +

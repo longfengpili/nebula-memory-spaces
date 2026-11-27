@@ -139,18 +139,18 @@ function isValidEdgeKind(kind) {
  *
  * @param {any} mem NebulaMemory 实例
  * @param {any} node 内部节点（有 stability / lastAccessAt / access 字段）
- * @param {{now?:number, act?:number, persist?:boolean}} [opts]
+ * @param {{now?:number, agingNow?:number, wakeDormant?:boolean, act?:number, persist?:boolean}} [opts]
  * @returns {{retention:number, stability:number}}
  */
 function touchNode(mem, node, opts = {}) {
   if (!node) return { retention: 0, stability: 1 };
   const now = num(opts.now, Date.now());
-  const r = retention(node, now);
+  const r = retention(node, num(opts.agingNow, now));
   const s = stabilityOf(node);
   node.stability = round(clamp(s * (1 + 1.5 * (1 - r)), 0.05, 3650), 4);
   node.lastAccessAt = now;
   node.access = num(node.access, 0) + 1;
-  node.dormant = false;
+  if (opts.wakeDormant !== false) node.dormant = false;
   if (opts.act != null) {
     node.act = clamp01(opts.act);
     node.actAt = now;

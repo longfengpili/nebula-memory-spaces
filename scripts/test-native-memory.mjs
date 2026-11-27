@@ -32,6 +32,9 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   fs.writeFileSync(path.join(platform, 'project-index.json'), JSON.stringify({ schema_version: 1, projects }))
   projects.forEach(({ work_directory }) => service.registerDataAgent({ data_agent_root: platform, work_directory }))
   const [scope, other, secondContext] = scopes
+  service.management.renameProject({ workspace_id: 'alpha', project_id: scope.project_id, name: '产品显示名' })
+  assert.ok(service.projects('alpha').every(row => row.name === '产品显示名'))
+  assert.deepEqual(service.management.projects('alpha').items[0].context_ids, ['C001', 'C002'])
   const item = {
     project_id: scope.project_id, context_id: scope.context_id, task_id: 'delivery',
     concept_key: 'test-funnel', scope: '测试项目', definition: '关卡漏斗统计首次到达',
@@ -42,13 +45,15 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   const query = { ...scope, query: '关卡漏斗', layered: true, include_personal: true }
   assert.throws(() => execute('capture', { items: [item] }), /授权/)
   execute('authorize', { authorization_ref: '测试授权' })
-  assert.equal(execute('capture', { items: [item] }).added, 1)
-  assert.equal(execute('capture', { items: [item] }).added, 0)
+  assert.deepEqual(execute('capture', { items: [item] }), { added: 1, existing: 0, published: 1 })
+  assert.deepEqual(execute('capture', { items: [item] }), { added: 0, existing: 1, published: 1 })
   assert.throws(() => execute('capture', { items: [{ ...item, definition: '变更' }] }), /冲突/)
-  const [candidate] = execute('candidates', {}).items
-  assert.equal(service.search(query).hits.length, 0)
-  execute('confirm', { id: candidate.id, title: '测试关卡漏斗', confirmation_ref: '测试确认' })
-  assert.deepEqual(service.search(query).hits.map(hit => hit.level), ['project'])
+  assert.deepEqual(execute('candidates', {}).items, [])
+  const [candidate] = execute('history', {}).items
+  assert.equal(candidate.status, 'confirmed')
+  assert.equal(candidate.publication_mode, 'automatic_delivery')
+  assert.deepEqual(service.search(query).hits.map(hit => hit.review_status), ['self_checked'])
+  assert.ok(service.diagram().nodes.some(node => node.business?.path === 'native/' + candidate.id))
   const company = execute('propose', {
     level: 'company', sources: [candidate.id], authority_ref: '公司权威口径记录',
     title: '公司关卡漏斗', definition: '关卡漏斗统计首次到达', scope: '公司项目',
@@ -73,11 +78,8 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   const foreign = (action, args) => service.workflow(action, { ...other, ...args })
   foreign('authorize', { authorization_ref: '隔离公司测试授权' })
   foreign('capture', { items: [
-    { ...item, project_id: other.project_id, task_id: 'foreign' },
-    { ...item, project_id: other.project_id, task_id: 'pending' }
+    { ...item, project_id: other.project_id, task_id: 'foreign', concept_key: 'another-project' }
   ] })
-  const [foreignCandidate] = foreign('candidates', {}).items
-  foreign('confirm', { id: foreignCandidate.id, title: '另一个公司项目', confirmation_ref: '测试确认' })
   const ordinary = path.join(service.root, 'ordinary', 'beta', '__ns__', 'notes')
   fs.mkdirSync(ordinary, { recursive: true })
   fs.writeFileSync(path.join(ordinary, 'nodes.jsonl'), [
@@ -105,7 +107,7 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   assert.equal(catalog.items.length, 9)
   const mainItem = catalog.items.find(item => item.title === '主库完整正文 2')
   assert.equal(reopened.catalogSource(config, mainItem.id).text, '主库完整正文 2')
-  const projectItem = catalog.items.find(item => item.title === '另一个公司项目')
+  const projectItem = catalog.items.find(item => item.title === 'another-project')
   assert.equal(projectItem.project_name, path.basename(projects[1].work_directory))
   assert.match(reopened.catalogSource(config, projectItem.id).text, /关卡漏斗统计首次到达/)
   assert.throws(() => reopened.catalogSource(config, '../nodes.jsonl'), /找不到/)
@@ -130,8 +132,7 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   const inSecondContext = (action, args) => service.workflow(action, { ...secondContext, ...args })
   assert.deepEqual(reopened.search({ ...query, ...secondContext, include_personal: false }).hits.map(hit => hit.level), ['company'])
   inSecondContext('capture', { items: [{ ...item, context_id: secondContext.context_id }] })
-  const [secondCandidate] = inSecondContext('candidates', {}).items
-  inSecondContext('confirm', { id: secondCandidate.id, title: '第二个上下文', confirmation_ref: '确认' })
+  const [secondCandidate] = inSecondContext('history', {}).items
   draftFromSecondContext.sources.push(secondCandidate.id)
   const future = inSecondContext('propose', draftFromSecondContext)
   inSecondContext('review', { id: future.id, reviewer: 'reviewer', decision: 'PASS', evidence_ref: '核对' })
@@ -145,4 +146,40 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   assert.deepEqual(after.hits.map(hit => hit.level), ['project'])
   assert.equal(after.review_required[0].path, 'native/' + company.id)
   assert.equal(fs.existsSync(path.join(platform, 'knowledge')), false)
+})
+
+test('memory management creates spaces and unbound projects and persists policies', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-settings-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const service = new ProjectMemory(root)
+  const space = service.management.createWorkspace({ name: '测试公司' })
+  assert.equal(service.management.createWorkspace({ name: '测试公司' }).workspace_id, space.workspace_id)
+  const workspace_id = space.workspace_id
+  const project = service.management.createProject({ workspace_id, name: '未接入的产品', project_type: 'product' })
+  assert.deepEqual(service.management.projects(workspace_id).items, [{ ...project, contexts: 0, context_ids: [], auto_memory: false }])
+  assert.deepEqual(service.projects(workspace_id), [])
+  const renamedSpace = service.management.renameWorkspace({ workspace_id, name: '重命名后的空间' })
+  assert.equal(renamedSpace.workspace_id, workspace_id)
+  assert.equal(service.workspace(workspace_id).name, '重命名后的空间')
+  service.management.createWorkspace({ name: '另一个空间' })
+  assert.throws(() => service.management.renameWorkspace({ workspace_id, name: '另一个空间' }), /已被使用/)
+  const renamedProject = service.management.renameProject({
+    workspace_id, project_id: project.project_id, name: '重命名后的产品'
+  })
+  assert.equal(renamedProject.project_id, project.project_id)
+  assert.equal(service.management.projects(workspace_id).items[0].name, '重命名后的产品')
+  const values = { workspace_id, project_id: project.project_id }
+  assert.equal(service.management.setAutomatic({ ...values, enabled: true }).enabled, true)
+  assert.equal(service.management.projects(workspace_id).items[0].auto_memory, true)
+  assert.equal(service.management.setAutomatic({ ...values, enabled: false }).enabled, false)
+  assert.throws(() => service.management.setAutomatic({ ...values, project_id: 'P8888', enabled: true }), /当前空间/)
+  assert.throws(() => service.management.createProject({ workspace_id, name: '重命名后的产品', project_type: 'scene' }), /类型/)
+  assert.deepEqual(service.management.behavior(), { auto_strengthen: true, auto_forget: true })
+  service.management.setBehavior({ auto_strengthen: true, auto_forget: false })
+  const prefs = path.join(root, 'settings', 'memory-behavior.json')
+  const paused = JSON.parse(fs.readFileSync(prefs, 'utf8')).auto_forget_paused_at
+  assert.ok(Number.isFinite(paused))
+  service.management.setBehavior({ auto_strengthen: false, auto_forget: false })
+  assert.equal(JSON.parse(fs.readFileSync(prefs, 'utf8')).auto_forget_paused_at, paused)
+  assert.deepEqual(new ProjectMemory(root).management.behavior(), { auto_strengthen: false, auto_forget: false })
 })

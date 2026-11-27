@@ -538,7 +538,7 @@ class NebulaMemory {
   }
 
   /**
-   * @param {{dir: string, log?: Function|Object, options?: Object, weights?: Object}} options
+   * @param {{dir: string, log?: Function|Object, options?: Object, weights?: Object, getMemoryBehavior?: Function}} options
    */
   constructor(options = {}) {
     if (!options || !options.dir) throw new TypeError('memory: new NebulaMemory({ dir }) 缺少 dir');
@@ -555,6 +555,7 @@ class NebulaMemory {
     }
     this.weights = { ...DEFAULT_WEIGHTS, ...(options.weights || {}) };
     this._logger = options.log || null;
+    this._getMemoryBehavior = typeof options.getMemoryBehavior === 'function' ? options.getMemoryBehavior : null;
 
     /** @type {Map<string, any>} 存活节点 */
     this.nodes = new Map();
@@ -885,6 +886,37 @@ class NebulaMemory {
     return { ok: true, id: key };
   }
 
+  /** 恢复休眠或归档记录，手动删除的记录不参与恢复。 */
+  async restore(id) {
+    this._assertReady();
+    const key = String(id == null ? '' : id);
+    const node = this.nodes.get(key);
+    if (!node) return { ok: false, error: 'not_found', id: key };
+    if (!node.dormant && !node.archived) return { ok: true, id: key, changed: false };
+
+    // 手动恢复重置闲置起点，避免下一次维护立刻重新归档。
+    const restored = { ...node, dormant: false, archived: false, archivedAt: 0, lastAccessAt: Date.now() };
+    this._appendNode(restored);
+    Object.assign(node, restored);
+    this._pending.delete(key);
+    this.version++;
+    this._indexDirty = true;
+    this._maybeFlushIndex();
+    this._log('info', `restore ${key}`);
+    return { ok: true, id: key, changed: true };
+  }
+
+  _memoryBehavior(now) {
+    const settings = this._getMemoryBehavior?.();
+    const autoForget = settings?.auto_forget !== false;
+    return {
+      autoStrengthen: settings?.auto_strengthen !== false,
+      autoForget,
+      agingNow: !autoForget && Number.isFinite(settings?.auto_forget_paused_at)
+        ? Math.min(now, settings.auto_forget_paused_at) : now,
+    };
+  }
+
   // -- 检索 -----------------------------------------------------------------
 
   /**
@@ -896,6 +928,7 @@ class NebulaMemory {
    */
   async recall(query, options = {}) {
     this._assertReady();
+    const { autoStrengthen, autoForget, agingNow } = this._memoryBehavior(Date.now());
     // 2026-11-23：加错别字纠正 + 同义词 + 画像反哺扩展。
     // 注意：recall() 与 recallFragments()/runRecall() 是两条独立路径，
     // 扩展必须在这里也算一遍，否则 MCP/API 侧（走 recall）享受不到。
@@ -946,7 +979,7 @@ class NebulaMemory {
       const lexical = this._tfidfCosine(node._tf, qv);
       if (lexical <= 0) continue;
 
-      const ageDays = Math.max(0, (now - num(node.lastAccessAt, node.ts)) / DAY_MS);
+      const ageDays = Math.max(0, (agingNow - num(node.lastAccessAt, node.ts)) / DAY_MS);
       // importance 满值（≥1.0）= 置顶/永久事实，decay 恒为 1，不受时间衰减（与 dynamics.retention 同口径）
       const decay = clamp01(node.importance) >= 1 ? 1 : Math.exp((-w.decay * ageDays) / halfLife);
       const impFactor = 0.5 + w.importance * clamp01(node.importance);
@@ -984,10 +1017,10 @@ class NebulaMemory {
     const hits = scored.slice(0, limit);
 
     // 命中的记忆算一次「访问」：走 FSRS（稳定性增长、act 写回、清 dormant）
-    if (options.trackAccess !== false && hits.length) {
+    if (autoStrengthen && options.trackAccess !== false && hits.length) {
       for (const hit of hits) {
         const node = this.nodes.get(hit.id);
-        if (node) dynamics.touchNode(this, node, { now, act: clamp01(hit.score) });
+        if (node) dynamics.touchNode(this, node, { now, agingNow, wakeDormant: autoForget, act: clamp01(hit.score) });
       }
     }
     return hits;
@@ -1001,6 +1034,7 @@ class NebulaMemory {
     this._assertReady();
     const t0 = Date.now();
     const now = Date.now();
+    const { autoForget } = this._memoryBehavior(now);
     const maxPairs = Math.max(100, Math.floor(num(this.opts.consolidateMaxPairs, 20000)));
     const threshold = num(this.opts.consolidateThreshold, 0.85);
 
@@ -1139,7 +1173,7 @@ class NebulaMemory {
     const changed = new Set();
     const decayHalfLife = Math.max(1, num(this.opts.decayHalfLifeDays, 90));
     const dormantDays = Math.max(1, num(this.opts.dormantDays, 60));
-    for (const n of this.nodes.values()) {
+    for (const n of autoForget ? this.nodes.values() : []) {
       const idleDays = Math.max(0, (now - num(n.lastAccessAt, n.ts)) / DAY_MS);
       // importance 满值（≥1.0）= 置顶/永久事实，跳过 importance 衰减（否则 pin 会被 consolidate 慢慢压下去）
       if (idleDays >= 0.5 && clamp01(n.importance) < 1) {
@@ -1338,11 +1372,13 @@ class NebulaMemory {
     const budgetChars = clamp(Math.floor(num(options.budgetChars, this.opts.budgetChars)), 200, 4000);
     const includeArchived = options.includeArchived === true;
     const includeDormant = options.includeDormant === true || includeArchived;
-    const trackAccess = options.trackAccess !== false;
+    const { autoStrengthen, autoForget, agingNow } = this._memoryBehavior(now);
+    const trackAccess = autoStrengthen && options.trackAccess !== false;
     const t0 = Date.now();
 
     const recalled = recallArms.runRecall(this, query, {
       now,
+      agingNow,
       topK,
       includeArchived,
       includeDormant,
@@ -1354,7 +1390,7 @@ class NebulaMemory {
     if (trackAccess) {
       for (const p of recalled.picked) {
         const node = this.nodes.get(p.id);
-        if (node) dynamics.touchNode(this, node, { now, act: clamp01(p.actNorm) });
+        if (node) dynamics.touchNode(this, node, { now, agingNow, wakeDormant: autoForget, act: clamp01(p.actNorm) });
       }
       const acts = new Map();
       for (const p of recalled.picked) acts.set(p.id, clamp01(p.actNorm));
@@ -1510,7 +1546,9 @@ class NebulaMemory {
     const acts = new Map();
     acts.set(event.id, 0.8);
     for (const f of fragments) acts.set(f.id, clamp01(f.importance));
-    const hebbian = dynamics.applyHebbian(this, acts, { now, source: 'observe' });
+    const hebbian = this._memoryBehavior(now).autoStrengthen
+      ? dynamics.applyHebbian(this, acts, { now, source: 'observe' })
+      : { created: 0, reinforced: 0, pairs: 0 };
 
     this._flushPending();
     let consolidated = null;
@@ -1558,7 +1596,9 @@ class NebulaMemory {
     const now = Number.isFinite(options.now) ? Number(options.now) : Date.now();
     const dryRun = options.dryRun === true;
 
-    const forget = dynamics.forgetPass(this, { now, dryRun });
+    const forget = this._memoryBehavior(now).autoForget
+      ? dynamics.forgetPass(this, { now, dryRun })
+      : { archived: 0, edgesDecayed: 0, edgesRemoved: 0, hebbianPruned: 0, scanned: 0 };
     let summary = null;
     let consolidated = null;
     if (!dryRun) {
@@ -2251,7 +2291,9 @@ class NebulaMemory {
 
   /** 兼容旧接口：访问记账现在统一走 FSRS（dynamics.touchNode）。 */
   _touch(node) {
-    dynamics.touchNode(this, node, { act: 0 });
+    const now = Date.now();
+    const { autoStrengthen, autoForget, agingNow } = this._memoryBehavior(now);
+    if (autoStrengthen) dynamics.touchNode(this, node, { now, agingNow, wakeDormant: autoForget, act: 0 });
   }
 
   // -------------------------------------------------------------------------

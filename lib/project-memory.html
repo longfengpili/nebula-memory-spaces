@@ -34,7 +34,7 @@ dialog::backdrop { background: #070b13bb; }
 </head>
 <body>
 <main>
-<header><div><h1>项目记忆</h1><p class="muted">记忆星域 · Nebula Memory Spaces</p></div><nav aria-label="页面导航"><a href="#connections">设置</a> · <a href="/">返回记忆星云</a></nav></header>
+<header><div><h1>项目记忆</h1><p class="muted">记忆星域 · Nebula Memory Spaces</p></div><nav aria-label="页面导航"><a href="/memory-settings">设置</a> · <a href="/">返回记忆星云</a></nav></header>
 <fieldset><legend>检索范围</legend>
 <label>工作空间<select id="workspace"><option value="">选择工作空间</option></select></label>
 <label>项目与上下文<select id="context" disabled><option value="">选择项目与上下文</option></select></label>
@@ -48,19 +48,19 @@ dialog::backdrop { background: #070b13bb; }
 <label>检索范围<span><input id="personal" type="checkbox"> 包含个人方法</span></label><button id="submit" type="submit">搜索</button></form>
 <div id="results" aria-live="polite"></div></section>
 <section id="connections" aria-labelledby="connection-title">
-<h2 id="connection-title">项目接入设置</h2>
-<p class="muted">请在 data-agent 侧发起绑定。这里显示所选工作空间的接入状态。</p>
+<h2 id="connection-title">项目接入状态</h2>
+<p class="muted">这里显示所选工作空间的接入状态。进入设置可绑定业务目录。</p>
 <button type="button" id="refresh-connections" disabled>刷新接入状态</button>
 <div id="connection-list" aria-live="polite"><p class="muted">请选择工作空间。</p></div>
 </section>
 <dialog id="confirm-candidate"><form id="confirm-form">
-<h2>确认长期收录</h2><p id="confirmation-context"></p>
-<label>记忆标题<input id="candidate-title" required maxlength="160"></label>
+<h2 id="confirmation-heading">确认长期收录</h2><p id="confirmation-context"></p>
+<label id="candidate-title-label">记忆标题<input id="candidate-title" required maxlength="160"></label>
 <button type="submit" id="confirm-submit">确认收录</button>
 <button type="button" id="confirm-cancel">取消</button>
 <p id="confirmation-error" class="warning" role="status"></p>
 </form></dialog>
-<dialog id="source"><form method="dialog"><button>关闭原文</button></form><pre id="source-text"></pre></dialog>
+<dialog id="source"><form method="dialog"><button>关闭原文</button></form><p class="muted" id="source-review"></p><pre id="source-text"></pre></dialog>
 </main>
 <script>
 const byId = id => document.getElementById(id)
@@ -99,6 +99,13 @@ async function write(operation, data) {
   if (!reply.ok) throw new Error(response.error)
   return response.result
 }
+const reviewLabels = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }
+function publicationDetails(entry) {
+  return [
+    entry.publication_mode === 'automatic_delivery' ? '交付核验后自动收录' : '',
+    reviewLabels[entry.review_status]
+  ].filter(Boolean).join(' · ')
+}
 async function loadInbox() {
   const before = generation
   const sequence = ++inboxSequence
@@ -108,21 +115,34 @@ async function loadInbox() {
     const { result } = await api('candidates', selected)
     if (before !== generation || sequence !== inboxSequence) return
     inbox.replaceChildren()
-    const labels = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }
-    const pending = result.items.filter(item => item.level === 'project')
-    if (!pending.length) inbox.append(text('p', '当前上下文没有待确认的项目候选。', 'muted'))
+    const pending = result.items.filter(item => item.level === 'project' || item.level === 'company')
+    if (!pending.length) inbox.append(text('p', '当前上下文没有待确认的记忆。', 'muted'))
     for (const item of pending) {
+      const company = item.level === 'company'
+      const latest = item.reviews?.at(-1)
       const card = document.createElement('article')
-      card.append(text('h3', item.concept_key), text('p', item.definition),
-        text('p', '适用范围：' + item.scope, 'muted'),
-        text('p', '任务：' + item.task_id + ' · ' + labels[item.review_status], 'muted'),
-        text('p', '依据：' + [...new Set([item.review_ref, ...item.evidence_refs])].join(' · '), 'muted'))
-      const button = text('button', '确认长期收录')
+      card.append(text('h3', item.title || item.concept_key), text('p', item.definition),
+        text('p', '适用范围：' + item.scope, 'muted'))
+      if (company) {
+        const progress = latest ? latest.decision === 'PASS' ? '独立审核通过' : '独立审核未通过' : '等待独立审核'
+        card.append(text('p', ['空间共用候选', progress, latest?.evidence_ref].filter(Boolean).join(' · '), 'muted'))
+      } else {
+        card.append(text('p', ['任务：' + item.task_id, reviewLabels[item.review_status]].filter(Boolean).join(' · '), 'muted'),
+          text('p', '依据：' + [...new Set([item.review_ref, ...item.evidence_refs])].join(' · '), 'muted'))
+      }
+      const label = company ? '确认发布' : '确认长期收录'
+      const button = text('button', label)
       button.type = 'button'
+      button.disabled = company && latest?.decision !== 'PASS'
       button.addEventListener('click', () => {
-        pendingConfirmation = { selected, id: item.id, before }
-        byId('candidate-title').value = item.concept_key
-        byId('confirmation-context').textContent = item.scope + ' · ' + item.definition
+        pendingConfirmation = { selected, id: item.id, before, company }
+        byId('confirmation-heading').textContent = company ? '确认发布空间共用记忆' : label
+        byId('candidate-title-label').hidden = company
+        byId('candidate-title').disabled = company
+        byId('candidate-title').value = item.title || item.concept_key
+        byId('confirm-submit').textContent = company ? label : '确认收录'
+        byId('confirmation-context').textContent =
+          (company ? item.title + ' · ' : '') + item.scope + ' · ' + item.definition
         byId('confirmation-error').textContent = ''
         confirmDialog.showModal()
       })
@@ -137,17 +157,18 @@ byId('refresh-inbox').addEventListener('click', loadInbox)
 byId('confirm-cancel').addEventListener('click', () => confirmDialog.close())
 byId('confirm-form').addEventListener('submit', async event => {
   event.preventDefault()
-  const { selected, id, before } = pendingConfirmation
+  const { selected, id, before, company } = pendingConfirmation
   const submit = byId('confirm-submit')
   submit.disabled = true
   try {
-    await write('confirm', {
-      ...selected, id, title: byId('candidate-title').value,
-      confirmation_ref: '用户在星云项目记忆页面确认长期收录'
+    await write(company ? 'promote' : 'confirm', {
+      ...selected, id,
+      ...(company ? { confirmation_ref: '用户在星云项目记忆页面确认发布空间共用记忆' }
+        : { title: byId('candidate-title').value, confirmation_ref: '用户在星云项目记忆页面确认长期收录' })
     })
     if (before !== generation) return
     confirmDialog.close()
-    report('已收录，可按关键词检索。')
+    report(company ? '已发布空间共用记忆。' : '已收录，可按关键词检索。')
     await loadInbox()
   } catch (error) {
     if (before === generation) byId('confirmation-error').textContent = error.message
@@ -157,8 +178,10 @@ function record(container, entry, selected) {
   const node = document.createElement('article')
   const evidence = [...entry.source_ids, ...entry.evidence_refs, entry.confirmation_ref].filter(Boolean).join(' · ')
   node.append(text('h3', entry.title), text('p', entry.definition), text('p', '适用范围：' + entry.scope, 'muted'))
-  const levelLabels = { project: '当前项目', linked_scene: '关联场景', company: '公司共用', personal: '个人方法' }
+  const levelLabels = { project: '当前项目', linked_scene: '关联场景', company: '空间共用', personal: '个人方法' }
   if (entry.level) node.append(text('p', '归属：' + levelLabels[entry.level], 'muted'))
+  const status = publicationDetails(entry)
+  if (status) node.append(text('p', status, 'muted'))
   if (entry.reason) node.append(text('p', '命中原因：' + entry.reason, 'muted'))
   if (entry.versions.length) node.append(text('p', '适用版本：' + entry.versions.join('、'), 'muted'))
   if (evidence.trim()) node.append(text('p', '依据：' + evidence, 'muted'))
@@ -169,6 +192,8 @@ function record(container, entry, selected) {
     try {
       const data = await api('source', { ...selected, path: entry.path, layered: true, include_personal: entry.level === 'personal' })
       if (before !== generation) return
+      byId('source-review').textContent = status
+      byId('source-review').hidden = !status
       byId('source-text').textContent = data.text
       byId('source').showModal()
     } catch (error) { if (before === generation) report(error.message) }
