@@ -417,7 +417,7 @@ function renderArchiveFiles(target, data, fallbackId) {
   const id = data.archive_id ?? fallbackId;
   if (!id || !data.files?.length) return;
   const heading = document.createElement('h3');
-  heading.textContent = '已保存的原始文件';
+  heading.textContent = data.source_kind === 'chat_summary' ? '原始对话与截图（下载）' : '已保存的原始文件';
   const list = document.createElement('ul');
   for (const file of data.files) {
     const row = document.createElement('li');
@@ -556,7 +556,8 @@ async function renderRelations(item, controller) {
 }
 
 function describeItem(item) {
-  return [...new Set([tones[item.level][0], item.workspace, item.project_name].filter(Boolean))].join(' · ');
+  const level = item.source_kind === 'chat_summary' ? '聊天总结' : tones[item.level][0];
+  return [...new Set([level, item.workspace, item.project_name].filter(Boolean))].join(' · ');
 }
 
 function hideTip() {

@@ -24,3 +24,26 @@ test('原件归档保留原字节，重试幂等，同版本内容冲突时保�
   assert.throws(() => archive.save({ ...request, id:'../elsewhere' }))
   assert.equal(archive.entries()[0].id, id)
 })
+
+test('聊天总结用于阅读和检索，逐字原件保留独立下载', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-chat-summary-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const input = path.join(root, '对话.md')
+  const original = '# 对话\n\n## 用户 · 2026-11-26T10:00:00Z\n\n私有逐字问题\n\n## 助手 · 2026-11-26T10:01:00Z\n\n答复\n'
+  const summary = '# 对话总结\n\n确认使用项目画像来保存长期业务背景。'
+  fs.writeFileSync(input, original)
+  const archive = new SourceArchive(root)
+  const request = { id:'S000002', version:'v001', title:'工作记录', files:[{ source:input, name:'对话.md' }] }
+  const id = 'source-archive:S000002:v001'
+  assert.throws(() => archive.save(request), /聊天总结/)
+  archive.save({ ...request, chatSummary:summary })
+  assert.equal(archive.document(id).text, summary)
+  assert.equal(archive.entries()[0].source_kind, 'chat_summary')
+  assert.equal(fs.readFileSync(archive.file(id, '0').path, 'utf8'), original)
+  assert.equal(archive.recall('项目画像', 5).hits[0]?.id, id)
+  assert.equal(archive.recall('私有逐字问题', 5).hits.length, 0)
+  const revised = '# 决策摘要\n\n使用四路召回。'
+  archive.setChatSummary(id, revised)
+  assert.equal(archive.document(id).text, revised)
+  assert.equal(fs.readFileSync(archive.file(id, '0').path, 'utf8'), original)
+})

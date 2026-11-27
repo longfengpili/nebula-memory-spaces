@@ -87,6 +87,11 @@ python -X utf8 tools/nebula_setup.py bind --workspace studio-a --project-id P000
 授权的业务交付自动入库前，也会保存候选所引用、核验通过的任务文件。
 原件保存在数据根目录的 `source-archive/`，登记记录包含逐文件 SHA-256。
 在记忆总览用「全部记忆」搜索资料标题，打开「资料原件」结果后可下载各文件。
+聊天导入时先整理结论、决策和可复用规则到 Markdown 总结，再把总结和逐字原件一起登记。
+用 data-agent 的 `normalize_raw_inbox.py --chat-summary <总结.md> --file <对话.md>`（截图可用额外
+`--file` 指定），或给星云的 `scripts/source-archive.mjs` 原件登记命令传 `--chat-summary <总结.md>`。
+对已有来源，用星云命令传 `--source-id`、`--version` 和 `--chat-summary` 即可更新总结。
+星云在详情、检索和内容关联中使用总结，逐字对话和截图保存在原件下载区。
 正式业务搜索仍按项目范围读取口径，原文弹窗可打开与该次交付关联的原件。
 
 ## 项目画像、检索和来源
