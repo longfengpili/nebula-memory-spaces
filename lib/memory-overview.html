@@ -157,7 +157,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 <main>
 <form id="search-form">
   <label class="query">搜索记忆<input id="query" type="search" placeholder="例如：关卡漏斗" maxlength="2000" required></label>
-  <label>检索范围<select id="workspace"><option value="">全部记忆</option></select></label>
+  <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人知识</option></select></label>
   <label id="project-setting" hidden>项目<select id="project" disabled><option value="">选择项目</option></select></label>
   <button type="submit" id="search-submit" disabled>搜索</button>
   <div id="scope-options" hidden>
@@ -213,7 +213,8 @@ const nodeTip = byId('node-tip');
 const theme = getComputedStyle(document.documentElement);
 const tone = name => theme.getPropertyValue('--' + name).trim();
 const tones = {
-  personal: ['个人', tone('personal')], company: ['空间共用', tone('company')],
+  personal: ['个人方法', tone('personal')], personal_knowledge: ['个人知识', '#f4c77f'],
+  company: ['空间共用', tone('company')],
   project: ['项目', tone('project')], ordinary: ['普通', tone('ordinary')], source: ['资料原件', '#86bdff']
 };
 const tau = Math.PI * 2;
@@ -253,6 +254,12 @@ function arrange() {
   groups = [{ x:0, y:0, r:.12, label:'个人中心', color:tones.personal[1], kind:'centre' }];
   const methods = items.filter(item => item.level === 'personal');
   placeEntries(methods, 0, 0, .095);
+  const knowledge = items.filter(item => item.level === 'personal_knowledge');
+  if (knowledge.length) {
+    const x = -.245, y = -.16, r = .15;
+    groups.push({ x, y, r, label:'个人知识', color:tones.personal_knowledge[1], kind:'personal_knowledge' });
+    placeEntries(knowledge, x, y, r * .88);
+  }
   const systems = [...groupBy(items.filter(item => item.level === 'company' || item.level === 'project'),
     item => item.workspace_id || item.workspace || 'unassigned').values()];
   const radius = Math.min(.15, .29 / Math.sqrt(Math.max(1, systems.length)));
@@ -305,7 +312,8 @@ function draw() {
   });
   for (const group of groups) {
     if (level !== 'all' && ({ centre:'personal', system:'company' }[group.kind] || group.kind) !== level &&
-        !(level === 'project' && group.kind === 'system')) continue;
+        !(level === 'project' && group.kind === 'system') &&
+        !(level === 'personal_knowledge' && group.kind === 'centre')) continue;
     const [x, y] = project(group.x, group.y);
     const r = Math.max(8, group.r * unit);
     ctx.globalAlpha = .22;
@@ -556,8 +564,11 @@ async function renderRelations(item, controller) {
 }
 
 function describeItem(item) {
-  const level = item.source_kind === 'chat_summary' ? '聊天总结' : tones[item.level][0];
-  return [...new Set([level, item.workspace, item.project_name].filter(Boolean))].join(' · ');
+  const level = { chat_summary:'聊天总结', published_wiki:'已发布知识副本',
+    registered_source:'旧库资料原件' }[item.source_kind] ?? tones[item.level][0];
+  const pending = item.source_status === 'pending' ? '旧库待处理' : undefined;
+  const personal = item.level === 'personal_knowledge' ? '个人知识' : undefined;
+  return [...new Set([personal, level, item.workspace, item.project_name, pending].filter(Boolean))].join(' · ');
 }
 
 function hideTip() {

@@ -21,6 +21,8 @@
 (() => {
 const byId = id => document.getElementById(id)
 const workspace = byId('workspace')
+const personalKnowledge = () => workspace.value === ':personal_knowledge'
+const projectScope = () => Boolean(workspace.value) && !personalKnowledge()
 const project = byId('project')
 const results = byId('results')
 const queryBox = byId('query')
@@ -253,13 +255,13 @@ async function loadWorkspaceProjects() {
   const previous = project.value
   project.replaceChildren(new Option('选择项目', ''))
   project.disabled = true
-  byId('project-setting').hidden = !workspace.value
-  byId('connections').hidden = !workspace.value
+  byId('project-setting').hidden = !projectScope()
+  byId('connections').hidden = !projectScope()
   contextsByProject = new Map()
   report('')
-  refreshConnections.disabled = !workspace.value
-  connectionList.replaceChildren(text('p', workspace.value ? '正在读取接入状态…' : '请选择工作空间。', 'muted'))
-  if (!workspace.value) return
+  refreshConnections.disabled = !projectScope()
+  connectionList.replaceChildren(text('p', projectScope() ? '正在读取接入状态…' : '请选择工作空间。', 'muted'))
+  if (!projectScope()) return
   try {
     const args = { workspace_id:workspace.value }
     const [connections, settings] = await Promise.all([
@@ -319,7 +321,7 @@ project.addEventListener('change', async () => {
     data.items.forEach(entry => record(target, entry, selected))
   } catch (error) { if (before === generation) report(error.message) }
 })
-const resultLevels = { project:'项目记忆', linked_scene:'关联场景', company:'空间共用', personal:'个人方法', ordinary:'普通记忆', source:'资料原件' }
+const resultLevels = { project:'项目记忆', linked_scene:'关联场景', company:'空间共用', personal:'个人方法', ordinary:'普通记忆', source:'资料原件', personal_knowledge:'个人知识' }
 function recallRow(item, selected) {
   const button = text('button', '', 'recall-row')
   button.type = 'button'
@@ -340,7 +342,7 @@ searchForm.addEventListener('submit', async event => {
   event.preventDefault()
   const query = queryBox.value.trim()
   if (!query) return
-  if (workspace.value && !project.value) {
+  if (projectScope() && !project.value) {
     resetResults('请选择要检索的项目。')
     project.focus()
     return
@@ -350,10 +352,10 @@ searchForm.addEventListener('submit', async event => {
   const selected = scope()
   resetResults('正在检索…')
   try {
-    const data = workspace.value ? await api('overview-search', {
+    const data = projectScope() ? await api('overview-search', {
       ...selected, query, recent:byId('recent').checked,
       include_personal:byId('personal').checked, compare_directories:true
-    }) : await api('global-recall', {query})
+    }) : await api('global-recall', {query, ...(personalKnowledge() ? {scope:'personal_knowledge'} : {})})
     if (before !== generation || sequence !== searchSequence) return
     const scopeLabel = [workspace.selectedOptions[0]?.text, selected.project_id && project.selectedOptions[0]?.text]
       .filter(Boolean).join(' · ')
@@ -364,7 +366,7 @@ searchForm.addEventListener('submit', async event => {
     count.textContent = data.hits.length + ' 条命中'
     count.hidden = false
     results.replaceChildren()
-    if (!workspace.value) {
+    if (!projectScope()) {
       markMatches(data.hits.map(item => item.id), query)
       if (data.unavailable?.length) results.append(text('p', '暂不可读取：' + data.unavailable.join('、'), 'warning'))
       if (!data.hits.length) {
