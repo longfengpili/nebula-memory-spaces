@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>记忆总览 · 记忆星域</title>
+<link rel="icon" href="/icon.svg">
+<style>
+:root{color-scheme:dark;
+  --ground:#05070c;--surface:rgba(13,21,32,.9);--panel:linear-gradient(180deg,rgba(13,21,32,.96),rgba(6,10,16,.96));
+  --edge:rgba(120,180,220,.18);--ink:#dbe7f3;--quiet:#b8cdde;--faint:#8ba3b8;
+  --cyan:#38e1ff;--blue:#60a5fa;--violet:#a78bfa;--amber:#fbbf24;
+  --personal:#f4a261;--company:#98ed6c;--project:#4be5ee;--ordinary:#748da5;
+  --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
+  --sans:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;
+  font:14px/1.55 var(--sans)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--ground);color:var(--ink)}
+main{max-width:1600px;margin:auto;padding:14px clamp(14px,1.6vw,24px) 28px}
+.topbar{min-height:38px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 14px;
+  background:rgba(6,10,16,.92);border-bottom:1px solid var(--edge);box-shadow:0 2px 12px rgba(0,0,0,.4);
+  font:11px/1.4 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
+.topbar .heading{display:flex;align-items:baseline;flex-wrap:wrap;gap:8px}
+.topbar .brand{font-size:12px;font-weight:600;letter-spacing:.05em;white-space:nowrap}
+.topbar nav{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+a{color:var(--cyan);text-underline-offset:4px}
+h1,h2,p{margin:0}
+h1{font-size:11px;font-weight:400;color:#9db1c3;white-space:nowrap}
+h2{font-size:16px}
+main>form{display:flex;gap:8px;align-items:end;margin-bottom:12px;padding:10px 13px 12px;
+  border:1px solid rgba(167,139,250,.20);background:var(--panel);border-radius:10px}
+label{display:grid;flex:1;max-width:620px;gap:4px;color:var(--quiet)}
+input,button,.nav-button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px}
+input{min-width:0;padding:7px 10px;background:rgba(3,8,13,.7)}
+button{padding:5px 10px;cursor:pointer}
+.nav-button{padding:4px 10px;text-decoration:none;white-space:nowrap}
+button:hover,.nav-button:hover,button[aria-pressed="true"]{border-color:rgba(56,225,255,.52)}
+button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(56,225,255,.08);border-color:rgba(56,225,255,.34)}
+:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+.layout{display:grid;grid-template-columns:minmax(160px,.7fr) minmax(0,4fr) minmax(238px,1.3fr);gap:12px;align-items:start}
+.cards{min-width:0}
+.card{background:var(--panel);border:1px solid rgba(56,225,255,.22);border-radius:10px;padding:13px;min-width:0}
+.cards .card{border-color:rgba(251,191,36,.22)}
+.card h2{margin-bottom:8px}
+#levels,#results{display:grid;gap:6px}
+#levels button,#results button{display:flex;align-items:center;gap:7px;text-align:left;overflow-wrap:anywhere;width:100%}
+.number{margin-left:auto;color:var(--quiet);font:12px var(--mono);font-variant-numeric:tabular-nums}
+.dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--tone,var(--cyan))}
+.map{min-width:0;border:1px solid rgba(96,165,250,.22);border-radius:10px;overflow:hidden;background:var(--panel)}
+.map-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:10px 13px;gap:8px}
+.tools{display:flex;gap:5px}
+#field{display:block;width:100%;height:clamp(410px,65vh,760px);cursor:grab;touch-action:none;
+  background:radial-gradient(ellipse at 50% 45%,rgba(12,22,34,.82),rgba(6,10,16,.96) 79%)}
+#field:active{cursor:grabbing}
+.map-foot{color:var(--quiet);padding:7px 13px;border-top:1px solid var(--edge);font-size:12px}
+#count{font-family:var(--mono);font-variant-numeric:tabular-nums}
+.muted{color:var(--quiet);font-size:12px}
+#status{margin-top:8px;color:var(--quiet);overflow-wrap:anywhere}
+#results{max-height:220px;overflow:auto}
+#detail{width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 40px);color:var(--ink);padding:18px;
+  background:#101b29;border-color:#42627e;box-shadow:0 20px 80px #0008}
+#detail::backdrop{background:#05070cbf}
+.detail-head{display:flex;align-items:start;justify-content:space-between;gap:12px;margin-bottom:8px}
+.detail-head button{flex:none}
+#detail-title{font-size:18px;font-weight:650;overflow-wrap:anywhere;margin:0}
+#node-tip{position:fixed;z-index:5;pointer-events:none;max-width:min(320px,calc(100vw - 24px));
+  border:1px solid rgba(56,225,255,.26);border-radius:8px;background:#101b29;color:var(--ink);padding:7px 10px;
+  box-shadow:0 8px 20px #0007;overflow-wrap:anywhere}
+#node-tip strong,#node-tip span{display:block}
+#node-tip span{color:var(--quiet);font-size:12px}
+#detail-body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;margin-top:10px}
+#detail-body h3{font-size:14px;margin:10px 0 4px;color:var(--cyan)}
+#detail-body p{margin:0 0 8px}
+#detail-meta,#detail-ref{overflow-wrap:anywhere}
+#related{margin-top:8px}
+#related button{display:block;text-align:left;margin-top:6px;width:100%;overflow-wrap:anywhere}
+@media(max-width:1090px){.layout{grid-template-columns:150px minmax(0,1fr)}.cards{grid-column:1/-1}}
+@media(max-width:620px){.topbar{padding:4px 10px}.layout,.cards{grid-template-columns:minmax(0,1fr)}
+  #levels{display:flex;flex-wrap:wrap}#levels button{width:auto}#field{height:430px}.card{padding:11px}}
+</style>
+</head>
+<body>
+<header class="topbar">
+  <div class="heading"><span class="brand">记忆星云</span><h1>记忆总览</h1></div>
+  <nav aria-label="页面导航"><a class="nav-button" href="/">星云首页</a><a class="nav-button" href="/projects">项目管理</a></nav>
+</header>
+<main>
+<form id="search-form"><label>搜索记忆<input id="query" type="search" placeholder="按记忆标题、工作空间或项目名称查找" maxlength="200"></label><button type="submit">搜索</button></form>
+<div class="layout">
+<section class="card" aria-labelledby="levels-title"><h2 id="levels-title">记忆类型</h2><div id="levels"></div></section>
+<section class="map" aria-labelledby="map-title">
+  <div class="map-head"><div><h2 id="map-title">记忆星图</h2><p id="count" class="muted" aria-live="polite">正在加载记忆…</p></div>
+    <div class="tools"><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
+  </div>
+  <canvas id="field" tabindex="0" aria-label="记忆星图，用方向键选择记忆，按 Enter 查看正文"></canvas>
+  <p class="map-foot">拖动平移 · 滚轮缩放 · 悬停看名称 · 点击打开记忆</p>
+</section>
+<div class="cards">
+  <section class="card" aria-labelledby="results-title"><h2 id="results-title">搜索结果</h2><div id="results" aria-live="polite"><p class="muted">输入关键词查找记忆。</p></div></section>
+</div>
+</div>
+<p id="status" role="status"></p>
+</main>
+<div id="node-tip" role="tooltip" hidden><strong id="tip-title"></strong><span id="tip-meta"></span></div>
+<dialog class="card" id="detail" aria-labelledby="detail-title">
+  <div class="detail-head"><h2 id="detail-title"></h2><form method="dialog"><button autofocus>关闭</button></form></div>
+  <p class="muted" id="detail-meta"></p><p class="muted" id="detail-ref"></p>
+  <div id="detail-body" aria-live="polite"></div><div id="related"></div>
+</dialog>
+<script>
+'use strict';
+const byId = id => document.getElementById(id);
+const field = byId('field');
+const ctx = field.getContext('2d');
+const detailDialog = byId('detail');
+const nodeTip = byId('node-tip');
+const theme = getComputedStyle(document.documentElement);
+const tone = name => theme.getPropertyValue('--' + name).trim();
+const tones = {
+  personal: ['个人', tone('personal')], company: ['公司共用', tone('company')],
+  project: ['项目', tone('project')], ordinary: ['普通', tone('ordinary')]
+};
+const tau = Math.PI * 2;
+const angle = 2.3999632297;
+let items = [], links = [], visible = [], visibleLinks = [], selected, focused, hovered, request;
+let level = 'all', query = '', matches = new Set();
+let position = new Map(), groups = [], projected = [], byKey = new Map();
+let width = 1, height = 1, scale = 1, panX = 0, panY = 0, drag = null, frame = 0;
+
+async function api(operation, args = {}, signal) {
+  const response = await fetch('/api/project-memory/' + operation + '?' + new URLSearchParams(args), { cache:'no-store', signal });
+  const body = await response.json();
+  if (!response.ok) throw new Error(body.error || '记忆暂不可用');
+  return body;
+}
+
+function groupBy(entries, key) {
+  const result = new Map();
+  for (const entry of entries) {
+    const name = key(entry);
+    const list = result.get(name) || [];
+    list.push(entry);
+    result.set(name, list);
+  }
+  return result;
+}
+
+function placeEntries(entries, x, y, size) {
+  entries.forEach((entry, i) => {
+    const radius = entries.length === 1 ? 0 : size * Math.sqrt((i + 1) / entries.length);
+    position.set(entry.id, [x + Math.cos(i * angle) * radius, y + Math.sin(i * angle) * radius]);
+  });
+}
+
+function arrange() {
+  position = new Map();
+  groups = [{ x:0, y:0, r:.12, label:'个人中心', color:tones.personal[1], kind:'centre' }];
+  const methods = items.filter(item => item.level === 'personal');
+  placeEntries(methods, 0, 0, .095);
+  const systems = [...groupBy(items.filter(item => item.level === 'company' || item.level === 'project'),
+    item => item.workspace_id || item.workspace || 'unassigned').values()];
+  const radius = Math.min(.15, .29 / Math.sqrt(Math.max(1, systems.length)));
+  systems.forEach((system, i) => {
+    const start = systems.length <= 2 ? -.35 : -Math.PI / 2 + Math.PI / systems.length;
+    const theta = start + (systems.length > 12 ? i * angle : i / systems.length * tau);
+    const radial = systems.length > 12 ? .19 + .22 * Math.sqrt((i + 1) / systems.length) : .30;
+    const x = Math.cos(theta) * radial, y = Math.sin(theta) * radial;
+    groups.push({ x, y, r:radius, label:system[0].workspace || '未命名空间', color:tones.company[1], kind:'system' });
+    placeEntries(system.filter(item => item.level === 'company'), x, y, radius * .24);
+    const projects = [...groupBy(system.filter(item => item.level === 'project'),
+      item => item.project_id || '未分类项目').entries()];
+    const cloudSize = radius * Math.min(.4, .56 / Math.sqrt(Math.max(1, projects.length)));
+    projects.forEach(([, entries], j) => {
+      const label = entries[0].project_name || '未命名项目';
+      const a = j / projects.length * tau + .62;
+      const px = x + Math.cos(a) * radius * .54, py = y + Math.sin(a) * radius * .54;
+      groups.push({ x:px, y:py, r:cloudSize, label, color:tones.project[1], kind:'project' });
+      placeEntries(entries, px, py, cloudSize * .76);
+    });
+  });
+  const notes = items.filter(item => item.level === 'ordinary');
+  if (notes.length) {
+    const x = systems.length === 1 ? -.26 : 0;
+    const y = systems.length === 1 ? .16 : .33;
+    groups.push({ x, y, r:.12, label:'普通记忆', color:tones.ordinary[1], kind:'ordinary' });
+    placeEntries(notes, x, y, .105);
+  }
+}
+
+function schedule() { if (!frame) frame = requestAnimationFrame(draw); }
+
+function resize() {
+  const box = field.getBoundingClientRect();
+  width = Math.max(1, box.width); height = Math.max(1, box.height);
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  field.width = Math.round(width * dpr); field.height = Math.round(height * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  schedule();
+}
+
+function draw() {
+  frame = 0;
+  ctx.clearRect(0, 0, width, height);
+  const unit = Math.min(width, height) * scale;
+  const project = (x, y) => [width / 2 + panX + x * unit, height / 2 + panY + y * unit];
+  projected = visible.map(item => {
+    const [x, y] = project(...position.get(item.id));
+    return { item, x, y };
+  });
+  for (const group of groups) {
+    if (level !== 'all' && ({ centre:'personal', system:'company' }[group.kind] || group.kind) !== level &&
+        !(level === 'project' && group.kind === 'system')) continue;
+    const [x, y] = project(group.x, group.y);
+    const r = Math.max(8, group.r * unit);
+    ctx.globalAlpha = .22;
+    ctx.strokeStyle = group.color;
+    ctx.setLineDash(group.kind === 'project' ? [2, 4] : []);
+    ctx.beginPath(); ctx.arc(x, y, r, 0, tau); ctx.stroke();
+    if (group.kind !== 'project' || r >= 22) {
+      ctx.globalAlpha = .86; ctx.fillStyle = group.color; ctx.font = '12px ' + tone('sans'); ctx.textAlign = 'center';
+      ctx.fillText(fitCaption(group.label, 166), x, y - r - 6);
+    }
+  }
+  ctx.setLineDash([]);
+  ctx.strokeStyle = tone('blue');
+  ctx.globalAlpha = .4;
+  ctx.beginPath();
+  for (const [a, b] of visibleLinks) {
+    const [x, y] = project(...position.get(a)), [tx, ty] = project(...position.get(b));
+    ctx.moveTo(x, y); ctx.lineTo(tx, ty);
+  }
+  ctx.stroke();
+  const base = visible.length > 1400 ? 2 : 4;
+  for (const { item, x, y } of projected) {
+    const active = selected === item.id || focused === item.id || hovered === item.id;
+    const match = query && matches.has(item.id);
+    ctx.globalAlpha = !query || match || active ? 1 : .22;
+    ctx.fillStyle = match ? tone('amber') : tones[item.level][1];
+    ctx.beginPath(); ctx.arc(x, y, active ? base + 2 : base, 0, tau); ctx.fill();
+    if (active || match) {
+      ctx.strokeStyle = ctx.fillStyle; ctx.globalAlpha = .65;
+      ctx.beginPath(); ctx.arc(x, y, base + 5, 0, tau); ctx.stroke();
+    }
+  }
+  ctx.globalAlpha = 1;
+  drawLabels();
+}
+
+function fitCaption(text, maxWidth) {
+  if (ctx.measureText(text).width <= maxWidth) return text;
+  const characters = Array.from(text);
+  let end = characters.length;
+  while (end > 1 && ctx.measureText(characters.slice(0, end).join('') + '…').width > maxWidth) end--;
+  return characters.slice(0, end).join('') + '…';
+}
+
+function drawLabels() {
+  ctx.font = '12px ' + tone('sans');
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  const placed = [];
+  const prioritised = node => node.item.id === hovered || node.item.id === focused || node.item.id === selected;
+  const eligible = projected.filter(node => prioritised(node) || visible.length <= 100 || matches.has(node.item.id));
+  eligible.sort((a,b) => Number(prioritised(b)) - Number(prioritised(a)));
+  for (const { item, x, y } of eligible) {
+    const active = item.id === hovered || item.id === focused || item.id === selected;
+    if (!active && (placed.length >= 40 || (query && !matches.has(item.id)))) continue;
+    const name = fitCaption(item.title, 178);
+    const size = ctx.measureText(name).width;
+    let anchor = x + 12;
+    if (anchor + size + 6 > width) anchor = x - size - 12;
+    if (anchor < 4 || anchor + size > width - 4 || y < 10 || y > height - 10) continue;
+    if (placed.some(box => anchor < box.right + 6 && anchor + size + 6 > box.left && Math.abs(y - box.y) < 17)) continue;
+    placed.push({ left:anchor, right:anchor + size, y });
+    ctx.fillStyle = 'rgba(6,10,16,.92)';
+    ctx.fillRect(anchor - 3, y - 8, size + 6, 16);
+    ctx.fillStyle = active ? tone('ink') : tone('quiet');
+    ctx.fillText(name, anchor, y);
+  }
+  ctx.textBaseline = 'alphabetic';
+}
+
+function renderLevels() {
+  const count = new Map();
+  for (const item of items) count.set(item.level, (count.get(item.level) || 0) + 1);
+  const options = [['all', ['全部', tone('cyan')]], ...Object.entries(tones)];
+  byId('levels').replaceChildren(...options.map(([value, [label, color]]) => {
+    const button = document.createElement('button');
+    const dot = document.createElement('span');
+    const n = document.createElement('span');
+    dot.className = 'dot'; dot.style.setProperty('--tone', color);
+    n.className = 'number'; n.textContent = value === 'all' ? items.length : count.get(value) || 0;
+    button.type = 'button';
+    button.setAttribute('aria-pressed', String(value === level));
+    button.append(dot, label, n);
+    button.addEventListener('click', () => { level = value; filter(); });
+    return button;
+  }));
+}
+
+function resultButton(item) {
+  const button = document.createElement('button');
+  button.type = 'button'; button.textContent = item.title;
+  button.addEventListener('click', () => openItem(item));
+  return button;
+}
+
+function filter() {
+  visible = items.filter(item => level === 'all' || item.level === level);
+  const visibleIds = new Set(visible.map(item => item.id));
+  hideTip();
+  if (!visibleIds.has(focused)) focused = undefined;
+  visibleLinks = links.filter(([a,b]) => visibleIds.has(a) && visibleIds.has(b));
+  matches = new Set(visible.filter(item => query &&
+    [item.title, item.workspace, item.project_name, item.project_id].filter(Boolean).join(' ').toLocaleLowerCase().includes(query))
+    .map(item => item.id));
+  byId('count').textContent = visible.length + ' 个记忆点 · ' + visibleLinks.length + ' 条已记录关系';
+  const result = byId('results');
+  result.replaceChildren();
+  const status = document.createElement('p');
+  status.className = 'muted';
+  status.textContent = query ? matches.size + ' 条匹配' + (matches.size > 60 ? '，显示前 60 条' : '') : '输入关键词查找记忆。';
+  result.append(status);
+  for (const id of [...matches].slice(0, 60)) result.append(resultButton(byKey.get(id)));
+  renderLevels();
+  schedule();
+}
+
+function renderSource(item, raw) {
+  const body = byId('detail-body');
+  if (item.level === 'ordinary') { body.textContent = raw; return; }
+  const content = document.createDocumentFragment();
+  const blocks = raw.replace(/^# [^\n]*\n+/, '').split(/\n\s*\n/);
+  for (const block of blocks) {
+    const heading = /^#{2,6}\s+([^\n]+)$/.exec(block.trim());
+    const element = document.createElement(heading ? 'h3' : 'p');
+    element.textContent = heading ? heading[1] : block;
+    if (element.textContent.trim()) content.append(element);
+  }
+  body.replaceChildren(content);
+}
+
+function describeItem(item) {
+  return [...new Set([tones[item.level][0], item.workspace, item.project_name].filter(Boolean))].join(' · ');
+}
+
+function hideTip() {
+  if (!hovered && nodeTip.hidden) return;
+  hovered = undefined;
+  nodeTip.hidden = true;
+  schedule();
+}
+
+function nearestPoint(event) {
+  const box = field.getBoundingClientRect();
+  let nearest = null, limit = 15;
+  for (const node of projected) {
+    const distance = Math.hypot(node.x - event.clientX + box.left, node.y - event.clientY + box.top);
+    if (distance < limit) { nearest = node.item; limit = distance; }
+  }
+  return nearest;
+}
+
+function showTip(event) {
+  const item = nearestPoint(event);
+  if (!item) { hideTip(); return; }
+  if (hovered !== item.id) {
+    hovered = item.id;
+    byId('tip-title').textContent = item.title;
+    byId('tip-meta').textContent = describeItem(item);
+    nodeTip.hidden = false;
+    schedule();
+  }
+  const left = Math.max(6, Math.min(innerWidth - nodeTip.offsetWidth - 6, event.clientX + 13));
+  const top = Math.max(6, Math.min(innerHeight - nodeTip.offsetHeight - 6, event.clientY + 15));
+  nodeTip.style.left = left + 'px';
+  nodeTip.style.top = top + 'px';
+}
+
+detailDialog.addEventListener('close', () => { if (!detailDialog.open) request?.abort(); });
+
+async function openItem(item) {
+  hideTip();
+  selected = item.id;
+  focused = item.id;
+  schedule();
+  request?.abort();
+  const controller = new AbortController();
+  request = controller;
+  byId('detail-title').textContent = item.title;
+  byId('detail-meta').textContent = [describeItem(item), item.confirmed_at].filter(Boolean).join(' · ');
+  byId('detail-ref').textContent = '';
+  byId('detail-body').textContent = '正在读取正文…';
+  byId('related').replaceChildren();
+  if (!detailDialog.open) detailDialog.showModal();
+  try {
+    const data = await api('catalog-source', { id:item.id }, controller.signal);
+    if (request !== controller || controller.signal.aborted) return;
+    renderSource(item, data.text);
+    byId('detail-ref').textContent = data.confirmation_ref || '';
+    const neighbours = new Set(links.flatMap(([a,b]) => a === item.id ? [b] : b === item.id ? [a] : []));
+    if (neighbours.size) {
+      const label = document.createElement('p'); label.className = 'muted'; label.textContent = '直接关联';
+      byId('related').append(label);
+      for (const id of [...neighbours].slice(0, 30)) if (byKey.has(id)) byId('related').append(resultButton(byKey.get(id)));
+    }
+  } catch (error) {
+    if (request === controller && !controller.signal.aborted) byId('detail-body').textContent = error.message;
+  }
+}
+
+function zoom(multiplier) { hideTip(); scale = Math.min(50, Math.max(.65, scale * multiplier)); schedule(); }
+byId('in').addEventListener('click', () => zoom(1.25));
+byId('out').addEventListener('click', () => zoom(.8));
+byId('reset').addEventListener('click', () => { scale = 1; panX = 0; panY = 0; schedule(); });
+field.addEventListener('wheel', event => { event.preventDefault(); zoom(event.deltaY < 0 ? 1.13 : .89); }, { passive:false });
+field.addEventListener('pointerdown', event => {
+  if (event.button !== 0) return;
+  hideTip();
+  field.setPointerCapture(event.pointerId);
+  drag = { x:event.clientX, y:event.clientY, panX, panY, moved:false };
+});
+field.addEventListener('pointermove', event => {
+  if (!drag) { if (event.pointerType !== 'touch') showTip(event); return; }
+  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
+  drag.moved ||= Math.hypot(dx, dy) > 4;
+  if (drag.moved) { panX = drag.panX + dx; panY = drag.panY + dy; schedule(); }
+});
+field.addEventListener('pointercancel', () => { drag = null; hideTip(); });
+field.addEventListener('pointerleave', hideTip);
+field.addEventListener('pointerup', event => {
+  if (!drag) return;
+  const moved = drag.moved;
+  drag = null;
+  if (moved) return;
+  const nearest = nearestPoint(event);
+  if (nearest) openItem(nearest);
+});
+field.addEventListener('keydown', event => {
+  if (!visible.length) return;
+  if (event.key === 'Enter' && focused) { event.preventDefault(); openItem(byKey.get(focused)); return; }
+  if (!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown'].includes(event.key)) return;
+  event.preventDefault();
+  const step = ['ArrowLeft','ArrowUp'].includes(event.key) ? -1 : 1;
+  const i = visible.findIndex(item => item.id === focused);
+  const item = visible[(i < 0 ? 0 : i + step + visible.length) % visible.length];
+  focused = item.id;
+  byId('status').textContent = item.title;
+  schedule();
+});
+
+byId('search-form').addEventListener('submit', event => {
+  event.preventDefault();
+  query = byId('query').value.trim().toLocaleLowerCase();
+  filter();
+});
+byId('query').addEventListener('search', () => {
+  if (!byId('query').value && query) { query = ''; filter(); }
+});
+
+new ResizeObserver(resize).observe(field);
+api('catalog').then(data => {
+  items = data.items.filter(item => Object.hasOwn(tones, item.level));
+  links = data.edges;
+  byKey = new Map(items.map(item => [item.id, item]));
+  arrange();
+  filter();
+  if (data.unavailable.length) byId('status').textContent = '暂不可读取：' + data.unavailable.join('、');
+  else if (!items.length) byId('status').textContent = '当前没有可展示的记忆。';
+}).catch(error => {
+  byId('count').textContent = '图谱未加载';
+  byId('status').textContent = error.message;
+});
+</script>
+</body>
+</html>

@@ -96,6 +96,19 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   assert.equal(new Set(diagram.nodes.map(node => node.id)).size, 6)
   assert.deepEqual(diagram.nodes.filter(node => !node.business).map(node => node.text).sort(),
     ['普通分库记忆', '独立 MCP 默认库'])
+  const primary = path.join(root, 'primary')
+  fs.mkdirSync(primary)
+  fs.writeFileSync(path.join(primary, 'nodes.jsonl'), Array.from({ length: 3 }, (_, i) =>
+    JSON.stringify({ id: 'note-' + i, text: '主库完整正文 ' + i, kind: 'fact', ts: i })).join('\n'))
+  const config = { dataDir: primary, mcpDirs: [mcpDefault], graphNodes: 1 }
+  const catalog = reopened.catalogOverview(config)
+  assert.equal(catalog.items.length, 9)
+  const mainItem = catalog.items.find(item => item.title === '主库完整正文 2')
+  assert.equal(reopened.catalogSource(config, mainItem.id).text, '主库完整正文 2')
+  const projectItem = catalog.items.find(item => item.title === '另一个公司项目')
+  assert.equal(projectItem.project_name, path.basename(projects[1].work_directory))
+  assert.match(reopened.catalogSource(config, projectItem.id).text, /关卡漏斗统计首次到达/)
+  assert.throws(() => reopened.catalogSource(config, '../nodes.jsonl'), /找不到/)
   assert.deepEqual(fs.readdirSync(ordinary), ['nodes.jsonl'])
   assert.equal(diagram.edges.length, 1)
   assert.ok(diagram.edges[0].every((id, i) => i === 2 || diagram.nodes.some(node => node.id === id)))
