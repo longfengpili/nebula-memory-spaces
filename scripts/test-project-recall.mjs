@@ -127,3 +127,55 @@ test('星图按最近正式收录和最近空间检索去重展开，零命中�
   assert.equal(zero.hits.length, 0)
   assert.deepEqual(expanded(), ['newer'])
 })
+
+test('自动记忆隔离冲突候选，替代需确认并保留旧版本可复算', t => {
+  const { service, scope } = setup(t)
+  const execute = (action, values) => service.workflow(action, { ...scope, ...values })
+  execute('authorize', { authorization_ref:'隔离验收授权' })
+  const candidate = { project_id:scope.project_id, context_id:scope.context_id, task_id:'revised',
+    concept_key:'metric', scope:'漏斗业务', definition:'正式改用新分母', review_status:'self_checked',
+    evidence_refs:['result.md'], review_ref:'result.md' }
+  const out = execute('capture', { items:[candidate, { ...candidate, concept_key:'unrelated', definition:'全新口径' }] })
+  assert.equal(out.published, 1)
+  assert.equal(out.pending_conflicts.length, 1)
+  const pending = execute('candidates', {}).items.find(item => item.requires_conflict_review)
+  const id = pending.id
+  assert.deepEqual(pending.conflicts.map(item => item.id).sort(), ['metric-new', 'metric-old'])
+  assert.ok(!service.search({ ...scope, query:'正式改用新分母' }).hits.some(hit => hit.path === 'native/' + id))
+  assert.throws(() => execute('confirm', { id, title:'修订留存', confirmation_ref:'旧接口' }), /冲突/)
+  const confirm = { id, title:'修订留存', confirmation_ref:'用户确认', decision:'replace' }
+  assert.throws(() => execute('resolve-conflict', { ...confirm, expected_conflict_ids:['metric-old'] }), /变化/)
+  execute('resolve-conflict', { ...confirm, expected_conflict_ids:['metric-old','metric-new'] })
+  assert.ok(service.search({ ...scope, query:'留存' }).hits.every(hit => !['native/metric-old','native/metric-new'].includes(hit.path)))
+  assert.ok(service.search({ ...scope, query:'留存', version:'1.0.5' }).hits.some(hit => hit.path === 'native/metric-old'))
+  assert.match(service.source({ ...scope, path:'native/metric-old' }).text, /已被替代/)
+  assert.ok(!service.diagram().nodes.some(node => node.business?.path === 'native/metric-old'))
+
+  const more = { ...candidate, task_id:'difference', definition:'第三套分母' }
+  assert.equal(execute('capture', { items:[more] }).published, 0)
+  const next = execute('candidates', {}).items.find(item => item.requires_conflict_review)
+  execute('resolve-conflict', { id:next.id, decision:'reject', confirmation_ref:'暂不收录' })
+  assert.equal(execute('capture', { items:[more] }).published, 0)
+  assert.ok(!execute('candidates', {}).items.some(item => item.requires_conflict_review))
+})
+
+test('同一项目不同目录的冲突须确认，并存保留各目录口径', t => {
+  const { service, scope } = setup(t)
+  const target = { ...scope, context_id:'C002' }
+  const execute = (action, values) => service.workflow(action, { ...target, ...values })
+  execute('authorize', { authorization_ref:'隔离验收授权' })
+  const row = { project_id:target.project_id, context_id:target.context_id,
+    task_id:'cross-context', concept_key:'metric', scope:'另一目录指标口径',
+    definition:'另一目录使用进关用户', review_status:'self_checked', evidence_refs:['result.md'], review_ref:'result.md' }
+  assert.equal(execute('capture', { items:[row] }).published, 0)
+  const [pending] = execute('candidates', {}).items
+  assert.equal(pending.replace_available, false)
+  const payload = { id:pending.id, title:'目录专用留存口径', confirmation_ref:'用户明确确认不同目录并存',
+    expected_conflict_ids:pending.conflicts.map(item => item.id) }
+  assert.throws(() => execute('resolve-conflict', { ...payload, decision:'replace' }), /当前业务目录/)
+  execute('resolve-conflict', { ...payload, decision:'coexist' })
+  assert.equal(service.search({ ...target, query:'目录专用留存' }).hits[0].task_id, 'cross-context')
+  assert.ok(service.search({ ...scope, query:'留存' }).hits.some(hit => hit.path === 'native/metric-old'))
+  assert.ok(service.overviewSearch({ workspace_id:scope.workspace_id, project_id:scope.project_id,
+    query:'留存' }).conflicts.some(conflict => conflict.concept_key === 'metric'))
+})

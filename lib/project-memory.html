@@ -10,6 +10,11 @@
 </section>
 <dialog id="confirm-candidate"><form id="confirm-form">
 <h2 id="confirmation-heading">确认长期收录</h2><p id="confirmation-context"></p>
+<div id="conflict-comparison" hidden></div>
+<label id="conflict-decision-label" hidden>处理方式<select id="conflict-decision" disabled>
+  <option value="">选择处理方式</option><option value="coexist">并存入库</option>
+  <option value="replace">替代当前口径</option><option value="reject">不收录</option>
+</select></label>
 <label id="candidate-title-label">记忆标题<input id="candidate-title" required maxlength="160"></label>
 <button type="submit" id="confirm-submit">确认收录</button>
 <button type="button" id="confirm-cancel">取消</button>
@@ -96,19 +101,43 @@ async function loadInbox() {
         card.append(text('p', ['任务：' + item.task_id, reviewLabels[item.review_status]].filter(Boolean).join(' · '), 'muted'),
           text('p', '依据：' + [...new Set([item.review_ref, ...item.evidence_refs])].join(' · '), 'muted'))
       }
-      const label = company ? '确认发布' : '确认长期收录'
+      if (item.requires_conflict_review) {
+        card.append(text('p', '待处理冲突 · ' + (item.conflicts.length ? item.conflicts.length + ' 条现行口径' : '请重新核对范围'), 'warning'))
+      }
+      const label = company ? '确认发布' : item.requires_conflict_review ? '处理冲突' : '确认长期收录'
       const button = text('button', label)
       button.type = 'button'
       button.disabled = company && latest?.decision !== 'PASS'
       button.addEventListener('click', () => {
-        pendingConfirmation = { selected, id: item.id, before, company }
+        pendingConfirmation = { selected, id: item.id, before, company, item }
         byId('confirmation-heading').textContent = company ? '确认发布空间共用记忆' : label
+        const decision = byId('conflict-decision')
+        const needsReview = Boolean(item.requires_conflict_review)
+        decision.disabled = !needsReview
+        decision.required = needsReview
+        decision.value = ''
+        decision.options[2].disabled = !item.replace_available
+        byId('conflict-decision-label').hidden = !needsReview
+        const comparison = byId('conflict-comparison')
+        comparison.hidden = !needsReview
+        comparison.replaceChildren()
+        if (needsReview) {
+          comparison.append(text('h3', '现行口径'))
+          for (const prior of item.conflicts) {
+            const row = document.createElement('article')
+            row.append(text('strong', prior.title || item.concept_key), text('p', prior.definition),
+              text('p', '适用范围：' + prior.scope + ' · ' + (prior.directory_name ?? prior.context_id), 'muted'))
+            comparison.append(row)
+          }
+          if (!item.conflicts.length) comparison.append(text('p', '当前没有相冲突的现行口径，请确认是否收录。'))
+          else if (!item.replace_available) comparison.append(text('p', '冲突涉及其他目录，可选择并存或不收录。', 'muted'))
+        }
         byId('candidate-title-label').hidden = company
         byId('candidate-title').disabled = company
         byId('candidate-title').value = item.title || item.concept_key
-        byId('confirm-submit').textContent = company ? label : '确认收录'
+        byId('confirm-submit').textContent = needsReview ? '确认处理' : company ? label : '确认收录'
         byId('confirmation-context').textContent =
-          (company ? item.title + ' · ' : '') + item.scope + ' · ' + item.definition
+          (needsReview ? '拟入库口径：' : company ? item.title + ' · ' : '') + item.scope + ' · ' + item.definition
         byId('confirmation-error').textContent = ''
         confirmDialog.showModal()
       })
@@ -121,21 +150,30 @@ async function loadInbox() {
 }
 byId('refresh-inbox').addEventListener('click', loadInbox)
 byId('confirm-cancel').addEventListener('click', () => confirmDialog.close())
+byId('conflict-decision').addEventListener('change', event => {
+  const reject = event.target.value === 'reject'
+  byId('candidate-title').disabled = reject
+  byId('candidate-title-label').hidden = reject
+})
 byId('confirm-form').addEventListener('submit', async event => {
   event.preventDefault()
-  const { selected, id, before, company } = pendingConfirmation
+  const { selected, id, before, company, item } = pendingConfirmation
+  const conflict = item.requires_conflict_review
+  const decision = byId('conflict-decision').value
   const submit = byId('confirm-submit')
   submit.disabled = true
   try {
-    await write(company ? 'promote' : 'confirm', {
-      ...selected, id,
-      ...(company ? { confirmation_ref: '用户在星云记忆总览中确认发布空间共用记忆' }
-        : { title: byId('candidate-title').value, confirmation_ref: '用户在星云记忆总览中确认长期收录' })
+    const operation = conflict ? 'resolve-conflict' : company ? 'promote' : 'confirm'
+    const confirmation_ref = '用户在星云记忆总览中' + (conflict ? '确认冲突处理' : company ? '确认发布空间共用记忆' : '确认长期收录')
+    await write(operation, { ...selected, id, confirmation_ref,
+      ...(!company ? { title:byId('candidate-title').value } : {}),
+      ...(conflict ? { decision, expected_conflict_ids:item.conflicts.map(prior => prior.id) } : {})
     })
-    document.dispatchEvent(new Event('business-memory-published'))
+    if (decision !== 'reject') document.dispatchEvent(new Event('business-memory-published'))
     if (before !== generation) return
     confirmDialog.close()
-    report(company ? '已发布空间共用记忆。' : '已收录，可按关键词检索。')
+    report(decision === 'reject' ? '已标记不收录。' : company ? '已发布空间共用记忆。'
+      : decision === 'replace' ? '已替代现行口径。' : '已收录，可按关键词检索。')
     await loadInbox()
   } catch (error) {
     if (before === generation) byId('confirmation-error').textContent = error.message

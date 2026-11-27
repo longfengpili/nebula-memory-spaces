@@ -707,7 +707,7 @@ async function openItem(item) {
   request = controller;
   byId('detail-title').textContent = item.title;
   const review = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }[item.review_status];
-  const publication = item.publication_mode === 'automatic_delivery' ? '交付核验后自动收录' : '';
+  const publication = { automatic_delivery:'交付核验后自动收录', conflict_review:'用户确认冲突后收录' }[item.publication_mode] ?? '';
   byId('detail-meta').textContent = [describeItem(item), item.confirmed_at, publication, review].filter(Boolean).join(' · ');
   byId('detail-ref').textContent = '';
   byId('detail-body').textContent = '正在读取正文…';
