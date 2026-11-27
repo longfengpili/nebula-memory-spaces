@@ -55,7 +55,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 .map-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:10px 13px;gap:8px}
 .tools{display:flex;gap:5px}
 #field{display:block;width:100%;height:clamp(410px,65vh,760px);cursor:grab;touch-action:none;
-  background:radial-gradient(ellipse at 50% 45%,rgba(12,22,34,.82),rgba(6,10,16,.96) 79%)}
+  background:radial-gradient(ellipse at 56% 39%,#131b37 0%,#0d1428 49%,#080d18 86%)}
 #field:active{cursor:grabbing}
 .map-foot{color:var(--quiet);padding:7px 13px;border-top:1px solid var(--edge);font-size:12px}
 #count{font-family:var(--mono);font-variant-numeric:tabular-nums}
@@ -118,6 +118,9 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 .relation-row span{color:var(--quiet);font-size:12px}
 .relation-candidate{padding:8px 0;border-bottom:1px solid var(--edge)}
 .relation-candidate p{margin:5px 0}
+#galaxy-branches{display:flex;align-items:center;gap:6px;min-height:32px;overflow-x:auto;padding:0 14px 5px;white-space:nowrap}
+#galaxy-branches button[data-expanded="true"]{border-color:var(--cyan);color:var(--cyan)}
+#galaxy-branches span{font-weight:600;color:var(--ink)}
 #related{margin-top:8px}
 #related button{display:block;text-align:left;margin-top:6px;width:100%;overflow-wrap:anywhere}
 [hidden]{display:none}
@@ -148,6 +151,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
   #field{height:430px}.card{padding:11px}}
 </style>
 <script src="/api/project-memory/markdown.js"></script>
+<script src="/api/project-memory/galaxy.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -169,10 +173,11 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 <section class="card" aria-labelledby="levels-title"><h2 id="levels-title">记忆类型</h2><div id="levels"></div></section>
 <section class="map" aria-labelledby="map-title">
   <div class="map-head"><div><h2 id="map-title">记忆星图</h2><p id="count" class="muted" aria-live="polite">正在加载记忆…</p></div>
-    <div class="tools"><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
+    <div class="tools"><button type="button" id="rotate" aria-pressed="false">暂停旋转</button><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
   </div>
-  <canvas id="field" tabindex="0" aria-label="记忆星图，用方向键选择记忆，按 Enter 查看正文"></canvas>
-  <p class="map-foot">拖动平移 · 滚轮缩放 · 悬停看名称 · 点击打开记忆</p>
+  <div id="galaxy-branches" aria-label="星图导航"></div>
+  <canvas id="field" tabindex="0" aria-label="立体记忆星图，用方向键选择记忆，按 Enter 查看正文"></canvas>
+  <p class="map-foot">拖动旋转 · 滚轮或双指缩放 · 点击星团进入 · 虚线表示归属</p>
 </section>
 <aside class="cards" aria-label="召回信息">
   <section class="card" aria-labelledby="results-title">
@@ -218,11 +223,15 @@ const tones = {
   project: ['项目', tone('project')], ordinary: ['普通', tone('ordinary')], source: ['资料原件', '#86bdff']
 };
 const tau = Math.PI * 2;
-const angle = 2.3999632297;
 let items = [], links = [], visible = [], visibleLinks = [], selected, focused, hovered, request;
 let level = 'all', query = '', matches = new Set();
-let position = new Map(), groups = [], projected = [], byKey = new Map();
-let width = 1, height = 1, scale = 1, panX = 0, panY = 0, drag = null, frame = 0;
+let position = new Map(), groups = [], orbits = [], projected = [], projectedGroups = [], byKey = new Map();
+let width = 1, height = 1, frame = 0, clock = 0, motion;
+let galaxies = { systems:[], expanded:[] }, view = {kind:'overview'};
+const camera = { yaw:-.22, pitch:.23, zoom:1, target:[0,0,0] };
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
+let paused = reducedMotion, gesture;
+const pointers = new Map();
 
 async function api(operation, args = {}, signal) {
   const response = await fetch('/api/project-memory/' + operation + '?' + new URLSearchParams(args), { cache:'no-store', signal });
@@ -231,63 +240,82 @@ async function api(operation, args = {}, signal) {
   return body;
 }
 
-function groupBy(entries, key) {
-  const result = new Map();
-  for (const entry of entries) {
-    const name = key(entry);
-    const list = result.get(name) || [];
-    list.push(entry);
-    result.set(name, list);
+function arrange(animate = false) {
+  const preview = new Set(galaxies.expanded);
+  if (query) for (const item of items) {
+    if (matches.has(item.id) && item.workspace_id) preview.add(item.workspace_id);
   }
-  return result;
+  const scene = NebulaGalaxy.layout(items, galaxies.systems, preview, view, level, matches);
+  position = scene.points;
+  groups = scene.clusters;
+  orbits = scene.orbits;
+  if (animate) {
+    motion = { start:performance.now(), from:[...camera.target], zoom:camera.zoom,
+      target:scene.target, toZoom:scene.zoom };
+  } else {
+    if (!motion) camera.target = scene.target;
+    if (!position.has(focused)) focused = undefined;
+  }
 }
 
-function placeEntries(entries, x, y, size) {
-  entries.forEach((entry, i) => {
-    const radius = entries.length === 1 ? 0 : size * Math.sqrt((i + 1) / entries.length);
-    position.set(entry.id, [x + Math.cos(i * angle) * radius, y + Math.sin(i * angle) * radius]);
-  });
+function renderBranches() {
+  const target = byId('galaxy-branches');
+  target.replaceChildren();
+  const add = (label, handler, title) => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    if (title) button.title = title;
+    button.addEventListener('click', handler);
+    target.append(button);
+  };
+  if (view.kind !== 'overview') add('返回总览', () => changeView({kind:'overview'}));
+  if (view.kind === 'overview') {
+    for (const space of galaxies.systems) {
+      const id = space.workspace_id;
+      const flags = [galaxies.updated === id && '最近更新', galaxies.searched === id && '最近检索'].filter(Boolean);
+      add(space.name, () => changeView({kind:'workspace', space:id}),
+        (galaxies.expanded.includes(id) ? ['已展开', ...flags] : flags).join(' · '));
+      target.lastChild.dataset.expanded = String(galaxies.expanded.includes(id));
+    }
+  }
+  if (view.kind === 'workspace') {
+    const current = galaxies.systems.find(space => space.workspace_id === view.space);
+    const name = document.createElement('span');
+    name.textContent = current?.name ?? '';
+    target.append(name);
+    for (const project of current?.projects ?? []) {
+      add(project.name, () => changeView({kind:'project', space:view.space, project:project.project_id}));
+    }
+  }
+  if (view.kind === 'project') {
+    const space = galaxies.systems.find(item => item.workspace_id === view.space);
+    add('返回 ' + space.name, () => changeView({kind:'workspace', space:view.space}));
+    const name = document.createElement('span');
+    name.textContent = space.projects.find(item => item.project_id === view.project)?.name ?? '';
+    target.append(name);
+  }
 }
 
-function arrange() {
-  position = new Map();
-  groups = [{ x:0, y:0, r:.12, label:'个人中心', color:tones.personal[1], kind:'centre' }];
-  const methods = items.filter(item => item.level === 'personal');
-  placeEntries(methods, 0, 0, .095);
-  const knowledge = items.filter(item => item.level === 'personal_knowledge');
-  if (knowledge.length) {
-    const x = -.245, y = -.16, r = .15;
-    groups.push({ x, y, r, label:'个人知识', color:tones.personal_knowledge[1], kind:'personal_knowledge' });
-    placeEntries(knowledge, x, y, r * .88);
+function changeView(next) {
+  hideTip();
+  view = next;
+  level = 'all';
+  focused = undefined;
+  arrange(!reducedMotion);
+  if (reducedMotion) {
+    const destination = NebulaGalaxy.layout(items, galaxies.systems, new Set(galaxies.expanded), view, level, matches);
+    camera.target = destination.target;
+    camera.zoom = destination.zoom;
   }
-  const systems = [...groupBy(items.filter(item => item.level === 'company' || item.level === 'project'),
-    item => item.workspace_id || item.workspace || 'unassigned').values()];
-  const radius = Math.min(.15, .29 / Math.sqrt(Math.max(1, systems.length)));
-  systems.forEach((system, i) => {
-    const start = systems.length <= 2 ? -.35 : -Math.PI / 2 + Math.PI / systems.length;
-    const theta = start + (systems.length > 12 ? i * angle : i / systems.length * tau);
-    const radial = systems.length > 12 ? .19 + .22 * Math.sqrt((i + 1) / systems.length) : .30;
-    const x = Math.cos(theta) * radial, y = Math.sin(theta) * radial;
-    groups.push({ x, y, r:radius, label:system[0].workspace || '未命名空间', color:tones.company[1], kind:'system' });
-    placeEntries(system.filter(item => item.level === 'company'), x, y, radius * .24);
-    const projects = [...groupBy(system.filter(item => item.level === 'project'),
-      item => item.project_id || '未分类项目').entries()];
-    const cloudSize = radius * Math.min(.4, .56 / Math.sqrt(Math.max(1, projects.length)));
-    projects.forEach(([, entries], j) => {
-      const label = entries[0].project_name || '未命名项目';
-      const a = j / projects.length * tau + .62;
-      const px = x + Math.cos(a) * radius * .54, py = y + Math.sin(a) * radius * .54;
-      groups.push({ x:px, y:py, r:cloudSize, label, color:tones.project[1], kind:'project' });
-      placeEntries(entries, px, py, cloudSize * .76);
-    });
-  });
-  const notes = items.filter(item => item.level === 'ordinary' || item.level === 'source');
-  if (notes.length) {
-    const x = systems.length === 1 ? -.26 : 0;
-    const y = systems.length === 1 ? .16 : .33;
-    groups.push({ x, y, r:.12, label:notes.some(item => item.level === 'source') ? '普通记忆与资料' : '普通记忆', color:tones.ordinary[1], kind:'ordinary' });
-    placeEntries(notes, x, y, .105);
-  }
+  renderBranches();
+  filter();
+}
+
+function openCluster(group) {
+  if (group.kind === 'system' || group.kind === 'company') changeView({kind:'workspace', space:group.space});
+  if (group.kind === 'project') changeView({kind:'project', space:group.space, project:group.project});
+  if (group.kind === 'personal') changeView({kind:'personal'});
 }
 
 function schedule() { if (!frame) frame = requestAnimationFrame(draw); }
@@ -301,53 +329,111 @@ function resize() {
   schedule();
 }
 
-function draw() {
-  frame = 0;
-  ctx.clearRect(0, 0, width, height);
-  const unit = Math.min(width, height) * scale;
-  const project = (x, y) => [width / 2 + panX + x * unit, height / 2 + panY + y * unit];
-  projected = visible.map(item => {
-    const [x, y] = project(...position.get(item.id));
-    return { item, x, y };
-  });
-  for (const group of groups) {
-    if (level !== 'all' && ({ centre:'personal', system:'company' }[group.kind] || group.kind) !== level &&
-        !(level === 'project' && group.kind === 'system') &&
-        !(level === 'personal_knowledge' && group.kind === 'centre')) continue;
-    const [x, y] = project(group.x, group.y);
-    const r = Math.max(8, group.r * unit);
-    ctx.globalAlpha = .22;
-    ctx.strokeStyle = group.color;
-    ctx.setLineDash(group.kind === 'project' ? [2, 4] : []);
-    ctx.beginPath(); ctx.arc(x, y, r, 0, tau); ctx.stroke();
-    if (group.kind !== 'project' || r >= 22) {
-      ctx.globalAlpha = .86; ctx.fillStyle = group.color; ctx.font = '12px ' + tone('sans'); ctx.textAlign = 'center';
-      ctx.fillText(fitCaption(group.label, 166), x, y - r - 6);
-    }
-  }
-  ctx.setLineDash([]);
-  ctx.strokeStyle = tone('blue');
-  ctx.globalAlpha = .4;
+function renderOrbit(orbit, project) {
+  const color = orbit.color === 'system' ? '#687faf' : '#61b0c5';
+  ctx.strokeStyle = color;
+  ctx.lineWidth = 1;
+  ctx.setLineDash([2, 5]);
+  ctx.globalAlpha = orbit.color === 'system' ? .30 : .44;
   ctx.beginPath();
-  for (const [a, b] of visibleLinks) {
-    const [x, y] = project(...position.get(a)), [tx, ty] = project(...position.get(b));
-    ctx.moveTo(x, y); ctx.lineTo(tx, ty);
+  for (let i = 0; i <= 80; i++) {
+    const point = project(NebulaGalaxy.orbitPoint(orbit, tau * i / 80));
+    if (i) ctx.lineTo(point.x, point.y);
+    else ctx.moveTo(point.x, point.y);
   }
   ctx.stroke();
-  const base = visible.length > 1400 ? 2 : 4;
-  for (const { item, x, y } of projected) {
+  ctx.setLineDash([]);
+}
+
+function draw(now) {
+  frame = 0;
+  const rotate = !paused && !pointers.size && !hovered && !detailDialog.open && !byId('source').open;
+  if (rotate && !motion && clock) camera.yaw += Math.min(now - clock, 50) * .00016;
+  clock = now;
+  if (motion) {
+    const t = Math.min(1, (now - motion.start) / 430);
+    const eased = t * t * (3 - 2 * t);
+    camera.target = motion.target.map((value, i) => motion.from[i] + (value - motion.from[i]) * eased);
+    camera.zoom = motion.zoom + (motion.toZoom - motion.zoom) * eased;
+    if (t >= 1) motion = undefined;
+  }
+  ctx.clearRect(0, 0, width, height);
+  const fit = view.kind === 'overview' && width < 540 ? .79 : 1;
+  const project = NebulaGalaxy.projection(width, height, { ...camera, zoom:camera.zoom * fit });
+  for (const orbit of orbits) renderOrbit(orbit, project);
+  projected = visible.map(item => ({ item, ...project(position.get(item.id)) })).sort((a, b) => a.depth - b.depth);
+  const byPosition = new Map(projected.map(node => [node.item.id, node]));
+  ctx.lineWidth = 1;
+  for (const [a, b] of visibleLinks) {
+    const first = byPosition.get(a), second = byPosition.get(b);
+    if (!first || !second) continue;
+    const active = selected === a || selected === b || matches.has(a) || matches.has(b);
+    ctx.strokeStyle = active ? '#c1e5ff' : '#6499c5';
+    ctx.globalAlpha = active ? .52 : .19;
+    ctx.beginPath(); ctx.moveTo(first.x, first.y); ctx.lineTo(second.x, second.y); ctx.stroke();
+  }
+
+  projectedGroups = [];
+  const spatial = groups.map(group => ({ ...group, ...project(group.centre) })).sort((a,b) => a.depth - b.depth);
+  for (const group of spatial) {
+    const color = group.kind === 'personal' ? '#ffc379' : group.kind === 'project' ? '#a5a6ff' : '#68e9dc';
+    if (group.kind === 'system' && group.expanded) continue;
+    const radius = Math.max(11, Math.min(140, group.size * group.unit * group.perspective));
+    const halo = ctx.createRadialGradient(group.x, group.y, 0, group.x, group.y, radius);
+    halo.addColorStop(0, color + '53');
+    halo.addColorStop(.43, color + '14');
+    halo.addColorStop(1, color + '00');
+    ctx.fillStyle = halo; ctx.globalAlpha = .66;
+    ctx.beginPath(); ctx.arc(group.x, group.y, radius, 0, tau); ctx.fill();
+    if (!group.count || group.kind === 'system' || group.kind === 'project') {
+      ctx.fillStyle = color; ctx.globalAlpha = group.count ? .86 : .42;
+      ctx.beginPath(); ctx.arc(group.x, group.y, group.kind === 'system' ? 5.5 : 3.8, 0, tau); ctx.fill();
+      ctx.strokeStyle = color; ctx.globalAlpha = .40;
+      ctx.beginPath(); ctx.arc(group.x, group.y, group.kind === 'system' ? 10 : 7, 0, tau); ctx.stroke();
+    }
+  }
+
+  const base = visible.length > 1000 ? 2 : 3;
+  for (const { item, x, y, perspective } of projected) {
     const active = selected === item.id || focused === item.id || hovered === item.id;
-    const match = query && matches.has(item.id);
-    ctx.globalAlpha = !query || match || active ? 1 : .22;
-    ctx.fillStyle = match ? tone('amber') : tones[item.level][1];
-    ctx.beginPath(); ctx.arc(x, y, active ? base + 2 : base, 0, tau); ctx.fill();
-    if (active || match) {
-      ctx.strokeStyle = ctx.fillStyle; ctx.globalAlpha = .65;
-      ctx.beginPath(); ctx.arc(x, y, base + 5, 0, tau); ctx.stroke();
+    const hit = query && matches.has(item.id);
+    const radius = Math.min(9, Math.max(1.7, base * perspective + (active ? 1.9 : 0)));
+    const tint = hit ? tone('amber') : tones[item.level][1];
+    ctx.globalAlpha = query && !hit && !active ? .20 : Math.min(.97, .59 + .29 * perspective);
+    ctx.fillStyle = tint;
+    ctx.beginPath(); ctx.arc(x, y, radius, 0, tau); ctx.fill();
+    if (active || hit) {
+      ctx.strokeStyle = tint; ctx.globalAlpha = .75;
+      ctx.beginPath(); ctx.arc(x, y, radius + 4, 0, tau); ctx.stroke();
     }
   }
   ctx.globalAlpha = 1;
+  ctx.textAlign = 'center';
+  ctx.font = '600 13px ' + tone('sans');
+  const priorities = { personal:0, system:1, company:2, project:3 };
+  const occupied = [];
+  for (const group of [...spatial].sort((a,b) => priorities[a.kind] - priorities[b.kind] || b.depth - a.depth)) {
+    const title = fitCaption(group.label, width < 440 ? 97 : 166);
+    const offset = Math.min(66, Math.max(14, group.size * group.unit * group.perspective));
+    const span = ctx.measureText(title).width / 2 + 6;
+    const labelX = Math.max(span + 4, Math.min(width - span - 4, group.x));
+    const top = group.y - offset - (group.kind === 'system' && group.expanded ? 13 : 3);
+    if (group.x < -4 || group.x > width + 4) continue;
+    const y = [top, top - 21, group.y + offset + 20].find(y =>
+      y >= 15 && y < height - 5 && !occupied.some(other =>
+        Math.abs(labelX - other.x) < span + other.span + 4 && Math.abs(y - other.y) < 20));
+    if (y === undefined) {
+      projectedGroups.push({ group, x:group.x, y:group.y });
+      continue;
+    }
+    occupied.push({ x:labelX, y, span });
+    ctx.fillStyle = '#0b1329ec'; ctx.fillRect(labelX - span, y - 14, span * 2, 21);
+    ctx.fillStyle = group.kind === 'personal' ? '#ffd4a0' : group.kind === 'project' ? '#c1c5ff' : '#a5f6ec';
+    ctx.fillText(title, labelX, y);
+    projectedGroups.push({ group, x:group.x, y:group.y, labelX, labelY:y - 5, span });
+  }
   drawLabels();
+  if (rotate || motion) schedule();
 }
 
 function fitCaption(text, maxWidth) {
@@ -364,7 +450,8 @@ function drawLabels() {
   ctx.textBaseline = 'middle';
   const placed = [];
   const prioritised = node => node.item.id === hovered || node.item.id === focused || node.item.id === selected;
-  const eligible = projected.filter(node => prioritised(node) || visible.length <= 100 || matches.has(node.item.id));
+  const eligible = projected.filter(node => prioritised(node) || matches.has(node.item.id) ||
+    ((view.kind === 'project' || view.kind === 'personal') && visible.length <= 35));
   eligible.sort((a,b) => Number(prioritised(b)) - Number(prioritised(a)));
   for (const { item, x, y } of eligible) {
     const active = item.id === hovered || item.id === focused || item.id === selected;
@@ -397,7 +484,7 @@ function renderLevels() {
     button.type = 'button';
     button.setAttribute('aria-pressed', String(value === level));
     button.append(dot, label, n);
-    button.addEventListener('click', () => { level = value; filter(); });
+    button.addEventListener('click', () => { level = value; arrange(); filter(); });
     return button;
   }));
 }
@@ -410,7 +497,7 @@ function resultButton(item) {
 }
 
 function filter() {
-  visible = items.filter(item => level === 'all' || item.level === level);
+  visible = items.filter(item => position.has(item.id) && (level === 'all' || item.level === level));
   const visibleIds = new Set(visible.map(item => item.id));
   hideTip();
   if (!visibleIds.has(focused)) focused = undefined;
@@ -604,7 +691,11 @@ function showTip(event) {
   nodeTip.style.top = top + 'px';
 }
 
-detailDialog.addEventListener('close', () => { if (!detailDialog.open) request?.abort(); });
+detailDialog.addEventListener('close', () => {
+  if (!detailDialog.open) request?.abort();
+  schedule();
+});
+byId('source').addEventListener('close', schedule);
 
 async function openItem(item) {
   hideTip();
@@ -636,32 +727,83 @@ async function openItem(item) {
   }
 }
 
-function zoom(multiplier) { hideTip(); scale = Math.min(50, Math.max(.65, scale * multiplier)); schedule(); }
-byId('in').addEventListener('click', () => zoom(1.25));
-byId('out').addEventListener('click', () => zoom(.8));
-byId('reset').addEventListener('click', () => { scale = 1; panX = 0; panY = 0; schedule(); });
-field.addEventListener('wheel', event => { event.preventDefault(); zoom(event.deltaY < 0 ? 1.13 : .89); }, { passive:false });
+function zoom(multiplier) {
+  hideTip();
+  motion = undefined;
+  camera.zoom = Math.min(16, Math.max(.65, camera.zoom * multiplier));
+  schedule();
+}
+function syncRotation() {
+  byId('rotate').textContent = paused ? '开始旋转' : '暂停旋转';
+  byId('rotate').setAttribute('aria-pressed', String(paused));
+}
+syncRotation();
+byId('rotate').addEventListener('click', () => {
+  paused = !paused;
+  syncRotation();
+  if (!paused) { clock = 0; schedule(); }
+});
+byId('in').addEventListener('click', () => zoom(1.22));
+byId('out').addEventListener('click', () => zoom(.82));
+byId('reset').addEventListener('click', () => {
+  camera.yaw = -.22; camera.pitch = .23;
+  changeView(view);
+});
+field.addEventListener('wheel', event => { event.preventDefault(); zoom(event.deltaY < 0 ? 1.12 : .89); }, { passive:false });
+const distance = () => {
+  const [a, b] = pointers.values();
+  return b ? Math.hypot(a.x - b.x, a.y - b.y) : 0;
+};
 field.addEventListener('pointerdown', event => {
   if (event.button !== 0) return;
   hideTip();
+  motion = undefined;
   field.setPointerCapture(event.pointerId);
-  drag = { x:event.clientX, y:event.clientY, panX, panY, moved:false };
+  pointers.set(event.pointerId, { x:event.clientX, y:event.clientY });
+  if (pointers.size === 1) gesture = { x:event.clientX, y:event.clientY, moved:false };
+  else gesture.moved = true;
 });
 field.addEventListener('pointermove', event => {
-  if (!drag) { if (event.pointerType !== 'touch') showTip(event); return; }
-  const dx = event.clientX - drag.x, dy = event.clientY - drag.y;
-  drag.moved ||= Math.hypot(dx, dy) > 4;
-  if (drag.moved) { panX = drag.panX + dx; panY = drag.panY + dy; schedule(); }
+  const previous = pointers.get(event.pointerId);
+  if (!previous) { if (!pointers.size && event.pointerType !== 'touch') showTip(event); return; }
+  const before = distance();
+  pointers.set(event.pointerId, { x:event.clientX, y:event.clientY });
+  if (pointers.size > 1) {
+    const after = distance();
+    if (before > 6 && after > 6) zoom(after / before);
+    return;
+  }
+  const dx = event.clientX - previous.x, dy = event.clientY - previous.y;
+  gesture.moved ||= Math.hypot(event.clientX - gesture.x, event.clientY - gesture.y) > 4;
+  if (gesture.moved) {
+    camera.yaw += dx * .007;
+    camera.pitch = Math.max(-1.22, Math.min(1.22, camera.pitch + dy * .007));
+    schedule();
+  }
 });
-field.addEventListener('pointercancel', () => { drag = null; hideTip(); });
+field.addEventListener('pointercancel', event => {
+  pointers.delete(event.pointerId);
+  if (!pointers.size) gesture = undefined;
+  hideTip(); schedule();
+});
 field.addEventListener('pointerleave', hideTip);
 field.addEventListener('pointerup', event => {
-  if (!drag) return;
-  const moved = drag.moved;
-  drag = null;
-  if (moved) return;
-  const nearest = nearestPoint(event);
-  if (nearest) openItem(nearest);
+  if (!pointers.delete(event.pointerId) || pointers.size) return;
+  const tap = gesture && !gesture.moved;
+  gesture = undefined;
+  if (tap) {
+    const box = field.getBoundingClientRect();
+    const x = event.clientX - box.left, y = event.clientY - box.top;
+    const label = projectedGroups.slice().reverse().find(point =>
+      point.span && Math.abs(x - point.labelX) < point.span && Math.abs(y - point.labelY) < 13);
+    const node = nearestPoint(event);
+    const cluster = projectedGroups.slice().reverse().find(point => Math.hypot(x - point.x, y - point.y) < 16);
+    if (label) openCluster(label.group);
+    else if (node) openItem(node);
+    else if (cluster) openCluster(cluster.group);
+  }
+  clock = 0;
+  schedule();
 });
 field.addEventListener('keydown', event => {
   if (!visible.length) return;
@@ -679,7 +821,14 @@ field.addEventListener('keydown', event => {
 document.addEventListener('overview-search-matches', event => {
   query = event.detail.query;
   matches = new Set(event.detail.ids);
-  schedule();
+  arrange();
+  filter();
+});
+document.addEventListener('galaxy-space-search', event => {
+  if (!galaxies.systems.some(space => space.workspace_id === event.detail)) return;
+  galaxies.searched = event.detail;
+  galaxies.expanded = [...new Set([galaxies.updated, galaxies.searched].filter(Boolean))];
+  renderBranches();
 });
 document.addEventListener('overview-open-memory', event => {
   const item = event.detail;
@@ -692,8 +841,10 @@ async function loadCatalog() {
     const data = await api('catalog');
     items = data.items.filter(item => Object.hasOwn(tones, item.level));
     links = data.edges;
+    galaxies = data.galaxies;
     byKey = new Map(items.map(item => [item.id, item]));
     arrange();
+    renderBranches();
     filter();
     byId('status').textContent = data.unavailable.length ? '暂不可读取：' + data.unavailable.join('、')
       : items.length ? '' : '当前没有可展示的记忆。';

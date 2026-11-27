@@ -105,3 +105,25 @@ test('指定版本严格筛选，最近收录单独启用且保留同概念冲�
   assert.equal(broad.hits[0].path, 'native/metric-new')
   assert.ok(!service.search({ ...scope, query:'留存统计' }).hits.some(hit => hit.reason.includes('最近收录')))
 })
+
+test('星图按最近正式收录和最近空间检索去重展开，零命中也记录', t => {
+  const { service, scope } = setup(t)
+  service.createWorkspace({ workspace_id:'newer', name:'最近更新', storage:'native' })
+  const file = service.native.file('newer')
+  const original = JSON.parse(fs.readFileSync(service.native.file(scope.workspace_id), 'utf8'))
+  const row = { ...original.items[0], id:'company-note', level:'company', confirmed_at:'2026-03-01T09:00:00Z' }
+  const pending = { ...row, id:'waiting', status:'pending', confirmed_at:'2026-04-01T00:00:00Z' }
+  fs.writeFileSync(file, JSON.stringify({ policies:{}, types:{}, links:[], items:[row, pending] }))
+  const expanded = () => service.galaxies(service.catalogOverview({}).items).expanded
+  assert.deepEqual(expanded(), ['newer'])
+  const miss = service.search({ ...scope, query:'xyzzyunmatchable' })
+  assert.equal(miss.hits.length, 0)
+  assert.deepEqual(expanded(), ['newer', 'studio'])
+  service.globalBusinessRecall('漏斗')
+  assert.deepEqual(expanded(), ['newer', 'studio'])
+  assert.throws(() => service.overviewSearch({ workspace_id:'newer', query:'' }), /查询/)
+  assert.deepEqual(expanded(), ['newer', 'studio'])
+  const zero = service.overviewSearch({ workspace_id:'newer', query:'xyzzyunmatchable' })
+  assert.equal(zero.hits.length, 0)
+  assert.deepEqual(expanded(), ['newer'])
+})

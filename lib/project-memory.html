@@ -162,7 +162,8 @@ async function openBusinessSource(entry, selected) {
   const before = generation
   try {
     const data = await api('source', {
-      ...selected, context_id:entry.source_context_id ?? selected.context_id, path:entry.path, layered:true,
+      ...selected, project_id:entry.source_project_id ?? selected.project_id,
+      context_id:entry.source_context_id ?? selected.context_id, path:entry.path, layered:true,
       include_personal:entry.level === 'personal'
     })
     if (before !== generation) return
@@ -253,7 +254,7 @@ async function loadWorkspaceProjects() {
   const before = ++generation
   resetView()
   const previous = project.value
-  project.replaceChildren(new Option('选择项目', ''))
+  project.replaceChildren(new Option('全部项目', ''))
   project.disabled = true
   byId('project-setting').hidden = !projectScope()
   byId('connections').hidden = !projectScope()
@@ -342,11 +343,6 @@ searchForm.addEventListener('submit', async event => {
   event.preventDefault()
   const query = queryBox.value.trim()
   if (!query) return
-  if (projectScope() && !project.value) {
-    resetResults('请选择要检索的项目。')
-    project.focus()
-    return
-  }
   const before = generation
   const sequence = ++searchSequence
   const selected = scope()
@@ -357,7 +353,7 @@ searchForm.addEventListener('submit', async event => {
       include_personal:byId('personal').checked, compare_directories:true
     }) : await api('global-recall', {query, ...(personalKnowledge() ? {scope:'personal_knowledge'} : {})})
     if (before !== generation || sequence !== searchSequence) return
-    const scopeLabel = [workspace.selectedOptions[0]?.text, selected.project_id && project.selectedOptions[0]?.text]
+    const scopeLabel = [workspace.selectedOptions[0]?.text, projectScope() && project.selectedOptions[0]?.text]
       .filter(Boolean).join(' · ')
     const caption = byId('results-query')
     caption.textContent = '已查询「' + query + '」 · ' + scopeLabel
@@ -377,6 +373,7 @@ searchForm.addEventListener('submit', async event => {
       renderRecall(data, selected)
       return
     }
+    document.dispatchEvent(new CustomEvent('galaxy-space-search', { detail:selected.workspace_id }))
     markMatches(data.hits.map(item => 'business:' + JSON.stringify([
       item.level === 'personal' ? 'personal' : selected.workspace_id, item.path
     ])), query)
