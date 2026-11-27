@@ -82,8 +82,7 @@ python -X utf8 tools/nebula_setup.py bind --workspace studio-a --project-id P000
 
 ## 资料原件留存
 
-个人知识库通过 data-agent 的 RAW 整理入口登记新来源时，会先在星云按来源编号和版本保存原件。
-如星云工程不在 data-agent 的相邻目录，设置 `NEBULA_REPO_ROOT` 指向星云工程。
+个人资料在星云工程目录用原件归档命令按来源编号和版本登记。重复传入 `--file` 即可归档同组原件。
 授权的业务交付保存候选所引用、核验通过的任务文件。
 同一空间、同一项目的同概念现行定义发生变化时，候选暂留「待确认记忆」，等待用户
 选择并存、替代或不收录。同批其他符合条件的候选继续自动收录。
@@ -91,8 +90,10 @@ python -X utf8 tools/nebula_setup.py bind --workspace studio-a --project-id P000
 原件保存在数据根目录的 `source-archive/`，登记记录包含逐文件 SHA-256。
 在记忆总览用「全部记忆」搜索资料标题，打开「资料原件」结果后可下载各文件。
 聊天导入时先整理结论、决策和可复用规则到 Markdown 总结，再把总结和逐字原件一起登记。
-用 data-agent 的 `normalize_raw_inbox.py --chat-summary <总结.md> --file <对话.md>`（截图可用额外
-`--file` 指定），或给星云的 `scripts/source-archive.mjs` 原件登记命令传 `--chat-summary <总结.md>`。
+```powershell
+node scripts/source-archive.mjs --source-id "<来源编号>" --version "<版本>" --title "<标题>" --file "<对话.md>" --chat-summary "<总结.md>"
+```
+
 对已有来源，用星云命令传 `--source-id`、`--version` 和 `--chat-summary` 即可更新总结。
 星云在详情、检索和内容关联中使用总结，逐字对话和截图保存在原件下载区。
 正式业务搜索仍按项目范围读取口径，原文弹窗可打开与该次交付关联的原件。
