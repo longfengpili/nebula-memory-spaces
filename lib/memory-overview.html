@@ -88,10 +88,36 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
   box-shadow:0 8px 20px #0007;overflow-wrap:anywhere}
 #node-tip strong,#node-tip span{display:block}
 #node-tip span{color:var(--quiet);font-size:12px}
-#detail-body{white-space:pre-wrap;overflow-wrap:anywhere;max-height:50vh;overflow:auto;margin-top:10px}
-#detail-body h3{font-size:14px;margin:10px 0 4px;color:var(--cyan)}
-#detail-body p{margin:0 0 8px}
+#detail-body,#source-text{overflow-wrap:anywhere;max-height:60vh;overflow:auto;margin-top:10px}
+#detail-body:not(.markdown-document){white-space:pre-wrap}
+.markdown-document{font-size:14px;line-height:1.7}
+.markdown-document :is(h1,h2,h3,h4,h5,h6){margin:1.05em 0 .35em;line-height:1.35}
+.markdown-document h1{font-size:1.6em}
+.markdown-document h2{font-size:1.32em;color:var(--cyan)}
+.markdown-document :is(h3,h4,h5,h6){font-size:1.08em}
+.markdown-document :is(p,ul,ol,blockquote,pre,table){margin:.55em 0 .9em}
+.markdown-document :is(ul,ol){padding-inline-start:1.6em}
+.markdown-document li > :is(ol,ul,p){margin-block:.2em}
+.markdown-document :is(pre,code){background:#08121e}
+.markdown-document code{padding:.12em .3em;border-radius:4px}
+.markdown-document pre{padding:10px;border:1px solid var(--edge);border-radius:6px;overflow:auto}
+.markdown-document pre code{padding:0;white-space:pre}
+.markdown-document blockquote{padding-inline-start:.8em;border-inline-start:3px solid var(--edge);color:var(--quiet)}
+.markdown-document table{border-collapse:collapse}
+.markdown-document :is(th,td){border:1px solid var(--edge);padding:.3em .55em;text-align:start}
+.markdown-document th{background:#101e2d}
+.markdown-document hr{border:0;border-top:1px solid var(--edge);margin:1.2em 0}
+.markdown-document img{display:block;max-width:100%;height:auto;margin:.55em 0;border-radius:6px}
 #detail-meta,#detail-ref{overflow-wrap:anywhere}
+#memory-relations:not(:empty){margin-top:14px;border-top:1px solid var(--edge);padding-top:10px}
+#memory-relations h3{font-size:14px;margin:8px 0}
+#memory-relations summary{cursor:pointer;color:var(--cyan);margin-top:9px}
+#memory-relations input,#memory-relations select{min-width:0;max-width:100%}
+#memory-relations input{width:100%;margin:.6em 0}
+.relation-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:.45em 0}
+.relation-row span{color:var(--quiet);font-size:12px}
+.relation-candidate{padding:8px 0;border-bottom:1px solid var(--edge)}
+.relation-candidate p{margin:5px 0}
 #related{margin-top:8px}
 #related button{display:block;text-align:left;margin-top:6px;width:100%;overflow-wrap:anywhere}
 [hidden]{display:none}
@@ -121,6 +147,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
   .cards{position:static;max-height:none;overflow:visible}
   #field{height:430px}.card{padding:11px}}
 </style>
+<script src="/api/project-memory/markdown.js"></script>
 </head>
 <body>
 <header class="topbar">
@@ -170,7 +197,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 <dialog class="card" id="detail" aria-labelledby="detail-title">
   <div class="detail-head"><h2 id="detail-title"></h2><form method="dialog"><button autofocus>关闭</button></form></div>
   <p class="muted" id="detail-meta"></p><p class="muted" id="detail-ref"></p>
-  <div id="detail-body" aria-live="polite"></div><div id="related"></div>
+  <div id="detail-body" aria-live="polite"></div><div id="detail-files"></div><div id="memory-relations"></div><div id="related"></div>
 </dialog>
 <script>
 'use strict';
@@ -187,7 +214,7 @@ const theme = getComputedStyle(document.documentElement);
 const tone = name => theme.getPropertyValue('--' + name).trim();
 const tones = {
   personal: ['个人', tone('personal')], company: ['空间共用', tone('company')],
-  project: ['项目', tone('project')], ordinary: ['普通', tone('ordinary')]
+  project: ['项目', tone('project')], ordinary: ['普通', tone('ordinary')], source: ['资料原件', '#86bdff']
 };
 const tau = Math.PI * 2;
 const angle = 2.3999632297;
@@ -247,11 +274,11 @@ function arrange() {
       placeEntries(entries, px, py, cloudSize * .76);
     });
   });
-  const notes = items.filter(item => item.level === 'ordinary');
+  const notes = items.filter(item => item.level === 'ordinary' || item.level === 'source');
   if (notes.length) {
     const x = systems.length === 1 ? -.26 : 0;
     const y = systems.length === 1 ? .16 : .33;
-    groups.push({ x, y, r:.12, label:'普通记忆', color:tones.ordinary[1], kind:'ordinary' });
+    groups.push({ x, y, r:.12, label:notes.some(item => item.level === 'source') ? '普通记忆与资料' : '普通记忆', color:tones.ordinary[1], kind:'ordinary' });
     placeEntries(notes, x, y, .105);
   }
 }
@@ -385,18 +412,147 @@ function filter() {
   schedule();
 }
 
-function renderSource(item, raw) {
-  const body = byId('detail-body');
-  if (item.level === 'ordinary') { body.textContent = raw; return; }
-  const content = document.createDocumentFragment();
-  const blocks = raw.replace(/^# [^\n]*\n+/, '').split(/\n\s*\n/);
-  for (const block of blocks) {
-    const heading = /^#{2,6}\s+([^\n]+)$/.exec(block.trim());
-    const element = document.createElement(heading ? 'h3' : 'p');
-    element.textContent = heading ? heading[1] : block;
-    if (element.textContent.trim()) content.append(element);
+function renderArchiveFiles(target, data, fallbackId) {
+  target.replaceChildren();
+  const id = data.archive_id ?? fallbackId;
+  if (!id || !data.files?.length) return;
+  const heading = document.createElement('h3');
+  heading.textContent = '已保存的原始文件';
+  const list = document.createElement('ul');
+  for (const file of data.files) {
+    const row = document.createElement('li');
+    const link = document.createElement('a');
+    link.href = archiveFileUrl(id, file.index);
+    link.textContent = file.name;
+    link.download = file.name.split('/').at(-1);
+    row.append(link);
+    list.append(row);
   }
-  body.replaceChildren(content);
+  target.append(heading, list);
+}
+const relationNames = { reference:'引用', source:'来源', same:'同一口径', related:'相关',
+  update:'更新', difference:'口径差异' };
+const relationTarget = (edge, id) => edge.from === id ? edge.to : edge.from;
+
+function relationSelect(value) {
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', '关联类型');
+  for (const [type, label] of Object.entries(relationNames)) select.add(new Option(label, type));
+  select.value = value;
+  return select;
+}
+
+async function renderRelations(item, controller) {
+  const target = byId('memory-relations');
+  const live = () => controller === request && !controller.signal.aborted;
+  try {
+    const data = await api('memory-relations', {id:item.id}, controller.signal);
+    if (!live()) return;
+    target.replaceChildren();
+
+    const save = async (to, type, button, status) => {
+      button.disabled = true;
+      status.textContent = '';
+      try {
+        const response = await fetch('/api/project-memory/confirm-relation', {
+          method:'POST', headers:{'content-type':'application/json'},
+          body:JSON.stringify({from:item.id, to, type})
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || '保存关联失败');
+        await loadCatalog();
+        if (live()) await renderRelations(item, controller);
+      } catch (error) {
+        if (live()) { status.textContent = error.message; button.disabled = false; }
+      }
+    };
+
+    const label = document.createElement('h3');
+    label.textContent = '已建立的关联';
+    const confirmed = document.createElement('div');
+    for (const edge of data.relations) {
+      const other = byKey.get(relationTarget(edge, item.id));
+      if (!other) continue;
+      const row = document.createElement('div');
+      row.className = 'relation-row';
+      const kind = document.createElement('span');
+      kind.textContent = relationNames[edge.type] + (edge.automatic ? ' · 自动' : '');
+      row.append(resultButton(other), kind);
+      confirmed.append(row);
+    }
+    if (confirmed.childElementCount) target.append(label, confirmed);
+
+    if (data.suggestions.length) {
+      const heading = document.createElement('h3');
+      heading.textContent = '建议关联';
+      target.append(heading);
+      for (const suggestion of data.suggestions) {
+        const row = document.createElement('div');
+        row.className = 'relation-candidate';
+        const note = document.createElement('p');
+        note.className = 'muted';
+        note.textContent = suggestion.reason + (suggestion.snippet ? ' · ' + suggestion.snippet : '');
+        const field = document.createElement('div');
+        field.className = 'relation-row';
+        const type = relationSelect(suggestion.type);
+        const button = document.createElement('button');
+        button.textContent = '确认关联';
+        const status = document.createElement('span');
+        status.setAttribute('role', 'status');
+        button.onclick = () => save(suggestion.id, type.value, button, status);
+        const other = byKey.get(suggestion.id);
+        row.append(other ? resultButton(other) : document.createTextNode(suggestion.title), note, field, status);
+        field.append(type, button);
+        target.append(row);
+      }
+    }
+
+    const manual = document.createElement('details');
+    const summary = document.createElement('summary');
+    summary.textContent = '添加关联';
+    const input = document.createElement('input');
+    input.type = 'search';
+    input.placeholder = '按记忆标题、空间或项目搜索';
+    input.setAttribute('aria-label', '搜索关联目标');
+    const result = document.createElement('select');
+    result.setAttribute('aria-label', '关联目标');
+    const type = relationSelect('related');
+    const submit = document.createElement('button');
+    submit.textContent = '保存关联';
+    const status = document.createElement('p');
+    status.setAttribute('role', 'status');
+    const known = new Set(data.relations.map(edge => relationTarget(edge, item.id)));
+    const inherited = new Set(links.flatMap(([a,b]) => a === item.id ? [b] : b === item.id ? [a] : [])
+      .filter(id => !known.has(id) && byKey.has(id)));
+    const legacy = byId('related');
+    legacy.replaceChildren();
+    if (inherited.size) {
+      const heading = document.createElement('p');
+      heading.className = 'muted';
+      heading.textContent = '其他直接关联';
+      legacy.append(heading, ...[...inherited].slice(0, 30).map(id => resultButton(byKey.get(id))));
+    }
+    function matchTargets() {
+      const query = input.value.trim().toLowerCase();
+      const matches = query ? items.filter(entry => entry.id !== item.id && !known.has(entry.id) &&
+        [entry.title, entry.workspace, entry.project_name].filter(Boolean).join(' ').toLowerCase().includes(query)).slice(0, 20) : [];
+      result.replaceChildren(new Option(query ? '选择目标记忆' : '请输入搜索词', ''),
+        ...matches.map(entry => new Option([entry.title, entry.workspace, entry.project_name].filter(Boolean).join(' · '), entry.id)));
+      submit.disabled = true;
+      status.textContent = query && !matches.length ? '没有匹配的记忆' : '';
+    }
+    input.addEventListener('input', matchTargets);
+    result.addEventListener('change', () => { submit.disabled = !result.value; });
+    submit.onclick = () => save(result.value, type.value, submit, status);
+    const fields = document.createElement('div');
+    fields.className = 'relation-row';
+    fields.append(result, type, submit);
+    manual.append(summary, input, fields, status);
+    matchTargets();
+    target.append(manual);
+  } catch (error) {
+    if (live()) target.textContent = error.message;
+  }
 }
 
 function describeItem(item) {
@@ -453,18 +609,16 @@ async function openItem(item) {
   byId('detail-ref').textContent = '';
   byId('detail-body').textContent = '正在读取正文…';
   byId('related').replaceChildren();
+  byId('memory-relations').replaceChildren();
+  byId('detail-files').replaceChildren();
   if (!detailDialog.open) detailDialog.showModal();
   try {
     const data = await api('catalog-source', { id:item.id }, controller.signal);
     if (request !== controller || controller.signal.aborted) return;
-    renderSource(item, data.text);
+    renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title:item.title });
+    renderArchiveFiles(byId('detail-files'), data, item.id);
     byId('detail-ref').textContent = data.confirmation_ref || '';
-    const neighbours = new Set(links.flatMap(([a,b]) => a === item.id ? [b] : b === item.id ? [a] : []));
-    if (neighbours.size) {
-      const label = document.createElement('p'); label.className = 'muted'; label.textContent = '直接关联';
-      byId('related').append(label);
-      for (const id of [...neighbours].slice(0, 30)) if (byKey.has(id)) byId('related').append(resultButton(byKey.get(id)));
-    }
+    renderRelations(item, controller);
   } catch (error) {
     if (request === controller && !controller.signal.aborted) byId('detail-body').textContent = error.message;
   }
@@ -537,7 +691,10 @@ async function loadCatalog() {
   }
 }
 document.addEventListener('business-memory-published', loadCatalog);
-loadCatalog();
+loadCatalog().then(() => {
+  const id = new URLSearchParams(location.search).get('memory');
+  if (byKey.has(id)) openItem(byKey.get(id));
+});
 </script>
 </body>
 </html>

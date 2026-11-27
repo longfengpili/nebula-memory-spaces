@@ -15,7 +15,7 @@
 <button type="button" id="confirm-cancel">取消</button>
 <p id="confirmation-error" class="warning" role="status"></p>
 </form></dialog>
-<dialog id="source"><form method="dialog"><button>关闭原文</button></form><p class="muted" id="source-review"></p><pre id="source-text"></pre></dialog>
+<dialog id="source"><form method="dialog"><button>关闭原文</button></form><p class="muted" id="source-review"></p><div id="source-text"></div><div id="source-files"></div></dialog>
 
 <script>
 (() => {
@@ -167,7 +167,8 @@ async function openBusinessSource(entry, selected) {
     const status = publicationDetails(entry)
     byId('source-review').textContent = status
     byId('source-review').hidden = !status
-    byId('source-text').textContent = data.text
+    renderMemoryMarkdown(byId('source-text'), data)
+    renderArchiveFiles(byId('source-files'), data)
     byId('source').showModal()
   } catch (error) { if (before === generation) report(error.message) }
 }
@@ -318,7 +319,7 @@ project.addEventListener('change', async () => {
     data.items.forEach(entry => record(target, entry, selected))
   } catch (error) { if (before === generation) report(error.message) }
 })
-const resultLevels = { project:'项目记忆', linked_scene:'关联场景', company:'空间共用', personal:'个人方法', ordinary:'普通记忆' }
+const resultLevels = { project:'项目记忆', linked_scene:'关联场景', company:'空间共用', personal:'个人方法', ordinary:'普通记忆', source:'资料原件' }
 function recallRow(item, selected) {
   const button = text('button', '', 'recall-row')
   button.type = 'button'
