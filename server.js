@@ -8,7 +8,7 @@
  *
  * 环境变量前缀统一为 MEMORY_NEBULA_*：
  *   MEMORY_NEBULA_PORT           面板端口（默认 8898）
- *   MEMORY_NEBULA_DATA_DIR       本地 JSONL 数据目录（默认 %DSH_HOME%/memory-nebula-data 或 ~/.memory-nebula）
+ *   MEMORY_NEBULA_DATA_DIR       本地 JSONL 数据目录（默认仓库数据根下 ordinary/default）
  *   MEMORY_NEBULA_HINDSIGHT_URL  Hindsight HTTP API 地址（默认 http://127.0.0.1:8888，留空=禁用叠加）
  *   MEMORY_NEBULA_HINDSIGHT_DIR  Hindsight 根目录（默认空；安装器写入用户配置，留空则状态未知）
  *   MEMORY_NEBULA_BANK           指定 Hindsight bank（留空自动选）
@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { handleProjectMemory } from './lib/project-memory-http.mjs'
+import { webMemoryDirectory } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 
@@ -144,7 +145,7 @@ const FALLBACK_QUERIES = [
 ]
 
 export function loadConfig(overrides = {}) {
-  const home = path.resolve(overrides.dataDir || process.env[`${PREFIX}DATA_DIR`] || path.join(DEFAULT_DSH_HOME, 'memory-nebula-data'))
+  const home = webMemoryDirectory(overrides.dataDir)
   const env = (k) => process.env[`${PREFIX}${k}`]
 
   const cfg = {

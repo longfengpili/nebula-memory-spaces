@@ -26,7 +26,7 @@
 
 import { createRequire } from 'node:module'
 import path from 'node:path'
-import os from 'node:os'
+import { mcpMemoryDirectory } from './lib/storage-paths.mjs'
 import { fileURLToPath } from 'node:url'
 import { ProjectMemory } from './lib/project-memory.mjs'
 import { createMemoryBehaviorReader } from './lib/memory-behavior-reader.mjs'
@@ -46,11 +46,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const { NebulaMemory } = require(path.join(__dirname, 'memory', 'store.cjs'))
 
 // ── 配置 ────────────────────────────────────────────────────────────────
-const DATA_DIR = path.resolve(
-  process.env.NEBULA_DATA_DIR ||
-  process.env.MEMORY_NEBULA_DATA_DIR ||
-  path.join(os.homedir(), '.agent-memory')
-)
+const DATA_DIR = mcpMemoryDirectory()
 
 const SERVER_INFO = {
   name: 'agent-memory',
@@ -278,12 +274,7 @@ async function main() {
   // CLI 子命令：node mcp-server.mjs compact [数据目录]
   // ⚠️ 必须在插件服务停止后使用（压缩重写 JSONL，与服务双写会冲突）。
   if (process.argv[2] === 'compact') {
-    const dir = path.resolve(
-      process.argv[3] ||
-      process.env.NEBULA_DATA_DIR ||
-      process.env.MEMORY_NEBULA_DATA_DIR ||
-      path.join(os.homedir(), '.agent-memory')
-    )
+    const dir = mcpMemoryDirectory(process.argv[3])
     const mem = new NebulaMemory({ dir, log: () => {} })
     await mem.init()
     const r = await mem.compact()

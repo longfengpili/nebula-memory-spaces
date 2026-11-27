@@ -13,6 +13,7 @@ import { existsSync, mkdirSync, openSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { webMemoryDirectory } from './lib/storage-paths.mjs'
 
 export const name = 'dsh-nebula-memory'
 
@@ -86,7 +87,7 @@ export function apply(ctx) {
           // plugin runs inside the app; this flag makes it execute as Node.
           ELECTRON_RUN_AS_NODE: '1',
           [`${PREFIX}PORT`]: String(ports[0]),
-          [`${PREFIX}DATA_DIR`]: String(process.env[`${PREFIX}DATA_DIR`] || cfg.dataDir || path.join(home, 'memory-nebula-data')),
+          [`${PREFIX}DATA_DIR`]: webMemoryDirectory(process.env[`${PREFIX}DATA_DIR`] || cfg.dataDir),
           // 安装器把真实 Hindsight 根目录写入用户级 memory-nebula.json；
           // 环境变量优先，空值保持空值，让 server 明确降级为「未知」。
           [`${PREFIX}HINDSIGHT_DIR`]: String(process.env[`${PREFIX}HINDSIGHT_DIR`] || cfg.hindsightDir || ''),

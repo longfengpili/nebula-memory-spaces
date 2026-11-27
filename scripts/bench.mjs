@@ -23,13 +23,14 @@ import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
 import { spawn } from 'node:child_process'
+import { webMemoryDirectory } from '../lib/storage-paths.mjs'
 
 const require = createRequire(import.meta.url)
 const HERE = path.dirname(fileURLToPath(import.meta.url))
 const ROOT = path.dirname(HERE)
 const { NebulaMemory } = require(path.join(ROOT, 'memory', 'store.cjs'))
 
-const LIVE_DIR = process.argv[2] || path.join(os.homedir(), '.dsh', 'memory-nebula-data')
+const LIVE_DIR = webMemoryDirectory(process.argv[2])
 const SB = path.join(os.tmpdir(), `nebula-bench-${Date.now()}`)
 const ITER = 30          // 每查询测量次数
 const WARMUP = 5         // 每查询预热次数

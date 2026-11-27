@@ -6,6 +6,7 @@
 *.pem
 
 # ── 本地记忆数据（含个人记忆内容，绝不提交）──
+/.nebula-memory-data/
 memory-nebula-data/
 backups/
 *.jsonl

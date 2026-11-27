@@ -12,12 +12,12 @@
  * 用法（在插件目录）：
  *   node scripts/mirror-hindsight.mjs
  *   HINDSIGHT_URL=http://127.0.0.1:8888 BANK=<你的 bank> \
- *   DATA_DIR=%DSH_HOME%/memory-nebula-data node scripts/mirror-hindsight.mjs
+ *   DATA_DIR=<本地普通记忆目录> node scripts/mirror-hindsight.mjs
  *
  * 环境变量：
  *   HINDSIGHT_URL  Hindsight API（默认 http://127.0.0.1:8888）
  *   BANK           源 bank（必填，缺失时直接报错退出）
- *   DATA_DIR       本地记忆目录（默认 %DSH_HOME%/memory-nebula-data）
+ *   DATA_DIR       本地记忆目录（默认仓库数据根下 ordinary/default）
  *   BATCH          每批写入条数（默认 200）
  *   LIMIT          本次最多导入条数（默认 0=全部）
  *   START_OFFSET   从源的第几条开始（默认 0；用于断点续导）
@@ -33,7 +33,7 @@
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
+import { webMemoryDirectory } from '../lib/storage-paths.mjs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -47,8 +47,7 @@ if (!BANK) {
   console.error('  BANK=<你的 bank> node scripts/mirror-hindsight.mjs')
   process.exit(1)
 }
-const HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
-const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(HOME, 'memory-nebula-data'))
+const DATA_DIR = webMemoryDirectory(process.env.DATA_DIR)
 const BATCH = Math.max(1, Number(process.env.BATCH) || 200)
 const LIMIT = Math.max(0, Number(process.env.LIMIT) || 0)
 const START_OFFSET = Math.max(0, Number(process.env.START_OFFSET) || 0)
