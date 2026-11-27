@@ -15,10 +15,12 @@
 ## 从空库使用星云原生业务记忆
 
 在「设置 → 记忆管理」（`/memory-settings`）的新建弹窗里登记空间、产品或场景。
-空间和项目可修改显示名称。在「绑定业务目录」选中一个或多个 data-agent 已登记目录，由 data-agent
-将它们分别绑定到上方选中的同一项目，并保存各自的上下文。未配置本机接入入口时，
-启动星云前设置一次 `NEBULA_DATA_AGENT_ROOT` 为 data-agent 工程绝对路径，并使用可在当前环境运行的 Python。
-此后从页面接入时只选择目录、空间与项目。
+空间和项目可修改显示名称。在 data-agent 中选择该业务目录要接入的空间和项目，再由 data-agent 发起绑定。
+同一个星云项目可接入多个业务目录，每个目录有独立上下文。在「设置 → 记忆管理」选择项目后，页面的「已绑定的业务目录」
+可逐个解除绑定。解绑会停止该目录的检索和自动入库，星图仍可查看已收录的原文。
+再次从 data-agent 连接同一项目时复用该目录原有的上下文。
+如需指定本机接入程序，启动星云前设置 `NEBULA_DATA_AGENT_ROOT` 为 data-agent 工程绝对路径，
+并使用当前环境可运行的 Python。
 
 也可以用命令创建原生空间：
 
@@ -26,7 +28,7 @@
 node scripts/project-memory.mjs create --native --workspace studio-a --name "公司 A"
 ```
 
-在 data-agent 为已登记的业务目录设置项目和上下文 ID，随后执行下文的 `tools/nebula_memory.py connect`。
+data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文并完成接入。
 连接只使用 data-agent 的项目索引和绑定；候选、正文、授权、公司审核及升级记录由星云保存在
 `NEBULA_SPACES_DIR/business-memory`。获准跨公司保留的个人方法另存 `NEBULA_SPACES_DIR/native-personal`，
 只含提炼后的可携带内容。新空间从空库启用。正式业务记忆不会参与普通记忆的自动强化或遗忘。
@@ -58,7 +60,7 @@ node scripts/project-memory.mjs create --workspace studio-a --name "公司 A"
 在该公司的 data-agent 平台目录执行连接。仅在明确接入历史空间时附加 `--legacy`：
 
 ```powershell
-python -X utf8 tools/nebula_memory.py connect --workspace studio-a --nebula-root "<记忆星域工程目录>" --work-directory "<已登记且已有记忆绑定的业务目录>"
+python -X utf8 tools/nebula_setup.py bind --workspace studio-a --project-id P000001 --nebula-root "<记忆星域工程目录>" --work-directory "<data-agent 已登记的业务目录>"
 ```
 
 连接保存在业务目录的 `.data-agent/memory-binding.json`，继续使用已有的项目和上下文标识。

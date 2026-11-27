@@ -508,7 +508,7 @@ async function openBusinessNode(node) {
   detailRequest?.abort();
   const request = new AbortController();
   detailRequest = request;
-  const { level, path, scope, workspaceName, project_id, confirmed_at, confirmation_ref, review_status, publication_mode } = node.business;
+  const { level, workspaceName, project_id, confirmed_at, confirmation_ref, review_status, publication_mode } = node.business;
   const review = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }[review_status];
   const publication = publication_mode === 'automatic_delivery' ? '交付核验后自动收录' : '';
   document.getElementById('memory-node-title').textContent = node.text;
@@ -517,10 +517,9 @@ async function openBusinessNode(node) {
   const output = document.getElementById('memory-node-text');
   output.textContent = '正在读取原文…';
   if (!nodeDialog.open) nodeDialog.showModal();
-  const operation = scope ? 'source' : 'diagram-personal-source';
-  const parameters = new URLSearchParams({ ...scope, path, layered: 'true', include_personal: 'true' });
+  const parameters = new URLSearchParams({ id: node.id });
   try {
-    const response = await fetch('/api/project-memory/' + operation + '?' + parameters, {
+    const response = await fetch('/api/project-memory/catalog-source?' + parameters, {
       cache: 'no-store', signal: request.signal
     });
     if (!response.ok) throw new Error('此记忆原文暂不可读取');

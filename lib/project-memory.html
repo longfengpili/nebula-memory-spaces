@@ -49,7 +49,7 @@ dialog::backdrop { background: #070b13bb; }
 <div id="results" aria-live="polite"></div></section>
 <section id="connections" aria-labelledby="connection-title">
 <h2 id="connection-title">项目接入状态</h2>
-<p class="muted">这里显示所选工作空间的接入状态。进入设置可绑定业务目录。</p>
+<p class="muted">这里显示所选空间的接入状态。请从 data-agent 发起绑定，在星云的「设置 → 记忆管理」选择项目后解除绑定。</p>
 <button type="button" id="refresh-connections" disabled>刷新接入状态</button>
 <div id="connection-list" aria-live="polite"><p class="muted">请选择工作空间。</p></div>
 </section>
@@ -229,7 +229,7 @@ workspace.addEventListener('change', async () => {
     const connectionLabels = {
       'data-agent': '已连接 · 由 data-agent 管理',
       legacy: '已连接 · 兼容旧绑定',
-      needs_review: '待核对 · 绑定已变更或不可读取'
+      needs_review: '不可用 · 已解绑、绑定已变更或不可读取'
     }
     const typeLabels = { product: '产品', scene: '场景', unclassified: '未分类' }
     const names = new Map(list.map(item => [item.project_id, item.name]))

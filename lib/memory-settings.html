@@ -31,7 +31,6 @@ p{overflow-wrap:anywhere}
 .project-options{margin-top:12px;padding-top:10px;border-top:1px solid var(--edge)}
 .dialog label+label{margin-top:8px}
 #directory option{padding:3px 6px}
-.section-head{display:flex;justify-content:space-between;align-items:start;gap:8px;flex-wrap:wrap}
 .actions,.inline{display:flex;flex-wrap:wrap;gap:7px;align-items:end}
 .inline label{flex:1 1 145px}
 label{display:grid;gap:4px;min-width:0;color:var(--muted)}
@@ -54,7 +53,6 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .badge{width:max-content;max-width:100%;border:1px solid var(--edge);border-radius:20px;padding:1px 7px;
   color:var(--muted);font-size:12px}
 .badge.bound{color:var(--green);border-color:#496938}
-.settings-form{margin-top:12px}
 .toggle{display:flex;align-items:flex-start;gap:8px;padding:8px 0}
 .toggle input{width:17px;height:17px;accent-color:var(--cyan);margin:2px 0 0;flex:none}
 .toggle strong,.toggle small{display:block}
@@ -100,16 +98,10 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <ul id="projects" class="project-list" aria-label="空间项目"></ul>
       <p id="projects-status" class="status" role="status"></p>
     </section>
-    <section class="card" aria-labelledby="bind-title">
-      <div class="section-head"><h2 id="bind-title">绑定业务目录</h2><button id="refresh-directories" type="button">刷新目录</button></div>
-      <p class="muted">目录由 data-agent 提供。可将多个目录绑定到上方选中的同一项目，每个目录保留自己的上下文。</p>
-      <form id="bind-form" class="settings-form">
-        <div class="picker">
-          <label>data-agent 业务目录<select id="directory" required multiple size="5" disabled aria-describedby="directory-hint"></select></label>
-          <p id="directory-hint" class="muted">按住 Ctrl 或 Shift 可多选。</p>
-          <div class="actions"><button type="submit" disabled>绑定所选目录</button></div>
-        </div>
-      </form>
+    <section class="card" id="project-directories" aria-labelledby="directories-title" hidden>
+      <h2 id="directories-title">已绑定的业务目录</h2>
+      <p class="muted">请从 data-agent 发起绑定。同一项目可以绑定多个目录。</p>
+      <ul id="directory-list" class="project-list" aria-label="已绑定的业务目录"></ul>
       <p id="directories-status" class="status" role="status"></p>
     </section>
   </section>
@@ -147,6 +139,16 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     <div class="actions"><button id="project-auto" type="button">开启自动记忆</button></div>
     <p id="project-auto-status" class="status" role="status"></p>
   </section>
+
+</dialog>
+<dialog class="dialog" id="disconnect-dialog" aria-labelledby="disconnect-title">
+  <form id="disconnect-form">
+    <h2 id="disconnect-title">解除目录绑定</h2>
+    <p id="disconnect-text"></p>
+    <p id="disconnect-error" class="status error" role="status"></p>
+    <div class="actions"><button type="button" data-close autofocus>取消</button>
+      <button class="primary" type="submit">确认解绑</button></div>
+  </form>
 </dialog>
 <dialog class="dialog" id="permission-dialog" aria-labelledby="permission-title">
   <form id="permission-form">
@@ -162,17 +164,15 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 const byId = id => document.getElementById(id);
 const workspace = byId('workspace');
 const bindProject = byId('bind-project');
-const directory = byId('directory');
 const workspaceForm = byId('workspace-form');
 const projectForm = byId('project-form');
-const bindForm = byId('bind-form');
 const behaviorForm = byId('behavior-form');
 const permissionDialog = byId('permission-dialog');
 const permissionForm = byId('permission-form');
 const projectAuto = byId('project-auto');
-let spaces = [], projects = [], directories = [];
+let spaces = [], projects = [];
 let projectSequence = 0, directorySequence = 0;
-let binding = false, workspaceEdit, projectEdit, permission;
+let workspaceEdit, projectEdit, permission, disconnectSelection;
 
 const typeName = type => ({product:'产品',scene:'场景'})[type] ?? '未分类';
 const submit = form => form.querySelector('button[type=submit]');
@@ -218,22 +218,12 @@ tabs.forEach((tab, index) => {
   });
 });
 
-function canBindDirectory(item) {
-  return !item.workspace_id || item.workspace_id === workspace.value && item.project_id === bindProject.value;
-}
 function updateControls() {
-  const byDirectory = new Map(directories.map(item => [item.id, item]));
-  for (const option of directory.options) {
-    option.disabled = !canBindDirectory(byDirectory.get(option.value));
-    if (option.disabled) option.selected = false;
-  }
-  byId('rename-workspace').disabled = !workspace.value || binding;
-  byId('new-project').disabled = !workspace.value || binding;
-  byId('edit-project').disabled = !bindProject.value || binding;
-  workspace.disabled = !spaces.length || binding;
-  bindProject.disabled = !projects.length || binding;
-  directory.disabled = !directories.some(canBindDirectory) || binding;
-  submit(bindForm).disabled = binding || !workspace.value || !bindProject.value || !directory.selectedOptions.length;
+  byId('rename-workspace').disabled = !workspace.value;
+  byId('new-project').disabled = !workspace.value;
+  byId('edit-project').disabled = !bindProject.value;
+  workspace.disabled = !spaces.length;
+  bindProject.disabled = !projects.length;
 }
 function renderProjects(selected = bindProject.value) {
   const list = byId('projects');
@@ -252,11 +242,12 @@ function renderProjects(selected = bindProject.value) {
   else if (projects.length === 1) bindProject.value = projects[0].project_id;
   updateControls();
 }
-async function loadProjects(selected = bindProject.value) {
+async function loadProjects(selected = bindProject.value, directoryNotice = '') {
   const sequence = ++projectSequence;
   const space = workspace.value;
   projects = [];
   renderProjects();
+  loadDirectories();
   report('projects-status', space ? '正在加载项目…' : '请选择或新建空间。');
   if (!space) return;
   try {
@@ -265,6 +256,7 @@ async function loadProjects(selected = bindProject.value) {
     projects = data.items;
     renderProjects(selected);
     report('projects-status', projects.length ? '' : '此空间还没有项目。');
+    await loadDirectories(directoryNotice);
   } catch (error) {
     if (sequence === projectSequence) report('projects-status', error.message, true);
   }
@@ -279,39 +271,42 @@ async function loadWorkspaces(preferred) {
   if (workspace.value) sessionStorage.setItem('nebula-settings-workspace', workspace.value);
   await loadProjects();
 }
-async function loadDirectories() {
+async function loadDirectories(notice = '') {
   const sequence = ++directorySequence;
-  const selected = new Set(Array.from(directory.selectedOptions, option => option.value));
-  report('directories-status', '正在读取已登记目录…');
+  const selection = {workspace_id:workspace.value, project_id:bindProject.value};
+  const hasProject = Boolean(selection.workspace_id && selection.project_id);
+  const list = byId('directory-list');
+  list.replaceChildren();
+  byId('project-directories').hidden = !hasProject;
+  if (!hasProject) return;
+  report('directories-status', '正在读取已绑定目录…');
   try {
-    const data = await api('settings-directories');
+    const { items } = await api('settings-directories', {query:selection});
     if (sequence !== directorySequence) return;
-    directories = data.items ?? [];
-    directory.replaceChildren(...directories.map(item => {
-      const space = spaces.find(entry => entry.workspace_id === item.workspace_id)?.name;
-      const suffix = item.workspace_id ? ' · 已绑定' + (space ? '到 ' + space : '')
-        : item.context_id ? ' · 已登记项目，待接入' : '';
-      const option = new Option(item.name + suffix, item.id);
-      option.selected = selected.has(item.id);
-      return option;
-    }));
-    const message = !data.available ? 'data-agent 项目索引暂不可用。' : !directories.length ? 'data-agent 还没有登记业务目录。' : '';
-    report('directories-status', message, !data.available);
+    for (const item of items) {
+      const row = text('li', '', 'project-row');
+      const duplicate = items.some(other => other !== item && other.name === item.name);
+      const label = duplicate ? item.name + ' · ' + item.context_id : item.name;
+      const button = text('button', '解绑');
+      button.type = 'button';
+      button.setAttribute('aria-label', '解绑 ' + label);
+      button.addEventListener('click', () => openDisconnect(selection, item.context_id, label));
+      row.append(text('span', label), button);
+      list.append(row);
+    }
+    report('directories-status', items.length ? notice : (notice ? notice + ' ' : '') + '此项目暂无已绑定目录。');
   } catch (error) {
-    if (sequence !== directorySequence) return;
-    directories = [];
-    directory.replaceChildren();
-    report('directories-status', error.message, true);
+    if (sequence === directorySequence) report('directories-status', error.message, true);
   }
-  updateControls();
 }
 workspace.addEventListener('change', () => {
   sessionStorage.setItem('nebula-settings-workspace', workspace.value);
   loadProjects('');
 });
-directory.addEventListener('change', updateControls);
-bindProject.addEventListener('change', updateControls);
-byId('refresh-directories').addEventListener('click', loadDirectories);
+bindProject.addEventListener('change', () => {
+  updateControls();
+  loadDirectories();
+});
 
 function setupDialog(dialog, form) {
   const cancel = dialog.querySelector('[data-close]');
@@ -349,7 +344,6 @@ workspaceForm.addEventListener('submit', async event => {
     });
     workspaceDialog.close();
     await loadWorkspaces(result.workspace_id);
-    await loadDirectories();
     report('workspace-status', editing ? '已修改空间名称。' : '已新建空间。');
   } catch (error) {
     report(workspaceDialog.open ? 'workspace-error' : 'workspace-status', error.message, true);
@@ -389,32 +383,35 @@ projectForm.addEventListener('submit', async event => {
     const result = await api(editing ? 'settings-project-rename' : 'settings-project', {body});
     projectDialog.close();
     await loadProjects(result.project_id);
-    report('projects-status', editing ? '已修改项目名称。' : '已新建项目，可以继续绑定目录。');
+    report('projects-status', editing ? '已修改项目名称。' : '已新建项目。请从 data-agent 发起目录绑定。');
   } catch (error) {
     report(projectDialog.open ? 'project-error' : 'projects-status', error.message, true);
   } finally { busyProject(false); }
 });
 
-bindForm.addEventListener('submit', async event => {
+const disconnectDialog = byId('disconnect-dialog');
+const disconnectForm = byId('disconnect-form');
+const busyDisconnect = setupDialog(disconnectDialog, disconnectForm);
+function openDisconnect(selection, context_id, label) {
+  disconnectSelection = {...selection, context_id};
+  byId('disconnect-text').textContent = '解除「' + label +
+    '」的绑定后，该目录将停止检索和自动入库。已收录记忆仍可在星图查看。';
+  report('disconnect-error', '');
+  disconnectDialog.showModal();
+}
+disconnectForm.addEventListener('submit', async event => {
   event.preventDefault();
-  const selection = {workspace_id:workspace.value, project_id:bindProject.value};
-  const selected = [...directory.selectedOptions].map(option => directories.find(item => item.id === option.value));
-  if (binding || !selection.workspace_id || !selection.project_id || !selected.length) return;
-  binding = true;
-  updateControls();
-  let count = 0;
-  const failures = [];
+  if (submit(disconnectForm).disabled) return;
+  const selection = disconnectSelection;
+  busyDisconnect(true);
   try {
-    for (const item of selected) {
-      try {
-        await api('settings-bind', {body:{...selection, directory_id:item.id}});
-        count++;
-      } catch (error) { failures.push(item.name + '：' + error.message); }
-    }
-    await Promise.all([loadDirectories(), loadProjects(selection.project_id)]);
-    report('directories-status', 'data-agent 已完成 ' + count + ' 个目录的绑定。' +
-      (failures.length ? '未完成：' + failures.join('；') : ''), Boolean(failures.length));
-  } finally { binding = false; updateControls(); }
+    await api('settings-unbind', {body:selection});
+    await loadProjects(selection.project_id, '已解除目录绑定。');
+    disconnectDialog.close();
+    bindProject.focus();
+  } catch (error) {
+    report('disconnect-error', error.message, true);
+  } finally { busyDisconnect(false); }
 });
 
 projectAuto.addEventListener('click', async () => {
@@ -486,7 +483,7 @@ behaviorForm.addEventListener('submit', async event => {
     report('behavior-status', error.message, true);
   } finally { for (const control of behaviorForm.elements) control.disabled = false; }
 });
-loadWorkspaces().catch(error => report('workspace-status', error.message, true)).finally(loadDirectories);
+loadWorkspaces().catch(error => report('workspace-status', error.message, true));
 loadBehavior();
 </script>
 </body>
