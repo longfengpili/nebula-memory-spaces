@@ -45,6 +45,7 @@ let inboxSequence = 0
 const report = message => { byId('business-status').textContent = message }
 const scope = () => ({ workspace_id:workspace.value, project_id:project.value })
 async function api(operation, args = {}) {
+  if (['global-recall','ordinary-recall','search','overview-search'].includes(operation)) args = { ...args, client_source:'web' }
   const reply = await fetch('/api/project-memory/' + operation + '?' + new URLSearchParams(args), { cache: 'no-store' })
   const data = await reply.json()
   if (!reply.ok) throw new Error(data.error)

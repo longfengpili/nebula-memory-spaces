@@ -47,7 +47,7 @@ try {
     projects: () => service.projects(input.workspace_id),
     annotate: () => service.annotate(input),
     profile: () => service.profile(input),
-    search: () => service.search(input)
+    search: () => service.search(input, 'cli')
   }
   const [command] = positionals
   if (v.help || !command) console.log(usage)

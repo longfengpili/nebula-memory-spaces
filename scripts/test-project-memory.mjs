@@ -151,7 +151,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   assert.match(form, /id="query"[\s\S]*id="workspace"[\s\S]*id="project"/)
   assert.doesNotMatch(form, /id="(?:context|version)"/)
   assert.doesNotMatch(overview, /<details[^>]+id="business-memory"/)
-  assert.equal([...overview.matchAll(/type="search"/g)].length, 1)
+  assert.equal([...form.matchAll(/type="search"/g)].length, 1)
+  assert.match(overview, /id="history-dialog"[\s\S]*name="query"/)
 
   const child = spawn(process.execPath, ['mcp-server.mjs'], { env, stdio: ['pipe', 'pipe', 'inherit'] })
   t.after(async () => {

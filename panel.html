@@ -2865,7 +2865,7 @@ cv.addEventListener('click', async ev => {
   // 点「试一次召回」按钮：从历史查询池里随机挑一条真跑
   const qb = S.qbtn || { x: 1460, y: 96, w: 116, h: 42 };
   if (px > qb.x && px < qb.x + qb.w && py > qb.y && py < qb.y + qb.h) {
-    runOneRecall({ alertOnError: true });
+    runOneRecall({ alertOnError: true, recordHistory: true });
   }
   // 点「🧹 压缩库」按钮：POST /compact
   const cb = S.cbtn;
@@ -2896,7 +2896,8 @@ async function runOneRecall(opts) {
     const head = ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 2)));
     const q = head[(Math.random() * head.length) | 0];
     S.pendingAt = performance.now();
-    const resp = await fetch('/recall?q=' + encodeURIComponent(q));
+    const source = opts?.recordHistory ? 'web' : 'preview';
+    const resp = await fetch('/recall?client_source=' + source + '&q=' + encodeURIComponent(q));
     if (!resp.ok) throw new Error(await resp.text());
     return true;
   } catch (err) {

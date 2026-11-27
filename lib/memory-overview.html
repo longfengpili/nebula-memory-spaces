@@ -121,6 +121,23 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 #galaxy-branches{display:flex;align-items:center;gap:6px;min-height:32px;overflow-x:auto;padding:0 14px 5px;white-space:nowrap}
 #galaxy-branches button[data-expanded="true"]{border-color:var(--cyan);color:var(--cyan)}
 #galaxy-branches span{font-weight:600;color:var(--ink)}
+#history-dialog{width:min(810px,calc(100vw - 28px));max-height:calc(100dvh - 36px);overflow:auto;
+  border:1px solid var(--edge);border-radius:12px;color:var(--ink);background:#101a29;padding:16px}
+#history-dialog::backdrop{background:#05070cbf}
+#history-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:end;margin:8px 0}
+#history-filters label{display:grid;gap:4px;min-width:0}
+#history-filters label:first-child{grid-column:span 2}
+#history-filters :is(input,select){width:100%;min-width:0}
+.history-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+@media(max-width:620px){#history-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
+#history-rows{display:grid;gap:6px;margin-top:10px}
+#history-rows .history-row{display:grid;text-align:left;gap:3px;overflow-wrap:anywhere}
+#history-detail:not(:empty){border-top:1px solid var(--edge);margin-top:12px;padding-top:10px}
+#history-detail :is(h3,h4,p){margin:4px 0;overflow-wrap:anywhere}
+#history-detail h4{margin-top:12px;color:var(--cyan)}
+#history-detail li{margin:5px 0}
+#history-detail li span{margin-left:6px}
+.history-key{display:block;color:var(--quiet);overflow-wrap:anywhere;font-size:11px}
 #related{margin-top:8px}
 #related button{display:block;text-align:left;margin-top:6px;width:100%;overflow-wrap:anywhere}
 [hidden]{display:none}
@@ -164,6 +181,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
   <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人知识</option></select></label>
   <label id="project-setting" hidden>项目<select id="project" disabled><option value="">选择项目</option></select></label>
   <button type="submit" id="search-submit" disabled>搜索</button>
+  <button type="button" id="open-search-history">检索历史</button>
   <div id="scope-options" hidden>
     <label><span><input id="recent" type="checkbox"> 优先最近收录</span></label>
     <label><span><input id="personal" type="checkbox"> 包含个人方法</span></label>
@@ -197,6 +215,25 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 </div>
 <p id="status" role="status"></p>
 <!-- BUSINESS_MEMORY -->
+<dialog class="card" id="history-dialog" aria-labelledby="history-title">
+  <header class="detail-head"><h2 id="history-title">检索历史</h2><form method="dialog"><button autofocus>关闭</button></form></header>
+  <form id="history-filters">
+    <label>关键词<input type="search" name="query"></label>
+    <label>开始日期<input type="date" name="start"></label>
+    <label>结束日期<input type="date" name="end"></label>
+    <label>来源<select name="client"><option value="">所有来源</option><option value="web">星云网页</option><option>data-agent</option><option value="mcp">MCP</option><option value="cli">CLI</option><option value="api">本地 API</option></select></label>
+    <label>空间<select name="workspace_id"><option value="">所有空间</option></select></label>
+    <label>项目<select name="project_id"><option value="">所有项目</option></select></label>
+    <button type="submit">筛选</button>
+    <button type="button" id="history-clear">清空历史</button>
+  </form>
+  <p id="history-status" class="muted" role="status"></p>
+  <div id="history-rows" aria-live="polite"></div>
+  <nav class="history-actions" aria-label="检索历史分页"><button type="button" id="history-previous" disabled>上一页</button>
+    <span id="history-page" class="muted"></span><button type="button" id="history-next" disabled>下一页</button></nav>
+  <div id="history-detail"></div>
+</dialog>
+<script src="/api/project-memory/search-history.js"></script>
 </main>
 <div id="node-tip" role="tooltip" hidden><strong id="tip-title"></strong><span id="tip-meta"></span></div>
 <dialog class="card" id="detail" aria-labelledby="detail-title">

@@ -25,11 +25,14 @@ import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { handleProjectMemory } from './lib/project-memory-http.mjs'
+import { SearchHistory, searchArms } from './lib/search-history.mjs'
+import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
 import { webMemoryDirectory } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
+const searchHistory = new SearchHistory()
 const PANEL = path.join(__dirname, 'panel.html')
 const ICON = path.join(__dirname, 'icon.svg')
 
@@ -543,11 +546,14 @@ export class MemoryNebulaServer {
     req_on_close(res, cleanup)
   }
 
-  async handleRecall(url, res) {
+  async handleRecall(url, res, previous) {
     const query = String(url.searchParams.get('q') || '').trim()
     if (!query) { sendJson(res, 400, { error: 'missing q' }); return }
     const started = Date.now()
-    const result = await this.recall(query, { topK: this.cfg.recallTopK, budgetChars: this.cfg.budgetChars })
+    if (previous && previous.mode !== this.engine.mode) throw new Error('当前召回引擎已切换，无法按原条件再次检索')
+    const topK = previous?.top_k ?? this.cfg.recallTopK
+    const budgetChars = previous?.budget_chars ?? this.cfg.budgetChars
+    const result = await this.recall(query, { topK, budgetChars })
     const latency = Date.now() - started
 
     // 按真实数据链归一化：每条片段保留来源、召回臂、分层、类型与真实分数，
@@ -674,6 +680,17 @@ export class MemoryNebulaServer {
     }
     this.recentQueries = [query, ...this.recentQueries.filter((q) => q !== query)].slice(0, 60)
     this.broadcast(this.lastRecall)
+    const configuredDir = this.cfg.dataDir
+    const prefix = ordinaryNodePrefix(fs.existsSync(configuredDir) ? fs.realpathSync(configuredDir) : configuredDir)
+    const hits = results.map(item => ({ id:item.source === 'local' && item.id ? prefix + item.id : undefined,
+      title:item.text.replace(/\s+/g, ' ').slice(0, 64), level:item.source === 'local' ? 'ordinary' : 'hindsight',
+      arm:item.arm === 'activation' ? 'time' : item.arm, reason:item.why }))
+    if (url.searchParams.get('client_source') !== 'preview') searchHistory.record({
+      client:previous || url.searchParams.get('client_source') === 'web' ? 'web' : 'api',
+      operation:'panel-recall', query, scope:{kind:'ordinary', workspace:'网页默认库'},
+      options:{mode:this.engine.mode, top_k:topK, budget_chars:budgetChars}, hits,
+      recall:Object.fromEntries(searchArms.map(arm => [arm, hits.filter(item => item.arm === arm)]))
+    })
     sendJson(res, 200, {
       query,
       latency_ms: latency,
@@ -833,7 +850,12 @@ export class MemoryNebulaServer {
   async handle(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
     if (await handleProjectMemory(req, res, url, this.cfg, query =>
-      this.engine.local.recallFragments(query, { topK: 5, trackAccess: false, recordTrace: false }))) return
+      this.engine.local.recallFragments(query, { topK: 5, trackAccess: false, recordTrace: false }),
+      (query, options) => {
+        const again = new URL('/recall', url)
+        again.searchParams.set('q', query)
+        return this.handleRecall(again, res, options)
+      })) return
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
 
     const pathname = url.pathname

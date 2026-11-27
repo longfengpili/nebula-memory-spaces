@@ -29,6 +29,9 @@ import path from 'node:path'
 import { mcpMemoryDirectory } from './lib/storage-paths.mjs'
 import { fileURLToPath } from 'node:url'
 import { ProjectMemory } from './lib/project-memory.mjs'
+import fs from 'node:fs'
+import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
+import { ordinarySearchSnapshot } from './lib/search-history.mjs'
 import { createMemoryBehaviorReader } from './lib/memory-behavior-reader.mjs'
 
 const projectMemory = new ProjectMemory()
@@ -216,7 +219,7 @@ const TOOLS = [
 async function callTool(name, args, defaultMem) {
   if (name === 'project_memory_search' || name === 'project_profile_get') {
     const input = { ...args, workspace_id: args.workspace_id ?? process.env.NEBULA_WORKSPACE_ID }
-    const result = name === 'project_memory_search' ? projectMemory.search(input) : projectMemory.profile(input)
+    const result = name === 'project_memory_search' ? projectMemory.search(input, 'mcp') : projectMemory.profile(input)
     return { content: [{ type: 'text', text: JSON.stringify(result) }] }
   }
   const ns = normalizeNamespace(args.namespace)
@@ -237,6 +240,15 @@ async function callTool(name, args, defaultMem) {
       const query = String(args.query || '')
       const limit = Math.max(1, Math.min(50, Number(args.limit) || 6))
       const hits = await mem.recall(query, { limit })
+      const dir = workspaceId === 'default' ? DATA_DIR : projectMemory.ordinaryDirectory(workspaceId)
+      const target = ns ? path.join(dir, '__ns__', ns) : dir
+      const prefix = ordinaryNodePrefix(fs.realpathSync(target))
+      if (workspaceId !== 'default' && query.trim()) projectMemory.recordSpaceSearch(workspaceId)
+      projectMemory.searchHistory.record({ client:'mcp', operation:'mcp-recall', query,
+        scope:{ kind:'ordinary', workspace_id:workspaceId === 'default' ? undefined : workspaceId,
+          workspace:workspaceId === 'default' ? 'MCP 默认库' : projectMemory.workspace(workspaceId).name,
+          namespace:ns ?? undefined, library_key:prefix },
+        options:{ mode:'mcp', top_k:Math.floor(limit) }, hits:ordinarySearchSnapshot(hits, prefix) })
       const text = hits.length
         ? hits.map((h, i) => `${i + 1}. [${h.kind}] ${h.text} (score ${h.score})`).join('\n')
         : '(无匹配记忆)'

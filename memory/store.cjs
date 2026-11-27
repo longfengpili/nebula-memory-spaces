@@ -544,6 +544,15 @@ class NebulaMemory {
     };
   }
 
+  static openMcpRecallSnapshot(dir, getMemoryBehavior) {
+    const memory = new NebulaMemory({ dir, getMemoryBehavior });
+    memory._loadNodes();
+    memory._loadEdges();
+    memory._rebuildDerived();
+    memory._ready = true;
+    return (query, limit) => memory.recall(query, { limit, trackAccess: false });
+  }
+
   static readGraphSnapshot(dir) {
     const memory = new NebulaMemory({ dir });
     memory._loadNodes();
