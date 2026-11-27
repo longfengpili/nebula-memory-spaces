@@ -1,0 +1,88 @@
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import test from 'node:test'
+import { ProjectMemory } from '../lib/project-memory.mjs'
+
+function setup(t) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-project-recall-'))
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
+  const service = new ProjectMemory(path.join(root, 'spaces'))
+  const workspace_id = 'studio'
+  const project_id = 'P001'
+  const context_id = 'C001'
+  const scope = { workspace_id, project_id, context_id, layered: true }
+  const platform = path.join(root, 'platform')
+  const projects = ['C001', 'C002'].map(context_id => {
+    const work_directory = path.join(platform, context_id)
+    const project_path = path.join(work_directory, '.data-agent')
+    fs.mkdirSync(project_path, { recursive: true })
+    fs.writeFileSync(path.join(project_path, 'memory-binding.json'), JSON.stringify({
+      schema_version: 1, project_id, context_id, nebula: { workspace_id, port: 8898 }
+    }))
+    return { work_directory, project_path }
+  })
+  fs.writeFileSync(path.join(platform, 'project-index.json'), JSON.stringify({ schema_version: 1, projects }))
+  service.createWorkspace({ workspace_id, name: workspace_id, storage: 'native' })
+  for (const { work_directory } of projects) service.registerDataAgent({ data_agent_root: platform, work_directory })
+  const file = service.native.file(workspace_id)
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  const page = (id, title, note = {}) => ({
+    id, title, concept_key: id, definition: '归档口径', scope: '漏斗业务',
+    project_id, context_id, status: 'confirmed', level: 'project',
+    confirmed_at: '2025-01-01T10:00:00Z', confirmation_ref: '测试依据', ...note
+  })
+  const items = [
+    page('funnel', '关卡到达人数', { definition: '匹配专用词' }),
+    page('denominator', '分母校验规则', { sources: ['funnel'] }),
+    page('observation', '观察窗', { sources: ['denominator'] }),
+    page('third', '三跳条目', { sources: ['observation'] }),
+    page('hidden', '隔离目录内容', { context_id: 'C002', sources: ['funnel'] }),
+    page('behind-hidden', '不可见路径后的条目', { sources: ['hidden'] }),
+    page('pending', '待确认关系', { status:'pending', sources: ['funnel'] }),
+    page('metric-old', '旧留存统计', { concept_key:'metric', definition: '旧版口径' }),
+    page('metric-new', '新留存统计', {
+      concept_key:'metric', definition: '新版口径', confirmed_at: '2025-02-02T10:00:00Z'
+    }),
+    page('unversioned', '留存统计无版本标记'),
+    page('profile', '分析固定背景')
+  ]
+  fs.writeFileSync(file, JSON.stringify({ policies:{}, types:{}, links:[], items }))
+  service.annotate({ ...scope, path:'native/metric-old', versions:['1.0.5'] })
+  service.annotate({ ...scope, path:'native/metric-new', versions:['1.0.6'] })
+  service.annotate({ ...scope, path:'native/profile', project_profile:true })
+  return { service, scope, file }
+}
+
+test('原生业务默认按批准关系扩散至两跳，且不途经不可见节点', t => {
+  const { service, scope, file } = setup(t)
+  const bytes = fs.readFileSync(file, 'utf8')
+  const result = service.search({ ...scope, query:'匹配专用词', top_k:1 })
+  assert.deepEqual(result.hits.map(hit => hit.path), ['native/funnel'])
+  assert.deepEqual(result.profile.items.map(hit => hit.path), ['native/profile'])
+  const expanded = service.search({ ...scope, query:'匹配专用词' }).hits
+  assert.deepEqual(expanded.map(hit => hit.path), ['native/funnel', 'native/denominator', 'native/observation'])
+  assert.match(expanded[2].reason, /关系.*2 跳/)
+  const lexical = service.search({ ...scope, query:'匹配专用词', mode:'lexical' })
+  assert.deepEqual(lexical.hits.map(hit => hit.path), ['native/funnel'])
+  assert.deepEqual(fs.readFileSync(file, 'utf8'), bytes)
+})
+
+test('指定版本严格筛选，最近收录单独启用且保留同概念冲突', t => {
+  const { service, scope } = setup(t)
+  const old = service.search({ ...scope, query:'留存统计 1.0.5' })
+  assert.deepEqual(old.hits.map(hit => hit.path), ['native/metric-old'])
+  assert.match(old.hits[0].reason, /适用版本：1.0.5/)
+  const missing = service.search({ ...scope, query:'留存统计', version:'9.0.0' })
+  assert.deepEqual(missing.hits, [])
+  assert.ok(missing.version_unverified.some(hit => hit.path === 'native/unversioned'))
+  assert.ok(missing.version_unverified.every(hit => hit.versions.length === 0))
+  const latest = service.search({ ...scope, query:'最近收录的留存统计' })
+  assert.equal(latest.hits[0].path, 'native/metric-new')
+  assert.match(latest.hits[0].reason, /最近收录：2025-02-02/)
+  assert.equal(latest.conflicts[0].concept_key, 'metric')
+  const broad = service.search({ ...scope, query:'最近收录', top_k:1 })
+  assert.equal(broad.hits[0].path, 'native/metric-new')
+  assert.ok(!service.search({ ...scope, query:'留存统计' }).hits.some(hit => hit.reason.includes('最近收录')))
+})

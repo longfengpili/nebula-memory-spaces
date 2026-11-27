@@ -127,6 +127,8 @@ const TOOLS = [
       type: 'object',
       properties: {
         ...projectScopeFields, query: { type: 'string' }, version: { type: 'string' },
+        recent: { type: 'boolean', description: '在同一业务层级内优先最近收录的相关记忆' },
+        mode: { type: 'string', enum: ['hybrid', 'lexical'], description: '四路召回或原有词法检索' },
         layered: { type: 'boolean', description: '检索当前项目、关联场景和公司共用记忆' },
         include_personal: { type: 'boolean', description: '分层检索时同时查看个人方法' },
         top_k: { type: 'integer', minimum: 1, maximum: 30 }

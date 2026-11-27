@@ -89,10 +89,14 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 
 标记只对当前项目上下文和当前确认版本生效。原文修订后重新核对和标记。可用
 `--no-profile`、`--clear-aliases` 或 `--clear-versions` 清除对应标记。
-已有页面无需补全可选字段即可搜索。指定版本时仅返回明确标注该版本的页面。
+原生业务默认使用四路召回。词法按字段、别名和正文匹配，时间支持指定版本与最近收录。
+问题中的单一版本号可用于筛选，也可用 `--version` 明确指定。主结果仅纳入该版本的业务口径。
+相关但未标版本的内容可以单独显示为待核对参考。用「最近收录」或 `--recent` 按收录时间优先查看相关口径。
+收录日期不代表业务生效日期。查询未要求最近收录时，不按记忆年龄降分。
+关系召回按已登记的来源、升级和已开放场景内的同概念关系扩散，最多两跳，路径上的所有条目须在当前查询范围内。
 画像仅从当前项目上下文的未限定版本条目中选取，最多三条，不消耗检索名额。
 项目结果返回原文相对路径、确认依据、范围和命中原因。相同概念存在不同定义时提示核对。
-查询不会更新访问状态、训练关系、自动合并、归档或把问题写入查询轨迹。
+查询不会更新访问状态、强化关系、自动遗忘、归档或把问题写入查询轨迹。用 `--mode lexical` 可对照原词法结果。
 
 - 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/`，进入「项目记忆」。
 - CLI 运行 `node scripts/project-memory.mjs search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。
@@ -102,7 +106,8 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
   `project_memory_search`，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
   经固定空间的客户端可配置 `NEBULA_WORKSPACE_ID`。默认未配置该变量时，普通工具使用原来的默认库。
 - HTTP 通过同源本地 `/api/project-memory/` 提供空间、项目、画像、搜索、关系及原文查询。
-  JSON 接口只接收登记过的逻辑 ID。可视化关系标明同概念页面，候选排序仍使用词法结果。
+  JSON 接口只接收登记过的逻辑 ID。支持 `mode=lexical`、`version` 和 `recent=true`。
+  四路结果的 `profile` 为独立画像，`version_unverified` 为适用版本待核对的参考。
 
 data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/nebula_memory.py profile` 或 `search`。打开命中的原文核对适用范围和实际数据来源。
 共享 Wiki、未确认草稿和编纂材料仍走 data-agent 原来的入口。

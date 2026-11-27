@@ -11,7 +11,7 @@ const usage = `用法：node scripts/project-memory.mjs <命令> [选项]
   projects --workspace <id>
   annotate --workspace <id> --work-directory <绝对路径> --page <原文相对路径> [--profile|--no-profile] [--alias <别名>] [--version <版本>]
   profile --workspace <id> --work-directory <绝对路径>
-  search --workspace <id> --work-directory <绝对路径> --query <问题> [--version <版本>] [--top-k 5] [--layered] [--include-personal] [--rebuild]
+  search --workspace <id> --work-directory <绝对路径> --query <问题> [--version <版本>] [--recent] [--mode hybrid|lexical] [--top-k 5] [--layered] [--include-personal] [--rebuild]
   查询也支持 --project-id <ID> --context-id <ID> 代替 --work-directory`
 
 try {
@@ -21,6 +21,7 @@ try {
       native: { type: 'boolean' }, workspace: { type: 'string' }, name: { type: 'string' }, 'data-agent-root': { type: 'string' },
       'work-directory': { type: 'string' }, 'project-id': { type: 'string' }, 'context-id': { type: 'string' },
       query: { type: 'string' }, version: { type: 'string', multiple: true }, 'top-k': { type: 'string' },
+      recent: { type: 'boolean' }, mode: { type: 'string' },
       page: { type: 'string' }, alias: { type: 'string', multiple: true },
       profile: { type: 'boolean' }, 'no-profile': { type: 'boolean' },
       'clear-aliases': { type: 'boolean' }, 'clear-versions': { type: 'boolean' },
@@ -31,7 +32,7 @@ try {
   const input = {
     storage: v.native ? 'native' : undefined, workspace_id: v.workspace, name: v.name, data_agent_root: v['data-agent-root'],
     work_directory: v['work-directory'], project_id: v['project-id'], context_id: v['context-id'],
-    query: v.query, version: v.version?.[0], top_k: v['top-k'], rebuild: v.rebuild,
+    query: v.query, version: v.version?.[0], recent: v.recent, mode: v.mode, top_k: v['top-k'], rebuild: v.rebuild,
     layered: v.layered || v['include-personal'], include_personal: v['include-personal'], path: v.page, aliases: v['clear-aliases'] ? [] : v.alias,
     versions: v['clear-versions'] ? [] : v.version,
     project_profile: v['no-profile'] ? false : v.profile

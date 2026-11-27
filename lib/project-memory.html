@@ -45,6 +45,7 @@ dialog::backdrop { background: #070b13bb; }
 <section id="search-section" hidden><h2>检索业务记忆</h2>
 <form id="search"><label class="query">问题或关键词<input id="query" required maxlength="2000" placeholder="例如：注册漏斗"></label>
 <label>适用版本<input id="version" placeholder="可选，例如 v2"></label>
+<label id="recent-setting" hidden>排序<span><input id="recent" type="checkbox"> 优先最近收录</span></label>
 <label>检索范围<span><input id="personal" type="checkbox"> 包含个人方法</span></label><button id="submit" type="submit">搜索</button></form>
 <div id="results" aria-live="polite"></div></section>
 <section id="connections" aria-labelledby="connection-title">
@@ -264,7 +265,10 @@ context.addEventListener('change', async () => {
     if (before !== generation) return
     byId('profile-section').hidden = false
     byId('search-section').hidden = false
-    if (nativeWorkspaces.has(selected.workspace_id)) {
+    const native = nativeWorkspaces.has(selected.workspace_id)
+    byId('recent-setting').hidden = !native
+    byId('recent').checked = false
+    if (native) {
       byId('inbox-section').hidden = false
       loadInbox()
     }
@@ -284,7 +288,10 @@ byId('search').addEventListener('submit', async event => {
   const selected = scope()
   results.replaceChildren(text('p', '正在检索…', 'muted'))
   try {
-    const data = await api('search', { ...selected, query: byId('query').value, version: byId('version').value, layered: true, include_personal: byId('personal').checked })
+    const data = await api('search', {
+      ...selected, query: byId('query').value, version: byId('version').value,
+      recent: byId('recent').checked, layered: true, include_personal: byId('personal').checked
+    })
     if (before !== generation || sequence !== searchSequence) return
     results.replaceChildren()
     for (const item of data.review_required ?? []) {
@@ -300,6 +307,10 @@ byId('search').addEventListener('submit', async event => {
     }
     if (!data.hits.length) results.append(text('p', '没有匹配的已确认记忆。', 'muted'))
     data.hits.forEach(entry => record(results, entry, selected))
+    if (data.version_unverified?.length) {
+      results.append(text('h3', '适用版本未核实的参考', 'warning'))
+      data.version_unverified.forEach(entry => record(results, entry, selected))
+    }
   } catch (error) {
     if (before === generation && sequence === searchSequence) results.replaceChildren(text('p', error.message, 'warning'))
   }
