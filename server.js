@@ -831,7 +831,7 @@ export class MemoryNebulaServer {
 
   async handle(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
-    if (await handleProjectMemory(req, res, url)) return
+    if (await handleProjectMemory(req, res, url, this.cfg)) return
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
 
     const pathname = url.pathname

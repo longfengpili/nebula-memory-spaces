@@ -530,6 +530,13 @@ function formatAge(ms) {
 // ---------------------------------------------------------------------------
 
 class NebulaMemory {
+  static readGraphSnapshot(dir) {
+    const memory = new NebulaMemory({ dir });
+    memory._loadNodes();
+    memory._loadEdges();
+    return { nodes: [...memory.nodes.values()], edges: [...memory.edgeMap.values()] };
+  }
+
   /**
    * @param {{dir: string, log?: Function|Object, options?: Object, weights?: Object}} options
    */

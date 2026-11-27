@@ -3,9 +3,34 @@
 记忆星域以 [Nebula Memory](https://github.com/yb-zhai/agent-memory) 的提交
 [`25adc44`](https://github.com/yb-zhai/agent-memory/commit/25adc44cb9926f1931822b3c7d868072d3c0bf60) 为基线。
 原星云面板、普通记忆四臂、MCP 工具、HTTP、Node.js 库、DSH 插件和可选 Hindsight 可照常使用。
-项目记忆使用本机的 data-agent Markdown 确认页，索引可重建。
+首页星图将普通记忆和本机各工作空间的已确认项目、公司和个人记忆一起展示。
+点击业务节点查看归属、确认依据和原文。普通记忆超过图谱容量时继续抽样，正式业务记忆全部加入；
+待确认候选留在收件箱。星图只读，项目检索仍按项目绑定和现有可见范围执行。
+正式业务可使用星云原生存储。旧 data-agent Markdown 接入方式继续兼容历史空间。
 
-## 创建空间并从 data-agent 接入
+## 从空库使用星云原生业务记忆
+
+用独立工作空间启用原生存储：
+
+```powershell
+node scripts/project-memory.mjs create --native --workspace studio-a --name "公司 A"
+```
+
+在 data-agent 为已登记的业务目录设置项目和上下文 ID，随后执行下文的 `tools/nebula_memory.py connect`。
+连接只使用 data-agent 的项目索引和绑定；候选、正文、授权、公司审核及升级记录由星云保存在
+`NEBULA_SPACES_DIR/business-memory`。获准跨公司保留的个人方法另存 `NEBULA_SPACES_DIR/native-personal`，
+只含提炼后的可携带内容。新空间从空库启用。正式业务记忆不会参与普通记忆的自动强化或遗忘。
+
+在 data-agent 执行 `tools/knowledge_memory_capture.py authorize` 授权一次。分析正常交付后用
+`tools/knowledge_memory_capture.py delivered` 将有证据的候选提交到星云。打开 `/projects`，选择工作
+空间和项目，在「待确认记忆」确认，随后即可检索并打开原文。公司和个人升级可用 data-agent 的
+`tools/nebula_memory.py workflow` 提交固定候选和审核、确认依据。每个原生存储目录使用一个星云服务进程负责写入。本机接口依赖本机账号和操作者的信任边界。交付证据
+由 data-agent 收尾工具核对，审核记录由实际独立 Reviewer 提交。
+
+原生工作空间仍支持下文的项目画像、版本和别名标记。项目、场景和公司共享检索受当前绑定约束，
+可携带的个人方法在主动勾选时参与检索。
+
+## 创建历史兼容空间并从 data-agent 接入
 
 先在记忆星域工程目录创建一个工作空间：
 
@@ -14,7 +39,7 @@ node scripts/project-memory.mjs create --workspace personal --name "个人"
 node scripts/project-memory.mjs create --workspace studio-a --name "公司 A"
 ```
 
-在该公司的 data-agent 平台目录执行连接：
+在该公司的 data-agent 平台目录执行连接。仅在明确接入历史空间时附加 `--legacy`：
 
 ```powershell
 python -X utf8 tools/nebula_memory.py connect --workspace studio-a --nebula-root "<记忆星域工程目录>" --work-directory "<已登记且已有记忆绑定的业务目录>"

@@ -3,10 +3,10 @@ import { ProjectMemory } from '../lib/project-memory.mjs'
 
 const usage = `用法：node scripts/project-memory.mjs <命令> [选项]
   list
-  create --workspace <id> --name <名称> [--data-agent-root <绝对路径>]
+  create --workspace <id> --name <名称> [--native] [--data-agent-root <绝对路径>]
   rename --workspace <id> --name <名称>
   attach --workspace <id> --data-agent-root <绝对路径>
-  register --data-agent-root <绝对路径> --work-directory <绝对路径>（由 data-agent 调用）
+  register --data-agent-root <绝对路径> --work-directory <绝对路径>[--native]（由 data-agent 调用）
   bind --workspace <id> --work-directory <绝对路径>
   projects --workspace <id>
   annotate --workspace <id> --work-directory <绝对路径> --page <原文相对路径> [--profile|--no-profile] [--alias <别名>] [--version <版本>]
@@ -18,7 +18,7 @@ try {
   const { values: v, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      workspace: { type: 'string' }, name: { type: 'string' }, 'data-agent-root': { type: 'string' },
+      native: { type: 'boolean' }, workspace: { type: 'string' }, name: { type: 'string' }, 'data-agent-root': { type: 'string' },
       'work-directory': { type: 'string' }, 'project-id': { type: 'string' }, 'context-id': { type: 'string' },
       query: { type: 'string' }, version: { type: 'string', multiple: true }, 'top-k': { type: 'string' },
       page: { type: 'string' }, alias: { type: 'string', multiple: true },
@@ -29,7 +29,7 @@ try {
   })
   const service = new ProjectMemory()
   const input = {
-    workspace_id: v.workspace, name: v.name, data_agent_root: v['data-agent-root'],
+    storage: v.native ? 'native' : undefined, workspace_id: v.workspace, name: v.name, data_agent_root: v['data-agent-root'],
     work_directory: v['work-directory'], project_id: v['project-id'], context_id: v['context-id'],
     query: v.query, version: v.version?.[0], top_k: v['top-k'], rebuild: v.rebuild,
     layered: v.layered || v['include-personal'], include_personal: v['include-personal'], path: v.page, aliases: v['clear-aliases'] ? [] : v.alias,

@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>记忆星云 · 类脑记忆引擎</title>
+<link rel="icon" href="/icon.svg">
 <style>
   html,body{margin:0;height:100%;background:#05070c;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
   // canvas 从 DOM 状态栏下方开始，避免顶部 38px 被裁切/重叠
@@ -72,6 +73,14 @@
 @keyframes ldspin{to{transform:rotate(360deg)}}
 #loading-text{font-family:'Cascadia Mono',Consolas,monospace;font-size:13px;color:#9fd8ef;letter-spacing:.3px}
 #loading-sub{font-size:11px;color:#5c7a90;font-family:'Cascadia Mono',Consolas,monospace}
+#memory-node-detail{width:min(660px,calc(100vw - 48px));max-height:75vh;box-sizing:border-box;
+  background:#101b29;color:#dbe7f3;border:1px solid #42627e;border-radius:12px;padding:18px 20px;
+  font-size:14px}
+#memory-node-detail::backdrop{background:#05070cbf}
+#memory-node-detail form{float:right;margin:0 0 8px 12px}
+#memory-node-title{margin:0 0 8px;overflow-wrap:anywhere}
+#memory-node-origin{color:#a0b5cb;margin:0 0 16px}
+#memory-node-text{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
 </style>
 </head>
 <body>
@@ -122,6 +131,10 @@
   <div id="loading-sub">重建索引 · 连接 Hindsight</div>
 </div>
 <div id="wrap"><canvas id="c"></canvas></div>
+<dialog id="memory-node-detail" aria-labelledby="memory-node-title">
+  <form method="dialog"><button class="tb-btn">关闭原文</button></form>
+  <h2 id="memory-node-title"></h2><p id="memory-node-origin"></p><pre id="memory-node-text"></pre>
+</dialog>
 <script>
 "use strict";
 /* ============================================================
@@ -449,6 +462,73 @@ function hash(s) {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0);
 }
+const businessKinds = {
+  project: ['项目', '#4be5ee'],
+  company: ['公司共用', '#98ed6c'],
+  personal: ['个人方法', '#f4a261']
+};
+let businessGraph = { nodes: [], edges: [], unavailable: [] };
+let businessGraphLoading = false;
+
+function buildCombinedGraph() {
+  const picked = VIEW.pick?.id;
+  buildGraph({
+    nodes: [...(S.graph?.nodes ?? []), ...businessGraph.nodes],
+    edges: [...(S.graph?.edges ?? []), ...businessGraph.edges]
+  });
+  VIEW.pick = nbyId.get(picked) || null;
+  if (S.anim?.seeds) applyHops(S.anim.seeds);
+}
+
+async function refreshBusinessGraph() {
+  if (businessGraphLoading) return;
+  businessGraphLoading = true;
+  try {
+    const response = await fetch('/api/project-memory/diagram', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
+    if (!response.ok) throw new Error('业务记忆图谱不可用');
+    const graph = await response.json();
+    if (graph.rev === businessGraph.rev) return;
+    businessGraph = graph;
+    buildCombinedGraph();
+  } catch {
+    businessGraph = { nodes: [], edges: [], unavailable: ['业务记忆'] };
+    buildCombinedGraph();
+  } finally {
+    businessGraphLoading = false;
+  }
+}
+
+const nodeDialog = document.getElementById('memory-node-detail');
+let detailRequest;
+nodeDialog.addEventListener('close', () => {
+  if (!nodeDialog.open) detailRequest?.abort();
+});
+
+async function openBusinessNode(node) {
+  detailRequest?.abort();
+  const request = new AbortController();
+  detailRequest = request;
+  const { level, path, scope, workspaceName, project_id, confirmed_at, confirmation_ref } = node.business;
+  document.getElementById('memory-node-title').textContent = node.text;
+  document.getElementById('memory-node-origin').textContent =
+    [businessKinds[level][0], workspaceName, project_id, confirmed_at, confirmation_ref].filter(Boolean).join(' · ');
+  const output = document.getElementById('memory-node-text');
+  output.textContent = '正在读取原文…';
+  if (!nodeDialog.open) nodeDialog.showModal();
+  const operation = scope ? 'source' : 'diagram-personal-source';
+  const parameters = new URLSearchParams({ ...scope, path, layered: 'true', include_personal: 'true' });
+  try {
+    const response = await fetch('/api/project-memory/' + operation + '?' + parameters, {
+      cache: 'no-store', signal: request.signal
+    });
+    if (!response.ok) throw new Error('此记忆原文暂不可读取');
+    const data = await response.json();
+    if (detailRequest === request && !request.signal.aborted) output.textContent = data.text;
+  } catch (error) {
+    if (detailRequest === request && !request.signal.aborted) output.textContent = error.message;
+  }
+}
+
 function buildGraph(g) {
   const NEB_K = clamp(Math.min(NET.w, NET.h) / 560, 1, 2.2);
   const cx = NET.cx - 10, cy = NET.cy + 2;
@@ -465,6 +545,7 @@ function buildGraph(g) {
     const bx = c0[0] + Math.cos(a) * rad, by = c0[1] + Math.sin(a) * rad * .86, bz = 0;
     return {
       id: n.id, text: n.text || '', fact: n.fact_type || 'experience', g: grp, w: n.w || 1,
+      business: n.business,
       // bx/by/bz 是簇内基准坐标；x/y/z 是每帧实际用的坐标（种子会被往内收，见 applyHops）
       bx, by, bz,
       x: bx, y: by, z: bz,
@@ -547,7 +628,8 @@ function buildGraph(g) {
     ns.sort((p, q) => q[1] - p[1]);
     ns.slice(0, 3).forEach(([id]) => keep.add(i + '|' + id));
   }
-  nodes._edges = E.filter(([A, B, w]) => w > 0.95 || keep.has(nodes.indexOf(A) + '|' + B.id) || keep.has(nodes.indexOf(B) + '|' + A.id));
+  const position = new Map(nodes.map((node, i) => [node.id, i]));
+  nodes._edges = E.filter(([A, B, w]) => w > 0.95 || keep.has(position.get(A.id) + '|' + B.id) || keep.has(position.get(B.id) + '|' + A.id));
 }
 let rndSeed = 7;
 function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return rndSeed / 0x7fffffff; }
@@ -556,6 +638,7 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
 /* 交互：拖拽旋转 / 滚轮缩放 / 悬停 / 点击详情 */
 (function bindView() {
   let down = null;
+  let moved = false;
   const toLocal = e => {
     const r = cv.getBoundingClientRect();
     const px = cv.width / r.width, py = cv.height / r.height;
@@ -564,11 +647,13 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
   cv.style.cursor = 'grab';
   cv.addEventListener('mousedown', e => {
     down = { x: e.clientX, y: e.clientY, yaw: VIEW.yaw, pitch: VIEW.pitch };
+    moved = false;
     cv.style.cursor = 'grabbing';
   });
   addEventListener('mouseup', () => { down = null; VIEW.drag = null; cv.style.cursor = 'grab'; });
   addEventListener('mousemove', e => {
     if (down) {
+      moved ||= Math.hypot(e.clientX - down.x, e.clientY - down.y) > 5;
       VIEW.yaw = down.yaw + (e.clientX - down.x) * .006;
       VIEW.pitch = clamp(down.pitch + (e.clientY - down.y) * .004, -1.1, 1.1);
       return;
@@ -581,18 +666,26 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
     VIEW.zoom = clamp(VIEW.zoom * (e.deltaY > 0 ? .92 : 1.08), .55, 2.4);
   }, { passive: false });
   cv.addEventListener('click', e => {
+    if (moved) return;
     const r = cv.getBoundingClientRect();
     const mx = (e.clientX - r.left) / r.width * W, my = (e.clientY - r.top) / r.height * H;
+    if (mx < NET.x || mx > NET.x + NET.w || my < NET.y + 56 || my > NET.y + NET.h - 20) {
+      VIEW.pick = null;
+      return;
+    }
     let best = null, bd = 16;
     for (const n of nodes) {
       const d = Math.hypot((n.sx || 0) - mx, (n.sy || 0) - my);
       if (d < bd) { bd = d; best = n; }
     }
     VIEW.pick = best;
+    if (best?.business) openBusinessNode(best);
   });
 })();
 
 function connect() {
+  refreshBusinessGraph();
+  setInterval(refreshBusinessGraph, 10000);
   // 首帧先把 /state 拉一遍，避免 SSE 首包到达前左栏是 0
   fetch('/state').then(r => r.json()).then(st => {
     if (typeof st.db === 'boolean') S.db = st.db;
@@ -602,7 +695,7 @@ function connect() {
     if (st.counts) S.counts = st.counts;
     if (st.layers) S.layers = st.layers;
     if (st.layerStats) S.layerStats = st.layerStats;
-    if (st.graph && st.graph.nodes && !S.graph) { buildGraph(st.graph); S.graph = st.graph; }
+    if (st.graph?.nodes && !S.graph.rev) { S.graph = st.graph; buildCombinedGraph(); }
     if (st.recall && !S.anim) onRecall(st.recall, true);
     S.booted = true;   // 首帧数据已就绪，撤掉加载覆盖层
   }).catch(() => {});
@@ -654,7 +747,7 @@ function connect() {
       S.booted = true;   // hello 帧到达 = 首帧数据就绪
       // SSE 即时驱动状态栏（不等 60s 轮询）：hello 帧带完整连接状态
       applyHindsightUI(!!(m.hindsightAvailable || m.db), m.mode, m.bank);
-      if (m.graph && m.graph.nodes) { buildGraph(m.graph); S.graph = m.graph; if (S.anim && S.anim.seeds) applyHops(S.anim.seeds); }
+      if (m.graph?.nodes) { S.graph = m.graph; buildCombinedGraph(); }
       if (m.recall) onRecall(m.recall, true);
       return;
     }
@@ -690,7 +783,7 @@ function connect() {
       if (m.graph && m.graph.nodes) {
         const changed = m.graph.rev !== S.graph.rev;
         S.graph = m.graph;
-        if (changed) { buildGraph(m.graph); if (S.anim && S.anim.seeds) applyHops(S.anim.seeds); }
+        if (changed) buildCombinedGraph();
       }
       if (m.new_units && m.new_units.length) {
         for (const u of m.new_units) {
@@ -1631,9 +1724,8 @@ function dynamics(t) {
   panel(x, y, w, h, C.blue, .20);
   borderPulse(x, y, w, h, C.blue, active('dynamics', 2.8), 1.1, 'pulse');
   zoneTitle(x + 16, y + 24, '③', '动力学层', 'DYNAMICS', C.blue);
-  // 这里画的是以召回种子为中心、最多 2 跳抽样的子图（server.js 的 wanted 上限），
-  // 不是全库拓扑：全库节点/边数请看左栏 ⑤「记忆层（全库 /stats）」。
-  txt('抽样子图 · 非全库拓扑', x + w - 16, y + 24, MONO(400, 10), hexA(C.dim, .9), 'right');
+  txt(businessGraph.unavailable.length ? '部分记忆暂不可用' : '普通记忆抽样 · 业务记忆全量',
+    x + w - 16, y + 24, MONO(400, 10), hexA(C.dim, .9), 'right');
 
   // 召回瞬间：一条扫描亮线自上而下扫过星云
   if (a) {
@@ -1654,13 +1746,15 @@ function dynamics(t) {
     seed: nodes.filter((n) => n.hop === 0 && n.act > 0).length,
     h1: nodes.filter((n) => n.hop === 1).length,
     h2: nodes.filter((n) => n.hop === 2).length,
-    asleep: nodes.filter((n) => n.hop > 2).length,
+    ordinary: nodes.filter(n => !n.business).length,
   };
   const lg = [
     ['种子', C.amber, hopCount.seed],
     ['1 跳', C.pink, hopCount.h1],
     ['2 跳', C.violet, hopCount.h2],
-    ['休眠', '#3f5468', hopCount.asleep],
+    ['普通', '#748da5', hopCount.ordinary],
+    ...Object.entries(businessKinds).map(([level, [label, color]]) =>
+      [label, color, nodes.filter(node => node.business?.level === level).length]),
   ];
   let lx = x + 18;
   lg.forEach(([s, col, n]) => {
@@ -1816,7 +1910,8 @@ function dynamics(t) {
     const pop = n.seen ? 1 : clamp((performance.now() - (n.born || performance.now())) / 900);
     n.seen = 1;
     const asleep = n.hop > 2;
-    const col = asleep ? '#3f5468' : n.hop === 0 ? C.amber : n.hop === 1 ? C.pink : n.hop === 2 ? C.violet : C.mint;
+    const levelColor = n.business && businessKinds[n.business.level][1];
+    const col = levelColor || (asleep ? '#3f5468' : n.hop === 0 ? C.amber : n.hop === 1 ? C.pink : n.hop === 2 ? C.violet : C.mint);
     const act = asleep ? 0 : n.act * (a ? clamp((el - .9 - n.hop * .4) / .4) : 1);
     const da = dA(n.z2);
     const rel = clamp(n.rel, .55, 1.35);
@@ -1832,7 +1927,8 @@ function dynamics(t) {
     // 收到 0.78 倍（相对常规点略小），配合下方更低的亮度，让「亮的是少数命中、其余是暗底」。
     // 命中点整体放大一档（种子 2.0 / 1 跳 1.75 / 2 跳 1.5）：DSH 面板 iframe 只有
     // ~1030px 宽，1:1 光栅化后 2~3px 的点会被缩到 1.5px 几乎看不见。
-    const core = coreBase * (n.hop === 0 ? 2.0 : n.hop === 1 ? 1.75 : n.hop === 2 ? 1.5 : (asleep ? 0.78 : 1));
+    const core = n.business ? Math.max(3.5, coreBase * 1.5) :
+      coreBase * (n.hop === 0 ? 2.0 : n.hop === 1 ? 1.75 : n.hop === 2 ? 1.5 : (asleep ? 0.78 : 1));
     if (act > .10) {
       // 命中点（种子/1 跳/2 跳）光晕加一档：小点上纯色填充很难压住背景噪声，
       // 靠带色的外圈才能让人一眼分出「种子 琥珀 / 1 跳 粉 / 2 跳 紫」。
@@ -1846,7 +1942,9 @@ function dynamics(t) {
     }
     ctx.save();
     ctx.globalAlpha = (.5 + .5 * pop) * (.55 + .45 * da);
-    if (act > .04) {
+    if (n.business) {
+      ctx.fillStyle = hexA(col, .88);
+    } else if (act > .04) {
       const bright = clamp((.18 + .82 * tw) * (.55 + .45 * act), .15, 1);
       ctx.fillStyle = hexA(col, .55 + .45 * bright);
     } else {
@@ -1906,7 +2004,7 @@ function dynamics(t) {
     VIEW.hover = best;
   }
   // 详情卡：点击节点后显示它的记忆正文与权重
-  if (VIEW.pick) {
+  if (VIEW.pick && !VIEW.pick.business) {
     const pk = VIEW.pick;
     const bx = x + 18, by = y + h - 96, bw = Math.min(560, w - 36), bh = 66;
     panel(bx, by, bw, bh, C.pink, .5);

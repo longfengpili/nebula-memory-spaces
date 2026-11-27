@@ -41,6 +41,7 @@ dialog::backdrop { background: #070b13bb; }
 </fieldset>
 <p id="status" class="muted" role="status"></p>
 <section id="profile-section" hidden><h2>项目画像</h2><div id="profile"></div></section>
+<section id="inbox-section" hidden><h2>待确认记忆</h2><button id="refresh-inbox" type="button">刷新候选</button><div id="inbox" aria-live="polite"></div></section>
 <section id="search-section" hidden><h2>检索业务记忆</h2>
 <form id="search"><label class="query">问题或关键词<input id="query" required maxlength="2000" placeholder="例如：注册漏斗"></label>
 <label>适用版本<input id="version" placeholder="可选，例如 v2"></label>
@@ -52,6 +53,13 @@ dialog::backdrop { background: #070b13bb; }
 <button type="button" id="refresh-connections" disabled>刷新接入状态</button>
 <div id="connection-list" aria-live="polite"><p class="muted">请选择工作空间。</p></div>
 </section>
+<dialog id="confirm-candidate"><form id="confirm-form">
+<h2>确认长期收录</h2><p id="confirmation-context"></p>
+<label>记忆标题<input id="candidate-title" required maxlength="160"></label>
+<button type="submit" id="confirm-submit">确认收录</button>
+<button type="button" id="confirm-cancel">取消</button>
+<p id="confirmation-error" class="warning" role="status"></p>
+</form></dialog>
 <dialog id="source"><form method="dialog"><button>关闭原文</button></form><pre id="source-text"></pre></dialog>
 </main>
 <script>
@@ -64,6 +72,11 @@ const refreshConnections = byId('refresh-connections')
 refreshConnections.addEventListener('click', () => workspace.dispatchEvent(new Event('change')))
 let generation = 0
 let scopes = []
+const nativeWorkspaces = new Set()
+const confirmDialog = byId('confirm-candidate')
+const inbox = byId('inbox')
+let pendingConfirmation
+let inboxSequence = 0
 const report = message => { byId('status').textContent = message }
 const scope = () => ({ workspace_id: workspace.value, ...scopes[context.selectedIndex - 1] })
 async function api(operation, args = {}) {
@@ -78,15 +91,77 @@ function text(tag, value, className) {
   if (className) node.className = className
   return node
 }
+async function write(operation, data) {
+  const reply = await fetch('/api/project-memory/' + operation, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
+  })
+  const response = await reply.json()
+  if (!reply.ok) throw new Error(response.error)
+  return response.result
+}
+async function loadInbox() {
+  const before = generation
+  const sequence = ++inboxSequence
+  const selected = scope()
+  inbox.replaceChildren(text('p', '正在读取候选…', 'muted'))
+  try {
+    const { result } = await api('candidates', selected)
+    if (before !== generation || sequence !== inboxSequence) return
+    inbox.replaceChildren()
+    const labels = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }
+    const pending = result.items.filter(item => item.level === 'project')
+    if (!pending.length) inbox.append(text('p', '当前上下文没有待确认的项目候选。', 'muted'))
+    for (const item of pending) {
+      const card = document.createElement('article')
+      card.append(text('h3', item.concept_key), text('p', item.definition),
+        text('p', '适用范围：' + item.scope, 'muted'),
+        text('p', '任务：' + item.task_id + ' · ' + labels[item.review_status], 'muted'),
+        text('p', '依据：' + [...new Set([item.review_ref, ...item.evidence_refs])].join(' · '), 'muted'))
+      const button = text('button', '确认长期收录')
+      button.type = 'button'
+      button.addEventListener('click', () => {
+        pendingConfirmation = { selected, id: item.id, before }
+        byId('candidate-title').value = item.concept_key
+        byId('confirmation-context').textContent = item.scope + ' · ' + item.definition
+        byId('confirmation-error').textContent = ''
+        confirmDialog.showModal()
+      })
+      card.append(button)
+      inbox.append(card)
+    }
+  } catch (error) {
+    if (before === generation && sequence === inboxSequence) inbox.replaceChildren(text('p', error.message, 'warning'))
+  }
+}
+byId('refresh-inbox').addEventListener('click', loadInbox)
+byId('confirm-cancel').addEventListener('click', () => confirmDialog.close())
+byId('confirm-form').addEventListener('submit', async event => {
+  event.preventDefault()
+  const { selected, id, before } = pendingConfirmation
+  const submit = byId('confirm-submit')
+  submit.disabled = true
+  try {
+    await write('confirm', {
+      ...selected, id, title: byId('candidate-title').value,
+      confirmation_ref: '用户在星云项目记忆页面确认长期收录'
+    })
+    if (before !== generation) return
+    confirmDialog.close()
+    report('已收录，可按关键词检索。')
+    await loadInbox()
+  } catch (error) {
+    if (before === generation) byId('confirmation-error').textContent = error.message
+  } finally { submit.disabled = false }
+})
 function record(container, entry, selected) {
   const node = document.createElement('article')
-  const evidence = [...entry.source_ids, ...entry.evidence_refs, entry.confirmation_ref].join(' · ')
+  const evidence = [...entry.source_ids, ...entry.evidence_refs, entry.confirmation_ref].filter(Boolean).join(' · ')
   node.append(text('h3', entry.title), text('p', entry.definition), text('p', '适用范围：' + entry.scope, 'muted'))
   const levelLabels = { project: '当前项目', linked_scene: '关联场景', company: '公司共用', personal: '个人方法' }
   if (entry.level) node.append(text('p', '归属：' + levelLabels[entry.level], 'muted'))
   if (entry.reason) node.append(text('p', '命中原因：' + entry.reason, 'muted'))
   if (entry.versions.length) node.append(text('p', '适用版本：' + entry.versions.join('、'), 'muted'))
-  node.append(text('p', '依据：' + evidence, 'muted'))
+  if (evidence.trim()) node.append(text('p', '依据：' + evidence, 'muted'))
   const link = text('button', '查看原文')
   link.type = 'button'
   link.addEventListener('click', async () => {
@@ -106,6 +181,8 @@ function resetView() {
   byId('profile').replaceChildren()
   byId('profile-section').hidden = true
   byId('search-section').hidden = true
+  byId('inbox-section').hidden = true
+  confirmDialog.close()
   byId('source').close()
 }
 workspace.addEventListener('change', async () => {
@@ -162,6 +239,10 @@ context.addEventListener('change', async () => {
     if (before !== generation) return
     byId('profile-section').hidden = false
     byId('search-section').hidden = false
+    if (nativeWorkspaces.has(selected.workspace_id)) {
+      byId('inbox-section').hidden = false
+      loadInbox()
+    }
     const target = byId('profile')
     for (const conflict of data.conflicts ?? []) {
       target.append(text('p', conflict.concept_key + ' 有多个定义，请通过检索查看差异。', 'warning'))
@@ -199,7 +280,10 @@ byId('search').addEventListener('submit', async event => {
   }
 })
 api('workspaces').then(list => {
-  list.forEach(space => workspace.add(new Option(space.name, space.workspace_id)))
+  list.forEach(space => {
+    workspace.add(new Option(space.name, space.workspace_id))
+    if (space.storage === 'native') nativeWorkspaces.add(space.workspace_id)
+  })
   const saved = sessionStorage.getItem('nebula-project-workspace')
   if (list.some(space => space.workspace_id === saved)) {
     workspace.value = saved
