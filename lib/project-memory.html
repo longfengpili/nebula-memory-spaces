@@ -401,14 +401,20 @@ searchForm.addEventListener('submit', async event => {
     count.textContent = data.hits.length + ' 条命中'
     count.hidden = false
     results.replaceChildren()
+    const analysis = data.query_analysis
+    if (analysis) {
+      const kind = { definition:'业务口径', method:'方法或说明', source:'原件或证据' }[analysis.intent]
+      const details = [kind, ...analysis.aliases.map(item => item.from + ' → ' + item.to), ...analysis.rewrites].filter(Boolean)
+      if (details.length) results.append(text('p', '检索识别：' + details.join(' · '), 'muted'))
+    }
     if (!projectScope()) {
       markMatches(data.hits.map(item => item.id), query)
       if (data.unavailable?.length) results.append(text('p', '暂不可读取：' + data.unavailable.join('、'), 'warning'))
-      if (!data.hits.length) {
-        results.append(text('p', '没有匹配的记忆。', 'muted'))
-        return
-      }
+      if (!data.hits.length) results.append(text('p', '未找到可靠命中。', 'muted'))
       results.append(...data.hits.map(item => recallRow(item, selected)))
+      if (data.related_sources?.length) {
+        results.append(text('h3', '关联资料'), ...data.related_sources.map(item => recallRow(item, selected)))
+      }
       renderRecall(data, selected)
       return
     }
@@ -427,7 +433,7 @@ searchForm.addEventListener('submit', async event => {
         (item.versions.join('、') || '未标注版本') + ' · ' + item.scope + ' · ' + item.path))
       results.append(variants)
     }
-    if (!data.hits.length) results.append(text('p', '没有匹配的已确认记忆。', 'muted'))
+    if (!data.hits.length) results.append(text('p', '未找到可靠匹配的已确认记忆。', 'muted'))
     results.append(...data.hits.map(item => recallRow(item, selected)))
     if (data.version_unverified?.length) {
       results.append(text('h3', '适用版本未核实的参考', 'warning'))
