@@ -21,21 +21,22 @@
 (() => {
 const byId = id => document.getElementById(id)
 const workspace = byId('workspace')
-const context = byId('context')
+const project = byId('project')
 const results = byId('results')
 const queryBox = byId('query')
+const searchForm = byId('search-form')
 const connectionList = byId('connection-list')
 const refreshConnections = byId('refresh-connections')
 refreshConnections.addEventListener('click', () => workspace.dispatchEvent(new Event('change')))
 let generation = 0
-let scopes = []
+let contextsByProject = new Map()
 const nativeWorkspaces = new Set()
 const confirmDialog = byId('confirm-candidate')
 const inbox = byId('inbox')
 let pendingConfirmation
 let inboxSequence = 0
 const report = message => { byId('business-status').textContent = message }
-const scope = () => ({ workspace_id: workspace.value, ...scopes[context.selectedIndex - 1] })
+const scope = () => ({ workspace_id:workspace.value, project_id:project.value })
 async function api(operation, args = {}) {
   const reply = await fetch('/api/project-memory/' + operation + '?' + new URLSearchParams(args), { cache: 'no-store' })
   const data = await reply.json()
@@ -66,15 +67,21 @@ function publicationDetails(entry) {
 async function loadInbox() {
   const before = generation
   const sequence = ++inboxSequence
-  const selected = scope()
+  const current = scope()
+  const contexts = contextsByProject.get(current.project_id) ?? []
   inbox.replaceChildren(text('p', '正在读取候选…', 'muted'))
   try {
-    const { result } = await api('candidates', selected)
+    const batches = await Promise.all(contexts.map(async context_id => {
+      const selected = { ...current, context_id }
+      const { result } = await api('candidates', selected)
+      return result.items.filter(item => item.level === 'project' || item.level === 'company')
+        .map(item => ({ item, selected }))
+    }))
     if (before !== generation || sequence !== inboxSequence) return
     inbox.replaceChildren()
-    const pending = result.items.filter(item => item.level === 'project' || item.level === 'company')
-    if (!pending.length) inbox.append(text('p', '当前上下文没有待确认的记忆。', 'muted'))
-    for (const item of pending) {
+    const pending = batches.flat()
+    if (!pending.length) inbox.append(text('p', '当前项目没有待确认的记忆。', 'muted'))
+    for (const { item, selected } of pending) {
       const company = item.level === 'company'
       const latest = item.reviews?.at(-1)
       const card = document.createElement('article')
@@ -145,26 +152,89 @@ function record(container, entry, selected) {
   if (evidence.trim()) node.append(text('p', '依据：' + evidence, 'muted'))
   const link = text('button', '查看原文')
   link.type = 'button'
-  link.addEventListener('click', async () => {
-    const before = generation
-    try {
-      const data = await api('source', { ...selected, path: entry.path, layered: true, include_personal: entry.level === 'personal' })
-      if (before !== generation) return
-      byId('source-review').textContent = status
-      byId('source-review').hidden = !status
-      byId('source-text').textContent = data.text
-      byId('source').showModal()
-    } catch (error) { if (before === generation) report(error.message) }
-  })
+  link.addEventListener('click', () => openBusinessSource(entry, selected))
   node.append(link)
   container.append(node)
+}
+async function openBusinessSource(entry, selected) {
+  const before = generation
+  try {
+    const data = await api('source', {
+      ...selected, context_id:entry.source_context_id ?? selected.context_id, path:entry.path, layered:true,
+      include_personal:entry.level === 'personal'
+    })
+    if (before !== generation) return
+    const status = publicationDetails(entry)
+    byId('source-review').textContent = status
+    byId('source-review').hidden = !status
+    byId('source-text').textContent = data.text
+    byId('source').showModal()
+  } catch (error) { if (before === generation) report(error.message) }
+}
+function openOverviewSource(item) {
+  document.dispatchEvent(new CustomEvent('overview-open-memory', {detail:item}))
+}
+function renderRecall(data, selected) {
+  const details = byId('recall-detail')
+  const selector = byId('recall-context')
+  const directories = data.directory_results ?? []
+  const showComparison = directories.length > 1
+  byId('recall-section').hidden = false
+  byId('recall-scope').hidden = !showComparison
+  selector.replaceChildren(new Option('项目汇总', ''))
+  for (const [index, { directory, result }] of directories.entries()) {
+    const duplicate = directories.some(other => other.directory === directory && other.result !== result)
+    const label = duplicate ? directory + ' (' + result.scope.context_id + ')' : directory
+    selector.add(new Option(label, String(index)))
+  }
+  const render = () => {
+    const directoryResult = showComparison && selector.value !== '' ? directories[Number(selector.value)].result : null
+    const batch = directoryResult ?? (directories.length === 1 ? directories[0].result : data)
+    const hits = batch.hits ?? []
+    const lookup = new Map([...hits, ...(batch.profile?.items ?? [])].map(item => [item.path ?? item.id, item]))
+    const recall = batch.recall ?? { lexical:hits.map(item => ({ path:item.path, reason:item.reason })) }
+    const append = (title, entries, ordered = false) => {
+      const group = document.createElement('section')
+      group.append(text('h3', title))
+      if (!entries.length) group.append(text('p', '本次无返回', 'muted'))
+      else {
+        const list = document.createElement(ordered ? 'ol' : 'ul')
+        for (const entry of entries) {
+          const item = lookup.get(entry.path ?? entry.id)
+          if (!item) continue
+          const row = document.createElement('li')
+          const button = text('button', item.title)
+          button.type = 'button'
+          button.addEventListener('click', () => item.path
+            ? openBusinessSource(item, batch.scope ?? selected)
+            : openOverviewSource(item))
+          row.append(button, text('p', entry.reason, 'muted'))
+          list.append(row)
+        }
+        group.append(list)
+      }
+      details.append(group)
+    }
+    details.replaceChildren()
+    if (directoryResult) append('data-agent 返回顺序', hits, true)
+    for (const [arm, caption] of [['lexical','词法匹配'], ['time','时间匹配'], ['graph','关系扩散'], ['profile','画像']]) {
+      append(caption, recall[arm] ?? [])
+    }
+  }
+  selector.onchange = render
+  render()
 }
 function markMatches(ids = [], query = '') {
   document.dispatchEvent(new CustomEvent('overview-search-matches', {detail:{ids, query}}))
 }
 function resetResults(message = '输入关键词查找记忆。') {
+  byId('recall-count').hidden = true
+  byId('results-query').hidden = true
   results.replaceChildren(text('p', message, 'muted'))
   markMatches()
+  byId('recall-section').hidden = true
+  byId('recall-detail').replaceChildren()
+  byId('recall-context').onchange = null
 }
 function resetView() {
   resetResults()
@@ -175,63 +245,61 @@ function resetView() {
   confirmDialog.close()
   byId('source').close()
 }
-workspace.addEventListener('change', async () => {
+workspace.addEventListener('change', loadWorkspaceProjects)
+async function loadWorkspaceProjects() {
   const before = ++generation
-  sessionStorage.setItem('nebula-project-workspace', workspace.value)
   resetView()
-  context.replaceChildren(new Option('选择项目与目录', ''))
-  context.disabled = true
-  byId('context-setting').hidden = !workspace.value
+  const previous = project.value
+  project.replaceChildren(new Option('选择项目', ''))
+  project.disabled = true
+  byId('project-setting').hidden = !workspace.value
   byId('connections').hidden = !workspace.value
-  scopes = []
+  contextsByProject = new Map()
   report('')
   refreshConnections.disabled = !workspace.value
   connectionList.replaceChildren(text('p', workspace.value ? '正在读取接入状态…' : '请选择工作空间。', 'muted'))
   if (!workspace.value) return
   try {
-    const list = await api('projects', { workspace_id: workspace.value })
+    const args = { workspace_id:workspace.value }
+    const [connections, settings] = await Promise.all([
+      api('projects', args), nativeWorkspaces.has(workspace.value) ? api('settings-projects', args) : null
+    ])
     if (before !== generation) return
-    scopes = list.map(({ project_id, context_id }) => ({ project_id, context_id }))
+    const items = new Map(connections.map(item => [item.project_id, item]))
+    for (const item of settings?.items ?? []) items.set(item.project_id, item)
+    for (const { project_id, context_id, connection } of connections) {
+      if (connection === 'needs_review') continue
+      const contexts = contextsByProject.get(project_id) ?? []
+      contexts.push(context_id)
+      contextsByProject.set(project_id, contexts)
+    }
     connectionList.replaceChildren()
-    const connectionLabels = {
-      'data-agent': '已连接 · 由 data-agent 管理',
-      legacy: '已连接 · 兼容旧绑定',
-      needs_review: '不可用 · 已解绑、绑定已变更或不可读取'
-    }
-    const typeLabels = { product: '产品', scene: '场景', unclassified: '未分类' }
-    const names = new Map(list.map(item => [item.project_id, item.name]))
-    list.forEach(({ name, directory_name, project_id, context_id, connection, project_type, related_project_ids }, index) => {
-      const sameNames = list.filter(item => item.project_id === project_id && item.directory_name === directory_name)
-      const directory = sameNames.length > 1 ? directory_name + ' (' + context_id + ')' : directory_name
-      const title = [name, typeLabels[project_type] ?? '未分类', directory === name ? '' : directory].filter(Boolean).join(' · ')
-      const item = new Option(title, String(index))
-      item.disabled = connection === 'needs_review'
-      context.add(item)
+    for (const { project_id, name } of items.values()) {
+      const count = contextsByProject.get(project_id)?.length ?? 0
+      const option = new Option(count ? name : name + '（未接入）', project_id)
+      option.disabled = !count
+      project.add(option)
       const card = document.createElement('article')
-      card.append(text('h3', title), text('p', connectionLabels[connection] ?? '状态未知',
-        connection === 'needs_review' ? 'warning' : 'muted'))
-      if (related_project_ids?.length) card.append(text('p', '关联：' +
-        related_project_ids.map(id => names.get(id) ?? id).join('、'), 'muted'))
+      card.append(text('h3', name), text('p', count ? '已接入' : '暂无可检索的接入', 'muted'))
       connectionList.append(card)
-    })
-    const selectable = [...context.options].slice(1).filter(item => !item.disabled)
-    context.disabled = !selectable.length
-    if (selectable.length === 1) {
-      context.value = selectable[0].value
-      context.dispatchEvent(new Event('change'))
     }
-    if (!list.length) connectionList.append(text('p', '此工作空间暂无已绑定项目。', 'muted'))
+    project.disabled = !contextsByProject.size
+    if (contextsByProject.has(previous) || contextsByProject.size === 1) {
+      project.value = contextsByProject.has(previous) ? previous : contextsByProject.keys().next().value
+      project.dispatchEvent(new Event('change'))
+    }
+    if (!items.size) connectionList.append(text('p', '此空间暂无项目。', 'muted'))
   } catch (error) {
     if (before !== generation) return
     connectionList.replaceChildren(text('p', error.message, 'warning'))
     report(error.message)
   }
-})
-context.addEventListener('change', async () => {
+}
+project.addEventListener('change', async () => {
   const before = ++generation
   resetView()
   report('')
-  if (context.selectedIndex < 1) return
+  if (!project.value) return
   const selected = scope()
   byId('scope-options').hidden = false
   if (nativeWorkspaces.has(selected.workspace_id)) {
@@ -239,7 +307,7 @@ context.addEventListener('change', async () => {
     loadInbox()
   }
   try {
-    const data = await api('profile', selected)
+    const data = await api('overview-profile', selected)
     if (before !== generation) return
     byId('profile-section').hidden = false
     const target = byId('profile')
@@ -250,19 +318,30 @@ context.addEventListener('change', async () => {
     data.items.forEach(entry => record(target, entry, selected))
   } catch (error) { if (before === generation) report(error.message) }
 })
+const resultLevels = { project:'项目记忆', linked_scene:'关联场景', company:'空间共用', personal:'个人方法', ordinary:'普通记忆' }
+function recallRow(item, selected) {
+  const button = text('button', '', 'recall-row')
+  button.type = 'button'
+  const origin = [resultLevels[item.level], item.workspace, item.project_name].filter(Boolean).join(' · ')
+  button.append(text('strong', item.title))
+  if (origin) button.append(text('span', origin, 'muted'))
+  if (item.reason) button.append(text('span', item.reason, 'recall-reason'))
+  button.addEventListener('click', () => item.path ? openBusinessSource(item, selected) : openOverviewSource(item))
+  return button
+}
 let searchSequence = 0
 queryBox.addEventListener('input', () => {
   if (queryBox.value.trim()) return
   ++searchSequence
   resetResults()
 })
-byId('search-form').addEventListener('submit', async event => {
+searchForm.addEventListener('submit', async event => {
   event.preventDefault()
   const query = queryBox.value.trim()
   if (!query) return
-  if (workspace.value && context.selectedIndex < 1) {
-    resetResults('请选择要检索的项目与目录。')
-    context.focus()
+  if (workspace.value && !project.value) {
+    resetResults('请选择要检索的项目。')
+    project.focus()
     return
   }
   const before = generation
@@ -270,23 +349,29 @@ byId('search-form').addEventListener('submit', async event => {
   const selected = scope()
   resetResults('正在检索…')
   try {
-    const data = workspace.value ? await api('search', {
-      ...selected, query, version:byId('version').value, mode:'hybrid', recent:byId('recent').checked,
-      layered:true, include_personal:byId('personal').checked
-    }) : await api('ordinary-recall', {query})
+    const data = workspace.value ? await api('overview-search', {
+      ...selected, query, recent:byId('recent').checked,
+      include_personal:byId('personal').checked, compare_directories:true
+    }) : await api('global-recall', {query})
     if (before !== generation || sequence !== searchSequence) return
+    const scopeLabel = [workspace.selectedOptions[0]?.text, selected.project_id && project.selectedOptions[0]?.text]
+      .filter(Boolean).join(' · ')
+    const caption = byId('results-query')
+    caption.textContent = '已查询「' + query + '」 · ' + scopeLabel
+    caption.hidden = false
+    const count = byId('recall-count')
+    count.textContent = data.hits.length + ' 条命中'
+    count.hidden = false
     results.replaceChildren()
     if (!workspace.value) {
       markMatches(data.hits.map(item => item.id), query)
-      if (!data.hits.length) resetResults('没有匹配的普通记忆。')
-      for (const item of data.hits) {
-        const row = document.createElement('article')
-        const button = text('button', item.title)
-        button.type = 'button'
-        button.addEventListener('click', () => document.dispatchEvent(new CustomEvent('overview-open-memory', {detail:item})))
-        row.append(button, text('p', '命中原因：' + item.reason, 'muted'))
-        results.append(row)
+      if (data.unavailable?.length) results.append(text('p', '暂不可读取：' + data.unavailable.join('、'), 'warning'))
+      if (!data.hits.length) {
+        results.append(text('p', '没有匹配的记忆。', 'muted'))
+        return
       }
+      results.append(...data.hits.map(item => recallRow(item, selected)))
+      renderRecall(data, selected)
       return
     }
     markMatches(data.hits.map(item => 'business:' + JSON.stringify([
@@ -304,11 +389,12 @@ byId('search-form').addEventListener('submit', async event => {
       results.append(variants)
     }
     if (!data.hits.length) results.append(text('p', '没有匹配的已确认记忆。', 'muted'))
-    data.hits.forEach(entry => record(results, entry, selected))
+    results.append(...data.hits.map(item => recallRow(item, selected)))
     if (data.version_unverified?.length) {
       results.append(text('h3', '适用版本未核实的参考', 'warning'))
-      data.version_unverified.forEach(entry => record(results, entry, selected))
+      results.append(...data.version_unverified.map(item => recallRow(item, selected)))
     }
+    renderRecall(data, selected)
   } catch (error) {
     if (before === generation && sequence === searchSequence) results.replaceChildren(text('p', error.message, 'warning'))
   }
@@ -319,11 +405,7 @@ api('workspaces').then(list => {
     workspace.add(new Option(space.name, space.workspace_id))
     if (space.storage === 'native') nativeWorkspaces.add(space.workspace_id)
   }
-  const saved = sessionStorage.getItem('nebula-project-workspace')
-  if (spaces.some(space => space.workspace_id === saved)) workspace.value = saved
-  else if (saved === null && spaces.length === 1) workspace.value = spaces[0].workspace_id
-  if (workspace.value) workspace.dispatchEvent(new Event('change'))
-}).catch(error => report(error.message))
+}).catch(error => report(error.message)).finally(() => { byId('search-submit').disabled = false })
 })()
 </script>
 </div>

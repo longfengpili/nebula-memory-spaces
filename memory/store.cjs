@@ -530,6 +530,20 @@ function formatAge(ms) {
 // ---------------------------------------------------------------------------
 
 class NebulaMemory {
+  static openRecallSnapshot(dir, getMemoryBehavior) {
+    const memory = new NebulaMemory({ dir, getMemoryBehavior });
+    memory._loadNodes();
+    memory._loadEdges();
+    memory._rebuildDerived();
+    return (query, topK) => {
+      const now = Date.now();
+      const { agingNow } = memory._memoryBehavior(now);
+      return recallArms.runRecall(memory, query, { now, agingNow, topK }).picked.map(hit => ({
+        id: hit.id, text: hit.node.text, score: hit.score, arm: hit.arm, why: hit.why
+      }));
+    };
+  }
+
   static readGraphSnapshot(dir) {
     const memory = new NebulaMemory({ dir });
     memory._loadNodes();

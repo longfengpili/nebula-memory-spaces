@@ -61,9 +61,27 @@ test('原生业务默认按批准关系扩散至两跳，且不途经不可见�
   const result = service.search({ ...scope, query:'匹配专用词', top_k:1 })
   assert.deepEqual(result.hits.map(hit => hit.path), ['native/funnel'])
   assert.deepEqual(result.profile.items.map(hit => hit.path), ['native/profile'])
+  assert.deepEqual(result.recall.lexical.map(hit => hit.path), ['native/funnel'])
+  assert.deepEqual(result.recall.time, [])
+  assert.deepEqual(result.recall.graph, [])
+  assert.deepEqual(result.recall.profile.map(hit => hit.path), ['native/profile'])
   const expanded = service.search({ ...scope, query:'匹配专用词' }).hits
   assert.deepEqual(expanded.map(hit => hit.path), ['native/funnel', 'native/denominator', 'native/observation'])
   assert.match(expanded[2].reason, /关系.*2 跳/)
+  const project = { workspace_id:scope.workspace_id, project_id:scope.project_id }
+  const aggregated = service.overviewSearch({ ...project, query:'隔离目录内容' })
+  assert.equal(aggregated.hits[0].path, 'native/hidden')
+  assert.equal(aggregated.hits[0].source_context_id, 'C002')
+  const { batches:global } = service.globalBusinessRecall('隔离目录内容')
+  assert.ok(global.flatMap(batch => batch.hits).some(hit => hit.title === '隔离目录内容' && hit.workspace_id === scope.workspace_id))
+  assert.ok(!global.flatMap(batch => batch.hits).some(hit => hit.title === '待确认关系'))
+  const directories = service.overviewSearch({ ...project, query:'匹配专用词', compare_directories:true }).directory_results
+  assert.equal(directories.length, 2)
+  for (const { directory, result } of directories) {
+    assert.equal(directory, result.scope.context_id)
+    assert.deepEqual(result, service.search({ ...result.scope, layered:true, query:'匹配专用词' }))
+  }
+  assert.ok(!service.search({ ...scope, query:'隔离目录内容' }).hits.some(hit => hit.path === 'native/hidden'))
   const lexical = service.search({ ...scope, query:'匹配专用词', mode:'lexical' })
   assert.deepEqual(lexical.hits.map(hit => hit.path), ['native/funnel'])
   assert.deepEqual(fs.readFileSync(file, 'utf8'), bytes)
@@ -74,6 +92,7 @@ test('指定版本严格筛选，最近收录单独启用且保留同概念冲�
   const old = service.search({ ...scope, query:'留存统计 1.0.5' })
   assert.deepEqual(old.hits.map(hit => hit.path), ['native/metric-old'])
   assert.match(old.hits[0].reason, /适用版本：1.0.5/)
+  assert.deepEqual(old.recall.time, [{ path:'native/metric-old', reason:'适用版本：1.0.5' }])
   const missing = service.search({ ...scope, query:'留存统计', version:'9.0.0' })
   assert.deepEqual(missing.hits, [])
   assert.ok(missing.version_unverified.some(hit => hit.path === 'native/unversioned'))

@@ -104,6 +104,12 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
     JSON.stringify({ id: 'note-' + i, text: '主库完整正文 ' + i, kind: 'fact', ts: i })).join('\n'))
   const config = { dataDir: primary, mcpDirs: [mcpDefault], graphNodes: 1 }
   const catalog = reopened.catalogOverview(config)
+  const { batches:ordinaryRecall } = reopened.ordinaryDiagram.recall({ ...config, workspaces:reopened.workspaces() }, '主库完整正文', 5)
+  assert.ok(ordinaryRecall.some(batch => batch.hits.some(hit => hit.title === '主库完整正文 2')))
+  const { batches:mcpRecall } = reopened.ordinaryDiagram.recall({ ...config, workspaces:reopened.workspaces() }, '独立 MCP 默认库', 5)
+  assert.ok(mcpRecall.flatMap(batch => batch.hits).some(hit => hit.workspace.startsWith('MCP 默认空间')))
+  const { batches:namespaceRecall } = reopened.ordinaryDiagram.recall({ ...config, workspaces:reopened.workspaces() }, '普通分库记忆', 5)
+  assert.ok(namespaceRecall.flatMap(batch => batch.hits).some(hit => hit.workspace.endsWith(' / notes')))
   assert.equal(catalog.items.length, 9)
   const mainItem = catalog.items.find(item => item.title === '主库完整正文 2')
   assert.equal(reopened.catalogSource(config, mainItem.id).text, '主库完整正文 2')

@@ -37,10 +37,15 @@ button{padding:5px 10px;cursor:pointer}
 button:hover,.nav-button:hover,button[aria-pressed="true"]{border-color:rgba(56,225,255,.52)}
 button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(56,225,255,.08);border-color:rgba(56,225,255,.34)}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-.layout{display:grid;grid-template-columns:minmax(160px,.7fr) minmax(0,4fr) minmax(238px,1.3fr);gap:12px;align-items:start}
-.cards{min-width:0}
+.layout{display:grid;grid-template-columns:clamp(150px,13vw,196px) minmax(0,1fr) clamp(260px,23vw,330px);
+  gap:12px;align-items:start}
+.cards{min-width:0;display:grid;gap:12px;position:sticky;top:12px;max-height:calc(100dvh - 24px);
+  overflow:auto;scrollbar-width:thin}
 .card{background:var(--panel);border:1px solid rgba(56,225,255,.22);border-radius:10px;padding:13px;min-width:0}
-.cards .card{border-color:rgba(251,191,36,.22)}
+.cards .card{border-color:rgba(120,180,220,.26)}
+.recall-header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.recall-count{color:var(--cyan);font:12px var(--mono);white-space:nowrap}
+#results-query{margin:0 0 8px;overflow-wrap:anywhere}
 .card h2{margin-bottom:8px}
 #levels,#results{display:grid;gap:6px}
 #levels button,#results button{display:flex;align-items:center;gap:7px;text-align:left;overflow-wrap:anywhere;width:100%}
@@ -56,12 +61,22 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 #count{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .muted{color:var(--quiet);font-size:12px}
 #status{margin-top:8px;color:var(--quiet);overflow-wrap:anywhere}
-#results{max-height:clamp(320px,65vh,760px);overflow:auto}
-#results article{padding:6px 0 8px;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
-#results h3{font-size:14px;margin:0 0 4px}
 #results p{margin-bottom:4px}
+#results .recall-row{display:grid;gap:3px;padding:7px 9px;align-items:start;background:#111d2b}
+#results .recall-row:hover{border-color:rgba(56,225,255,.53)}
+.recall-row strong{font-weight:600;overflow-wrap:anywhere}
+.recall-row .recall-reason{color:var(--cyan);font-size:12px}
+.recall-row .muted{line-height:1.35}
 #results .warning{color:#ffce95}
 #results ul{padding-left:18px;margin:0}
+#recall-scope select{width:100%;min-width:0;padding:5px 7px}
+#recall-scope p{margin-top:5px}
+#recall-detail section{padding-top:8px;margin-top:8px;border-top:1px solid var(--edge)}
+#recall-detail h3{font-size:13px;margin:0 0 4px}
+#recall-detail ul,#recall-detail ol{padding-left:18px;margin:0}
+#recall-detail li{padding:4px 0;overflow-wrap:anywhere}
+#recall-detail button{border:0;border-radius:0;background:none;color:var(--cyan);
+  padding:0;text-align:left;text-decoration:underline;text-underline-offset:3px}
 #detail{width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 40px);color:var(--ink);padding:18px;
   background:#101b29;border-color:#42627e;box-shadow:0 20px 80px #0008}
 #detail::backdrop{background:#05070cbf}
@@ -99,9 +114,12 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 #business-memory dialog::backdrop{background:#05070cbf}
 #business-memory dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #confirm-form h2,#confirmation-context,#confirmation-error{flex:1 0 100%}
-@media(max-width:1090px){.layout{grid-template-columns:150px minmax(0,1fr)}.cards{grid-column:1/-1}}
-@media(max-width:620px){.topbar{padding:4px 10px}.layout,.cards{grid-template-columns:minmax(0,1fr)}
-  #levels{display:flex;flex-wrap:wrap}#levels button{width:auto}#field{height:430px}.card{padding:11px}}
+@media(max-width:880px){.layout{grid-template-columns:minmax(0,1fr) minmax(222px,35%)}
+  .layout>.card{grid-column:1/-1}
+  #levels{display:flex;flex-wrap:wrap}#levels button{width:auto}}
+@media(max-width:640px){.topbar{padding:4px 10px}.layout{grid-template-columns:minmax(0,1fr)}
+  .cards{position:static;max-height:none;overflow:visible}
+  #field{height:430px}.card{padding:11px}}
 </style>
 </head>
 <body>
@@ -111,12 +129,11 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 </header>
 <main>
 <form id="search-form">
-  <label class="query">搜索记忆<input id="query" type="search" placeholder="例如：关卡漏斗 1.0.5" maxlength="2000" required></label>
-  <label>检索范围<select id="workspace"><option value="">普通记忆（默认库）</option></select></label>
-  <label id="context-setting" hidden>项目与目录<select id="context" disabled><option value="">选择项目与目录</option></select></label>
-  <button type="submit">搜索</button>
+  <label class="query">搜索记忆<input id="query" type="search" placeholder="例如：关卡漏斗" maxlength="2000" required></label>
+  <label>检索范围<select id="workspace"><option value="">全部记忆</option></select></label>
+  <label id="project-setting" hidden>项目<select id="project" disabled><option value="">选择项目</option></select></label>
+  <button type="submit" id="search-submit" disabled>搜索</button>
   <div id="scope-options" hidden>
-    <label>适用版本<input id="version" placeholder="可选，例如 1.0.5"></label>
     <label><span><input id="recent" type="checkbox"> 优先最近收录</span></label>
     <label><span><input id="personal" type="checkbox"> 包含个人方法</span></label>
   </div>
@@ -130,9 +147,21 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
   <canvas id="field" tabindex="0" aria-label="记忆星图，用方向键选择记忆，按 Enter 查看正文"></canvas>
   <p class="map-foot">拖动平移 · 滚轮缩放 · 悬停看名称 · 点击打开记忆</p>
 </section>
-<div class="cards">
-  <section class="card" aria-labelledby="results-title"><h2 id="results-title">搜索结果</h2><div id="results" aria-live="polite"><p class="muted">输入关键词查找记忆。</p></div></section>
-</div>
+<aside class="cards" aria-label="召回信息">
+  <section class="card" aria-labelledby="results-title">
+    <div class="recall-header"><h2 id="results-title">召回结果</h2><span id="recall-count" class="recall-count" hidden></span></div>
+    <p id="results-query" class="muted" hidden></p>
+    <div id="results" aria-live="polite"><p class="muted">输入关键词查找记忆。</p></div>
+  </section>
+  <section class="card" id="recall-section" aria-labelledby="recall-title" hidden>
+    <h2 id="recall-title">四路召回明细</h2>
+    <div id="recall-scope" hidden>
+      <label>明细范围<select id="recall-context"></select></label>
+      <p class="muted">选择目录可核对 data-agent 的返回顺序。</p>
+    </div>
+    <div id="recall-detail" aria-live="polite"></div>
+  </section>
+</aside>
 </div>
 <p id="status" role="status"></p>
 <!-- BUSINESS_MEMORY -->

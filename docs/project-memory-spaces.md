@@ -98,7 +98,7 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 项目结果返回原文相对路径、确认依据、范围和命中原因。相同概念存在不同定义时提示核对。
 查询不会更新访问状态、强化关系、自动遗忘、归档或把问题写入查询轨迹。用 `--mode lexical` 可对照原词法结果。
 
-- 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/memories`，在搜索框后选择普通记忆，或选择空间和项目目录，再提交搜索。两个范围都返回四路召回结果，且各自遵循适用范围。原 `/projects` 链接跳转到此处。
+- 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/memories`，默认「全部记忆」搜索本机登记的普通库、MCP 分库和已收录的业务记忆。选择空间和项目可切换到项目检索。项目搜索涵盖当前已绑定的目录，data-agent 仍按各自目录检索。两个范围都返回四路召回结果，且各自遵循适用范围。原 `/projects` 链接跳转到此处。
 - CLI 运行 `node scripts/project-memory.mjs search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。
   Python 入口为 `python -X utf8 scripts/knowledge_memory_search.py`，后续参数相同。需要主动重建索引时添加 `--rebuild`；
   日常查询会根据当前 Markdown 文件变化自动刷新。
@@ -108,6 +108,8 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 - HTTP 通过同源本地 `/api/project-memory/` 提供空间、项目、画像、搜索、关系及原文查询。
   JSON 接口只接收登记过的逻辑 ID。支持 `mode=lexical`、`version` 和 `recent=true`。
   四路结果的 `profile` 为独立画像，`version_unverified` 为适用版本待核对的参考。
+  `recall` 按路列出已返回的条目和原因，四路明细与 data-agent 共用该响应。
+  多目录项目的总览保留项目汇总，并可切换到某个已绑定目录核对 data-agent 对同一查询的返回顺序。
 
 data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/nebula_memory.py profile` 或 `search`。打开命中的原文核对适用范围和实际数据来源。
 共享 Wiki、未确认草稿和编纂材料仍走 data-agent 原来的入口。

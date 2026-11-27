@@ -131,6 +131,11 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   t.after(() => { server.closeAllConnections(); server.close() })
   const url = 'http://127.0.0.1:' + server.address().port + '/api/project-memory/search?' + new URLSearchParams(args)
   assert.deepEqual(await (await fetch(url)).json(), expected)
+  const allUrl = new URL('/api/project-memory/global-recall', url)
+  allUrl.searchParams.set('query', args.query)
+  const global = await (await fetch(allUrl)).json()
+  assert.ok(global.hits.some(hit => hit.title === expected.hits[0].title))
+  assert.ok(global.recall.lexical.length)
   assert.equal((await fetch(url, { headers: { Origin: 'https://example.test' } })).status, 403)
   assert.equal((await fetch(url, { method: 'POST' })).status, 405)
   const topLevelPanel = new URL('/projects', url)
@@ -143,7 +148,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   const overview = await response.text()
   assert.match(overview, /id="field"/)
   const form = /<form id="search-form">([\s\S]*?)<\/form>/.exec(overview)?.[1] ?? ''
-  assert.match(form, /id="query"[\s\S]*id="workspace"[\s\S]*id="context"/)
+  assert.match(form, /id="query"[\s\S]*id="workspace"[\s\S]*id="project"/)
+  assert.doesNotMatch(form, /id="(?:context|version)"/)
   assert.doesNotMatch(overview, /<details[^>]+id="business-memory"/)
   assert.equal([...overview.matchAll(/type="search"/g)].length, 1)
 
