@@ -36,10 +36,10 @@ data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文
 在「项目设置」开启自动记忆并确认一次授权，或在 data-agent 执行
 `tools/knowledge_memory_capture.py authorize`。data-agent 在分析交付收尾时从已保存的任务证据提取可复用口径，
 使用 `tools/knowledge_memory_capture.py delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
-条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选仍可在项目页处理。
+条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选可在记忆总览的「业务记忆」处理。
 
 空间共用候选由 data-agent 通过 `tools/nebula_memory.py workflow` 提出并记录独立审核，
-审核通过后由用户在项目页确认发布。个人升级仍通过 data-agent 工作流提交确认依据。
+审核通过后由用户在记忆总览的「业务记忆」确认发布。个人升级仍通过 data-agent 工作流提交确认依据。
 普通记忆的自动强化和自动遗忘在「全局行为」标签页保存，独立于项目正式记忆。
 
 每个原生存储目录使用一个星云服务进程负责写入。本机接口依赖本机账号和操作者的信任边界。
@@ -64,7 +64,7 @@ python -X utf8 tools/nebula_setup.py bind --workspace studio-a --project-id P000
 ```
 
 连接保存在业务目录的 `.data-agent/memory-binding.json`，继续使用已有的项目和上下文标识。
-打开项目记忆页的「设置」，选择对应工作空间查看接入状态。
+打开记忆总览，在搜索框后的「检索范围」选择空间，查看下方接入状态。
 旧版 `attach` 和 `bind` 入口保留兼容；对已登记在同一空间的项目执行上述接入命令即可转为由 data-agent 管理。
 切换公司时先创建独立空间，再由该公司的 data-agent 绑定项目。
 
@@ -98,7 +98,7 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 项目结果返回原文相对路径、确认依据、范围和命中原因。相同概念存在不同定义时提示核对。
 查询不会更新访问状态、强化关系、自动遗忘、归档或把问题写入查询轨迹。用 `--mode lexical` 可对照原词法结果。
 
-- 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/`，进入「项目记忆」。
+- 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/memories`，在搜索框后选择普通记忆，或选择空间和项目目录，再提交搜索。两个范围都返回四路召回结果，且各自遵循适用范围。原 `/projects` 链接跳转到此处。
 - CLI 运行 `node scripts/project-memory.mjs search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。
   Python 入口为 `python -X utf8 scripts/knowledge_memory_search.py`，后续参数相同。需要主动重建索引时添加 `--rebuild`；
   日常查询会根据当前 Markdown 文件变化自动刷新。
@@ -115,8 +115,8 @@ data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/n
 ## 空间共用与个人经验
 
 产品和场景是同级项目，由 data-agent 管理类型、关系、审批和升级。被批准的关联场景页可供当前产品上下文检索。
-空间共用知识只对登记空间中指定的项目可见。个人经验在项目页勾选后加入结果。
-记忆星域的项目页标明每条结果的层级与待复核状态。
+空间共用知识只对登记空间中指定的项目可见。个人经验在记忆总览的业务检索中勾选后加入结果。
+业务检索结果标明每条记忆的层级与待复核状态。
 
 CLI 可在原查询命令后加 `--layered`，需要个人方法时再加 `--include-personal`。
 MCP 与 HTTP 可传 `layered: true` 和 `include_personal: true`。

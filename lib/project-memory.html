@@ -1,54 +1,8 @@
-<!doctype html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>项目记忆 · 记忆星域</title>
-<link rel="icon" href="/icon.svg">
-<style>
-:root { color-scheme: dark; font: 16px/1.55 system-ui, sans-serif; background: #0e1526; color: #e5eafb; }
-body { margin: 0; }
-main { max-width: 1080px; margin: auto; padding: 36px 24px 60px; }
-header { display: flex; justify-content: space-between; align-items: start; gap: 16px; }
-h1 { font-size: 2rem; margin: 0 0 6px; }
-h2 { font-size: 1.2rem; margin: 0 0 12px; }
-p { margin: 6px 0 12px; }
-a { color: #a9c7ff; }
-fieldset, section { margin: 18px 0 0; background: #151e33; border: 1px solid #2c3d59; border-radius: 12px; padding: 18px; }
-fieldset { display: flex; gap: 14px; flex-wrap: wrap; }
-label { display: grid; align-content: end; gap: 6px; min-width: 10rem; }
-label.query { flex: 1; min-width: min(18rem, 100%); }
-input, select, button { font: inherit; color: inherit; background: #0e1526; border: 1px solid #4f6389; border-radius: 6px; padding: .5em .7em; }
-button { cursor: pointer; }
-button:disabled { opacity: .55; cursor: default; }
-form { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-article { border-top: 1px solid #2c3d59; padding: 12px 0; }
-article h3 { margin: 0; font-size: 1.05rem; }
-small, .muted { color: #afbdd7; }
-.warning { color: #ffce95; }
-pre { white-space: pre-wrap; overflow-wrap: anywhere; }
-dialog { width: min(780px, 85vw); background: #151e33; color: inherit; border: 1px solid #4f6389; border-radius: 10px; padding: 20px; }
-dialog::backdrop { background: #070b13bb; }
-[hidden] { display: none; }
-</style>
-</head>
-<body>
-<main>
-<header><div><h1>项目记忆</h1><p class="muted">记忆星域 · Nebula Memory Spaces</p></div><nav aria-label="页面导航"><a href="/memory-settings">设置</a> · <a href="/">返回记忆星云</a></nav></header>
-<fieldset><legend>检索范围</legend>
-<label>工作空间<select id="workspace"><option value="">选择工作空间</option></select></label>
-<label>项目与上下文<select id="context" disabled><option value="">选择项目与上下文</option></select></label>
-</fieldset>
-<p id="status" class="muted" role="status"></p>
+<div id="business-memory">
+<p id="business-status" class="muted" role="status"></p>
 <section id="profile-section" hidden><h2>项目画像</h2><div id="profile"></div></section>
 <section id="inbox-section" hidden><h2>待确认记忆</h2><button id="refresh-inbox" type="button">刷新候选</button><div id="inbox" aria-live="polite"></div></section>
-<section id="search-section" hidden><h2>检索业务记忆</h2>
-<form id="search"><label class="query">问题或关键词<input id="query" required maxlength="2000" placeholder="例如：注册漏斗"></label>
-<label>适用版本<input id="version" placeholder="可选，例如 v2"></label>
-<label id="recent-setting" hidden>排序<span><input id="recent" type="checkbox"> 优先最近收录</span></label>
-<label>检索范围<span><input id="personal" type="checkbox"> 包含个人方法</span></label><button id="submit" type="submit">搜索</button></form>
-<div id="results" aria-live="polite"></div></section>
-<section id="connections" aria-labelledby="connection-title">
+<section id="connections" hidden aria-labelledby="connection-title">
 <h2 id="connection-title">项目接入状态</h2>
 <p class="muted">这里显示所选空间的接入状态。请从 data-agent 发起绑定，在星云的「设置 → 记忆管理」选择项目后解除绑定。</p>
 <button type="button" id="refresh-connections" disabled>刷新接入状态</button>
@@ -62,12 +16,14 @@ dialog::backdrop { background: #070b13bb; }
 <p id="confirmation-error" class="warning" role="status"></p>
 </form></dialog>
 <dialog id="source"><form method="dialog"><button>关闭原文</button></form><p class="muted" id="source-review"></p><pre id="source-text"></pre></dialog>
-</main>
+
 <script>
+(() => {
 const byId = id => document.getElementById(id)
 const workspace = byId('workspace')
 const context = byId('context')
 const results = byId('results')
+const queryBox = byId('query')
 const connectionList = byId('connection-list')
 const refreshConnections = byId('refresh-connections')
 refreshConnections.addEventListener('click', () => workspace.dispatchEvent(new Event('change')))
@@ -78,7 +34,7 @@ const confirmDialog = byId('confirm-candidate')
 const inbox = byId('inbox')
 let pendingConfirmation
 let inboxSequence = 0
-const report = message => { byId('status').textContent = message }
+const report = message => { byId('business-status').textContent = message }
 const scope = () => ({ workspace_id: workspace.value, ...scopes[context.selectedIndex - 1] })
 async function api(operation, args = {}) {
   const reply = await fetch('/api/project-memory/' + operation + '?' + new URLSearchParams(args), { cache: 'no-store' })
@@ -164,9 +120,10 @@ byId('confirm-form').addEventListener('submit', async event => {
   try {
     await write(company ? 'promote' : 'confirm', {
       ...selected, id,
-      ...(company ? { confirmation_ref: '用户在星云项目记忆页面确认发布空间共用记忆' }
-        : { title: byId('candidate-title').value, confirmation_ref: '用户在星云项目记忆页面确认长期收录' })
+      ...(company ? { confirmation_ref: '用户在星云记忆总览中确认发布空间共用记忆' }
+        : { title: byId('candidate-title').value, confirmation_ref: '用户在星云记忆总览中确认长期收录' })
     })
+    document.dispatchEvent(new Event('business-memory-published'))
     if (before !== generation) return
     confirmDialog.close()
     report(company ? '已发布空间共用记忆。' : '已收录，可按关键词检索。')
@@ -202,11 +159,18 @@ function record(container, entry, selected) {
   node.append(link)
   container.append(node)
 }
+function markMatches(ids = [], query = '') {
+  document.dispatchEvent(new CustomEvent('overview-search-matches', {detail:{ids, query}}))
+}
+function resetResults(message = '输入关键词查找记忆。') {
+  results.replaceChildren(text('p', message, 'muted'))
+  markMatches()
+}
 function resetView() {
-  results.replaceChildren()
+  resetResults()
   byId('profile').replaceChildren()
   byId('profile-section').hidden = true
-  byId('search-section').hidden = true
+  byId('scope-options').hidden = true
   byId('inbox-section').hidden = true
   confirmDialog.close()
   byId('source').close()
@@ -215,8 +179,10 @@ workspace.addEventListener('change', async () => {
   const before = ++generation
   sessionStorage.setItem('nebula-project-workspace', workspace.value)
   resetView()
-  context.replaceChildren(new Option('选择项目与上下文', ''))
+  context.replaceChildren(new Option('选择项目与目录', ''))
   context.disabled = true
+  byId('context-setting').hidden = !workspace.value
+  byId('connections').hidden = !workspace.value
   scopes = []
   report('')
   refreshConnections.disabled = !workspace.value
@@ -234,8 +200,10 @@ workspace.addEventListener('change', async () => {
     }
     const typeLabels = { product: '产品', scene: '场景', unclassified: '未分类' }
     const names = new Map(list.map(item => [item.project_id, item.name]))
-    list.forEach(({ name, project_id, context_id, connection, project_type, related_project_ids }, index) => {
-      const title = name + '［' + (typeLabels[project_type] ?? '未分类') + '］ · ' + project_id + ' / ' + context_id
+    list.forEach(({ name, directory_name, project_id, context_id, connection, project_type, related_project_ids }, index) => {
+      const sameNames = list.filter(item => item.project_id === project_id && item.directory_name === directory_name)
+      const directory = sameNames.length > 1 ? directory_name + ' (' + context_id + ')' : directory_name
+      const title = [name, typeLabels[project_type] ?? '未分类', directory === name ? '' : directory].filter(Boolean).join(' · ')
       const item = new Option(title, String(index))
       item.disabled = connection === 'needs_review'
       context.add(item)
@@ -246,7 +214,12 @@ workspace.addEventListener('change', async () => {
         related_project_ids.map(id => names.get(id) ?? id).join('、'), 'muted'))
       connectionList.append(card)
     })
-    context.disabled = !list.some(item => item.connection !== 'needs_review')
+    const selectable = [...context.options].slice(1).filter(item => !item.disabled)
+    context.disabled = !selectable.length
+    if (selectable.length === 1) {
+      context.value = selectable[0].value
+      context.dispatchEvent(new Event('change'))
+    }
     if (!list.length) connectionList.append(text('p', '此工作空间暂无已绑定项目。', 'muted'))
   } catch (error) {
     if (before !== generation) return
@@ -260,18 +233,15 @@ context.addEventListener('change', async () => {
   report('')
   if (context.selectedIndex < 1) return
   const selected = scope()
+  byId('scope-options').hidden = false
+  if (nativeWorkspaces.has(selected.workspace_id)) {
+    byId('inbox-section').hidden = false
+    loadInbox()
+  }
   try {
     const data = await api('profile', selected)
     if (before !== generation) return
     byId('profile-section').hidden = false
-    byId('search-section').hidden = false
-    const native = nativeWorkspaces.has(selected.workspace_id)
-    byId('recent-setting').hidden = !native
-    byId('recent').checked = false
-    if (native) {
-      byId('inbox-section').hidden = false
-      loadInbox()
-    }
     const target = byId('profile')
     for (const conflict of data.conflicts ?? []) {
       target.append(text('p', conflict.concept_key + ' 有多个定义，请通过检索查看差异。', 'warning'))
@@ -281,19 +251,47 @@ context.addEventListener('change', async () => {
   } catch (error) { if (before === generation) report(error.message) }
 })
 let searchSequence = 0
-byId('search').addEventListener('submit', async event => {
+queryBox.addEventListener('input', () => {
+  if (queryBox.value.trim()) return
+  ++searchSequence
+  resetResults()
+})
+byId('search-form').addEventListener('submit', async event => {
   event.preventDefault()
+  const query = queryBox.value.trim()
+  if (!query) return
+  if (workspace.value && context.selectedIndex < 1) {
+    resetResults('请选择要检索的项目与目录。')
+    context.focus()
+    return
+  }
   const before = generation
   const sequence = ++searchSequence
   const selected = scope()
-  results.replaceChildren(text('p', '正在检索…', 'muted'))
+  resetResults('正在检索…')
   try {
-    const data = await api('search', {
-      ...selected, query: byId('query').value, version: byId('version').value,
-      recent: byId('recent').checked, layered: true, include_personal: byId('personal').checked
-    })
+    const data = workspace.value ? await api('search', {
+      ...selected, query, version:byId('version').value, mode:'hybrid', recent:byId('recent').checked,
+      layered:true, include_personal:byId('personal').checked
+    }) : await api('ordinary-recall', {query})
     if (before !== generation || sequence !== searchSequence) return
     results.replaceChildren()
+    if (!workspace.value) {
+      markMatches(data.hits.map(item => item.id), query)
+      if (!data.hits.length) resetResults('没有匹配的普通记忆。')
+      for (const item of data.hits) {
+        const row = document.createElement('article')
+        const button = text('button', item.title)
+        button.type = 'button'
+        button.addEventListener('click', () => document.dispatchEvent(new CustomEvent('overview-open-memory', {detail:item})))
+        row.append(button, text('p', '命中原因：' + item.reason, 'muted'))
+        results.append(row)
+      }
+      return
+    }
+    markMatches(data.hits.map(item => 'business:' + JSON.stringify([
+      item.level === 'personal' ? 'personal' : selected.workspace_id, item.path
+    ])), query)
     for (const item of data.review_required ?? []) {
       results.append(text('p', '待复核：' + item.concept_key + ' · ' + item.path, 'warning'))
     }
@@ -316,16 +314,16 @@ byId('search').addEventListener('submit', async event => {
   }
 })
 api('workspaces').then(list => {
-  list.forEach(space => {
+  const spaces = list.filter(space => space.workspace_id !== 'default')
+  for (const space of spaces) {
     workspace.add(new Option(space.name, space.workspace_id))
     if (space.storage === 'native') nativeWorkspaces.add(space.workspace_id)
-  })
-  const saved = sessionStorage.getItem('nebula-project-workspace')
-  if (list.some(space => space.workspace_id === saved)) {
-    workspace.value = saved
-    workspace.dispatchEvent(new Event('change'))
   }
+  const saved = sessionStorage.getItem('nebula-project-workspace')
+  if (spaces.some(space => space.workspace_id === saved)) workspace.value = saved
+  else if (saved === null && spaces.length === 1) workspace.value = spaces[0].workspace_id
+  if (workspace.value) workspace.dispatchEvent(new Event('change'))
 }).catch(error => report(error.message))
+})()
 </script>
-</body>
-</html>
+</div>

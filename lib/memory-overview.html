@@ -30,7 +30,7 @@ h2{font-size:16px}
 main>form{display:flex;gap:8px;align-items:end;margin-bottom:12px;padding:10px 13px 12px;
   border:1px solid rgba(167,139,250,.20);background:var(--panel);border-radius:10px}
 label{display:grid;flex:1;max-width:620px;gap:4px;color:var(--quiet)}
-input,button,.nav-button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px}
+input,select,button,.nav-button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px}
 input{min-width:0;padding:7px 10px;background:rgba(3,8,13,.7)}
 button{padding:5px 10px;cursor:pointer}
 .nav-button{padding:4px 10px;text-decoration:none;white-space:nowrap}
@@ -56,7 +56,12 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 #count{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .muted{color:var(--quiet);font-size:12px}
 #status{margin-top:8px;color:var(--quiet);overflow-wrap:anywhere}
-#results{max-height:220px;overflow:auto}
+#results{max-height:clamp(320px,65vh,760px);overflow:auto}
+#results article{padding:6px 0 8px;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+#results h3{font-size:14px;margin:0 0 4px}
+#results p{margin-bottom:4px}
+#results .warning{color:#ffce95}
+#results ul{padding-left:18px;margin:0}
 #detail{width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 40px);color:var(--ink);padding:18px;
   background:#101b29;border-color:#42627e;box-shadow:0 20px 80px #0008}
 #detail::backdrop{background:#05070cbf}
@@ -74,6 +79,26 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 #detail-meta,#detail-ref{overflow-wrap:anywhere}
 #related{margin-top:8px}
 #related button{display:block;text-align:left;margin-top:6px;width:100%;overflow-wrap:anywhere}
+[hidden]{display:none}
+#search-form{flex-wrap:wrap}
+#search-form label{flex:0 1 auto;min-width:0;max-width:100%}
+#search-form label.query{flex:1 1 230px}
+#search-form select{min-width:0;max-width:100%;padding:6px 9px}
+#scope-options{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
+#scope-options[hidden]{display:none}
+#business-memory{scroll-margin-top:12px}
+#business-memory form{display:flex;gap:10px;flex-wrap:wrap;align-items:end}
+#business-memory section{border-top:1px solid var(--edge);padding-top:12px;margin-top:12px}
+#business-memory article{border-top:1px solid var(--edge);padding:9px 0;overflow-wrap:anywhere}
+#business-memory article h3{font-size:14px;margin:0 0 4px}
+#business-memory p,#connection-list{margin:6px 0}
+#business-memory .warning{color:#ffce95}
+#business-memory button:disabled{opacity:.55;cursor:default}
+#business-memory dialog{width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 40px);
+  overflow:auto;background:#101b29;color:var(--ink);border:1px solid #42627e;border-radius:8px;padding:18px}
+#business-memory dialog::backdrop{background:#05070cbf}
+#business-memory dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#confirm-form h2,#confirmation-context,#confirmation-error{flex:1 0 100%}
 @media(max-width:1090px){.layout{grid-template-columns:150px minmax(0,1fr)}.cards{grid-column:1/-1}}
 @media(max-width:620px){.topbar{padding:4px 10px}.layout,.cards{grid-template-columns:minmax(0,1fr)}
   #levels{display:flex;flex-wrap:wrap}#levels button{width:auto}#field{height:430px}.card{padding:11px}}
@@ -82,10 +107,20 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 <body>
 <header class="topbar">
   <div class="heading"><span class="brand">记忆星云</span><h1>记忆总览</h1></div>
-  <nav aria-label="页面导航"><a class="nav-button" href="/">星云首页</a><a class="nav-button" href="/projects">项目记忆</a><a class="nav-button" href="/memory-settings">设置</a></nav>
+  <nav aria-label="页面导航"><a class="nav-button" href="/">星云首页</a><a class="nav-button" href="/memory-settings">设置</a></nav>
 </header>
 <main>
-<form id="search-form"><label>搜索记忆<input id="query" type="search" placeholder="按记忆标题、工作空间或项目名称查找" maxlength="200"></label><button type="submit">搜索</button></form>
+<form id="search-form">
+  <label class="query">搜索记忆<input id="query" type="search" placeholder="例如：关卡漏斗 1.0.5" maxlength="2000" required></label>
+  <label>检索范围<select id="workspace"><option value="">普通记忆（默认库）</option></select></label>
+  <label id="context-setting" hidden>项目与目录<select id="context" disabled><option value="">选择项目与目录</option></select></label>
+  <button type="submit">搜索</button>
+  <div id="scope-options" hidden>
+    <label>适用版本<input id="version" placeholder="可选，例如 1.0.5"></label>
+    <label><span><input id="recent" type="checkbox"> 优先最近收录</span></label>
+    <label><span><input id="personal" type="checkbox"> 包含个人方法</span></label>
+  </div>
+</form>
 <div class="layout">
 <section class="card" aria-labelledby="levels-title"><h2 id="levels-title">记忆类型</h2><div id="levels"></div></section>
 <section class="map" aria-labelledby="map-title">
@@ -100,6 +135,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 </div>
 </div>
 <p id="status" role="status"></p>
+<!-- BUSINESS_MEMORY -->
 </main>
 <div id="node-tip" role="tooltip" hidden><strong id="tip-title"></strong><span id="tip-meta"></span></div>
 <dialog class="card" id="detail" aria-labelledby="detail-title">
@@ -110,6 +146,10 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
+if (location.hash === '#business-memory') {
+  history.replaceState(null, '', '#search-form');
+  requestAnimationFrame(() => byId('search-form').scrollIntoView());
+}
 const field = byId('field');
 const ctx = field.getContext('2d');
 const detailDialog = byId('detail');
@@ -311,17 +351,7 @@ function filter() {
   hideTip();
   if (!visibleIds.has(focused)) focused = undefined;
   visibleLinks = links.filter(([a,b]) => visibleIds.has(a) && visibleIds.has(b));
-  matches = new Set(visible.filter(item => query &&
-    [item.title, item.workspace, item.project_name, item.project_id].filter(Boolean).join(' ').toLocaleLowerCase().includes(query))
-    .map(item => item.id));
   byId('count').textContent = visible.length + ' 个记忆点 · ' + visibleLinks.length + ' 条已记录关系';
-  const result = byId('results');
-  result.replaceChildren();
-  const status = document.createElement('p');
-  status.className = 'muted';
-  status.textContent = query ? matches.size + ' 条匹配' + (matches.size > 60 ? '，显示前 60 条' : '') : '输入关键词查找记忆。';
-  result.append(status);
-  for (const id of [...matches].slice(0, 60)) result.append(resultButton(byKey.get(id)));
   renderLevels();
   schedule();
 }
@@ -451,28 +481,34 @@ field.addEventListener('keydown', event => {
   schedule();
 });
 
-byId('search-form').addEventListener('submit', event => {
-  event.preventDefault();
-  query = byId('query').value.trim().toLocaleLowerCase();
-  filter();
+document.addEventListener('overview-search-matches', event => {
+  query = event.detail.query;
+  matches = new Set(event.detail.ids);
+  schedule();
 });
-byId('query').addEventListener('search', () => {
-  if (!byId('query').value && query) { query = ''; filter(); }
+document.addEventListener('overview-open-memory', event => {
+  const item = event.detail;
+  openItem(byKey.get(item.id) ?? item);
 });
 
 new ResizeObserver(resize).observe(field);
-api('catalog').then(data => {
-  items = data.items.filter(item => Object.hasOwn(tones, item.level));
-  links = data.edges;
-  byKey = new Map(items.map(item => [item.id, item]));
-  arrange();
-  filter();
-  if (data.unavailable.length) byId('status').textContent = '暂不可读取：' + data.unavailable.join('、');
-  else if (!items.length) byId('status').textContent = '当前没有可展示的记忆。';
-}).catch(error => {
-  byId('count').textContent = '图谱未加载';
-  byId('status').textContent = error.message;
-});
+async function loadCatalog() {
+  try {
+    const data = await api('catalog');
+    items = data.items.filter(item => Object.hasOwn(tones, item.level));
+    links = data.edges;
+    byKey = new Map(items.map(item => [item.id, item]));
+    arrange();
+    filter();
+    byId('status').textContent = data.unavailable.length ? '暂不可读取：' + data.unavailable.join('、')
+      : items.length ? '' : '当前没有可展示的记忆。';
+  } catch (error) {
+    byId('count').textContent = '图谱未加载';
+    byId('status').textContent = error.message;
+  }
+}
+document.addEventListener('business-memory-published', loadCatalog);
+loadCatalog();
 </script>
 </body>
 </html>

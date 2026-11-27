@@ -1361,7 +1361,7 @@ class NebulaMemory {
    * 命中即按 FSRS 记账，同一次召回共同激活的节点之间加深赫布边，并写 trace.jsonl。
    * @param {string} query
    * @param {{topK?:number, budgetChars?:number, includeArchived?:boolean, includeDormant?:boolean,
-   *          trackAccess?:boolean, mmrLambda?:number, mmrThreshold?:number, now?:number}} [options]
+   *          trackAccess?:boolean, recordTrace?:boolean, mmrLambda?:number, mmrThreshold?:number, now?:number}} [options]
    * @returns {Promise<{query:string, ts:number, latencyMs:number, fragments:any[],
    *                    byLayer:Object, text:string, stats:Object, hebbian:Object}>}
    */
@@ -1435,7 +1435,7 @@ class NebulaMemory {
       arms: recalled.arms,
       hebbian: { created: hebbian.created, reinforced: hebbian.reinforced, pairs: hebbian.pairs },
     };
-    this._writeTrace(trace);
+    if (options.recordTrace !== false) this._writeTrace(trace);
     this._flushPending();
     this._maybeFlushIndex();
 
