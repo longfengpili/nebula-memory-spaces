@@ -111,3 +111,23 @@ test('已关联原件贴近指定记忆，未关联原件集中展示且各自�
   assert.equal(second.clusters.find(group => group.kind === 'unassigned').count, 1)
   assert.deepEqual([...scene({file:'profile'}, {kind:'unassigned'}).points.keys()], ['old'])
 })
+
+test('项目详情以项目名称为中心，知识点离开中心且空空间不显示公共知识', () => {
+  const systems = [{ workspace_id:'team', name:'团队', projects:[{ project_id:'P1', name:'项目中心' }] }]
+  const items = [{ id:'note', level:'project', workspace_id:'team', project_id:'P1' },
+    { id:'file', level:'source' }]
+  const scene = view => galaxy.layout(items, systems, new Set(['team']), view, 'all', new Set())
+  const workspace = scene({kind:'workspace', space:'team'})
+  assert.ok(!workspace.clusters.some(group => group.kind === 'company'))
+  const overview = scene({kind:'overview'})
+  assert.equal(overview.clusters.find(group => group.kind === 'unassigned').label, '独立资料')
+  const project = scene({kind:'project', space:'team', project:'P1'})
+  const hub = project.clusters.find(group => group.kind === 'project')
+  assert.equal(hub.label, '项目中心')
+  assert.equal(hub.centerLabel, true)
+  assert.deepEqual(hub.centre, project.target)
+  assert.ok(Math.hypot(...project.points.get('note').map((coordinate,i) => coordinate - project.target[i])) > .04)
+  assert.equal(project.points.size, 1)
+  assert.equal(project.orbits.length, 1)
+  assert.deepEqual(project.orbits[0].centre, project.target)
+})
