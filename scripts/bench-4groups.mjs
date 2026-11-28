@@ -1,5 +1,5 @@
 /**
- * bench-3groups.mjs — 三组召回对比（100 题）
+ * bench-4groups.mjs — 三组召回对比（100 题）
  *
  * 组别：
  *   G1 本地引擎（扩展开）
@@ -17,10 +17,11 @@ import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
 import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
-const R = 'E:/DSHN/build/DSH-memory-nebula'
-const { NebulaMemory } = require(path.join(R, 'memory', 'store.cjs'))
+const { NebulaMemory } = require('../memory/store.cjs')
+const outputPath = fileURLToPath(new URL('./bench-4groups.json', import.meta.url))
 
 // ── 20 条事实（覆盖 8 个业务域）──
 const FACTS = {
@@ -357,8 +358,8 @@ async function main() {
   }
 
   const out = { when: new Date().toISOString(), facts: Object.keys(FACTS).length, queries: QUERIES.length, summary, groups, detail }
-  fs.writeFileSync(path.join(R, 'scripts', 'bench-4groups.json'), JSON.stringify(out, null, 2))
-  console.log(`\n结果: ${path.join(R, 'scripts', 'bench-4groups.json')}`)
+  fs.writeFileSync(outputPath, JSON.stringify(out, null, 2))
+  console.log(`\n结果: ${outputPath}`)
   fs.rmSync(SB, { recursive: true, force: true })
 }
 

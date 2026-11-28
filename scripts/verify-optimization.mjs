@@ -25,11 +25,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 
 const require = createRequire(import.meta.url)
-const R = 'E:/DSHN/build/DSH-memory-nebula'
-const { NebulaMemory } = require(path.join(R, 'memory', 'store.cjs'))
-const tf = require(path.join(R, 'memory', 'typo-fix.cjs'))
-const syn = require(path.join(R, 'memory', 'synonyms.cjs'))
-const prof = require(path.join(R, 'memory', 'profile-recall.cjs'))
+const { NebulaMemory } = require('../memory/store.cjs')
+const tf = require('../memory/typo-fix.cjs')
+const syn = require('../memory/synonyms.cjs')
+const prof = require('../memory/profile-recall.cjs')
 
 const SB = path.join(os.tmpdir(), `verify-${Date.now()}`)
 fs.mkdirSync(SB, { recursive: true })

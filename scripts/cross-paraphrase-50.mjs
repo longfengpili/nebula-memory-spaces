@@ -6,9 +6,10 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
-const { NebulaMemory } = require('E:/DSHN/build/DSH-memory-nebula/memory/store.cjs')
+const { NebulaMemory } = require('../memory/store.cjs')
 
 // 10 条基础事实
 const FACTS = {
@@ -168,7 +169,7 @@ async function main() {
     on: { total: sOn.total, hit: sOn.hit, recall: sOn.recall, mrr: sOn.mrr,
           byDiff: Object.fromEntries(Object.entries(on).map(([k, v]) => [k, { n: v.length, hit: v.filter(x => x > 0).length }])) },
   }
-  const p = 'E:/DSHN/build/DSH-memory-nebula/scripts/cross-50-results.json'
+  const p = fileURLToPath(new URL('./cross-50-results.json', import.meta.url))
   fs.writeFileSync(p, JSON.stringify(out, null, 2))
   console.log(`\n结果: ${p}`)
 }

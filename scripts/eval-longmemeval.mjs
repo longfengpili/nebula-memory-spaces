@@ -20,16 +20,16 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import fs from 'node:fs'
 import os from 'node:os'
+import { fileURLToPath } from 'node:url'
 
 const require = createRequire(import.meta.url)
-const ROOT = 'E:/DSHN/build/DSH-memory-nebula'
-const { NebulaMemory } = require(path.join(ROOT, 'memory', 'store.cjs'))
+const { NebulaMemory } = require('../memory/store.cjs')
 
 const args = process.argv.slice(2)
 const opt = (n, d) => { const h = args.find(a => a.startsWith(`--${n}=`)); return h ? h.split('=')[1] : d }
 const has = (n) => args.includes(`--${n}`)
 
-const DATA_PATH = opt('data', 'D:/cache/temp/longmemeval_oracle.json')
+const DATA_PATH = opt('data', path.join(os.tmpdir(), 'longmemeval_oracle.json'))
 const LIMIT = Number(opt('limit', 0))       // 0 = 全部
 const K = Number(opt('k', 5))
 const DO_FRESH = has('freshness')
@@ -41,7 +41,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms))
 async function evalLongMemEval() {
   if (!fs.existsSync(DATA_PATH)) {
     console.error(`数据集不存在: ${DATA_PATH}`)
-    console.error('下载: python -c "import urllib.request;urllib.request.urlretrieve(\'https://hf-mirror.com/datasets/xiaowu0162/longmemeval-cleaned/resolve/main/longmemeval_oracle.json\', \'D:/cache/temp/longmemeval_oracle.json\')"')
+    console.error('请用 --data=<路径> 指定已下载的 longmemeval_oracle.json')
     return null
   }
   const all = JSON.parse(fs.readFileSync(DATA_PATH, 'utf8'))
@@ -175,7 +175,7 @@ async function evalFreshness() {
 }
 
 async function main() {
-  const outFile = path.join(ROOT, 'scripts', 'eval-results.json')
+  const outFile = fileURLToPath(new URL('./eval-results.json', import.meta.url))
 
   // 读回既有结果，避免只跑其中一项时把另一项覆盖成 null
   // （历史事故：跑 --freshness 曾把 bench 数据冲掉，导致报告数字无原始数据可核验）
