@@ -75,24 +75,15 @@
 > **面板不是方式 4 独有的**：方式 2 直接 `node server.js` 起的也是同一个面板服务（同一个 `server.js`），
 > 区别只在方式 4 额外做了 DSH 插件接入（左侧栏入口、安装/回滚脚本）。
 
-## Quick Start（5 行跑通）
+## 快速开始
 
 ```bash
-git clone https://github.com/yb-zhai/agent-memory.git
+git clone https://github.com/longfengpili/nebula-memory-spaces.git
+cd nebula-memory-spaces
+node server.js
 ```
 
-```javascript
-import { NebulaMemory } from './agent-memory/memory/index.mjs'
-
-const memory = new NebulaMemory({ dir: './my-memory' })
-await memory.remember('老板喜欢喝冰美式')
-await memory.remember('生产环境部署偏好：Docker Compose 而不是 K8s', { importance: 1.0 })  // 置顶，永不遗忘（⚠️ 别存真实密钥/密码，见 SECURITY.md）
-const context = await memory.recall('老板喝什么？')   // → 命中「冰美式」
-```
-
-> 完全不需要配置 Postgres、不需要 API Key、不需要联网。跑完上面这段，你的 Agent 就有了记忆。
->
-> **引擎与模型无关**：`NebulaMemory` 是纯 Node.js 模块，任何 Agent（Claude / GPT / 文心 / 通义 / 自研模型）都能用——把它召回的记忆塞进 prompt 即可。
+打开 [记忆星域面板](http://127.0.0.1:8898/)，从首页进入「记忆总览」或「记忆管理」。默认数据目录和项目记忆配置见 [工作空间与项目记忆使用说明](docs/project-memory-spaces.md)。
 
 ### 想用语义增强？
 
@@ -262,29 +253,21 @@ const context = await memory.recall('老板喝什么？')   // → 命中「冰�
 
 ### 1. 作为库（Node.js，任何模型可用）
 
-```bash
-git clone https://github.com/yb-zhai/agent-memory.git
-```
+克隆本仓库后，在仓库根目录的 ESM 脚本中调用记忆引擎。
 
 ```javascript
-import { NebulaMemory } from './agent-memory/memory/index.mjs'
-const memory = new NebulaMemory({ dir: './memory' })
-await memory.init()
-await memory.remember('...')
-await memory.recall('...')
-```
+import { NebulaMemory } from './memory/index.mjs'
 
-> 引擎是纯 Node.js、零依赖、与模型无关——把它召回的记忆塞进任意模型的 prompt 即可。
+const memory = new NebulaMemory({ dir: './my-memory' })
+await memory.init()
+await memory.remember({ text: '我喜欢喝冰美式' })
+const results = await memory.recall('我喜欢喝什么？')
+await memory.close()
+```
 
 ### 2. 作为独立 HTTP 服务
 
-```bash
-node server.js
-```
-
-启动后监听 `127.0.0.1:8898`，暴露 REST API（`/recall`、`/remember`、`/state`、`/graph` 等）和 SSE 实时推流。任何语言（Python / JS / 其他）都能用 `requests` / `fetch` 调用。
-
-**面板就在同一个端口**：浏览器打开 `http://127.0.0.1:8898/` 就是完整的记忆星云面板（和 DSH 插件版是同一个 `server.js`）。这种方式只是手动起服务、没有 DSH 的插件集成；装成插件请见[方式 4](#4-作为-dsh-插件可视化面板)。
+在仓库根目录运行 `node server.js`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/recall`、`/remember`、`/state`、`/graph`）和 SSE 实时推流。
 
 ### 3. 作为 MCP Server（接入 Claude / Cursor / ChatGPT / Grok / Gemini 等）
 

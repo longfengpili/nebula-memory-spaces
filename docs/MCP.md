@@ -4,7 +4,7 @@
 
 > **MCP 入口目前只接本地四臂引擎**（NebulaMemory），零依赖、零花费、不联网、不上云。
 >
-> 需要语义增强（Hindsight）的话，走 DSH 插件面板那条路——面板支持双引擎叠加。
+> 需要 Hindsight 语义增强时，可运行记忆星域面板，并接入 Hindsight 服务。
 > Hindsight 是[开源项目](https://github.com/vectorize-io/hindsight)，服务端需自行安装，
 > 详见 [README 的「关于语义增强」](../README.md#双引擎架构本地四臂-与-hindsight)。MCP 入口暂未接入它。
 
@@ -15,7 +15,7 @@
 ### 1. clone 仓库
 
 ```bash
-git clone https://github.com/yb-zhai/agent-memory.git
+git clone https://github.com/longfengpili/nebula-memory-spaces.git
 ```
 
 ### 2. 编辑 Claude Desktop 配置
@@ -27,7 +27,7 @@ git clone https://github.com/yb-zhai/agent-memory.git
   "mcpServers": {
     "nebula-memory": {
       "command": "node",
-      "args": ["C:\\完整路径\\agent-memory\\mcp-server.mjs"],
+      "args": ["C:\\完整路径\\nebula-memory-spaces\\mcp-server.mjs"],
       "env": {
         "NEBULA_DATA_DIR": "C:\\完整路径\\memory-data"
       }
@@ -62,7 +62,7 @@ git clone https://github.com/yb-zhai/agent-memory.git
 | 变量 | 说明 | 默认 |
 |---|---|---|
 | `NEBULA_DATA_DIR` | 记忆数据目录 | `~/.nebula-memory-data/ordinary/mcp` |
-| `MEMORY_NEBULA_DATA_DIR` | 同上（兼容 DSH 插件命名） | — |
+| `MEMORY_NEBULA_DATA_DIR` | 同上（兼容变量名） | — |
 
 ---
 
@@ -78,13 +78,13 @@ node mcp-server.mjs
 {"jsonrpc":"2.0","id":1,"method":"tools/list"}
 ```
 
-应返回四个工具的定义。
+返回的工具列表包含 `remember`、`recall`、`stats`、`forget`、`project_memory_search`、`project_profile_get`、`restore`、`compact`。
 
 ---
 
 ## 纯本地 vs Hindsight 增强
 
-| | MCP 入口（当前） | DSH 插件面板 |
+| | MCP 入口（当前） | 记忆星域面板 |
 |---|---|---|
 | 依赖 | 零 | 本地四臂零依赖；Hindsight 需 Postgres + LLM |
 | 成本 | 零 | 本地零成本；Hindsight 有 LLM 计费 |

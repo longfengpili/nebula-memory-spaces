@@ -44,7 +44,8 @@ const { LAYER, EDGE_KIND, SUMMARY_KIND } = dynamics;
 // 常量与默认参数
 // ---------------------------------------------------------------------------
 
-const APP = 'dsh-companion-memory';
+const EXPORT_APP = 'dsh-companion-memory';
+const INDEX_APP = 'nebula-memory-spaces';
 const INDEX_VERSION = 2; // v2：节点多了 layer/stability/archived/act，边多了 kind/lastFired/fireCount
 /** 合法 kind：MEM_KIND 四个 + L3 摘要（constants 尚未收录 summary，这里本地兜底） */
 const KIND_SET = new Set([...Object.values(MEM_KIND), SUMMARY_KIND]);
@@ -1342,7 +1343,7 @@ class NebulaMemory {
     }
     const edges = Array.from(this.edgeMap.values()).map((e) => ({ ...e }));
     return {
-      app: APP,
+      app: EXPORT_APP,
       dir: this.dir,
       nodes,
       edges,
@@ -2132,7 +2133,7 @@ class NebulaMemory {
       if (ids.size) postings[token] = Array.from(ids);
     }
     const payload = {
-      app: APP,
+      app: INDEX_APP,
       indexVersion: INDEX_VERSION,
       builtAt: new Date().toISOString(),
       dir: this.dir,
@@ -2150,7 +2151,7 @@ class NebulaMemory {
     this._indexDirty = false;
     this._writesSinceIndex = 0;
     this._indexMeta = {
-      app: APP,
+      app: INDEX_APP,
       indexVersion: INDEX_VERSION,
       builtAt: payload.builtAt,
       nodes: payload.nodes,
