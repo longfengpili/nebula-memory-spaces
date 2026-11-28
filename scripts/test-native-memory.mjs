@@ -198,6 +198,34 @@ test('memory management creates spaces and unbound projects and persists policie
   assert.equal(service.management.setAutomatic({ ...values, enabled: false }).enabled, false)
   assert.throws(() => service.management.setAutomatic({ ...values, project_id: 'P8888', enabled: true }), /当前空间/)
   assert.throws(() => service.management.createProject({ workspace_id, name: '重命名后的产品', project_type: 'scene' }), /类型/)
+  const draft = { workspace_id, name: '新建时授权的场景', project_type: 'scene' }
+  assert.throws(() => service.management.createProject({ ...draft, auto_memory:'true' }), /自动记忆/)
+  const enabled = service.management.createProject({ ...draft, auto_memory:true })
+  assert.equal(enabled.auto_memory, true)
+  const reopened = new ProjectMemory(root)
+  assert.equal(reopened.management.projects(workspace_id).items.find(item => item.project_id === enabled.project_id).auto_memory, true)
+  const authorization = reopened.native.load(workspace_id).policies[enabled.project_id]
+  assert.match(authorization.authorization_ref, /新建项目/)
+  assert.equal(reopened.management.createProject({ ...draft, auto_memory:false }).auto_memory, true)
+  assert.throws(() => reopened.management.createProject({
+    workspace_id, name:'重命名后的产品', project_type:'product', auto_memory:true
+  }), /项目设置/)
+  assert.deepEqual(reopened.native.load(workspace_id).policies[enabled.project_id], authorization)
+  assert.equal(reopened.native.load(workspace_id).policies[project.project_id].enabled, false)
+  assert.throws(() => reopened.management.renameProject({ ...values, name:draft.name, auto_memory:true }), /同名/)
+  assert.throws(() => reopened.management.renameProject({ ...values, name:'未保存设置', auto_memory:'true' }), /自动记忆/)
+  assert.equal(reopened.native.load(workspace_id).policies[project.project_id].enabled, false)
+  const settings = { ...values, name:'已保存项目设置' }
+  assert.equal(reopened.management.renameProject({ ...settings, auto_memory:true }).auto_memory, true)
+  const savedProject = new ProjectMemory(root).management.projects(workspace_id).items
+    .find(item => item.project_id === project.project_id)
+  assert.equal(savedProject.name, settings.name)
+  assert.equal(savedProject.auto_memory, true)
+  assert.equal(reopened.management.renameProject(settings).auto_memory, true)
+  assert.equal(reopened.management.renameProject({ ...settings, auto_memory:false }).auto_memory, false)
+  const disabledPolicy = new ProjectMemory(root).native.load(workspace_id).policies[project.project_id]
+  assert.equal(disabledPolicy.enabled, false)
+  assert.ok(disabledPolicy.revoked_at)
   assert.deepEqual(service.management.behavior(), { auto_strengthen: true, auto_forget: true })
   service.management.setBehavior({ auto_strengthen: true, auto_forget: false })
   const prefs = path.join(root, 'settings', 'memory-behavior.json')
