@@ -87,6 +87,19 @@ test('原生业务默认按批准关系扩散至两跳，且不途经不可见�
   assert.deepEqual(fs.readFileSync(file, 'utf8'), bytes)
 })
 
+test('分析问句提取主题后召回当前目录的已确认漏斗口径', t => {
+  const { service, scope, file } = setup(t)
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const funnel = { ...state.items[0], title:'registration-level-funnel', scope:'注册同期群关卡漏斗' }
+  state.items = [funnel, { ...funnel, id:'other-directory', context_id:'C002' }]
+  fs.writeFileSync(file, JSON.stringify(state))
+
+  const result = service.search({ ...scope, query:'如何进行漏斗分析' })
+  assert.deepEqual(result.hits.map(hit => hit.path), ['native/funnel'])
+  assert.match(result.hits[0].reason, /提取主题：漏斗/)
+  assert.deepEqual(service.search({ ...scope, query:'如何进行留存分析' }).hits, [])
+})
+
 test('指定版本严格筛选，最近收录单独启用且保留同概念冲突', t => {
   const { service, scope } = setup(t)
   const old = service.search({ ...scope, query:'留存统计 1.0.5' })
