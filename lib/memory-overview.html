@@ -370,18 +370,21 @@ function renderBranches() {
     button.addEventListener('click', handler);
     target.append(button);
   };
+  const withCount = (label, count) => label + ' · ' + count + ' 条';
   if (view.kind !== 'overview') add('返回总览', () => changeView({kind:'overview'}));
   if (view.kind === 'overview') {
     const profile = groups.find(group => group.kind === 'profile');
-    if (profile) add(profile.label, () => changeView({kind:'profile'}));
-    add('个人知识', () => changeView({kind:'personal'}));
+    if (profile) add(withCount(profile.label, profile.count), () => changeView({kind:'profile'}));
+    const personal = groups.find(group => group.kind === 'personal');
+    if (personal) add(withCount(personal.label, personal.count), () => changeView({kind:'personal'}));
     const unassigned = groups.find(group => group.kind === 'unassigned');
-    if (unassigned) add(unassigned.label + ' · ' + unassigned.count + ' 条', () => changeView({kind:'unassigned'}));
+    if (unassigned) add(withCount(unassigned.label, unassigned.count), () => changeView({kind:'unassigned'}));
     for (const space of galaxies.systems) {
       const id = space.workspace_id;
       const flags = [galaxies.updated === id && '最近更新', galaxies.searched === id && '最近检索'].filter(Boolean);
       const expanded = groups.some(group => group.kind === 'system' && group.space === id && group.expanded);
-      add(space.name, () => changeView({kind:'workspace', space:id}),
+      const count = items.filter(item => item.workspace_id === id && NebulaGalaxy.matchesOverviewFilter(item, 'business')).length;
+      add(withCount(space.name, count), () => changeView({kind:'workspace', space:id}),
         (expanded ? ['已展开', ...flags] : flags).join(' · '));
       target.lastChild.dataset.expanded = String(expanded);
     }
@@ -394,7 +397,8 @@ function renderBranches() {
     for (const project of current?.projects ?? []) {
       const group = groups.find(group => group.kind === 'project' && group.project === project.project_id);
       const flags = [group?.recentlyUpdated && '最近更新', group?.expanded && '已展开'].filter(Boolean);
-      add(project.name, () => changeView({kind:'project', space:view.space, project:project.project_id}), flags.join(' · '));
+      add(withCount(project.name, group?.count ?? 0),
+        () => changeView({kind:'project', space:view.space, project:project.project_id}), flags.join(' · '));
       if (group?.expanded) target.lastChild.dataset.expanded = 'true';
     }
   }
@@ -654,13 +658,19 @@ function draw(now) {
   for (const group of [...spatial].sort((a,b) => priorities[a.kind] - priorities[b.kind] || b.depth - a.depth)) {
     const widthLimit = group.centerLabel ? Math.min(width * .44, 260) : width < 440 ? 97 : 166;
     const title = fitCaption(group.label, widthLimit);
-    const offset = Math.min(66, Math.max(group.kind === 'profile' ? profileHeartRadius() * 1.25 + 9 : 14,
-      group.size * group.unit * group.perspective));
+    const offset = Math.min(66, Math.max(14, group.size * group.unit * group.perspective));
+    const anchor = group.labelAnchor ? project(group.labelAnchor) : group;
     const span = ctx.measureText(title).width / 2 + 6;
-    const labelX = Math.max(span + 4, Math.min(width - span - 4, group.x));
+    const labelX = Math.max(span + 4, Math.min(width - span - 4, anchor.x));
     const top = group.y - offset - (group.kind === 'system' && group.expanded ? 13 : 3);
-    if (group.x < -4 || group.x > width + 4) continue;
-    const candidates = group.centerLabel ? [group.y + 4] : [top, top - 21, group.y + offset + 20];
+    if (anchor.x < -4 || anchor.x > width + 4) continue;
+    let candidates = [top, top - 21, group.y + offset + 20];
+    if (group.centerLabel) candidates = [group.y + 4];
+    if (group.kind === 'profile') {
+      const gap = profileHeartRadius() + 12;
+      candidates = [group.y + gap, group.y - gap + 5];
+    }
+    if (group.labelAnchor) candidates = [anchor.y - 10, anchor.y - 31, anchor.y + 23];
     const y = candidates.find(y =>
       y >= 15 && y < height - 5 && !occupied.some(other =>
         Math.abs(labelX - other.x) < span + other.span + 4 && Math.abs(y - other.y) < 20));
@@ -690,7 +700,8 @@ function drawLabels() {
   ctx.font = '12px ' + tone('sans');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  const placed = projectedGroups.filter(point => point.group.centerLabel && point.span)
+  const placed = projectedGroups.filter(({group, span}) => span &&
+    (group.centerLabel || group.kind === 'profile' || group.labelAnchor))
     .map(point => ({ left:point.labelX - point.span, right:point.labelX + point.span, y:point.labelY }));
   const prioritised = node => node.item.id === hovered || node.item.id === focused || node.item.id === selected;
   const eligible = projected.filter(node => prioritised(node) || matches.has(node.item.id) ||
