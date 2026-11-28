@@ -337,11 +337,12 @@ async function api(operation, args = {}, signal) {
 
 function arrange(animate = false) {
   const preview = new Set(galaxies.expanded);
-  if (query) for (const item of items) {
-    if (matches.has(item.id) && item.workspace_id) preview.add(item.workspace_id);
-  }
+  const expansion = {
+    overview:NebulaGalaxy.readExpansion('overview'),
+    workspace:NebulaGalaxy.readExpansion('workspace')
+  };
   placeScene = () => {
-    const scene = NebulaGalaxy.layout(items, galaxies.systems, preview, view, level, matches, sourceAnchors, elapsed);
+    const scene = NebulaGalaxy.layout(items, galaxies.systems, preview, view, level, matches, sourceAnchors, elapsed, expansion);
     position = scene.points;
     groups = scene.clusters;
     orbits = scene.orbits;
@@ -379,9 +380,10 @@ function renderBranches() {
     for (const space of galaxies.systems) {
       const id = space.workspace_id;
       const flags = [galaxies.updated === id && '最近更新', galaxies.searched === id && '最近检索'].filter(Boolean);
+      const expanded = groups.some(group => group.kind === 'system' && group.space === id && group.expanded);
       add(space.name, () => changeView({kind:'workspace', space:id}),
-        (galaxies.expanded.includes(id) ? ['已展开', ...flags] : flags).join(' · '));
-      target.lastChild.dataset.expanded = String(galaxies.expanded.includes(id));
+        (expanded ? ['已展开', ...flags] : flags).join(' · '));
+      target.lastChild.dataset.expanded = String(expanded);
     }
   }
   if (view.kind === 'workspace') {
@@ -390,10 +392,10 @@ function renderBranches() {
     name.textContent = current?.name ?? '';
     target.append(name);
     for (const project of current?.projects ?? []) {
-      const latest = groups.some(group => group.kind === 'project' && group.project === project.project_id && group.recentlyUpdated);
-      add(project.name, () => changeView({kind:'project', space:view.space, project:project.project_id}),
-        latest ? '最近更新 · 已展开' : '');
-      if (latest) target.lastChild.dataset.expanded = 'true';
+      const group = groups.find(group => group.kind === 'project' && group.project === project.project_id);
+      const flags = [group?.recentlyUpdated && '最近更新', group?.expanded && '已展开'].filter(Boolean);
+      add(project.name, () => changeView({kind:'project', space:view.space, project:project.project_id}), flags.join(' · '));
+      if (group?.expanded) target.lastChild.dataset.expanded = 'true';
     }
   }
   if (view.kind === 'project') {
@@ -692,6 +694,7 @@ function drawLabels() {
     .map(point => ({ left:point.labelX - point.span, right:point.labelX + point.span, y:point.labelY }));
   const prioritised = node => node.item.id === hovered || node.item.id === focused || node.item.id === selected;
   const eligible = projected.filter(node => prioritised(node) || matches.has(node.item.id) ||
+    ((view.kind === 'overview' || view.kind === 'workspace') && NebulaGalaxy.matchesOverviewFilter(node.item, 'business')) ||
     (['project', 'workspace', 'personal'].includes(view.kind) && visible.length <= 35));
   eligible.sort((a,b) => Number(prioritised(b)) - Number(prioritised(a)));
   for (const { item, x, y } of eligible) {
@@ -1091,7 +1094,10 @@ field.addEventListener('pointerup', event => {
     const cluster = projectedGroups.slice().reverse().find(point =>
       Math.hypot(x - point.x, y - point.y) < (point.group.kind === 'profile' ? profileHeartRadius() * 1.25 + 2 : 16));
     if (label) openCluster(label.group);
-    else if (node) openItem(node);
+    else if (node) {
+      // 等当前点击结束再打开详情，避免触发对话框的点击外部关闭。
+      requestAnimationFrame(() => openItem(node));
+    }
     else if (cluster) openCluster(cluster.group);
   }
   clock = 0;
@@ -1120,7 +1126,9 @@ document.addEventListener('galaxy-space-search', event => {
   if (!galaxies.systems.some(space => space.workspace_id === event.detail)) return;
   galaxies.searched = event.detail;
   galaxies.expanded = [...new Set([galaxies.updated, galaxies.searched].filter(Boolean))];
+  arrange();
   renderBranches();
+  filter();
 });
 document.addEventListener('overview-open-memory', event => {
   const item = event.detail;

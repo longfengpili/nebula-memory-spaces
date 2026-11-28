@@ -213,3 +213,40 @@ test('轨道按各自速度运行，中心与资料关系保持稳定', () => {
     if(view.kind==='workspace') moving(a.points.get('public'),b.points.get('public'))
   }
 })
+
+test('总览和空间分别按深度及范围默认展开', () => {
+  const systems = [
+    { workspace_id:'a', projects:[{project_id:'old'}, {project_id:'new'}] },
+    { workspace_id:'b', projects:[{project_id:'other'}] }
+  ]
+  const items = [
+    { id:'a-old', level:'project', workspace_id:'a', project_id:'old', confirmed_at:'2026-01-01' },
+    { id:'a-new', level:'project', workspace_id:'a', project_id:'new', confirmed_at:'2026-01-02' },
+    { id:'b-note', level:'project', workspace_id:'b', project_id:'other' },
+    { id:'public', level:'company', workspace_id:'a' },
+    { id:'archive', level:'source' }
+  ]
+  const scene = (kind, overview, workspace) => galaxy.layout(items, systems, new Set(['a']),
+    {kind, space:'a', project:'old'}, 'all', new Set(), {archive:'a-new'}, 0, {overview, workspace})
+  const projects = layout => layout.clusters.filter(group => group.kind === 'project').map(group => group.project)
+  const overview1 = scene('overview', {depth:1, scope:'all'})
+  assert.deepEqual(projects(overview1), [])
+  assert.equal(overview1.points.size, 0)
+  const overview2 = scene('overview', {depth:2, scope:'recent'})
+  assert.deepEqual(projects(overview2), ['old', 'new'])
+  assert.equal(overview2.points.size, 0)
+  assert.deepEqual(projects(scene('overview', {depth:3, scope:'none'})), [])
+  assert.deepEqual([...scene('overview', {depth:3, scope:'all'}).points.keys()].sort(),
+    ['a-new', 'a-old', 'archive', 'b-note', 'public'])
+  assert.deepEqual([...scene('overview', {depth:3, scope:'recent'}).points.keys()].sort(),
+    ['a-new', 'a-old', 'archive', 'public'])
+  const shallow = scene('workspace', {depth:3, scope:'all'}, {depth:1, scope:'all'})
+  assert.deepEqual(projects(shallow), ['old', 'new'])
+  assert.deepEqual([...shallow.points.keys()], ['public'])
+  assert.deepEqual([...scene('workspace', undefined, {depth:2, scope:'none'}).points.keys()], ['public'])
+  assert.deepEqual([...scene('workspace', undefined, {depth:2, scope:'recent'}).points.keys()],
+    ['public', 'a-new', 'archive'])
+  assert.deepEqual([...scene('workspace', undefined, {depth:2, scope:'all'}).points.keys()],
+    ['public', 'a-old', 'a-new', 'archive'])
+  assert.deepEqual([...scene('project', undefined, {depth:1, scope:'none'}).points.keys()], ['a-old'])
+})

@@ -76,6 +76,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   <h1>设置</h1>
   <div class="tabs" role="tablist" aria-label="设置分类">
     <button id="management-tab" type="button" role="tab" aria-selected="true" aria-controls="management-panel">记忆管理</button>
+    <button id="galaxy-tab" type="button" role="tab" aria-selected="false" aria-controls="galaxy-panel" tabindex="-1">星图</button>
     <button id="behavior-tab" type="button" role="tab" aria-selected="false" aria-controls="behavior-panel" tabindex="-1">全局行为</button>
   </div>
   <section id="management-panel" role="tabpanel" aria-labelledby="management-tab">
@@ -103,6 +104,46 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <p class="muted">请从 data-agent 发起绑定。同一项目可以绑定多个目录。</p>
       <ul id="directory-list" class="project-list" aria-label="已绑定的业务目录"></ul>
       <p id="directories-status" class="status" role="status"></p>
+    </section>
+  </section>
+  <section id="galaxy-panel" role="tabpanel" aria-labelledby="galaxy-tab" hidden>
+    <h2>星图展开深度</h2>
+    <section class="card" aria-labelledby="galaxy-overview-title">
+      <h3 id="galaxy-overview-title">总览</h3>
+      <form id="galaxy-overview-form">
+        <div class="picker">
+          <label>总览展开深度<select name="depth">
+            <option value="1">1 层 · 工作空间</option>
+            <option value="2">2 层 · 项目星团</option>
+            <option value="3">3 层 · 具体记忆</option>
+          </select></label>
+          <label>总览默认展开<select name="scope">
+            <option value="none">仅显示空间入口</option>
+            <option value="recent">展开最近活跃的空间</option>
+            <option value="all">展开所有空间</option>
+          </select></label>
+        </div>
+        <button type="submit" class="primary">保存总览设置</button>
+      </form>
+      <p id="galaxy-overview-status" class="status" role="status"></p>
+    </section>
+    <section class="card" aria-labelledby="galaxy-workspace-title">
+      <h3 id="galaxy-workspace-title">工作空间</h3>
+      <form id="galaxy-workspace-form">
+        <div class="picker">
+          <label>空间内展开深度<select name="depth">
+            <option value="1">1 层 · 项目星团与公共知识</option>
+            <option value="2">2 层 · 具体记忆</option>
+          </select></label>
+          <label>空间内默认展开<select name="scope">
+            <option value="none">仅展开公共知识</option>
+            <option value="recent">展开公共知识和最近更新的项目</option>
+            <option value="all">展开公共知识和所有项目</option>
+          </select></label>
+        </div>
+        <button type="submit" class="primary">保存空间内设置</button>
+      </form>
+      <p id="galaxy-workspace-status" class="status" role="status"></p>
     </section>
   </section>
   <section class="card" id="behavior-panel" role="tabpanel" aria-labelledby="behavior-tab" hidden>
@@ -159,6 +200,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <button class="primary" type="submit">同意并开启</button></div>
   </form>
 </dialog>
+<script src="/api/project-memory/galaxy.js"></script>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
@@ -195,6 +237,26 @@ async function api(operation, {query, body} = {}) {
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '记忆服务暂不可用');
   return data.result ?? data;
+}
+
+for (const view of ['overview', 'workspace']) {
+  const form = byId('galaxy-' + view + '-form');
+  const status = 'galaxy-' + view + '-status';
+  const depth = form.elements.namedItem('depth');
+  const scope = form.elements.namedItem('scope');
+  const saved = NebulaGalaxy.readExpansion(view);
+  depth.value = String(saved.depth);
+  scope.value = saved.scope;
+  form.addEventListener('change', () => report(status, ''));
+  form.addEventListener('submit', event => {
+    event.preventDefault();
+    try {
+      NebulaGalaxy.saveExpansion(view, {depth:Number(depth.value), scope:scope.value});
+      report(status, '已保存。打开或刷新记忆总览后生效。');
+    } catch {
+      report(status, '当前浏览器无法保存星图设置。', true);
+    }
+  });
 }
 
 const tabs = [...document.querySelectorAll('[role=tab]')];
