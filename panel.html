@@ -13,40 +13,56 @@
   #engine-footer{grid-area:status}
   #wrap{grid-area:canvas;position:relative;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
   canvas{display:block;background:#05070c}
-  .home-records{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:auto;scrollbar-color:#466174 transparent;
-    color:#c4d4e2;font-size:var(--record-size,11px);line-height:1.2;scrollbar-width:thin}
-  .home-records button,.home-records a,.home-record-line{box-sizing:border-box;min-width:0;display:flex;align-items:center;
-    gap:6px;padding:1px 5px;border:1px solid transparent;border-radius:4px;background:transparent;color:inherit;
-    font:inherit;text-align:left;text-decoration:none}
+  .home-records{--home-status-width:5em;position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:auto;
+    scrollbar-color:#466174 transparent;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;color:#c4d4e2;
+    font-size:var(--record-size,11px);line-height:1.3}
+  .home-records button,.home-records a,.home-record-line{box-sizing:border-box;min-width:0;min-height:1.55em;
+    display:flex;align-items:center;gap:.45em;padding:0 3px;border:1px solid transparent;border-radius:4px;
+    background:transparent;color:inherit;font:inherit;text-align:left;text-decoration:none}
   .home-records button,.home-records a{cursor:pointer;flex-shrink:0}
   .home-records button:hover,.home-records a:hover,.home-records button[aria-pressed="true"]{
-    background:#152638;border-color:#375772;color:#eaf2fb}
+    background:#152638;border-color:#36516a;color:#eaf2fb}
   .home-record-label{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .home-record-meta{flex:none;color:#9fbed2;white-space:nowrap}
-  .home-record-badge{box-sizing:border-box;flex:none;padding:0 4px;border-radius:4px;
-    box-shadow:inset 0 0 0 1px #90b4cd38;background:#90b4cd12;color:#b2c8d8;
-    font-size:.92em;line-height:1.3;text-align:center;white-space:nowrap}
-  .home-record-badge[data-kind="linked"],.home-record-badge[data-kind="hit"]{
-    box-shadow:inset 0 0 0 1px #72dfb34d;background:#72dfb31a;color:#9cecc9}
-  .home-record-badge[data-kind="source"]{
-    min-width:6.4em;box-shadow:inset 0 0 0 1px #71c1f54d;background:#71c1f51a;color:#abd9f7}
-  .home-record-badge[data-kind="hit"],.home-record-badge[data-kind="miss"]{min-width:3.6em}
+  .home-record-badge{display:inline-block;box-sizing:border-box;flex:none;padding:0 .4em;border-radius:4px;
+    box-shadow:inset 0 0 0 1px #90b4cd35;background:#90b4cd10;color:#b2c8d8;
+    font-size:.92em;line-height:1.35;text-align:center;white-space:nowrap}
+  .home-record-badge[data-kind="positive"]{
+    box-shadow:inset 0 0 0 1px #72dfb34d;background:#72dfb316;color:#9cecc9}
+  .home-record-badge[data-kind="pending"]{
+    box-shadow:inset 0 0 0 1px #e6bd6945;background:#e6bd6912;color:#e7ca8e}
+  .home-record-badge[data-kind="source"]{min-width:6.2em;color:#a6b9c9}
+  .home-record-status{flex:none;width:var(--home-status-width);text-align:right;white-space:nowrap}
+  .home-record-head,.home-usage-table th{color:#9fbed2;font-weight:600}
+  .home-records .home-task-columns{display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) var(--home-status-width)}
+  .home-record-head .home-record-source{flex:none;width:5.7em;text-align:center}
+  .home-record-count{flex:none;width:var(--home-status-width);color:#9eb1c1;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .home-record-count[data-hit="true"]{color:#9cecc9}
   .home-usage-table{width:100%;table-layout:fixed;border-collapse:collapse;flex:none;font:inherit}
-  .home-usage-table th,.home-usage-table td{padding:2px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .home-usage-table th{color:#9fbed2;font-weight:600}
-  .home-usage-table th:last-child,.home-usage-table td:last-child{width:5em;text-align:right}
-  .home-usage-table th:nth-child(3){width:33%}
-  .home-usage-table .home-usage-link{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;
+  .home-usage-table th,.home-usage-table td{box-sizing:border-box;height:1.55em;padding:0 4px;
+    text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .home-usage-table th:nth-child(2){width:max(19%,5em)}
+  .home-usage-table th:nth-child(3){width:34%}
+  .home-usage-table th:last-child,.home-usage-table td:last-child{width:var(--home-status-width);text-align:right}
+  .home-usage-table .home-usage-link{display:block;width:100%;min-height:0;overflow:hidden;text-overflow:ellipsis;
     white-space:nowrap;color:#afe2f3;padding:0;border:0;border-radius:2px}
   .home-usage-table .home-usage-link:hover{text-decoration:underline}
-  .home-record-note{padding:1px 5px;color:#9fbed2}
+  .home-record-note{padding:0 4px;color:#9fbed2}
   .home-records .home-record-more{align-self:flex-start;color:#6dddf1}
-  #home-recall-latest{position:absolute;box-sizing:border-box;transform:translateY(-50%);padding:2px 6px;
+  .home-title-position{position:absolute;transform:translateY(-50%)}
+  .home-recall-actions{display:flex;align-items:center;gap:4px}
+  .home-title-action{box-sizing:border-box;min-width:0;padding:2px 6px;text-decoration:none;
     border:1px solid #f472b659;border-radius:999px;background:#2a1b32;color:#f9b7d7;
-    font:600 var(--recall-pill-size,11px)/1.1 system-ui,sans-serif;white-space:nowrap;
+    font:600 var(--title-action-size,11px)/1.1 system-ui,sans-serif;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-  #home-recall-latest:hover{background:#43233e;border-color:#f472b6;color:#ffe6f5}
-  #home-recall-latest:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
+  .home-title-action:hover{background:#43233e;border-color:#f472b6;color:#ffe6f5}
+  .home-title-action:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
+  #recall-path-tooltip{position:fixed;z-index:100;box-sizing:border-box;width:max-content;max-width:min(290px,calc(100vw - 16px));
+    padding:8px 10px;border:1px solid #496076;border-radius:7px;background:#101c2a;
+    color:#dbe7f3;font-size:13px;line-height:1.5;box-shadow:0 4px 18px #040810b3;pointer-events:none}
+  #recall-path-tooltip strong{display:block;color:#eef6fc}
+  #recall-path-tooltip .recall-path-hops{display:block;margin-top:4px;color:#cbee9a}
+  #recall-path-tooltip .recall-path-hops[hidden]{display:none}
   #home-record-dialog,#home-usage-unavailable{width:min(650px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
     color:#dbe7f3;background:#101923;border:1px solid #36546a;border-radius:12px;padding:16px}
   #home-record-dialog::backdrop,#home-usage-unavailable::backdrop{background:#05070cbb}
@@ -77,9 +93,23 @@
 </div>
   <canvas id="c" tabindex="-1"></canvas>
   <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
-  <button type="button" id="home-recall-latest" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
+  <div id="home-task-actions" class="home-title-position home-recall-actions">
+    <button type="button" id="home-task-all" class="home-title-action" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
+    <button type="button" id="home-task-clear" class="home-title-action" hidden>清除筛选</button>
+  </div>
+  <div id="home-recall-actions" class="home-title-position home-recall-actions">
+    <a id="home-recall-all" class="home-title-action" href="/memories?history=1" hidden>查看全部</a>
+    <button type="button" id="home-recall-task-all" class="home-title-action" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
+    <button type="button" id="home-recall-latest" class="home-title-action" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
+  </div>
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
+  <button type="button" id="home-knowledge-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
   <div id="home-knowledge-rows" class="home-records" aria-label="最近记忆使用"></div>
+</div>
+<div id="recall-path-tooltip" role="tooltip" hidden>
+  <strong></strong>
+  <span class="recall-path-rule"></span>
+  <span class="recall-path-hops" hidden></span>
 </div>
 <!-- ENGINE_STATUS -->
 <dialog id="home-record-dialog" aria-labelledby="home-record-title">
@@ -112,11 +142,16 @@ const FOOTER_H = 62, RAIL_W = 380, RAIL_X = 24, GAP = 14;
 // 右栏展示的召回卡数量（数据链卡另占顶部固定高度，见 layout()）
 const CARD_COUNT = 4;
 const RAIL = { x: RAIL_X, y: 86, w: RAIL_W };
+const homeRecordKinds = ['task', 'recall', 'knowledge'];
+let homeCardBoxes = [];
+
 let RET = { x: 0, y: 0, w: 0, h: 0 };
 let NET = { x: 0, y: 0, w: 0, h: 0, cx: 0, cy: 0 };
 let CARDS = { x: 0, y: 0, w: 0, h: 0 };
 let CTX = { x: 0, y: 0, w: 0, h: 0 };
 let CHAIN_BOX = { x: 0, y: 0, w: 0, h: 0 };
+// 顶部状态栏占用的设计空间高度（由 fit() 按窗口缩放比算出，见 fit 里的 HEADER_INSET）
+let HEADER_INSET = 48;
 // 召回卡片行几何由 layout() 决定（行距固定，框高按内容算，不留死空）
 let CARD_GEOM = { chh: 80, gap: 18 };
 
@@ -160,6 +195,7 @@ function layout() {
 }
 
 function fit() {
+  hideRecallTooltip();
   const winW = cv.parentElement.clientWidth, winH = cv.parentElement.clientHeight;
   if (!winW || !winH) return;
   // 画布尺寸以导航和状态栏之间的实际空间为准。
@@ -386,16 +422,12 @@ const S = {
 /* ---------------- 网络布局 ---------------- */
 let nodes = [], nbyId = new Map(), adj = new Map();
 
-// 点亮节点向核心收拢的比例（1 = 不动的原始半径）
-// 按 hop 分层：种子收得最多，越靠外的跳数收得越少，保证「由内向外」的层次不丢
-const SEED_PULL = 0.72;
-const HOP_PULL = [SEED_PULL, 0.84, 0.89];   // hop 0 / 1 / 2
-
 function hash(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0);
 }
+const ordinaryMemoryColor = '#748da5';
 const businessKinds = {
   project: ['项目', '#4be5ee'],
   company: ['空间共用', '#98ed6c'],
@@ -407,10 +439,8 @@ let catalogGraph = null;
 let homepage = null;
 let homepageUnavailable = false;
 let homepageRequest = 0;
-const taskPreference = 'nebula-home-selected-task';
 const HOME_PREVIEW_LIMIT = 5;
 let selectedHomeTask = '';
-try { selectedHomeTask = localStorage.getItem(taskPreference) || ''; } catch { /* 仍可在当前页面切换 */ }
 
 async function refreshHomepage() {
   const request = ++homepageRequest;
@@ -423,6 +453,7 @@ async function refreshHomepage() {
     if (!response.ok) throw new Error('首页摘要暂不可用');
     const next = await response.json();
     if (request !== homepageRequest) return;
+      if (selectedHomeTask && !next.taskFilter) selectedHomeTask = '';
     const changed = homepageUnavailable || JSON.stringify(homepage) !== JSON.stringify(next);
     homepage = next;
     homepageUnavailable = false;
@@ -443,8 +474,7 @@ function recallNode(id) {
 }
 
 function displayedRecallNodes() {
-  const results = S.anim?.results || [];
-  return [...new Set(results.map(result => recallNode(result.id)).filter(Boolean))];
+  return S.recallGraph?.nodes ?? [];
 }
 
 async function refreshCatalogGraph() {
@@ -466,10 +496,10 @@ async function refreshCatalogGraph() {
       business:item.level === 'ordinary' ? undefined : item
     })), edges:graph.edges });
     catalogGraph = graph;
-    catalogRevision = revision;
     if (homepage?.memoryUsage?.length) renderHomeRecords();
+    catalogRevision = revision;
     VIEW.pick = nbyId.get(picked) || null;
-    if (S.anim?.seeds) applyHops(S.anim.seeds);
+    updateRecallGraph();
     SPOT.key = '';
   } catch {
     catalogUnavailable = true;
@@ -507,7 +537,7 @@ function buildGraph(g) {
     return {
       id: n.id, text: n.text || '', fact: n.fact_type || 'experience', g: grp, w: n.w || 1,
       business: n.business,
-      // bx/by/bz 是簇内基准坐标；x/y/z 是每帧实际用的坐标（种子会被往内收，见 applyHops）
+      // bx/by/bz 是簇内基准坐标；x/y/z 是每帧实际用的坐标（种子会被往内收，见 updateRecallGraph）
       bx, by, bz,
       x: bx, y: by, z: bz,
       r: 2.4, deg: 0,
@@ -518,39 +548,13 @@ function buildGraph(g) {
   });
   nbyId = new Map(nodes.map(n => [n.id, n]));
   adj = new Map(nodes.map(n => [n.id, []]));
-  const E = [];
   for (const [a, b, w] of g.edges) {
     const A = nbyId.get(a), B = nbyId.get(b);
     if (!A || !B) continue;
     adj.get(a).push([b, w]); adj.get(b).push([a, w]);
-    A.deg++; B.deg++; E.push([A, B, w]);
+    A.deg++; B.deg++;
   }
   nodes.forEach(n => { n.r = 1.8 + Math.min(3.8, Math.sqrt(n.deg) * .95); });
-  // 结构骨架：按「每个节点自己的最强几条边」取并集（而不是全局权重排序），
-  // 这样长尾节点也能连上，画面既不满也不散。
-  {
-    const PER = 6;
-    const byNode = new Map();
-    for (const e of E) {
-      for (const [u, v] of [[e[0], e[1]], [e[1], e[0]]]) {
-        if (!byNode.has(u.id)) byNode.set(u.id, []);
-        byNode.get(u.id).push([e, v]);
-      }
-    }
-    const seen = new Set(), keep = [];
-    for (const [id, list] of byNode) {
-      list.sort((p2, q2) => q2[0][2] - p2[0][2]);
-      let taken = 0;
-      for (const [e, other] of list) {
-        if (taken >= PER) break;
-        const key = e[0].id < e[1].id ? e[0].id + '|' + e[1].id : e[1].id + '|' + e[0].id;
-        if (!seen.has(key)) { seen.add(key); keep.push(e); }
-        taken++;
-      }
-    }
-    E.length = 0; keep.forEach(e => E.push(e));
-  }
-
   // 三维星云：方向按 fact_type 分三个扇区，半径按有效权重分层（权重大 → 靠近核心）
   // 用「权重的分位」而不是线性值分层：权重差异很小也能拉开内外圈
   const wSorted = nodes.map(n => n.w).sort((a, b) => a - b);
@@ -578,19 +582,10 @@ function buildGraph(g) {
     const dz = .34 * lb[2] / lbn + .66 * Math.cos(phi);
     const dn = Math.hypot(dx, dy, dz) || 1;
     n.x = dx / dn * rr0; n.y = dy / dn * rr0; n.z = dz / dn * rr0;
-    // 记下基准坐标：种子会被 applyHops 往内收，需要能反复还原
+    // 记下基准坐标：种子会被 updateRecallGraph 往内收，需要能反复还原
     n.bx = n.x; n.by = n.y; n.bz = n.z;
     n.wn = wn;
   }
-    // 每点只画最强的 4 条边，避免毛发球
-  const keep = new Set();
-  for (let i = 0; i < nodes.length; i++) {
-    const ns = adj.get(nodes[i].id) || [];
-    ns.sort((p, q) => q[1] - p[1]);
-    ns.slice(0, 3).forEach(([id]) => keep.add(i + '|' + id));
-  }
-  const position = new Map(nodes.map((node, i) => [node.id, i]));
-  nodes._edges = E.filter(([A, B, w]) => w > 0.95 || keep.has(position.get(A.id) + '|' + B.id) || keep.has(position.get(B.id) + '|' + A.id));
 }
 let rndSeed = 7;
 function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return rndSeed / 0x7fffffff; }
@@ -769,34 +764,61 @@ function connect() {
   }, 5000);
 }
 
-/* 图谱刷新后，用同一批召回种子重新计算当前目录中的跳数。 */
-function applyHops(seeds) {
-  const lit = [...new Set(seeds.map(id => recallNode(id)?.id).filter(Boolean))];
-  const hop = new Map(lit.map(id => [id, 0]));
-  // 每跳设上限、按边权从大到小取：不设上限时，图一密就会把整张图点亮，
-  // 失去「一圈亮点 + 大片休眠」的层次（旧版 种子12/1跳32/2跳16 即此比例）。
-  // 倍数与 server.js 的 hopQuota 保持一致，否则面板统计和 /state 对不上。
-  const seedN = Math.max(1, lit.length);
-  const cap = { 1: seedN * 3, 2: seedN * 2 };
-  let frontier = lit.slice();
-  for (let d = 1; d <= 2; d += 1) {
-    const cand = new Map();
-    for (const v of frontier) {
-      for (const [u, w] of (adj.get(v) || [])) {
-        if (hop.has(u)) continue;
-        const prev = cand.get(u);
-        if (prev === undefined || w > prev) cand.set(u, w);
+function verifiedRecallPath(result, target) {
+  const linked = (a, b) => adj.get(a.id)?.some(([id]) => id === b.id);
+  if (Array.isArray(result.graphPath)) {
+    const route = result.graphPath.map(recallNode);
+    return route.length >= 2 && route.length <= 3 && route.at(-1) === target &&
+      route.every(Boolean) && new Set(route).size === route.length &&
+      route.slice(1).every((node, i) => linked(route[i], node)) ? route : undefined;
+  }
+
+  // 旧记录只有起点标题和跳数。仅在目录里能唯一还原时才画出路径。
+  const origin = result.graphReason?.match(/(?:^| · )关系关联：([^\n]+?)[（(][12]\s*跳[）)](?=\s*(?:·|$))/)?.[1];
+  if (!origin || ![1, 2].includes(result.graphHops)) return;
+  const routes = [];
+  for (const seed of nodes) {
+    if (seed === target || seed.text !== origin) continue;
+    if (result.graphHops === 1) {
+      if (linked(seed, target)) routes.push([seed, target]);
+    } else {
+      for (const id of new Set(adj.get(seed.id)?.map(([id]) => id))) {
+        const via = nbyId.get(id);
+        if (via && via !== seed && via !== target && linked(via, target)) routes.push([seed, via, target]);
       }
     }
-    const sorted = [...cand.entries()].sort((a, b) => b[1] - a[1]);
-    const next = [];
-    for (const [u] of sorted) {
-      if (next.length >= cap[d]) break;
-      hop.set(u, d); next.push(u);
-    }
-    frontier = next;
-    if (!frontier.length) break;
+    if (routes.length > 1) return;
   }
+  if (routes.length === 1) return routes[0];
+}
+
+function updateRecallGraph() {
+  const visible = new Set(), seeds = new Set(), edges = new Map(), hop = new Map();
+  const paths = new Map();
+  let unresolved = 0;
+  for (const result of S.anim?.results ?? []) {
+    const target = recallNode(result.id);
+    if (!target) continue;
+    visible.add(target);
+    if (!paths.has(target.id)) paths.set(target.id, result.arm);
+    const arms = [result.arm, ...(result.otherArms ?? [])];
+    if (result.arm !== 'graph' && arms.some(arm => arm !== 'graph' && arm !== 'unknown')) seeds.add(target);
+    if (!arms.includes('graph')) continue;
+    const route = verifiedRecallPath(result, target);
+    if (!route) { unresolved++; continue; }
+    seeds.add(route[0]);
+    route.forEach((node, i) => {
+      visible.add(node);
+      hop.set(node.id, Math.min(hop.get(node.id) ?? i, i));
+      if (i > 0) {
+        const parent = route[i - 1];
+        const key = JSON.stringify([parent.id, node.id].sort());
+        edges.set(key, [parent, node]);
+      }
+    });
+  }
+  for (const seed of seeds) hop.set(seed.id, 0);
+  S.recallGraph = {nodes:[...visible], seeds:[...seeds], edges:[...edges.values()], paths, unresolved};
   // 点亮节点的最大基准半径：落点圈在 0.89·rMax，点亮节点必须留在它里面并留出间距
   let baseMaxR = 1;
   for (const n of nodes) {
@@ -835,6 +857,8 @@ let latestRecall = null;
 let readingLatestRecall = false;
 let historyRequest = null;
 const returnLatestButton = document.getElementById('home-recall-latest');
+const homeRecallActions = document.getElementById('home-recall-actions');
+const allHomeRecallsLink = document.getElementById('home-recall-all');
 returnLatestButton.addEventListener('click', returnToLatestRecall);
 const recallSnapshotKey = ({ id, at, sequence }) => JSON.stringify([id, at, sequence]);
 async function refreshLatestRecall() {
@@ -885,7 +909,7 @@ function returnToLatestRecall() {
     S.anim = null;
     S.pool = [];
     S.answer = '';
-    applyHops([]);
+    updateRecallGraph();
     updateRecallStatus();
   }
   renderHomeList(document.getElementById('home-recall-rows'), 'recall');
@@ -896,30 +920,44 @@ function showRecallSnapshot(snapshot, sample, latency, historyId) {
   const kinds = { personal:'个人知识', personal_knowledge:'个人知识',
     project:'业务知识', company:'业务知识', source:'资料原件' };
   const profiles = new Set(catalogGraph?.items.filter(item => item.kind === 'profile').map(item => item.id));
-  const signals = Object.entries(recall ?? {}).map(([arm, matches]) =>
-    [arm, new Set(matches.map(hit => hit.id).filter(Boolean))]);
-  const results = hits.map(hit => ({
-    id:hit.id, text:hit.title, why:hit.reason,
-    kind:kinds[hit.level] || (profiles.has(hit.id) ? '个人画像' : '普通记忆'),
-    arm:hit.arm || signals.find(([, ids]) => ids.has(hit.id))?.[0] || 'unknown'
-  }));
+  const signals = RECALL_STAGES.map(arm => [arm,
+    new Map((recall?.[arm] ?? []).filter(hit => hit.id).map(hit => [hit.id, hit]))]);
+  const results = hits.map(hit => {
+    const matches = signals.filter(([, entries]) => entries.has(hit.id));
+    const declared = hit.source === 'hindsight' ? 'hindsight' : hit.arm === 'activation' ? 'time' : hit.arm;
+    const explained = matches.filter(([, entries]) => {
+      const reason = entries.get(hit.id).reason;
+      return reason && (hit.reason === reason || hit.reason?.startsWith(reason + ' · '));
+    });
+    // 旧快照可能只有命中路径和原因；证据不足时保留全部已知路径，用中性色表示。
+    const arm = Object.hasOwn(RECALL_PATHS, declared) ? declared :
+      explained.length === 1 ? explained[0][0] : matches.length === 1 ? matches[0][0] : 'unknown';
+    const graph = matches.find(([path]) => path === 'graph')?.[1].get(hit.id);
+    return {
+      id:hit.id, text:hit.title, why:hit.reason, source:hit.source,
+      kind:kinds[hit.level] || (profiles.has(hit.id) ? '个人画像' : '普通记忆'),
+      arm, otherArms:matches.map(([path]) => path).filter(path => path !== arm),
+      graphHops:graphRecallHops(graph, arm === 'graph' ? hit : undefined),
+      graphPath:graph?.graph_path, graphReason:graph?.reason ?? (arm === 'graph' ? hit.reason : undefined)
+    };
+  });
   if (sample) for (const zone of ['pipeline', 'dynamics', 'cards', 'ctx', 'retrieve']) poke(zone, 1);
-  onRecall({ query, at, sample, historyId, snapshotKey:recallSnapshotKey(snapshot), seeds:results, results, latency_ms:latency,
+  onRecall({ query, at, sample, historyId, snapshotKey:recallSnapshotKey(snapshot), results, latency_ms:latency,
     global:{ arms:recall ? Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])) : null,
       total, unavailable:unavailable?.length ?? 0 } }, !sample);
 }
 
 function onRecall(m, replay) {
-  const seeds = (m.seeds || []).map(s => s.id).filter(Boolean);
+  hideRecallTooltip();
   // 真实数据链：服务端已按 score 降序排好、并保留 source/arm/layer/kind 等字段。
   // 不再随机抽卡/轮换（那是旧版示意动画），最多取前 10 条真实片段。
   const results = (m.results || []).slice(0, CARD_COUNT);
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
-  S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms, at:m.at, sample:m.sample,
+  S.anim = { t0, query: m.query || '', results, latency: m.latency_ms, at:m.at, sample:m.sample,
     historyId:m.historyId, snapshotKey:m.snapshotKey, global: m.global };
   updateRecallStatus();
-  applyHops(seeds);
+  updateRecallGraph();
   // 答案：取分数最高的那条的真实文本
   const top = results[0];
   S.answer = top ? (top.text || '') : '';
@@ -927,24 +965,74 @@ function onRecall(m, replay) {
   if (top) S.answerSrc = S.answer;
 }
 
-/* ---------------- 召回片段：按真实数据链着色/标注 ----------------
-   每条片段带 source(local/hindsight)、arm(lexical/activation/graph/profile)、
-   why、layer、kind、score。颜色按来源+召回臂固定映射，不再随机。 */
-const ARM_META = {
-  lexical:    { label: '命中', col: 'cyan' },
-  activation: { label: '激活', col: 'violet' },
-  graph:      { label: '联想', col: 'lime' },
-  profile:    { label: '画像', col: 'pink' },
-  hindsight:  { label: 'HIND', col: 'amber' },
+// 检索层、召回片段及其连线统一使用同一套路径颜色。
+const RECALL_STAGES = ['lexical', 'time', 'graph', 'profile'];
+const RECALL_PATHS = {
+  lexical:    { label:'LEX', color:C.cyan, title:'词法匹配',
+    rule:'查询词匹配记忆的标题、别名或正文中的术语时命中。' },
+  time:       { label:'TIME', color:C.violet, title:'时效与版本',
+    rule:'查询指定适用版本时匹配版本标记，要求最近收录时按收录时间匹配。' },
+  activation: { label:'ACT', color:C.violet },
+  graph:      { label:'GRAPH', color:C.lime, title:'关系扩展',
+    rule:'从可靠命中的记忆出发，沿已有关系找到相关条目。每跨一条关系算一跳。' },
+  profile:    { label:'PROFILE', color:C.amber, title:'画像',
+    rule:'匹配当前范围内已标记为画像的稳定信息，例如项目长期适用的口径和约定。' },
+  hindsight:  { label:'HIND', color:'#a4aeb9' }
 };
-function armMeta(r) {
-  if (!r) return { label: '', col: 'amber' };
-  if (r.source === 'hindsight') return ARM_META.hindsight;
-  if (r.arm === 'time') return { label: '时效', col: 'violet' };
-  if (r.arm === 'unknown') return { label: '召回', col: 'amber' };
-  return ARM_META[r.arm] || ARM_META.activation;
+const UNKNOWN_RECALL_PATH = { label:'路径未知', color:'#a4aeb9' };
+
+function recallPath(arm) {
+  return Object.hasOwn(RECALL_PATHS, arm) ? RECALL_PATHS[arm] : UNKNOWN_RECALL_PATH;
 }
-function cardColor(r) { return C[armMeta(r).col] || C.amber; }
+
+function graphRecallHops(signal, hit) {
+  const hops = signal?.hop ?? hit?.hop;
+  if (Number.isInteger(hops) && hops > 0) return hops;
+  for (const reason of [signal?.reason, hit?.reason]) {
+    const match = reason?.match(/(?:^| · )关系关联：[^\n]*?[（(]([1-9]\d*)\s*跳[）)](?=\s*(?:·|$))/);
+    if (match) return Number(match[1]);
+  }
+}
+
+const recallTooltip = document.getElementById('recall-path-tooltip');
+const recallTooltipTitle = recallTooltip.querySelector('strong');
+const recallTooltipRule = recallTooltip.querySelector('.recall-path-rule');
+const recallTooltipHops = recallTooltip.querySelector('.recall-path-hops');
+
+function hideRecallTooltip() {
+  recallTooltip.hidden = true;
+}
+
+function updateRecallTooltip(event) {
+  if (event.buttons) { hideRecallTooltip(); return; }
+  const bounds = cv.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) * W / bounds.width;
+  const y = (event.clientY - bounds.top) * H / bounds.height;
+  const find = rect => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  const tag = S.recallTagRects?.find(find);
+  const target = tag ?? S.stageRects?.find(find);
+  const path = recallPath(target?.arm);
+  if (!path.title) { hideRecallTooltip(); return; }
+
+  recallTooltipTitle.textContent = path.label + ' · ' + path.title;
+  recallTooltipRule.textContent = path.rule;
+  recallTooltipHops.hidden = !tag || tag.arm !== 'graph';
+  if (!recallTooltipHops.hidden) {
+    recallTooltipHops.textContent = tag.graphHops ? '本次命中 ' + tag.graphHops + ' 跳' : '本次召回记录未提供跳数';
+  }
+  recallTooltip.style.borderColor = hexA(path.color, .6);
+  recallTooltip.hidden = false;
+  const {offsetWidth:width, offsetHeight:height} = recallTooltip;
+  const left = clamp(event.clientX + 12, 8, innerWidth - width - 8);
+  const below = event.clientY + 14;
+  const top = below + height <= innerHeight - 8 ? below : Math.max(8, event.clientY - height - 10);
+  recallTooltip.style.left = left + 'px';
+  recallTooltip.style.top = top + 'px';
+}
+cv.addEventListener('pointermove', updateRecallTooltip);
+cv.addEventListener('pointerleave', hideRecallTooltip);
+cv.addEventListener('pointerdown', hideRecallTooltip);
+addEventListener('keydown', event => { if (event.key === 'Escape') hideRecallTooltip(); });
 
 /* 显示用分数：排序已经用 RRF（score = 1/(60+rank)，量级 0.016~0.033，可读性差），
    这里展示原始相关度分 rawScore（0~1 或 Hindsight 语义分），缺少时使用 score。 */
@@ -953,33 +1041,9 @@ function dispScore(r) {
   return Number(r.rawScore != null ? r.rawScore : r.score) || 0;
 }
 
-/* 召回卡颜色：每 3 秒换一组随机色。卡片、星云→卡片的连线、拼上下文里同序号的小卡片
-   全部读这一个色源，所以三者永远同步变化；只换颜色，不换数据。 */
-const CARD_TINTS = ['cyan', 'violet', 'lime', 'amber', 'pink', 'mint', 'rose', 'blue'];
-function cardTint(i) {
-  const now = performance.now();
-  if (!S.tints) { S.tints = []; S.tintAt = []; }
-  // 候选色：排除「别人正在用的」和「自己上一个」，避免四张卡撞色
-  const pickTint = (exclude) => {
-    const all = CARD_TINTS.map((n) => C[n]);
-    const used = S.tints.filter((c, k) => k !== i && c);
-    let cand = all.filter((c) => c !== exclude && used.indexOf(c) < 0);
-    if (!cand.length) cand = all.filter((c) => c !== exclude);
-    if (!cand.length) cand = all;
-    return cand[(Math.random() * cand.length) | 0];
-  };
-  if (!S.tints[i]) {
-    S.tints[i] = pickTint(null);
-    S.tintAt[i] = now + 800 + Math.random() * 3000;
-  } else if (now >= (S.tintAt[i] || 0)) {
-    // 每条片段各自计时、各自换色（1.2~5s 随机），四条不会同时刷
-    S.tints[i] = pickTint(S.tints[i]);
-    S.tintAt[i] = now + 2500 + Math.random() * 4500;   // 2.5~7s，四条各刷各的，明显错开
-  }
-  return S.tints[i] || C.amber;
-}
 /* ---------------- 绘制 ---------------- */
-// 导航和引擎状态由画布外的页面组件呈现。
+// 顶部标题/连接状态/版本/时钟已由 DOM 状态栏(#topbar)承担，
+// canvas 不再重复绘制，避免与状态栏重叠、也把空间留给内容。
 function header(t) {
   // 顶部状态栏是 DOM 浮层，canvas 的 y=0 就在它下面 —— 这里不再画任何东西，
   // 免得装饰线被状态栏盖住、或者变成一条悬在检索层上方的杂线。
@@ -993,7 +1057,7 @@ function zoneTitle(x, y, no, zh, en, accent, dz = 0) {
 }
 
 /* ① 存储层 */
-const taskStatuses = new Map([['planned','已规划'], ['running','分析中'], ['reviewed','审核阶段'],
+const taskStatuses = new Map([['planning','规划中'], ['planned','已规划'], ['running','分析中'], ['reviewed','审核阶段'],
   ['completed','已交付'], ['partial','部分交付'], ['failed','失败'], ['blocked','受阻']]);
 const recallClients = new Map([['web','星云网页'], ['data-agent','data-agent'], ['mcp','MCP'], ['cli','CLI'], ['api','本地 API']]);
 function summaryTime(value) {
@@ -1016,7 +1080,25 @@ function updateRecallStatus() {
 
 const knowledgeDispositions = {adopted:'采用', partial:'部分采用', unresolved:'待核实'};
 const homeRecordDialog = document.getElementById('home-record-dialog');
+const allHomeTasksButton = document.getElementById('home-task-all');
+const clearHomeTask = document.getElementById('home-task-clear');
+const allTaskRecallsButton = document.getElementById('home-recall-task-all');
+const allHomeUsageButton = document.getElementById('home-knowledge-all');
 let homeDialogKind;
+allHomeTasksButton.addEventListener('click', () => openHomeRecordList('task'));
+clearHomeTask.addEventListener('click', () => chooseHomeTask(''));
+allTaskRecallsButton.addEventListener('click', () => openHomeRecordList('recall'));
+allHomeUsageButton.addEventListener('click', () => openHomeRecordList('knowledge'));
+
+function openHomeRecordList(kind) {
+  homeDialogKind = kind;
+  document.getElementById('home-record-title').textContent = {
+    task:'分析与交付', recall:homepage?.taskFilter?.recallMode === 'task' ? '任务召回' : '目录内同期召回',
+    knowledge:'记忆使用'
+  }[kind];
+  renderHomeList(document.getElementById('home-record-full'), kind, true);
+  homeRecordDialog.showModal();
+}
 
 function homeText(tag, text, className) {
   const element = document.createElement(tag);
@@ -1029,12 +1111,32 @@ function homeNote(target, value) {
   target.append(homeText('div', value, 'home-record-note'));
 }
 
-function homeRow(tag, title, meta) {
+function homeRow(tag, title) {
   const row = homeText(tag, '', 'home-record-line');
   row.title = title;
   row.append(homeText('span', title, 'home-record-label'));
-  if (meta) row.append(homeText('span', meta, 'home-record-meta'));
   return row;
+}
+
+function homeTaskRow(tag, project, taskId, status) {
+  const row = homeText(tag, '', 'home-record-line home-task-columns');
+  row.append(homeText('span', project, 'home-record-label'),
+    homeText('span', taskId, 'home-record-label'), status);
+  return row;
+}
+
+function appendHomeHeading(target, title, status, source) {
+  const row = homeRow('div', title);
+  row.classList.add('home-record-head');
+  if (source) row.append(homeText('span', source, 'home-record-source'));
+  row.append(homeText('span', status, 'home-record-status'));
+  target.append(row);
+}
+
+function homeStatus(text, kind) {
+  const status = homeText('span', '', 'home-record-status');
+  status.append(homeBadge(text, kind));
+  return status;
 }
 
 function homeBadge(text, kind) {
@@ -1061,6 +1163,7 @@ async function openHomeUsage(item) {
 }
 
 function homeUsageTable(items) {
+  const tasks = new Map((homepage.tasks ?? []).map(task => [task.key, task]));
   const table = homeText('table', '', 'home-usage-table');
   table.setAttribute('aria-label', '记忆使用记录');
   const headers = table.createTHead().insertRow();
@@ -1072,28 +1175,34 @@ function homeUsageTable(items) {
   const body = table.createTBody();
   for (const item of items) {
     const row = body.insertRow();
+    const task = tasks.get(item.taskKey);
+    const tip = task ? taskHoverText(task) : '';
+    if (tip) row.title = tip;
     for (const value of [item.project, item.taskId]) {
       const cell = row.insertCell();
-      cell.title = cell.textContent = value;
+      cell.textContent = value;
+      if (!tip) cell.title = value;
     }
     const title = catalogGraph?.items.find(memory => memory.id === item.memoryId)?.title ?? item.title;
     const link = homeText('button', title, 'home-usage-link');
     link.type = 'button';
-    link.title = title;
+    link.title = tip || title;
     link.addEventListener('click', () => openHomeUsage(item));
     row.insertCell().append(link);
-    row.insertCell().textContent = knowledgeDispositions[item.disposition];
+    row.insertCell().append(homeBadge(knowledgeDispositions[item.disposition],
+      item.disposition === 'adopted' ? 'positive' : 'pending'));
   }
   return table;
 }
 
 function chooseHomeTask(key) {
-  selectedHomeTask = key;
-  try { localStorage.setItem(taskPreference, key); } catch { /* 保留本页选择 */ }
+  selectedHomeTask = selectedHomeTask === key ? '' : key;
+  if (homeDialogKind === 'task' && homeRecordDialog.open) homeRecordDialog.close();
   refreshHomepage();
 }
 
-function taskHoverText(item, title) {
+function taskHoverText(item) {
+  const title = item.project + ' · ' + item.id;
   if (item.active) return title + ' · ' + summaryTime(item.at);
   let duration = '—';
   if (item.startedAt != null && item.finishedAt >= item.startedAt) {
@@ -1102,26 +1211,28 @@ function taskHoverText(item, title) {
     const minutes = Math.floor(seconds / 60) % 60;
     duration = hours ? hours + ' 小时 ' + minutes + ' 分' : minutes ? minutes + ' 分 ' + seconds % 60 + ' 秒' : seconds + ' 秒';
   }
-  const startNote = item.startSource === 'contract' ? '（任务建档）' : item.startSource === 'event' ? '（首条任务事件）' : '';
+  const startNote = {registration:'（任务登记）', contract:'（正式建档）', event:'（首条任务事件）'}[item.startSource] ?? '';
   const finishNote = item.finishSource === 'state' ? '（状态更新时间）' : '';
-  const recalls = item.recallCount == null ? '暂无可核对记录' : item.recallCount + ' 次（目录内留档，已去重）';
+  const recallScope = item.startSource === 'registration' ? '按任务编号留档' : '目录内留档';
+  const recalls = item.recallCount == null ? '暂无可核对记录' : item.recallCount + ' 次（' + recallScope + '，已去重）';
   const uses = item.usageCount == null ? '暂无可核对记录' : item.usageCount + ' 次（采用或部分采用）';
   return [title, '开始时间  ' + summaryTime(item.startedAt) + startNote, '结束时间  ' + summaryTime(item.finishedAt) + finishNote,
     '用时  ' + duration, '记忆召回  ' + recalls, '记忆使用  ' + uses, '业务目录  ' + (item.directory || '—')].join('\n');
 }
 
-function appendHomeBoundDirectories(target) {
-  const links = (homepage.projectLinks ?? []).filter(item => item.directory);
+function appendHomeBoundDirectories(target, limit) {
+  if (limit <= 0) return;
+  const links = (homepage.projectLinks ?? []).filter(item => item.directory).slice(0, limit);
   if (!links.length) {
     const setup = homeText('a', '查看项目接入', 'home-record-more');
     setup.href = '/memory-settings';
     target.append(setup);
     return;
   }
-  homeNote(target, '已绑定项目 · 业务目录');
+  appendHomeHeading(target, '已绑定项目 · 业务目录', '状态');
   for (const item of links) {
     const row = homeRow('div', item.project + ' · ' + item.directory);
-    row.append(homeBadge('已绑定', 'linked'));
+    row.append(homeStatus('已绑定', 'positive'));
     target.append(row);
   }
 }
@@ -1135,120 +1246,131 @@ function renderHomeList(target, kind, full = false) {
     homeNote(target, homepageUnavailable ? '摘要暂不可用' : '正在加载…');
     return;
   }
-  const task = homepage.task;
+  const filter = homepage.taskFilter;
   let rows = [];
   let total = 0;
   if (kind === 'task') {
     rows = homepage.tasks ?? [];
     total = rows.length;
     const active = rows.filter(row => row.active).length;
-    const finished = total - active;
-    if (total) {
-      const counts = [active && active + ' 项在途', finished && finished + ' 项已结束'].filter(Boolean);
-      homeNote(target, counts.join(' · '));
-    } else homeNote(target, '暂无任务记录');
-    const preview = rows.slice(0, HOME_PREVIEW_LIMIT);
-    const latestFinished = rows.find(row => !row.active);
-    if (latestFinished && preview.every(row => row.active)) preview[preview.length - 1] = latestFinished;
-    if (task && !preview.some(row => row.key === task.key)) {
-      const slot = task.active && preview.at(-1) === latestFinished ? preview.length - 2 : preview.length - 1;
-      preview[slot] = task;
+    if (active) homeNote(target, active + ' 项在途');
+    else if (!total) homeNote(target, '暂无任务记录');
+    // 摘要接口已将在途任务排在前面，每组按更新时间排序。
+    const visible = full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT);
+    if (visible.length) {
+      const heading = homeTaskRow('div', '项目', '任务编号', homeText('span', '状态', 'home-record-status'));
+      heading.classList.add('home-record-head');
+      target.append(heading);
     }
-    for (const item of full ? rows : preview) {
-      const row = homeRow('button', item.project + ' · ' + item.id, taskStatuses.get(item.status) ?? item.status);
+    for (const item of visible) {
+      const status = homeStatus(taskStatuses.get(item.status) ?? item.status,
+        item.status === 'completed' ? 'positive' : item.active ? 'pending' : 'status');
+      const row = homeTaskRow('button', item.project, item.id, status);
       row.type = 'button';
       row.dataset.taskKey = item.key;
-      row.title = taskHoverText(item, row.title);
-      row.setAttribute('aria-pressed', String(task?.key === item.key));
+      row.title = taskHoverText(item);
+      row.setAttribute('aria-pressed', String(filter?.key === item.key));
       row.addEventListener('click', () => chooseHomeTask(item.key));
       target.append(row);
       if (focusKey && focusKey === item.key) row.focus({preventScroll:true});
     }
+    if (!full) appendHomeBoundDirectories(target, HOME_PREVIEW_LIMIT - visible.length);
   } else if (kind === 'recall') {
     rows = homepage.recalls?.items ?? [];
-    total = homepage.recalls?.total ?? 0;
-    if (!rows.length) homeNote(target, '暂无检索记录');
-    for (const item of rows) {
+    const exact = filter?.recallMode === 'task';
+    if (filter && !full) homeNote(target, exact ? '任务召回' : '目录内同期召回');
+    if (rows.length) appendHomeHeading(target, '检索内容', '命中', '来源');
+    else if (exact) homeNote(target, filter.recallAvailable ? '此任务暂无检索记录' : '任务召回暂不可用');
+    else homeNote(target, filter ? filter.recallAvailable ? '目录内同期暂无检索记录' : '暂无可核对的同期召回' : '暂无检索记录');
+    for (const item of full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)) {
       const row = homeRow('button', item.query);
-      row.append(homeBadge(recallClients.get(item.client) ?? item.client, 'source'),
-        homeBadge(item.total + ' 条', item.total ? 'hit' : 'miss'));
+      const count = homeText('span', item.total + ' 条', 'home-record-count');
+      count.dataset.hit = String(item.total > 0);
+      row.append(homeBadge(recallClients.get(item.client) ?? item.client, 'source'), count);
       row.type = 'button';
       row.dataset.recallId = item.id;
       row.setAttribute('aria-pressed', String(S.anim?.historyId === item.id));
-      row.addEventListener('click', () => chooseHomeRecall(item.id));
+      row.addEventListener('click', () => {
+        if (full) homeRecordDialog.close();
+        chooseHomeRecall(item.id);
+      });
       target.append(row);
       if (focusRecall === item.id) row.focus({preventScroll:true});
     }
   } else {
     rows = homepage.memoryUsage ?? [];
     total = rows.length;
-    if (!total) homeNote(target, '暂无记忆使用记录');
+    if (filter) homeNote(target, '所选任务的记忆使用');
+    if (!total) homeNote(target, filter ? '此任务暂无记忆使用记录' : '暂无记忆使用记录');
     else target.append(homeUsageTable(full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)));
   }
-  if (!full && total > HOME_PREVIEW_LIMIT) {
-    const more = homeText(kind === 'recall' ? 'a' : 'button', '查看全部（' + total + '）', 'home-record-more');
-    if (kind === 'recall') more.href = '/memories?history=1';
-    else {
-      more.type = 'button';
-      more.addEventListener('click', () => {
-        homeDialogKind = kind;
-        document.getElementById('home-record-title').textContent = kind === 'task' ? '分析与交付' : '记忆使用';
-        renderHomeList(document.getElementById('home-record-full'), kind, true);
-        homeRecordDialog.showModal();
-      });
-    }
-    target.append(more);
-  }
-  if (!full && kind === 'task') appendHomeBoundDirectories(target);
   target.scrollTop = oldScroll;
 }
 
 function renderHomeRecords() {
-  for (const kind of ['task', 'recall', 'knowledge']) {
+  const filtered = Boolean(homepage?.taskFilter);
+  const recallCount = homepage?.recalls?.total ?? 0;
+  clearHomeTask.hidden = !filtered;
+  allHomeRecallsLink.hidden = filtered || recallCount <= HOME_PREVIEW_LIMIT;
+  allTaskRecallsButton.hidden = !filtered || recallCount <= HOME_PREVIEW_LIMIT;
+  allHomeRecallsLink.title = allTaskRecallsButton.title = '查看全部（' + recallCount + '）';
+  const links = [
+    [allHomeTasksButton, homepage?.tasks?.length ?? 0],
+    [allHomeUsageButton, homepage?.memoryUsage?.length ?? 0]
+  ];
+  for (const [link, count] of links) {
+    link.hidden = count <= HOME_PREVIEW_LIMIT;
+    link.title = '查看全部（' + count + '）';
+  }
+  for (const kind of homeRecordKinds) {
     renderHomeList(document.getElementById('home-' + kind + '-rows'), kind);
   }
   if (homeRecordDialog.open) renderHomeList(document.getElementById('home-record-full'), homeDialogKind, true);
 }
 
-function homeCardRects() {
-  const gap = 6;
-  const top = RAIL.y + 20;
-  const height = H - FOOTER_H - 14 - top - gap * 4;
-  const compact = Math.round(clamp(height * .10, 66, 84));
-  const expanded = Math.floor((height - compact * 2) / 3);
-  let y = top;
-  return [compact, compact, expanded, expanded, expanded].map(h => {
+function layoutHomeRecords(scale) {
+  const cvBox = cv.getBoundingClientRect();
+  const wrapBox = cv.parentElement.getBoundingClientRect();
+  const left = cvBox.left - wrapBox.left;
+  const top = cvBox.top - wrapBox.top;
+  const fontSize = Math.max(10, 12 * scale);
+  const bodyTop = 31, bodyBottom = 9, gap = 7;
+  const firstY = RAIL.y + 20;
+  const compact = 70;
+  // 等高卡片只随窗口尺寸调整，列表刷新时连线端点保持稳定。
+  const available = H - FOOTER_H - 14 - firstY - 4 * gap - 2 * compact;
+  const recordHeight = Math.min(192, Math.floor(available / homeRecordKinds.length));
+  const heights = [compact, compact, ...homeRecordKinds.map(() => recordHeight)];
+  let y = firstY;
+  homeCardBoxes = heights.map(h => {
     const box = {x:RAIL.x, y, w:RAIL.w, h};
     y += h + gap;
     return box;
   });
-}
-
-function layoutHomeRecords(scale) {
-  const fontSize = Math.max(10, 12 * scale);
-  const cvBox = cv.getBoundingClientRect();
-  const wrapBox = cv.parentElement.getBoundingClientRect();
-  const boxes = homeCardRects().slice(2);
-  ['task', 'recall', 'knowledge'].forEach((kind, i) => {
+  homeRecordKinds.forEach((kind, i) => {
     const target = document.getElementById('home-' + kind + '-rows');
-    const box = boxes[i];
-    target.style.left = (cvBox.left - wrapBox.left + (box.x + 14) * scale) + 'px';
-    target.style.top = (cvBox.top - wrapBox.top + (box.y + 32) * scale) + 'px';
+    const box = homeCardBoxes[i + 2];
+    target.style.left = left + (box.x + 14) * scale + 'px';
     target.style.width = (box.w - 28) * scale + 'px';
-    target.style.height = (box.h - 36) * scale + 'px';
     target.style.setProperty('--record-size', fontSize + 'px');
+    target.style.top = top + (box.y + bodyTop) * scale + 'px';
+    target.style.height = (box.h - bodyTop - bodyBottom) * scale + 'px';
   });
-  const recallBox = boxes[1];
-  const titleFont = F(700, 15.5 * clamp(H / 900, .85, 1.25));
-  const buttonOffset = 26 + measure('记忆召回', titleFont);
-  returnLatestButton.style.left = (cvBox.left - wrapBox.left + (recallBox.x + buttonOffset) * scale) + 'px';
-  returnLatestButton.style.top = (cvBox.top - wrapBox.top + (recallBox.y + 20) * scale) + 'px';
-  returnLatestButton.style.maxWidth = Math.max(0, (recallBox.w - buttonOffset - 10) * scale) + 'px';
-  returnLatestButton.style.setProperty('--recall-pill-size', Math.max(8, 12 * scale) + 'px');
+  const titleActions = [
+    [document.getElementById('home-task-actions'), homeCardBoxes[2], '分析与交付'],
+    [homeRecallActions, homeCardBoxes[3], '记忆召回'],
+    [allHomeUsageButton, homeCardBoxes[4], '记忆使用']
+  ];
+  for (const [action, box, title] of titleActions) {
+    const offset = 26 + measure(title, F(700, 16));
+    action.style.left = left + (box.x + offset) * scale + 'px';
+    action.style.top = top + (box.y + 18) * scale + 'px';
+    action.style.maxWidth = (box.w - offset - 75) * scale + 'px';
+    action.style.setProperty('--title-action-size', Math.max(8, 11 * scale) + 'px');
+  }
 }
 function storage() {
   const {x, w} = RAIL;
-  const FS = clamp(H / 900, .85, 1.25);
   const fallback = homepageUnavailable ? '摘要暂不可用' : '正在加载…';
   const connection = homepage?.connections;
   const memory = homepage?.memory;
@@ -1269,23 +1391,16 @@ function storage() {
   if (homepage?.partial || homepageUnavailable) {
     txt(homepageUnavailable ? '连接异常' : '部分记录不可读', x + w - 14, y + 14, F(400, 10), C.amber, 'right');
   }
-  const boxes = homeCardRects();
   S.railRects = [];
   cards.forEach(([zh, en, col, value, sub], i) => {
-    const {y:cy,h} = boxes[i];
-    S.railRects.push({x, y:cy, w, h, col});
-    panel(x, cy, w, h, col, 0);
-    ctx.save();
-    rr(x + 1, cy + 1, w - 2, h - 2, 10);
-    ctx.strokeStyle = hexA(col, .48);
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-    const headerY = cy + 27;
-    txt(zh, x + 18, headerY, F(700, 15.5 * FS), '#e9f1f9');
-    if (en !== 'RECALL' || returnLatestButton.hidden) {
-      txt(en, x + w - 16, headerY, MONO(400, 9.5 * FS), hexA(col, .95), 'right');
-    }
+    const box = homeCardBoxes[i];
+    if (!box) return;
+    const {y:cy,h} = box;
+    S.railRects.push({...box, col});
+    panel(x, cy, w, h, '#7794ad', .28);
+    const headerY = cy + 24;
+    txt(zh, x + 18, headerY, F(700, 16), '#e9f1f9');
+    txt(en, x + w - 16, headerY, MONO(500, 10), hexA(col, .9), 'right');
     if (value === undefined) return;
     const countFont = F(400, 11);
     txt(fitText(value, w - 36, countFont), x + 18, cy + 45, countFont, '#c4d4e2');
@@ -1326,29 +1441,29 @@ function pipeline(t) {
   txt(cbusy ? '压缩中…' : '🧹 压缩库', S.cbtn.x + 42, yc + 24, F(400, 11), hexA(C.lime, cbusy ? .55 : .95), 'center');
 
   // 四段 = 本地引擎四臂召回的真实命中数（无召回时显示 —）
-  const scols = [C.cyan, C.violet, C.lime, C.amber];
   const FS = clamp(H / 900, .85, 1.25);   // 字号随窗口比例放大
   const arms = all?.arms || a?.meta?.arms;
   const hind = a && a.meta ? (a.meta.hindsightCount || 0) : 0;
   // 第四槽位：本地有画像命中就显示画像，否则显示 Hindsight 命中（当前记忆多在 Hindsight 层）
-  const slot4 = (all || arms?.profile > 0)
-    ? ['PROFILE', (arms?.profile ?? '—') + ' 命中']
-    : ['HIND', a ? (hind + ' 命中') : '— 叠加'];
+  const fourPaths = all || !a?.meta;
+  const slot4 = (fourPaths || arms?.profile > 0)
+    ? ['profile', (arms?.profile ?? '—') + ' 命中']
+    : ['hindsight', a ? (hind + ' 命中') : '— 叠加'];
   const stages = [
-    ['LEX', arms ? arms.lexical + ' 命中' : '— 命中'],
-    [all ? 'TIME' : 'ACT', arms ? (all ? arms.time : arms.activation) + ' 命中' : '— 激活'],
-    ['GRAPH', arms ? arms.graph + ' 命中' : '— 联想'],
+    ['lexical', arms ? arms.lexical + ' 命中' : '— 命中'],
+    [fourPaths ? 'time' : 'activation', arms ? (fourPaths ? arms.time : arms.activation) + ' 命中' : '— 命中'],
+    ['graph', arms ? arms.graph + ' 命中' : '— 联想'],
     slot4,
   ];
   const GAPS = [10, 10, 10];
   const sy = yc + 74, ch = 52;
   const cw = (w - 32 - GAPS[0] - GAPS[1] - GAPS[2]) / 4;
   S.stageRects = [];
-  stages.forEach(([n, sub], k) => {
-    const col = scols[k];
+  stages.forEach(([arm, sub], k) => {
+    const { label:n, color:col } = recallPath(arm);
     const on = a ? clamp((el - .55 - k * .28) / .3) : 0;
     const bx = x + 16 + k * cw + (k === 1 ? GAPS[0] : k === 2 ? GAPS[0] + GAPS[1] : k === 3 ? GAPS[0] + GAPS[1] + GAPS[2] : 0);
-    S.stageRects.push({ x: bx, y: sy, w: cw, h: ch, col });
+    S.stageRects.push({ x: bx, y: sy, w: cw, h: ch, col, arm });
     rr(bx, sy, cw, ch, 8);
     ctx.fillStyle = on > 0 ? hexA(col, .10 + .10 * on) : hexA(col, .05); ctx.fill();
     ctx.strokeStyle = on > 0 ? hexA(col, .45 + .40 * on) : hexA(col, .22);
@@ -1456,6 +1571,7 @@ function cardMid(i) {
 }
 
 function cards(t) {
+  S.recallTagRects = [];
   const { x, y, w, h } = CARDS;
   const a = S.anim;
   const el = a ? (performance.now() - a.t0) / 1000 : 99;
@@ -1500,24 +1616,36 @@ function cards(t) {
     ctx.save(); ctx.globalAlpha = ap;
     rr(x + 12, cy + (1 - ap) * 8, w - 24, chh, 7);
     ctx.fillStyle = 'rgba(20,30,44,.86)'; ctx.fill();
-    const am = armMeta(r);
-    const col = cardTint(i);   // 颜色跟 3 秒随机色源走（同一序号的连线/拼上下文芯片共用）
+    const mainPath = recallPath(r.arm);
+    const col = mainPath.color;
     ctx.strokeStyle = hexA(col, .34); ctx.lineWidth = 1; ctx.stroke();
 
-    // 第一行：序号 + 臂标签 + 分层/类型 + 分数
-    const label = am.label;
-    const sub = r.source === 'hindsight'
-      ? String(r.kind || 'HIND')
-      : [r.layer, r.kind].filter(Boolean).join('/') || label;
-    const fTag = F(700, 11);
-    const tagW = measure(label, fTag) + 12;
+    // 主路径标签强调显示，其余命中路径用较小的标签列出。
     const topY = cy + Math.min(15, chh * .38);
-    txt(`${i + 1}`, x + 24, topY, MONO(400, 10), hexA(col, .95));
-    rr(x + 40, topY - 11, tagW, 15, 3);
-    ctx.fillStyle = hexA(col, .18); ctx.fill();
-    ctx.strokeStyle = hexA(col, .4); ctx.stroke();
-    txt(label, x + 46, topY, fTag, hexA(col, .95));
-    txt(fitText(sub, w - 24 - 46 - tagW - 52, MONO(400, 11)), x + 46 + tagW + 6, topY, MONO(400, 11), hexA(C.dim, .95));
+    txt(String(i + 1), x + 24, topY, MONO(400, 10), hexA(col, .95));
+    let tagX = x + 40;
+    const tagEnd = x + w - (a.global ? 24 : 66);
+    const paths = [r.arm, ...(r.otherArms ?? [])];
+    paths.forEach((arm, index) => {
+      const { label, color } = recallPath(arm);
+      const primary = index === 0;
+      const font = F(primary ? 700 : 600, primary ? 11 : 9.5);
+      const pad = primary ? 6 : 4;
+      const width = measure(label, font) + pad * 2;
+      const height = primary ? 15 : 12;
+      const tagY = topY + 4 - height;
+      rr(tagX, tagY, width, height, 3);
+      S.recallTagRects.push({x:tagX, y:tagY, w:width, h:height, arm, graphHops:r.graphHops});
+      ctx.fillStyle = hexA(color, primary ? .18 : .08); ctx.fill();
+      ctx.strokeStyle = hexA(color, primary ? .4 : .27); ctx.stroke();
+      txt(label, tagX + pad, topY, font, hexA(color, primary ? .95 : .85));
+      tagX += width + 4;
+    });
+    const sub = [r.layer, r.kind].filter(Boolean).join('/');
+    if (sub && tagEnd - tagX > 20) {
+      const font = MONO(400, 11);
+      txt(fitText(sub, tagEnd - tagX, font), tagX, topY, font, hexA(C.dim, .95));
+    }
     if (!a.global) txt(dispScore(r).toFixed(2), x + w - 24, topY, MONO(600, 12), hexA(col, .95), 'right');
 
     // 第二行：真实文本（按臂着色的细分数条）
@@ -1729,12 +1857,11 @@ function context(t) {
     const ap = clamp((el - 1.8 - i * .06) / .3);
     if (ap <= 0) continue;
     const cx2 = chipX(i);
-    const am = armMeta(res[i]);
-    const cc = cardTint(i);   // 与召回卡片同序号同色
+    const { label, color:cc } = recallPath(res[i]?.arm);
     ctx.save(); ctx.globalAlpha = ap;
     rr(cx2, chipY, cw2, chh, 5); ctx.fillStyle = hexA(cc, .10); ctx.fill();
     ctx.strokeStyle = hexA(cc, .28); ctx.lineWidth = 1; ctx.stroke();
-    txt(am.label, cx2 + 8, chipY + 15, MONO(400, 9.5), hexA(cc, .95));
+    txt(label, cx2 + 8, chipY + 15, MONO(400, 9.5), hexA(cc, .95));
     if (!all) txt(dispScore(res[i]).toFixed(2), cx2 + cw2 - 8, chipY + 15, MONO(400, 9.5), hexA(C.dim, .9), 'right');
     ctx.restore();
     // 卡 → 下一张卡（或 → OUT）：装配线上的串联段
@@ -1761,6 +1888,59 @@ function context(t) {
   return y + h;
 }
 
+// 用线段与矩形的交集判断文字是否会压到真实路径。
+function centerLabelCrosses(box, [x1, y1, x2, y2]) {
+  let start = 0, end = 1;
+  for (const [origin, delta, low, high] of [
+    [x1, x2 - x1, box.x - 2, box.x + box.w + 2],
+    [y1, y2 - y1, box.y - 2, box.y + box.h + 2]
+  ]) {
+    if (delta === 0) {
+      if (origin < low || origin > high) return false;
+      continue;
+    }
+    const a = (low - origin) / delta, b = (high - origin) / delta;
+    start = Math.max(start, Math.min(a, b));
+    end = Math.min(end, Math.max(a, b));
+    if (start > end) return false;
+  }
+  return true;
+}
+
+function drawNebulaCenterLabel(cx, cy, visibleNodes, segments) {
+  const font = MONO(600, 10);
+  const w = Math.ceil(measure('NEBULA', font)) + 10, h = 16;
+  let placement = null, score = Infinity;
+  for (const gap of [10, 22]) {
+    const candidates = [
+      [gap, -h - gap], [gap, gap], [-w - gap, -h - gap], [-w - gap, gap],
+      [-w / 2, -h - gap], [-w / 2, gap], [gap, -h / 2], [-w - gap, -h / 2]
+    ];
+    for (const [dx, dy] of candidates) {
+      const box = { x:cx + dx, y:cy + dy, w, h };
+      const blocked = visibleNodes.filter(n =>
+        n.sx >= box.x - 11 && n.sx <= box.x + w + 11 &&
+        n.sy >= box.y - 11 && n.sy <= box.y + h + 11).length;
+      const crossed = segments.filter(segment => centerLabelCrosses(box, segment)).length;
+      const cost = blocked * (segments.length + 1) + crossed;
+      if (cost < score) { placement = box; score = cost; }
+      if (score === 0) break;
+    }
+    if (score === 0) break;
+  }
+  const {x, y} = placement;
+  const anchorX = clamp(cx, x, x + w), anchorY = clamp(cy, y, y + h);
+  const distance = Math.hypot(anchorX - cx, anchorY - cy);
+  line(cx + 4 * (anchorX - cx) / distance, cy + 4 * (anchorY - cy) / distance,
+    anchorX, anchorY, C.dim, .8, .7);
+  ctx.save();
+  rr(x, y, w, h, 4);
+  ctx.fillStyle = '#101d2b'; ctx.fill();
+  ctx.strokeStyle = hexA(C.dim, .3); ctx.lineWidth = .8; ctx.stroke();
+  txt('NEBULA', x + 5, y + 11.5, font, C.text);
+  ctx.restore();
+}
+
 function dynamics(t) {
   const { x, y, w, h, cx, cy } = NET;
   const a = S.anim;
@@ -1769,7 +1949,6 @@ function dynamics(t) {
   borderPulse(x, y, w, h, C.blue, active('dynamics', 2.8), 1.1, 'pulse');
   zoneTitle(x + 16, y + 24, '③', '动力学层', 'DYNAMICS', C.blue);
   const visibleNodes = displayedRecallNodes();
-  const visibleIds = new Set(visibleNodes.map(node => node.id));
   const displayStatus = visibleNodes.length ? '本次显示 ' + visibleNodes.length + ' 个记忆点' :
     S.recalling ? '正在召回…' : !a ? '等待召回' :
     !a.results.length ? '本次召回没有命中' : '本次召回没有可定位的记忆点';
@@ -1789,7 +1968,7 @@ function dynamics(t) {
   }
 
   // 图例统计本次在图内可见的记忆点。
-  const lg = [['普通', '#748da5', visibleNodes.filter(node => !node.business).length],
+  const lg = [['普通', ordinaryMemoryColor, visibleNodes.filter(node => !node.business).length],
     ...Object.entries(businessKinds).map(([level, [label, color]]) =>
       [label, color, visibleNodes.filter(node => node.business?.level === level).length])];
   let lx = x + 18;
@@ -1865,57 +2044,12 @@ function dynamics(t) {
     ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, NEB.coreRadius * 2.1, 0, 6.3); ctx.fill();
     ctx.fillStyle = hexA('#eaf6ff', .85);
     ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, 6.3); ctx.fill();
-    txt('NEBULA', cx + 8, cy - 6, MONO(400, 9.5), hexA(C.dim, .95));
   }
-  // 关系线的两端都必须对应本次召回片段。
-  for (const [A, B] of (nodes._edges || [])) {
-    if (!visibleIds.has(A.id) || !visibleIds.has(B.id)) continue;
-    const d2 = (A.x - B.x) ** 2 + (A.y - B.y) ** 2 + (A.z - B.z) ** 2;
-    if (d2 > 240 * 240) continue;
-    const da = dA((A.z2 + B.z2) / 2);
-    const far = d2 > 170 * 170;
-    line(A.sx, A.sy, B.sx, B.sy, C.blue, 1, (far ? .022 : .042) * da);
-  }
-  // 召回动画沿可见节点绘制。
-  {
-    const seeds = [], h1 = [], h2 = [];
-    for (const n of visibleNodes) {
-      if (n.hop === 0) seeds.push(n);
-      else if (n.hop === 1) h1.push(n);
-      else if (n.hop === 2) h2.push(n);
-    }
-    if (seeds.length || h1.length || h2.length) {
-      ctx.save();
-      ctx.lineWidth = 1;
-      ctx.lineCap = 'round';
-      // 核心 → 种子（琥珀，最细的一点）
-      if (seeds.length) {
-        ctx.strokeStyle = hexA(C.amber, .20);
-        ctx.beginPath();
-        for (const n of seeds) { ctx.moveTo(cx, cy); ctx.lineTo(n.sx, n.sy); }
-        ctx.stroke();
-      }
-      // 种子 → 1 跳 / 1 跳 → 2 跳：各连一条最强父边
-      const linkUp = (list, col, alpha) => {
-        if (!list.length) return;
-        ctx.strokeStyle = hexA(col, alpha);
-        ctx.beginPath();
-        for (const n of list) {
-          let best = null, bw = -1;
-          for (const [id, w] of (adj.get(n.id) || [])) {
-            const m = nbyId.get(id);
-            if (!visibleIds.has(id) || !m || m.hop >= n.hop) continue;
-            if (w > bw) { bw = w; best = m; }
-          }
-          if (best) { ctx.moveTo(best.sx, best.sy); ctx.lineTo(n.sx, n.sy); }
-        }
-        ctx.stroke();
-      };
-      linkUp(h1, C.pink, .26);
-      linkUp(h2, C.violet, .20);
-      ctx.restore();
-    }
-  }
+  // 实线只绘制核验过的扩展路径；中心只指向直接命中点或记录中的扩展起点。
+  const seedSegments = (S.recallGraph?.seeds ?? []).map(seed => [cx, cy, seed.sx, seed.sy]);
+  const graphSegments = (S.recallGraph?.edges ?? []).map(([from, to]) => [from.sx, from.sy, to.sx, to.sy]);
+  for (const segment of seedSegments) line(...segment, C.amber, 1, .28);
+  for (const segment of graphSegments) line(...segment, C.lime, 1.3, .65);
   // 扩散波
   if (a && el > .9 && el < 4.2) {
     for (let k = 0; k < 3; k++) {
@@ -1937,8 +2071,10 @@ function dynamics(t) {
     const pop = n.seen ? 1 : clamp((performance.now() - (n.born || performance.now())) / 900);
     n.seen = 1;
     const asleep = n.hop > 2;
-    const levelColor = n.business && businessKinds[n.business.level][1];
-    const col = levelColor || (asleep ? '#3f5468' : n.hop === 0 ? C.amber : n.hop === 1 ? C.pink : n.hop === 2 ? C.violet : C.mint);
+    const categoryColor = businessKinds[n.business?.level]?.[1] ?? ordinaryMemoryColor;
+    // 结果节点与对应召回片段同色；只出现在路径上的中间点用 GRAPH 色。
+    const arm = S.recallGraph.paths.get(n.id) ?? (n.hop === 1 ? 'graph' : 'unknown');
+    const col = recallPath(arm).color;
     const act = asleep ? 0 : n.act * (a ? clamp((el - .9 - n.hop * .4) / .4) : 1);
     const da = dA(n.z2);
     const rel = clamp(n.rel, .55, 1.35);
@@ -1957,8 +2093,7 @@ function dynamics(t) {
     const core = n.business ? Math.max(3.5, coreBase * 1.5) :
       coreBase * (n.hop === 0 ? 2.0 : n.hop === 1 ? 1.75 : n.hop === 2 ? 1.5 : (asleep ? 0.78 : 1));
     if (act > .10) {
-      // 命中点（种子/1 跳/2 跳）光晕加一档：小点上纯色填充很难压住背景噪声，
-      // 靠带色的外圈才能让人一眼分出「种子 琥珀 / 1 跳 粉 / 2 跳 紫」。
+      // 点芯及其内侧光晕表示召回路径。
       const boost = asleep ? 1 : (n.hop === 0 ? 1.5 : n.hop === 1 ? 1.35 : 1.2);
       const rad = (2.5 + act * 4.5 * (.6 + .5 * tw)) * 0.82 * rel * (asleep ? 1 : 1.15);
       const g2 = ctx.createRadialGradient(n.sx, n.sy, 0, n.sx, n.sy, rad);
@@ -1969,18 +2104,8 @@ function dynamics(t) {
     }
     ctx.save();
     ctx.globalAlpha = (.5 + .5 * pop) * (.55 + .45 * da);
-    if (n.business) {
-      ctx.fillStyle = hexA(col, .88);
-    } else if (act > .04) {
-      const bright = clamp((.18 + .82 * tw) * (.55 + .45 * act), .15, 1);
-      ctx.fillStyle = hexA(col, .55 + .45 * bright);
-    } else {
-      // 休眠亮度：原 .42+.50×(最高 .92) 太亮，2.8 万点叠在一起像一片白雾。
-      // 降到 .16+.30×（最高 .46），并给颜色本身降一档饱和，整体作为暗底。
-      const wb0 = .16 + .30 * (n.wn || .3);
-      const dimmed = (VIEW.hover && VIEW.hover.id !== n.id) ? .35 : 1;
-      ctx.fillStyle = hexA(col, (n.w < NEB.minWeight ? .08 : wb0) * dimmed);
-    }
+    const brightness = act > .04 ? clamp((.18 + .82 * tw) * (.55 + .45 * act), .15, 1) : .5;
+    ctx.fillStyle = hexA(col, .62 + .30 * brightness);
     ctx.beginPath(); ctx.arc(n.sx, n.sy, core, 0, 6.3); ctx.fill();
     if (act > .20) {
       // 白芯只用来点出"亮点"，命中点上收小一档，否则纯白会把臂色洗掉
@@ -1993,14 +2118,11 @@ function dynamics(t) {
       ctx.strokeStyle = hexA('#ffffff', .55); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(n.sx, n.sy, core + 4.5, 0, 6.3); ctx.stroke();
     }
-    if (a && n.hop <= 2) {
-      // 种子/1 跳/2 跳都带一圈臂色外环：光点本身很小，密集暗底上纯色填充容易糊掉，
-      // 一圈同色描边才能一眼分出「琥珀 / 粉 / 紫」（种子最亮，2 跳最弱）。
-      const ringCol = n.hop === 0 ? C.amber : n.hop === 1 ? C.pink : C.violet;
-      const ringA = n.hop === 0 ? .66 : n.hop === 1 ? .54 : .44;
-      const rr2 = core + 2.4 + Math.sin(t * 3.4 + n.ph * 1.9) * (n.hop === 0 ? 2.2 : 1.2);
-      ctx.strokeStyle = hexA(ringCol, ringA * clamp((el - .9) / .4) * da);
-      ctx.lineWidth = n.hop === 0 ? 1.5 : 1.3;
+    if (a) {
+      // 外圈与上方图例共用记忆分类色，路径未知的记忆也保留分类色。
+      const rr2 = core + 2.4 + Math.sin(t * 3.4 + n.ph * 1.9) * .8;
+      ctx.strokeStyle = hexA(categoryColor, .8 * clamp((el - .9) / .4) * da);
+      ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(n.sx, n.sy, rr2, 0, 6.3); ctx.stroke();
     }
     // 轮换点亮：当前那张召回片段对应的本地节点加一圈白环 + 外晕，
@@ -2011,7 +2133,7 @@ function dynamics(t) {
       const haloR = core + 5.5 + 2.6 * ph;
       const hg = ctx.createRadialGradient(n.sx, n.sy, 0, n.sx, n.sy, haloR + 9);
       hg.addColorStop(0, hexA('#ffffff', .16 * k));
-      hg.addColorStop(.45, hexA(n.hop === 0 ? C.amber : n.hop === 1 ? C.pink : C.violet, .12 * k));
+      hg.addColorStop(.45, hexA(col, .12 * k));
       hg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.beginPath(); ctx.arc(n.sx, n.sy, haloR + 9, 0, 6.3);
       ctx.fillStyle = hg; ctx.fill();
@@ -2020,6 +2142,7 @@ function dynamics(t) {
       ctx.beginPath(); ctx.arc(n.sx, n.sy, haloR, 0, 6.3); ctx.stroke();
     }
   }
+  drawNebulaCenterLabel(cx, cy, visibleNodes, [...seedSegments, ...graphSegments]);
   ctx.restore(); // 结束裁切
   // 悬停命中：取离鼠标最近的投影点
   if (VIEW.mouse) {
@@ -2043,7 +2166,9 @@ function dynamics(t) {
     ctx.save(); ctx.fillStyle = mg;
     ctx.fillRect(x + 10, foot - 15, w - 20, 20); ctx.restore();
 
-    const summary = a ? `种子 ${lit} · 1 跳 ${h1} · 2 跳 ${h2}` : '点击「试一次召回」查看命中';
+    const unresolved = S.recallGraph?.unresolved ?? 0;
+    const summary = a ? `起点 ${lit} · 1 跳 ${h1} · 2 跳 ${h2}` +
+      (unresolved ? ' · ' + unresolved + ' 条路径未定位' : '') : '点击「试一次召回」查看命中';
     txt(summary, x + 18, foot, MONO(400, 10.5), hexA(C.dim, .85));
   }
   txt('A(v) = ∏ ( w^α · γ^hop )', x + w - 18, foot, MONO(400, 10), hexA(C.violet, .95), 'right');
@@ -2468,8 +2593,9 @@ function drawBoardLinks(t) {
   const rightPlan = (() => {
     const items = [];
     (S.chainRows || []).forEach((row) => items.push({ y: row.y, kind: 'chain', col: row.col }));
-    const nR = Math.min(((S.anim && S.anim.results) || []).length, CARD_COUNT);
-    for (let i = 0; i < nR; i++) items.push({ y: cardMid(i), kind: 'recall', i, col: cardTint(i) });
+    (S.anim?.results ?? []).forEach((result, i) => {
+      items.push({ y:cardMid(i), kind:'recall', i, col:recallPath(result.arm).color });
+    });
     items.sort((p, q) => p.y - q.y);
     const n = items.length;
     const half = clamp((stepRad * Math.max(0, n - 1)) / 2, .12, 1.1);
@@ -2854,7 +2980,6 @@ function diagBanner(t) {
 }
 
 fit();
-new ResizeObserver(fit).observe(cv.parentElement);
 requestAnimationFrame(frame);
 
 /* 交互 */
