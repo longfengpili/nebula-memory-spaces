@@ -34,6 +34,13 @@
   #tb-status{margin-left:auto;display:flex;align-items:center;gap:14px}
   .tb-btn{background:rgba(13,21,32,.9);border:1px solid rgba(120,180,220,.18);color:#dbe7f3;
     border-radius:8px;padding:4px 11px;font-size:11px;cursor:pointer}
+  #engine-diagnostics{width:min(560px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
+    color:#dbe7f3;background:#101923;border:1px solid #36546a;border-radius:12px;padding:18px}
+  #engine-diagnostics::backdrop{background:#05070cbb}
+  #engine-diagnostics header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  #engine-diagnostics h2{font-size:17px;margin:0}
+  #engine-diagnostics dt{color:#9fd8ef;font-weight:600;margin-top:12px}
+  #engine-diagnostics dd{margin:3px 0 0;color:#c4d4e2}
   .cfg-wrap{position:relative}
   #ws-panel{position:absolute;top:30px;right:0;width:290px;background:rgba(10,16,25,.98);
     border:1px solid rgba(120,180,220,.22);border-radius:12px;padding:14px;display:none;z-index:200;
@@ -83,6 +90,7 @@
   <span id="tb-hindsight" class="badge off">Hindsight: 未接入</span>
   <span id="tb-bank"></span>
   <span id="tb-status">
+    <button id="open-engine-diagnostics" type="button" class="tb-btn">引擎诊断</button>
     <span class="sc-item"><span id="sc-quota-dot" class="dot"></span><span class="sc-k">额度</span><span id="sc-quota" class="sc-v">—</span></span>
     <span class="sc-item"><span id="sc-worker-dot" class="dot"></span><span class="sc-k">worker</span><span id="sc-worker" class="sc-v">—</span></span>
     <span class="sc-item"><span id="sc-apc-dot" class="dot"></span><span class="sc-k">Hindsight</span><span id="sc-apc" class="sc-v">—</span></span>
@@ -117,6 +125,20 @@
     </span>
   </span>
 </div>
+<dialog id="engine-diagnostics" aria-labelledby="engine-diagnostics-title">
+  <header>
+    <h2 id="engine-diagnostics-title">引擎诊断</h2>
+    <form method="dialog"><button class="tb-btn" autofocus>关闭</button></form>
+  </header>
+  <dl>
+    <dt>DSH 会话源</dt><dd id="diagnostic-sessions"></dd>
+    <dt>DSH 最新对话</dt><dd id="diagnostic-conversation"></dd>
+    <dt>DSH 工具与任务</dt><dd id="diagnostic-tools"></dd>
+    <dt>Hindsight 抽取</dt><dd id="diagnostic-extraction"></dd>
+    <dt>引擎检索与推理</dt><dd id="diagnostic-retrieval"></dd>
+    <dt>DSH 最近活动</dt><dd id="diagnostic-activity"></dd>
+  </dl>
+</dialog>
 <div id="quota-banner"></div>
 <div id="loading-overlay">
   <div id="loading-spin"></div>
@@ -401,19 +423,6 @@ function flowLink(x1, y1, x2, y2, col, dashed, t, seed) {
   ctx.restore();
 }
 
-/* 数字滚动：值变了就从上一次的显示值缓动到新值（对应动画里计数逐格跳的效果） */
-const TWEEN = new Map();
-function numTween(key, target, t, dur) {
-  dur = dur || .55;
-  let st = TWEEN.get(key);
-  if (!st) { st = { v: target, from: target, to: target, t0: t }; TWEEN.set(key, st); return target; }
-  if (st.to !== target) { st.from = st.v; st.to = target; st.t0 = t; }
-  const p = clamp((t - st.t0) / dur, 0, 1);
-  const e = 1 - Math.pow(1 - p, 3);
-  st.v = st.from + (st.to - st.from) * e;
-  return st.v;
-}
-
 const fmt = n => (n == null ? '—' : n.toLocaleString('en-US'));
 const short = (s, n) => (s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
@@ -460,6 +469,21 @@ const businessKinds = {
   source: ['资料原件', '#86bdff']
 };
 let catalogGraph = null;
+let homepage = null;
+let homepageUnavailable = false;
+
+async function refreshHomepage() {
+  try {
+    const response = await fetch('/api/project-memory/homepage-summary', {
+      cache:'no-store', signal:AbortSignal.timeout(10000)
+    });
+    if (!response.ok) throw new Error('首页摘要暂不可用');
+    homepage = await response.json();
+    homepageUnavailable = false;
+  } catch {
+    homepageUnavailable = true;
+  }
+}
 let catalogRevision = '';
 let primaryNodePrefix = '';
 let catalogUnavailable = false;
@@ -673,6 +697,8 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
 function connect() {
   refreshCatalogGraph();
   setInterval(refreshCatalogGraph, 10000);
+  refreshHomepage();
+  setInterval(refreshHomepage, 30000);
   // 首帧先把 /state 拉一遍，避免 SSE 首包到达前左栏是 0
   fetch('/state').then(r => r.json()).then(st => {
     if (typeof st.db === 'boolean') S.db = st.db;
@@ -944,213 +970,86 @@ function zoneTitle(x, y, no, zh, en, accent, dz = 0) {
 }
 
 /* ① 存储层 */
-/* ① 架构分层：会话 → 对话 → 工具/任务 → 抽取 → 记忆 → 检索/推理 */
-function storage(t) {
-  const x = RAIL.x, w = RAIL.w;
-  const FS = clamp(H / 900, .85, 1.25);   // 字号随窗口比例放大：窗口越窄，设计字号越大
-  const L = S.layers || {};
-  const conv = L.conversation || {};
-  const sess = L.sessions || {};
-  const ing = L.ingest || {};
-  const ret = L.retrieval || {};
-  const llm = L.llm || {};
-  const nowS = Date.now() / 1000;
-  const ageTxt = (ts) => {
-    if (!ts) return '—';
-    const d = Math.max(0, nowS - ts);
-    return d < 90 ? Math.round(d) + 's 前' : d < 5400 ? Math.round(d / 60) + 'min 前' : Math.round(d / 3600) + 'h 前';
-  };
+const taskStatuses = new Map([['planned','已规划'], ['running','分析中'], ['reviewed','审核阶段'],
+  ['completed','已交付'], ['partial','部分交付'], ['failed','失败'], ['blocked','受阻']]);
+const recallClients = new Map([['web','星云网页'], ['data-agent','data-agent'], ['mcp','MCP'], ['cli','CLI'], ['api','本地 API']]);
+function summaryTime(value) {
+  const time = new Date(value);
+  return value && Number.isFinite(time.getTime()) ? time.toLocaleString('zh-CN',
+    {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
+}
 
-  const top1 = (conv.tool_top && conv.tool_top[0]) ? conv.tool_top[0] : ['—', 0];
-  /* 第 9 项 = 口径标签，画在标题行 zh 与 en 之间的空白处（副行是单行且 fitText
-     从尾部截断，口径写进去会被截掉）。六卡数字来自不同统计域，并排极易被误读成
-     同一套全局统计，故逐卡标明口径。 */
+document.getElementById('open-engine-diagnostics').addEventListener('click', () => {
+  const layers = S.layers || {};
+  const {sessions, conversation, ingest, retrieval, llm} = layers;
+  const put = (id, value) => { document.getElementById('diagnostic-' + id).textContent = value; };
+  put('sessions', sessions ? `${sessions.count} 个会话文件 · ${sessions.mb} MB · 活跃 ${sessions.active} · 最近 ${summaryTime(sessions.last_ts * 1000)}` : '暂无会话统计');
+  put('conversation', conversation ? `用户 ${conversation.users} · 助手 ${conversation.assistants} · ${conversation.turns} 轮 / ${conversation.steps} 步` : '暂无对话统计');
+  put('tools', conversation ? `${conversation.tool_calls} 次调用 · 待办 ${conversation.todos} · 子代理 ${conversation.subagents} · 主力 ${conversation.tool_top?.[0]?.join(' ') ?? '—'}` : '暂无工具统计');
+  put('extraction', ingest ? `${layers.engines?.hindsight?.ok ? '已接入' : '未接入'} · 文档 ${fmt(ingest.documents)} · 分块 ${fmt(ingest.chunks)} · 去重实体 ${fmt(ingest.entities)} · 累计提及 ${fmt(ingest.unit_entities)}` : '暂无抽取统计');
+  put('retrieval', retrieval ? `${fmt(retrieval.traces)} 次召回 · 本地 ${fmt(retrieval.local_traces)} · 兼容计数 ${fmt(retrieval.legacy_traces)} · 推理 ${fmt(llm?.requests)} · 最近耗时 ${retrieval.last_latency == null ? '—' : retrieval.last_latency + ' ms'}` : '暂无召回统计');
+  put('activity', conversation?.tail?.length ? conversation.tail.slice(-3).map(item => item.text).join(' · ') : '暂无近期活动');
+  document.getElementById('engine-diagnostics').showModal();
+});
+
+function storage() {
+  const {x, w} = RAIL;
+  const FS = clamp(H / 900, .85, 1.25);
+  const fallback = homepageUnavailable ? '摘要暂不可用' : '正在加载…';
+  const connection = homepage?.connections;
+  const task = homepage?.task;
+  const usage = task?.knowledge;
+  const memory = homepage?.memory;
+  const recall = homepage?.recall;
+  const taskLabel = task ? task.project + ' · ' + task.id : '';
   const cards = [
-    ['①', '会话源', 'SESSIONS', C.cyan, (sess.count || conv.sessions || 0), '个会话文件',
-      `${sess.mb || 0} MB 压缩日志 · 活跃 ${sess.active || 0} · 最后 ${ageTxt(sess.last_ts)}`, sess.last_ts, '全机会话文件'],
-    ['②', '对话流', 'CONVERSATION', C.rose, ((conv.users || 0) + (conv.assistants || 0)), '条消息',
-      `用户 ${fmt(conv.users || 0)} · 助手 ${fmt(conv.assistants || 0)} · 第 ${conv.turns || 0} 轮 / ${conv.steps || 0} 步`, conv.last_ts, '仅最新会话'],
-    ['③', '工具与任务', 'TOOLS · TASKS', C.violet, (conv.tool_calls || 0), '次调用',
-      `待办 ${conv.todos || 0} · 子代理 ${conv.subagents || 0} · 主力 ${top1[0]} ${top1[1]}`, conv.last_ts, '仅最新会话'],
-    ['④', '抽取层', 'EXTRACT', C.lime, (ing.entities || 0), '个去重实体',
-      `文档 ${ing.documents || 0} · 分块 ${fmt(ing.chunks)} · 实体被提及累计 ${fmt(ing.unit_entities)} 次`, null, '去重实体 / 累计提及'],
-    ['⑤', '记忆层', 'MEMORY', C.amber, catalogGraph?.items.length ?? 0, '个记忆点',
-      catalogGraph ? fmt(catalogGraph.edges.length) + ' 条已记录关系' : '等待记忆目录', null, '记忆总览目录'],
-    ['⑥', '检索 · 推理', 'RETRIEVE · LLM', C.pink, (ret.traces || 0), '次召回',
-      /* 口径拆分：traces 是本地与 Hindsight 去重后的总数，
-         legacy_traces / local_traces 由 server.js 一并透出。
-         副行同时列出两源读数，避免「总数」被误读成单一引擎的统计。 */
-      `本地 ${fmt(ret.local_traces || 0)} · Hindsight ${fmt(ret.legacy_traces || 0)}${llm.requests ? ' · 推理 ' + fmt(llm.requests) : ''}${ret.last_latency ? ' · ' + (ret.last_latency / 1000).toFixed(1) + 's' : ''}`, ret.last_ts, '本插件累计 · 多口径'],
+    ['项目接入', 'PROJECTS', C.cyan, connection?.workspaces ?? fallback, connection
+      ? `个空间 · ${connection.products} 个产品 · ${connection.scenes} 个场景` : '',
+      connection ? `已绑定 ${connection.boundProjects} 个项目 · ${connection.directories} 个业务目录` +
+        (connection.unclassified ? ' · 未分类 ' + connection.unclassified : '') : 'data-agent'],
+    ['分析与交付', 'DELIVERY', C.rose, task ? taskStatuses.get(task.status) ?? task.status
+      : homepage ? '暂无正式任务' : fallback, '', task ? taskLabel + ' · ' + summaryTime(task.at) : '已绑定目录'],
+    ['知识使用', 'KNOWLEDGE', C.lime, usage ? usage.adopted + usage.partial
+      : task?.knowledgeUnavailable ? '使用记录暂不可读' : homepage ? '暂无使用记录' : fallback,
+      usage ? '条采用或部分采用' : '', usage
+        ? `部分采用 ${usage.partial} · 待核实 ${usage.unresolved} · ${taskLabel}`
+        : taskLabel || '正式任务的知识使用索引'],
+    ['记忆沉淀', 'MEMORY', C.amber, catalogGraph?.items.length ?? '—', '个记忆点',
+      (memory ? '待确认 ' + memory.pending + ' 条' : '等待收录统计') +
+      (memory?.latest ? ' · 最近入库 ' + memory.latest.project + ' / ' + memory.latest.title : '')],
+    ['记忆召回', 'RECALL', C.pink, recall ? recall.total : homepage ? '暂无检索记录' : fallback,
+      recall ? '条命中' : '', recall ? (recallClients.get(recall.client) ?? recall.client) + ' · ' + recall.query : '检索历史']
   ];
   let y = RAIL.y - 6;
-  const tw = measure('架构分层', F(800, 19));
-  txt('架构分层', x + 14, y + 16, F(800, 19), '#eaf2fb');
-  txt('MEMORY LAYERS', x + 14 + tw + 12, y + 15, MONO(400, 10.5), hexA(C.dim, .95));
-  const live = L.conversation ? '实时' : '连接中';
-  txt(live, x + w - 14, y + 14, F(400, 10), hexA(C.lime, .95), 'right');
-  y += 26;
-
-  /* ---- 引擎铭牌 ----
-     这三样不在同一抽象层（Hindsight 是数据源本体、LLM 是生成端、VL 是边缘工具），
-     所以不做成三块卡片，只做一条 status strip：谁活着、叫什么、是不是花钱的。
-
-     关键取舍：VL 项只在**探到**时才画。它的探活走服务端（插件不依赖这个模型，
-     别的机器上大概率没有），探不到就整项不出现 —— 画一个永远等不来的灰点占位
-     才是真正的误导。 */
-  {
-    const eng = L.engines || {};
-    const hs = eng.hindsight || {};
-    const lm = eng.llm || {};
-    const vl = eng.vl || {};
-    // 两行排布：Hindsight 是系统本体，单独一行；模型引擎放第二行。
-    // 标签用状态色的高亮版而不是 C.dim —— dim 在这块深底上是"次要说明"的灰，
-    // 但这两个名字是主角，灰掉等于没写。
-    const fTag = MONO(700, 11.5);
-    const fName = MONO(600, 11.5);
-    const avail = w - 28;
-    const GAPX = 16;
-
-    const host = String(hs.url || '').replace(/^https?:\/\//i, '').replace(/\/+$/, '');
-    // 版本跟着服务端 /version 走：升级 Hindsight 后这里自动变，不用改代码
-    const hsVer = String(hs.version || '').replace(/^v/i, '').trim();
-    const hsName = hs.ok
-      ? [hsVer ? `v${hsVer}` : '', host || '已连接'].filter(Boolean).join(' · ')
-      : '未连接';
-
-    // 每行独立排版：先量总宽，超了才逐级让步（缩名字），绝不让后面的项静默消失
-    const drawRow = (items, rowY) => {
-      let list = items.map((it) => ({ ...it }));
-      const widthOf = (arr) => arr.reduce((s, it) => s + measure(it.tag, fTag) + 6 + 10 + measure(it.name, fName) + GAPX, -GAPX);
-      if (widthOf(list) > avail) {
-        // 先缩最宽的那一项的名字
-        const widest = list.slice().sort((a, b) => measure(b.name, fName) - measure(a.name, fName))[0];
-        const others = widthOf(list.filter((it) => it !== widest)) + (list.length > 1 ? GAPX : 0);
-        const room = avail - others - (measure(widest.tag, fTag) + 6 + 10);
-        if (room > 30) widest.name = fitText(widest.name, room, fName);
-      }
-      let cx = x + 14;
-      for (const it of list) {
-        // 标签用状态色的高亮版（col 本身在深底上偏暗，加一层浅色混合提亮）
-        ctx.save();
-        ctx.fillStyle = hexA(it.col, .95);
-        ctx.shadowColor = hexA(it.col, .6);
-        ctx.shadowBlur = 7;
-        txt(it.tag, cx, rowY, fTag, hexA(it.col, .95));
-        ctx.restore();
-        cx += measure(it.tag, fTag) + 6;
-        ctx.save();
-        ctx.fillStyle = hexA(it.col, it.blink ? .5 + .5 * Math.abs(Math.sin(t * 2.2)) : .95);
-        if (it.blink) { ctx.shadowColor = hexA(it.col, .85); ctx.shadowBlur = 8; }
-        ctx.beginPath(); ctx.arc(cx + 3, rowY - 4, 3.4, 0, 6.3); ctx.fill();
-        ctx.restore();
-        cx += 10;
-        // 名字比标签更亮：它是"叫什么"，比"是哪一类"更该看清
-        txt(it.name, cx, rowY, fName, it.col === C.dim ? hexA(C.dim, .95) : '#eaf4ff');
-        cx += measure(it.name, fName) + GAPX;
-      }
-    };
-
-    const row1 = [{ tag: 'HINDSIGHT', col: hs.ok ? C.lime : C.red, name: hsName, blink: Boolean(hs.ok) }];
-    // 模型名常常是一整条本地路径（<Hindsight>\models\<model>），
-    // 挤在 LLM 这一行里量不出宽度就会被尾部截断。这里把「目录」和「模型名」拆成两行：
-    //   LLM ● bge-reranker-base
-    //   <Hindsight>\models
-    const rawModel = String(lm.model || '');
-    const mCut = Math.max(rawModel.lastIndexOf('\\'), rawModel.lastIndexOf('/'));
-    const modelDir = mCut > 0 ? rawModel.slice(0, mCut) : '';
-    const modelName = mCut > 0 ? rawModel.slice(mCut + 1) : rawModel;
-    // worker 停用时：LLM 铭牌只是"最近一次调用的记录"，不代表此刻在花钱。
-    // 之前这里一直显示模型名 + 绿点，看起来像"还在跑"，容易误判。
-    const workerOff = S.workerEnabled === false;
-    const row2 = [{
-      tag: 'LLM',
-      col: !lm.model ? C.dim : (workerOff ? C.dim : (lm.billing === 'local' ? C.mint : C.amber)),
-      name: (modelName || '无调用记录') + (workerOff ? ' · 已停' : ''),
-      blink: false,
-    }];
-    // VL 只有探到才画；探不到整项不出现，不占位、不留永远等不来的灰点
-    if (vl.running) row2.push({ tag: 'VL', col: C.lime, name: vl.model || 'qwen-vl', blink: true });
-
-    drawRow(row1, y + 14);
-    drawRow(row2, y + 33);
-    // 目录单独一行（更暗的小字，宽度不够才截断；正常情况下整条路径都放得下）
-    if (modelDir) {
-      txt(fitText(modelDir, w - 28, MONO(400, 9.5)), x + 14, y + 51, MONO(400, 9.5), hexA(C.dim, .78));
-      y += 66;
-    } else y += 48;
+  txt('业务与记忆', x + 14, y + 16, F(800, 19), '#eaf2fb');
+  if (homepage?.partial || homepageUnavailable) {
+    txt(homepageUnavailable ? '连接异常' : '部分记录不可读', x + w - 14, y + 14, F(400, 10), C.amber, 'right');
   }
-
+  y += 26;
   const gap = 6;
-  const railBottom = H - FOOTER_H - 46;
-  const h = clamp(Math.floor((railBottom - y - 88 - 5 * gap) / 6), 68, 128);
+  const bottom = H - FOOTER_H - 46;
+  const h = Math.max(58, Math.floor((bottom - y - (cards.length - 1) * gap) / cards.length));
   S.railRects = [];
-  cards.forEach(([no, zh, en, col, mainNum, unit, sub, ts, scope], i) => {
+  cards.forEach(([zh, en, col, value, unit, sub], i) => {
     const cy = y + i * (h + gap);
-    S.railRects.push({ x, y: cy, w, h, col });
-    const hot = ts && nowS - ts < 40;
+    S.railRects.push({x, y:cy, w, h, col});
     panel(x, cy, w, h, col, 0);
-    // 统一尺寸的粗边框：六张卡片全部 2px 常显
     ctx.save();
     rr(x + 1, cy + 1, w - 2, h - 2, 10);
     ctx.strokeStyle = hexA(col, .48);
     ctx.lineWidth = 2;
-    ctx.shadowBlur = 0; ctx.shadowColor = 'transparent';
     ctx.stroke();
     ctx.restore();
-    {
-      const key = ['sessions', 'conv', 'tools', 'extract', 'memory', 'retrieve'][i];
-      const mode = ['pulse', 'beat', 'strobe', 'pulse', 'beat', 'wave'][i];
-      const freq = [1.0, 1.7, 3.4, .85, 1.25, 2.1][i];
-      borderPulse(x, cy, w, h, col, active(key, 2.6) + (hot ? .35 : 0), freq, mode);
-    }
-    const ch2 = Math.round(h * .34);
-    const zhFont = F(700, 15.5 * FS);
-    const enFont = MONO(400, 9.5 * FS);
-    txt(zh, x + 18, cy + ch2 - 2, zhFont, '#e9f1f9');
-    txt(en, x + w - 16, cy + ch2 - 2, enFont, hexA(col, .95), 'right');
-    // 口径标签：六卡数字来自不同统计域，标题行补一行说明，避免并排误读成同一套全局统计
-    if (scope) {
-      const scopeFont = F(400, 9.5 * FS);
-      const left = x + 18 + measure(zh, zhFont) + 10;
-      const right = x + w - 16 - measure(en, enFont) - 12;
-      txt(fitText(scope, Math.max(16, right - left), scopeFont), left, cy + ch2 - 2, scopeFont, hexA(C.dim, .82));
-    }
-    // 主数字
-    const my = cy + Math.round(h * .62);
-    const mfont = MONO(400, clamp(h * .22, 18, 25) * FS);
-    const main = fmt(Math.round(numTween('card' + i, mainNum, t)));
+    const headerY = cy + Math.round(h * .30);
+    txt(zh, x + 18, headerY, F(700, 15.5 * FS), '#e9f1f9');
+    txt(en, x + w - 16, headerY, MONO(400, 9.5 * FS), hexA(col, .95), 'right');
+    const my = cy + Math.round(h * .60);
+    const mfont = typeof value === 'number' ? MONO(400, clamp(h * .22, 18, 25) * FS) : F(650, 16 * FS);
+    const main = typeof value === 'number' ? fmt(value) : fitText(value, w - 36, mfont);
     txt(main, x + 18, my, mfont, hexA(col, .96));
-    txt(unit, x + 22 + measure(main, mfont), my, F(400, 11.5 * FS), hexA(C.dim, .95));
-    // 副行
-    txt(fitText(sub, w - 34, F(400, 11.5 * FS)), x + 18, cy + h - 12, F(400, 11.5 * FS), hexA('#c4d4e2', .98));
+    if (unit) txt(unit, x + 22 + measure(main, mfont), my, F(400, 11.5 * FS), hexA(C.dim, .95));
+    txt(fitText(sub, w - 34, F(400, 11.5 * FS)), x + 18, cy + h - 12, F(400, 11.5 * FS), '#c4d4e2');
   });
-  y += 6 * (h + gap);
-
-  // 左缘数据总线：光点随数据活动向下流动（有活动就快一点）
-  {
-    const lvl = active('sessions', 2.4) + active('memory', 2.4) + active('retrieve', 2.4) + .22;
-    const y0 = RAIL.y + 6, y1 = railBottom;
-    for (let i = 0; i < 11; i++) {
-      const ph = ((t * (.055 + .075 * clamp(lvl, 0, 2)) + i / 11) % 1);
-      const py = y0 + ph * (y1 - y0);
-      const al = (.08 + .34 * Math.sin(ph * Math.PI)) * (.55 + .45 * clamp(lvl, 0, 1.6));
-      ctx.fillStyle = hexA(i % 3 === 0 ? C.mint : C.cyan, al);
-      ctx.beginPath(); ctx.arc(x + 7, py, 1.5, 0, 6.3); ctx.fill();
-    }
-  }
-
-  // 最近活动 ticker（贴住页脚上方，不随卡片高度漂移）
-  const tail = (conv.tail || []).slice(-3);
-  const bottom = H - FOOTER_H - 46;
-  panel(x, bottom - 88, w, 88, C.cyan, .12);
-  const ty = bottom - 88;
-  txt('最近活动', x + 14, ty + 21, F(600, 10.5), hexA(C.dim, .95));
-  tail.forEach((e, i) => {
-    const col = e.kind === 'user' ? C.lime : C.violet;
-    txt(e.kind === 'user' ? '用户' : '工具', x + 14, ty + 41 + i * 16, MONO(400, 9.5), hexA(col, .95));
-    txt(fitText(e.text, w - 76, F(400, 10)), x + 52, ty + 41 + i * 16, F(400, 10), hexA('#c9d6e4', .9));
-  });
-  return bottom;
 }
 
 /* ② 检索层 + top-8 */
@@ -2301,12 +2200,12 @@ function drawBoardLinks(t) {
     return [{ x: A.x + off * .3, y: band }, { x: b.x + off * .4, y: band }];
   };
 
-  // ---- 左栏 6 卡 × 写入/召回 ----
+  // ---- 左栏卡片的示意连线 ----
   const rail = S.railRects || [];
   const LINKS = [];
   rail.forEach((r, i) => {
     const y = r.y + r.h / 2;
-    // 星云落点：以星云中心为基准，12 条全部向左侧中间（180°）收窄；
+    // 星云落点：以星云中心为基准，连线向左侧中间（180°）收窄；
     // 两组都按「卡片从上到下 → 落点从高到低」单调排列（角度递减），这样线不会互相穿插；
     // 相邻 2.5° 均匀铺开，配合下方 used 避让保证落点间距不重合
     const po = Math.min(16, Math.max(10, r.h * .2));   // 出入端口各自的垂直偏移
@@ -2319,7 +2218,7 @@ function drawBoardLinks(t) {
      之前两组各按自己的角度铺，落点混在一起就互相穿插。
      现在把所有右侧锚点**按源 y 排序**后，在右外壳上均匀分配角度：
      同一半径 → 同一弧长间距；源在上→落点在上，源在下→落点在下，8 条线不会交叉。 */
-  // 落点间距与左栏完全一致：左栏 12 条是按「弧上 40px 一格」铺的，这里用同一间距，
+  // 落点间距与左栏完全一致：左栏是按「弧上 40px 一格」铺的，这里用同一间距，
   // 换算成角度就是 stepRad = 40 / 中线半径，8 条 → 总张角 7 格。
   const midRadius = Math.max(1, rMaxAll * .89);
   S.__midR = midRadius;   // 中线半径，供需要时复用
@@ -2499,7 +2398,7 @@ function drawBoardLinks(t) {
     ctx.restore();
   });
 
-  // ---- 左栏 12 条落点：先全部吸附到外壳，再按 y 排序 + 等距重排 ----
+  // ---- 左栏落点：先吸附到外壳，再按 y 排序和等距重排 ----
   // 吸附会打乱上下顺序（外壳节点位置不规则，常有多个理想点吸到同一颗节点），
   // 所以先按 y 排序，再把 12 个落点在外壳弧上均匀铺开：顺序不交叉、间距一致。
   {
@@ -2508,7 +2407,6 @@ function drawBoardLinks(t) {
     const ps = railLinks.map(lk => cloudEdgeF(ringPoint(lk.theta), maxX));
     ps.sort((p, q) => p.y - q.y);
     const Rm = ps.reduce((s, p) => s + Math.hypot(p.x - NET.cx, p.y - NET.cy), 0) / ps.length;
-    let yMin = ps[0].y, yMax = ps[ps.length - 1].y;
     // 沿外壳弧等弧长铺开：间距约等于一个休眠光点直径（44px 内自适应），
     // 用角度而不是 y 来分布，避免拉到弧顶/弧底时 x 塌到星云中心
     const n = ps.length;
@@ -2541,7 +2439,7 @@ function drawBoardLinks(t) {
     }
     let target = lk.side === 'T' ? topEntry(lk)
       : (lk._target || cloudEdgeF(ringPoint(lk.theta), lk.side === 'L' ? NET.x + NET.w * .42 : undefined));
-    // 落点避让：与已有端点太近就沿圆周错开，避免叠成一条珠子（左栏 12 条已在上面排好序，不再二次挪动）
+    // 落点避让：与已有端点太近就沿圆周错开，避免叠成一条珠子（左栏连线已在上面排好序，不再二次挪动）
     let guard = 0;
     while (!lk._target && used.some(u => Math.hypot(u.x - target.x, u.y - target.y) < 11) && guard < 14) {
       const ang = Math.atan2(target.y - NET.cy, target.x - NET.cx) + .06;
@@ -2593,7 +2491,7 @@ function drawBoardLinks(t) {
     ctx.save();
     ctx.translate(target.x, target.y);
     const pulse = .5 + .5 * Math.sin(t * 3 + i);
-    // 接触光晕（左栏 12 条链路落点）
+    // 接触光晕（左栏链路落点）
     const glowR = 17 + 5 * pulse;
     const glowG = ctx.createRadialGradient(0, 0, 0, 0, 0, glowR);
     glowG.addColorStop(0, hexA(lk.col, .36 + .22 * pulse));
