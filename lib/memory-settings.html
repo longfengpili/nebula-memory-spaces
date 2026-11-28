@@ -17,15 +17,19 @@ body{margin:0;background:var(--background);color:var(--ink)}
 .brand{font-size:12px;font-weight:650;letter-spacing:.04em}
 nav{display:flex;flex-wrap:wrap;gap:6px}
 nav a{border:1px solid var(--edge);border-radius:7px;color:var(--ink);font-size:12px;text-decoration:none;padding:4px 9px}
-main{width:min(100%,1120px);margin:auto;padding:24px clamp(12px,3vw,28px) 36px}
+main{display:grid;grid-template-columns:clamp(160px,15vw,216px) minmax(0,900px);align-items:start;justify-content:center;
+  gap:12px;padding:12px clamp(12px,1.4vw,24px) 24px}
+main>[role="tabpanel"]{min-width:0}
 h1,h2,h3,p{margin:0}
-h1{font-size:clamp(23px,4vw,31px);margin-bottom:12px}
+h1{grid-column:1/-1;font-size:clamp(23px,4vw,31px)}
 h2{font-size:17px;margin-bottom:10px}
 h3{font-size:14px;margin-bottom:7px}
 p{overflow-wrap:anywhere}
 .card{min-width:0;margin-bottom:12px;padding:clamp(12px,2vw,18px);background:var(--panel);
   border:1px solid var(--edge);border-radius:10px}
-.tabs{display:flex;gap:6px;margin-bottom:14px;border-bottom:1px solid var(--edge);padding-bottom:7px}
+.tabs{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px;
+  background:var(--panel);border:1px solid var(--edge);border-radius:10px}
+.tabs button{text-align:left}
 .tabs button[aria-selected="true"]{color:var(--cyan);border-color:#257386;background:#0b212b}
 .picker{display:grid;gap:7px;max-width:540px;margin-bottom:10px}
 .project-options{margin-top:12px;padding-top:10px;border-top:1px solid var(--edge)}
@@ -62,7 +66,13 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   background:var(--panel);color:var(--ink);border-radius:10px}
 .dialog::backdrop{background:#05070ccd}
 .dialog .actions{margin-top:12px}
-@media(max-width:630px){.project-row{grid-template-columns:minmax(0,1fr)}.actions button{max-width:100%}}
+@media(max-width:630px){
+  main{grid-template-columns:minmax(0,1fr)}
+  .tabs{flex-direction:row;flex-wrap:wrap}
+  .tabs button{flex:1;text-align:center;white-space:nowrap}
+  .project-row{grid-template-columns:minmax(0,1fr)}
+  .actions button{max-width:100%}
+}
 </style>
 </head>
 <body>
@@ -74,9 +84,9 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 </header>
 <main>
   <h1>设置</h1>
-  <div class="tabs" role="tablist" aria-label="设置分类">
+  <div class="tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
     <button id="management-tab" type="button" role="tab" aria-selected="true" aria-controls="management-panel">记忆管理</button>
-    <button id="galaxy-tab" type="button" role="tab" aria-selected="false" aria-controls="galaxy-panel" tabindex="-1">星图</button>
+    <button id="galaxy-tab" type="button" role="tab" aria-selected="false" aria-controls="galaxy-panel" tabindex="-1">星图设置</button>
     <button id="behavior-tab" type="button" role="tab" aria-selected="false" aria-controls="behavior-panel" tabindex="-1">全局行为</button>
   </div>
   <section id="management-panel" role="tabpanel" aria-labelledby="management-tab">
@@ -259,7 +269,15 @@ for (const view of ['overview', 'workspace']) {
   });
 }
 
-const tabs = [...document.querySelectorAll('[role=tab]')];
+const tabList = document.querySelector('.tabs');
+const tabs = [...tabList.querySelectorAll('[role=tab]')];
+const compactSettings = matchMedia('(max-width:630px)');
+function syncTabOrientation() {
+  tabList.setAttribute('aria-orientation', compactSettings.matches ? 'horizontal' : 'vertical');
+}
+syncTabOrientation();
+compactSettings.addEventListener('change', syncTabOrientation);
+
 function selectTab(active) {
   for (const tab of tabs) {
     const selected = tab === active;
@@ -271,10 +289,11 @@ function selectTab(active) {
 tabs.forEach((tab, index) => {
   tab.addEventListener('click', () => selectTab(tab));
   tab.addEventListener('keydown', event => {
-    if (!['ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return;
+    const [previous, following] = compactSettings.matches ? ['ArrowLeft','ArrowRight'] : ['ArrowUp','ArrowDown'];
+    if (![previous, following, 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const next = tabs[event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
-      (index + (event.key === 'ArrowLeft' ? -1 : 1) + tabs.length) % tabs.length];
+      (index + (event.key === previous ? -1 : 1) + tabs.length) % tabs.length];
     selectTab(next);
     next.focus();
   });
