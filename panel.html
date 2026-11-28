@@ -41,40 +41,50 @@
   #engine-diagnostics h2{font-size:17px;margin:0}
   #engine-diagnostics dt{color:#9fd8ef;font-weight:600;margin-top:12px}
   #engine-diagnostics dd{margin:3px 0 0;color:#c4d4e2}
-  .home-records{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:auto;scrollbar-color:#466174 transparent;
-    color:#c4d4e2;font-size:var(--record-size,11px);line-height:1.2;scrollbar-width:thin}
-  .home-records button,.home-records a,.home-record-line{box-sizing:border-box;min-width:0;display:flex;align-items:center;
-    gap:6px;padding:1px 5px;border:1px solid transparent;border-radius:4px;background:transparent;color:inherit;
-    font:inherit;text-align:left;text-decoration:none}
+  .home-records{--home-status-width:5em;position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:auto;
+    scrollbar-color:#466174 transparent;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;color:#c4d4e2;
+    font-size:var(--record-size,11px);line-height:1.3}
+  .home-records button,.home-records a,.home-record-line{box-sizing:border-box;min-width:0;min-height:1.55em;
+    display:flex;align-items:center;gap:.45em;padding:0 3px;border:1px solid transparent;border-radius:4px;
+    background:transparent;color:inherit;font:inherit;text-align:left;text-decoration:none}
   .home-records button,.home-records a{cursor:pointer;flex-shrink:0}
   .home-records button:hover,.home-records a:hover,.home-records button[aria-pressed="true"]{
-    background:#152638;border-color:#375772;color:#eaf2fb}
+    background:#152638;border-color:#36516a;color:#eaf2fb}
   .home-record-label{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
-  .home-record-meta{flex:none;color:#9fbed2;white-space:nowrap}
-  .home-record-badge{box-sizing:border-box;flex:none;padding:0 4px;border-radius:4px;
-    box-shadow:inset 0 0 0 1px #90b4cd38;background:#90b4cd12;color:#b2c8d8;
-    font-size:.92em;line-height:1.3;text-align:center;white-space:nowrap}
-  .home-record-badge[data-kind="linked"],.home-record-badge[data-kind="hit"]{
-    box-shadow:inset 0 0 0 1px #72dfb34d;background:#72dfb31a;color:#9cecc9}
-  .home-record-badge[data-kind="source"]{
-    min-width:6.4em;box-shadow:inset 0 0 0 1px #71c1f54d;background:#71c1f51a;color:#abd9f7}
-  .home-record-badge[data-kind="hit"],.home-record-badge[data-kind="miss"]{min-width:3.6em}
+  .home-record-badge{display:inline-block;box-sizing:border-box;flex:none;padding:0 .4em;border-radius:4px;
+    box-shadow:inset 0 0 0 1px #90b4cd35;background:#90b4cd10;color:#b2c8d8;
+    font-size:.92em;line-height:1.35;text-align:center;white-space:nowrap}
+  .home-record-badge[data-kind="positive"]{
+    box-shadow:inset 0 0 0 1px #72dfb34d;background:#72dfb316;color:#9cecc9}
+  .home-record-badge[data-kind="pending"]{
+    box-shadow:inset 0 0 0 1px #e6bd6945;background:#e6bd6912;color:#e7ca8e}
+  .home-record-badge[data-kind="source"]{min-width:6.2em;color:#a6b9c9}
+  .home-record-status{flex:none;width:var(--home-status-width);text-align:right;white-space:nowrap}
+  .home-record-head,.home-usage-table th{color:#9fbed2;font-weight:600}
+  .home-records .home-task-columns{display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(0,1.35fr) var(--home-status-width)}
+  .home-record-head .home-record-source{flex:none;width:5.7em;text-align:center}
+  .home-record-count{flex:none;width:var(--home-status-width);color:#9eb1c1;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .home-record-count[data-hit="true"]{color:#9cecc9}
   .home-usage-table{width:100%;table-layout:fixed;border-collapse:collapse;flex:none;font:inherit}
-  .home-usage-table th,.home-usage-table td{padding:2px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-  .home-usage-table th{color:#9fbed2;font-weight:600}
-  .home-usage-table th:last-child,.home-usage-table td:last-child{width:5em;text-align:right}
-  .home-usage-table th:nth-child(3){width:33%}
-  .home-usage-table .home-usage-link{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;
+  .home-usage-table th,.home-usage-table td{box-sizing:border-box;height:1.55em;padding:0 4px;
+    text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .home-usage-table th:nth-child(2){width:max(19%,5em)}
+  .home-usage-table th:nth-child(3){width:34%}
+  .home-usage-table th:last-child,.home-usage-table td:last-child{width:var(--home-status-width);text-align:right}
+  .home-usage-table .home-usage-link{display:block;width:100%;min-height:0;overflow:hidden;text-overflow:ellipsis;
     white-space:nowrap;color:#afe2f3;padding:0;border:0;border-radius:2px}
   .home-usage-table .home-usage-link:hover{text-decoration:underline}
-  .home-record-note{padding:1px 5px;color:#9fbed2}
+  .home-record-note{padding:0 4px;color:#9fbed2}
   .home-records .home-record-more{align-self:flex-start;color:#6dddf1}
-  #home-recall-latest{position:absolute;box-sizing:border-box;transform:translateY(-50%);padding:2px 6px;
+  .home-title-position{position:absolute;transform:translateY(-50%)}
+  .home-recall-actions{display:flex;align-items:center;gap:4px}
+  .home-title-action{box-sizing:border-box;min-width:0;padding:2px 6px;text-decoration:none;
     border:1px solid #f472b659;border-radius:999px;background:#2a1b32;color:#f9b7d7;
-    font:600 var(--recall-pill-size,11px)/1.1 system-ui,sans-serif;white-space:nowrap;
+    font:600 var(--title-action-size,11px)/1.1 system-ui,sans-serif;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-  #home-recall-latest:hover{background:#43233e;border-color:#f472b6;color:#ffe6f5}
-  #home-recall-latest:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
+  .home-title-action:hover{background:#43233e;border-color:#f472b6;color:#ffe6f5}
+  .home-title-action:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
   #home-record-dialog,#home-usage-unavailable{width:min(650px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
     color:#dbe7f3;background:#101923;border:1px solid #36546a;border-radius:12px;padding:16px}
   #home-record-dialog::backdrop,#home-usage-unavailable::backdrop{background:#05070cbb}
@@ -188,8 +198,13 @@
 <div id="wrap">
   <canvas id="c" tabindex="-1"></canvas>
   <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
-  <button type="button" id="home-recall-latest" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
+  <button type="button" id="home-task-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
+  <div id="home-recall-actions" class="home-title-position home-recall-actions">
+    <a id="home-recall-all" class="home-title-action" href="/memories?history=1" hidden>查看全部</a>
+    <button type="button" id="home-recall-latest" class="home-title-action" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
+  </div>
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
+  <button type="button" id="home-knowledge-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
   <div id="home-knowledge-rows" class="home-records" aria-label="最近记忆使用"></div>
 </div>
 <dialog id="home-record-dialog" aria-labelledby="home-record-title">
@@ -222,6 +237,9 @@ const HEADER_H = 48, FOOTER_H = 62, RAIL_W = 380, RAIL_X = 24, GAP = 14;
 // 右栏展示的召回卡数量（数据链卡另占顶部固定高度，见 layout()）
 const CARD_COUNT = 4;
 const RAIL = { x: RAIL_X, y: 86, w: RAIL_W };
+const homeRecordKinds = ['task', 'recall', 'knowledge'];
+let homeCardBoxes = [];
+
 let RET = { x: 0, y: 0, w: 0, h: 0 };
 let NET = { x: 0, y: 0, w: 0, h: 0, cx: 0, cy: 0 };
 let CARDS = { x: 0, y: 0, w: 0, h: 0 };
@@ -956,6 +974,8 @@ let latestRecall = null;
 let readingLatestRecall = false;
 let historyRequest = null;
 const returnLatestButton = document.getElementById('home-recall-latest');
+const homeRecallActions = document.getElementById('home-recall-actions');
+const allHomeRecallsLink = document.getElementById('home-recall-all');
 returnLatestButton.addEventListener('click', returnToLatestRecall);
 const recallSnapshotKey = ({ id, at, sequence }) => JSON.stringify([id, at, sequence]);
 async function refreshLatestRecall() {
@@ -1152,7 +1172,18 @@ document.getElementById('open-engine-diagnostics').addEventListener('click', () 
 
 const knowledgeDispositions = {adopted:'采用', partial:'部分采用', unresolved:'待核实'};
 const homeRecordDialog = document.getElementById('home-record-dialog');
+const allHomeTasksButton = document.getElementById('home-task-all');
+const allHomeUsageButton = document.getElementById('home-knowledge-all');
 let homeDialogKind;
+allHomeTasksButton.addEventListener('click', () => openHomeRecordList('task'));
+allHomeUsageButton.addEventListener('click', () => openHomeRecordList('knowledge'));
+
+function openHomeRecordList(kind) {
+  homeDialogKind = kind;
+  document.getElementById('home-record-title').textContent = kind === 'task' ? '分析与交付' : '记忆使用';
+  renderHomeList(document.getElementById('home-record-full'), kind, true);
+  homeRecordDialog.showModal();
+}
 
 function homeText(tag, text, className) {
   const element = document.createElement(tag);
@@ -1165,12 +1196,32 @@ function homeNote(target, value) {
   target.append(homeText('div', value, 'home-record-note'));
 }
 
-function homeRow(tag, title, meta) {
+function homeRow(tag, title) {
   const row = homeText(tag, '', 'home-record-line');
   row.title = title;
   row.append(homeText('span', title, 'home-record-label'));
-  if (meta) row.append(homeText('span', meta, 'home-record-meta'));
   return row;
+}
+
+function homeTaskRow(tag, project, taskId, status) {
+  const row = homeText(tag, '', 'home-record-line home-task-columns');
+  row.append(homeText('span', project, 'home-record-label'),
+    homeText('span', taskId, 'home-record-label'), status);
+  return row;
+}
+
+function appendHomeHeading(target, title, status, source) {
+  const row = homeRow('div', title);
+  row.classList.add('home-record-head');
+  if (source) row.append(homeText('span', source, 'home-record-source'));
+  row.append(homeText('span', status, 'home-record-status'));
+  target.append(row);
+}
+
+function homeStatus(text, kind) {
+  const status = homeText('span', '', 'home-record-status');
+  status.append(homeBadge(text, kind));
+  return status;
 }
 
 function homeBadge(text, kind) {
@@ -1223,7 +1274,8 @@ function homeUsageTable(items) {
     link.title = tip || title;
     link.addEventListener('click', () => openHomeUsage(item));
     row.insertCell().append(link);
-    row.insertCell().textContent = knowledgeDispositions[item.disposition];
+    row.insertCell().append(homeBadge(knowledgeDispositions[item.disposition],
+      item.disposition === 'adopted' ? 'positive' : 'pending'));
   }
   return table;
 }
@@ -1261,10 +1313,10 @@ function appendHomeBoundDirectories(target, limit) {
     target.append(setup);
     return;
   }
-  homeNote(target, '已绑定项目 · 业务目录');
+  appendHomeHeading(target, '已绑定项目 · 业务目录', '状态');
   for (const item of links) {
     const row = homeRow('div', item.project + ' · ' + item.directory);
-    row.append(homeBadge('已绑定', 'linked'));
+    row.append(homeStatus('已绑定', 'positive'));
     target.append(row);
   }
 }
@@ -1281,21 +1333,23 @@ function renderHomeList(target, kind, full = false) {
   const task = homepage.task;
   let rows = [];
   let total = 0;
-  let previewCount = HOME_PREVIEW_LIMIT;
   if (kind === 'task') {
     rows = homepage.tasks ?? [];
     total = rows.length;
-    const active = rows.filter(row => row.active);
-    const finished = total - active.length;
-    if (total) {
-      const counts = [active.length && active.length + ' 项在途', finished && finished + ' 项已结束'].filter(Boolean);
-      homeNote(target, counts.join(' · '));
-    } else homeNote(target, '暂无任务记录');
-    // 摘要接口已经按最后修改时间降序返回在途任务。
-    const preview = active.slice(0, HOME_PREVIEW_LIMIT);
-    previewCount = preview.length;
-    for (const item of full ? rows : preview) {
-      const row = homeRow('button', item.project + ' · ' + item.id, taskStatuses.get(item.status) ?? item.status);
+    const active = rows.filter(row => row.active).length;
+    if (active) homeNote(target, active + ' 项在途');
+    else if (!total) homeNote(target, '暂无任务记录');
+    // 摘要接口已将在途任务排在前面，每组按更新时间排序。
+    const visible = full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT);
+    if (visible.length) {
+      const heading = homeTaskRow('div', '项目', '任务编号', homeText('span', '状态', 'home-record-status'));
+      heading.classList.add('home-record-head');
+      target.append(heading);
+    }
+    for (const item of visible) {
+      const status = homeStatus(taskStatuses.get(item.status) ?? item.status,
+        item.status === 'completed' ? 'positive' : item.active ? 'pending' : 'status');
+      const row = homeTaskRow('button', item.project, item.id, status);
       row.type = 'button';
       row.dataset.taskKey = item.key;
       row.title = taskHoverText(item);
@@ -1304,15 +1358,16 @@ function renderHomeList(target, kind, full = false) {
       target.append(row);
       if (focusKey && focusKey === item.key) row.focus({preventScroll:true});
     }
-    if (!full) appendHomeBoundDirectories(target, HOME_PREVIEW_LIMIT - previewCount);
+    if (!full) appendHomeBoundDirectories(target, HOME_PREVIEW_LIMIT - visible.length);
   } else if (kind === 'recall') {
     rows = homepage.recalls?.items ?? [];
-    total = homepage.recalls?.total ?? 0;
-    if (!rows.length) homeNote(target, '暂无检索记录');
-    for (const item of rows) {
+    if (rows.length) appendHomeHeading(target, '检索内容', '命中', '来源');
+    else homeNote(target, '暂无检索记录');
+    for (const item of rows.slice(0, HOME_PREVIEW_LIMIT)) {
       const row = homeRow('button', item.query);
-      row.append(homeBadge(recallClients.get(item.client) ?? item.client, 'source'),
-        homeBadge(item.total + ' 条', item.total ? 'hit' : 'miss'));
+      const count = homeText('span', item.total + ' 条', 'home-record-count');
+      count.dataset.hit = String(item.total > 0);
+      row.append(homeBadge(recallClients.get(item.client) ?? item.client, 'source'), count);
       row.type = 'button';
       row.dataset.recallId = item.id;
       row.setAttribute('aria-pressed', String(S.anim?.historyId === item.id));
@@ -1326,69 +1381,68 @@ function renderHomeList(target, kind, full = false) {
     if (!total) homeNote(target, '暂无记忆使用记录');
     else target.append(homeUsageTable(full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)));
   }
-  if (!full && total > previewCount) {
-    const more = homeText(kind === 'recall' ? 'a' : 'button', '查看全部（' + total + '）', 'home-record-more');
-    if (kind === 'recall') more.href = '/memories?history=1';
-    else {
-      more.type = 'button';
-      more.addEventListener('click', () => {
-        homeDialogKind = kind;
-        document.getElementById('home-record-title').textContent = kind === 'task' ? '分析与交付' : '记忆使用';
-        renderHomeList(document.getElementById('home-record-full'), kind, true);
-        homeRecordDialog.showModal();
-      });
-    }
-    target.append(more);
-  }
   target.scrollTop = oldScroll;
 }
 
 function renderHomeRecords() {
-  for (const kind of ['task', 'recall', 'knowledge']) {
+  const links = [
+    [allHomeTasksButton, homepage?.tasks?.length ?? 0],
+    [allHomeRecallsLink, homepage?.recalls?.total ?? 0],
+    [allHomeUsageButton, homepage?.memoryUsage?.length ?? 0]
+  ];
+  for (const [link, count] of links) {
+    link.hidden = count <= HOME_PREVIEW_LIMIT;
+    link.title = '查看全部（' + count + '）';
+  }
+  for (const kind of homeRecordKinds) {
     renderHomeList(document.getElementById('home-' + kind + '-rows'), kind);
   }
   if (homeRecordDialog.open) renderHomeList(document.getElementById('home-record-full'), homeDialogKind, true);
 }
 
-function homeCardRects() {
-  const gap = 6;
-  const top = RAIL.y + 20;
-  const height = H - FOOTER_H - 14 - top - gap * 4;
-  const compact = Math.round(clamp(height * .10, 66, 84));
-  const expanded = Math.floor((height - compact * 2) / 3);
-  let y = top;
-  return [compact, compact, expanded, expanded, expanded].map(h => {
+function layoutHomeRecords(scale) {
+  const cvBox = cv.getBoundingClientRect();
+  const wrapBox = cv.parentElement.getBoundingClientRect();
+  const left = cvBox.left - wrapBox.left;
+  const top = cvBox.top - wrapBox.top;
+  const fontSize = Math.max(10, 12 * scale);
+  const bodyTop = 31, bodyBottom = 9, gap = 7;
+  const firstY = RAIL.y + 20;
+  const compact = 70;
+  // 等高卡片只随窗口尺寸调整，列表刷新时连线端点保持稳定。
+  const available = H - FOOTER_H - 14 - firstY - 4 * gap - 2 * compact;
+  const recordHeight = Math.min(192, Math.floor(available / homeRecordKinds.length));
+  const heights = [compact, compact, ...homeRecordKinds.map(() => recordHeight)];
+  let y = firstY;
+  homeCardBoxes = heights.map(h => {
     const box = {x:RAIL.x, y, w:RAIL.w, h};
     y += h + gap;
     return box;
   });
-}
-
-function layoutHomeRecords(scale) {
-  const fontSize = Math.max(10, 12 * scale);
-  const cvBox = cv.getBoundingClientRect();
-  const wrapBox = cv.parentElement.getBoundingClientRect();
-  const boxes = homeCardRects().slice(2);
-  ['task', 'recall', 'knowledge'].forEach((kind, i) => {
+  homeRecordKinds.forEach((kind, i) => {
     const target = document.getElementById('home-' + kind + '-rows');
-    const box = boxes[i];
-    target.style.left = (cvBox.left - wrapBox.left + (box.x + 14) * scale) + 'px';
-    target.style.top = (cvBox.top - wrapBox.top + (box.y + 32) * scale) + 'px';
+    const box = homeCardBoxes[i + 2];
+    target.style.left = left + (box.x + 14) * scale + 'px';
     target.style.width = (box.w - 28) * scale + 'px';
-    target.style.height = (box.h - 36) * scale + 'px';
     target.style.setProperty('--record-size', fontSize + 'px');
+    target.style.top = top + (box.y + bodyTop) * scale + 'px';
+    target.style.height = (box.h - bodyTop - bodyBottom) * scale + 'px';
   });
-  const recallBox = boxes[1];
-  const titleFont = F(700, 15.5 * clamp(H / 900, .85, 1.25));
-  const buttonOffset = 26 + measure('记忆召回', titleFont);
-  returnLatestButton.style.left = (cvBox.left - wrapBox.left + (recallBox.x + buttonOffset) * scale) + 'px';
-  returnLatestButton.style.top = (cvBox.top - wrapBox.top + (recallBox.y + 20) * scale) + 'px';
-  returnLatestButton.style.maxWidth = Math.max(0, (recallBox.w - buttonOffset - 10) * scale) + 'px';
-  returnLatestButton.style.setProperty('--recall-pill-size', Math.max(8, 12 * scale) + 'px');
+  const titleActions = [
+    [allHomeTasksButton, homeCardBoxes[2], '分析与交付'],
+    [homeRecallActions, homeCardBoxes[3], '记忆召回'],
+    [allHomeUsageButton, homeCardBoxes[4], '记忆使用']
+  ];
+  for (const [action, box, title] of titleActions) {
+    const offset = 26 + measure(title, F(700, 16));
+    action.style.left = left + (box.x + offset) * scale + 'px';
+    action.style.top = top + (box.y + 18) * scale + 'px';
+    action.style.maxWidth = (box.w - offset - 75) * scale + 'px';
+    action.style.setProperty('--title-action-size', Math.max(8, 11 * scale) + 'px');
+  }
 }
 function storage() {
   const {x, w} = RAIL;
-  const FS = clamp(H / 900, .85, 1.25);
   const fallback = homepageUnavailable ? '摘要暂不可用' : '正在加载…';
   const connection = homepage?.connections;
   const memory = homepage?.memory;
@@ -1409,30 +1463,23 @@ function storage() {
   if (homepage?.partial || homepageUnavailable) {
     txt(homepageUnavailable ? '连接异常' : '部分记录不可读', x + w - 14, y + 14, F(400, 10), C.amber, 'right');
   }
-  const boxes = homeCardRects();
   S.railRects = [];
   cards.forEach(([zh, en, col, value, unit, sub], i) => {
-    const {y:cy,h} = boxes[i];
-    S.railRects.push({x, y:cy, w, h, col});
-    panel(x, cy, w, h, col, 0);
-    ctx.save();
-    rr(x + 1, cy + 1, w - 2, h - 2, 10);
-    ctx.strokeStyle = hexA(col, .48);
-    ctx.lineWidth = 2;
-    ctx.stroke();
-    ctx.restore();
-    const headerY = cy + 27;
-    txt(zh, x + 18, headerY, F(700, 15.5 * FS), '#e9f1f9');
-    if (en !== 'RECALL' || returnLatestButton.hidden) {
-      txt(en, x + w - 16, headerY, MONO(400, 9.5 * FS), hexA(col, .95), 'right');
-    }
+    const box = homeCardBoxes[i];
+    if (!box) return;
+    const {y:cy,h} = box;
+    S.railRects.push({...box, col});
+    panel(x, cy, w, h, '#7794ad', .28);
+    const headerY = cy + 24;
+    txt(zh, x + 18, headerY, F(700, 16), '#e9f1f9');
+    txt(en, x + w - 16, headerY, MONO(500, 10), hexA(col, .9), 'right');
     if (value === undefined) return;
-    const my = cy + Math.round(h * .63);
-    const mfont = typeof value === 'number' ? MONO(400, 18 * FS) : F(650, 14 * FS);
-    const main = typeof value === 'number' ? fmt(value) : fitText(value, w - 36, mfont);
-    txt(main, x + 18, my, mfont, hexA(col, .96));
-    if (unit) txt(unit, x + 22 + measure(main, mfont), my, F(400, 10.5 * FS), hexA(C.dim, .95));
-    txt(fitText(sub, w - 34, F(400, 10.5 * FS)), x + 18, cy + h - 9, F(400, 10.5 * FS), '#c4d4e2');
+    const mainY = cy + 45;
+    const mainFont = typeof value === 'number' ? MONO(600, 16) : F(650, 13);
+    const main = typeof value === 'number' ? fmt(value) : fitText(value, w - 36, mainFont);
+    txt(main, x + 18, mainY, mainFont, '#e9f1f9');
+    if (unit) txt(unit, x + 22 + measure(main, mainFont), mainY, F(400, 11), '#c4d4e2');
+    txt(fitText(sub, w - 34, F(400, 11)), x + 18, cy + h - 9, F(400, 11), '#9fbed2');
   });
 }
 
