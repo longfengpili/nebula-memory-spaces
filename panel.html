@@ -59,7 +59,7 @@
   .home-title-action:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
   #recall-path-tooltip{position:fixed;z-index:100;box-sizing:border-box;width:max-content;max-width:min(290px,calc(100vw - 16px));
     padding:8px 10px;border:1px solid #496076;border-radius:7px;background:#101c2a;
-    color:#dbe7f3;font-size:13px;line-height:1.5;box-shadow:0 4px 18px #040810b3;pointer-events:none}
+    color:#dbe7f3;font-size:13px;line-height:1.5;overflow-wrap:anywhere;box-shadow:0 4px 18px #040810b3;pointer-events:none}
   #recall-path-tooltip strong{display:block;color:#eef6fc}
   #recall-path-tooltip .recall-path-hops{display:block;margin-top:4px;color:#cbee9a}
   #recall-path-tooltip .recall-path-hops[hidden]{display:none}
@@ -516,6 +516,7 @@ const memoryDetail = createMemoryDetail({
 function openMemoryNode(node) {
   const item = catalogGraph?.items.find(entry => entry.id === node.id);
   if (!item) return;
+  hideRecallTooltip();
   if (!document.getElementById('detail').open) cv.focus({ preventScroll:true });
   return memoryDetail.open(item);
 }
@@ -1003,6 +1004,44 @@ function hideRecallTooltip() {
   recallTooltip.hidden = true;
 }
 
+function recallResultTip(result, node) {
+  if (!result) {
+    const hop = node.hop;
+    return { title: (hop === 1 || hop === 2 ? `GRAPH(${hop})` : 'GRAPH') + ' · ' + node.text,
+      detail:hop === 0 ? '关系扩展起点' : '关系路径中的中间节点', color:C.lime };
+  }
+  const known = [...new Set([result.arm, ...(result.otherArms ?? [])])]
+    .filter(arm => Object.hasOwn(RECALL_PATHS, arm));
+  const graph = known.includes('graph');
+  const route = graph && node && !result.graphHops ? verifiedRecallPath(result, node) : undefined;
+  const hops = result.graphHops ?? (route ? route.length - 1 : undefined);
+  const labels = known.map(arm => arm === 'graph' && hops ? `GRAPH(${hops})` : recallPath(arm).label);
+  return { title:(labels.join(' + ') || UNKNOWN_RECALL_PATH.label) + ' · ' + (result.text || node?.text || '未命名记忆'),
+    detail:result.kind || '', note:graph ? (hops ? `关系扩展 ${hops} 跳` : '本次召回记录未提供跳数') : '',
+    color:recallPath(result.arm).color };
+}
+
+function recallPointTip(x, y) {
+  let node, distance = 14;
+  if (x >= NET.x && x <= NET.x + NET.w && y >= NET.y + 56 && y <= NET.y + NET.h - 20) {
+    for (const item of displayedRecallNodes()) {
+      const d = Math.hypot(item.sx - x, item.sy - y);
+      if (d < distance) { node = item; distance = d; }
+    }
+  }
+  if (node) return recallResultTip(S.anim?.results.find(result => recallNode(result.id) === node), node);
+  if (Math.hypot(x - NET.cx, y - NET.cy) < 9) {
+    return { title:'召回中心', detail:'实线连接直接命中的记忆和关系扩展起点。', color:C.cyan };
+  }
+  let pin;
+  distance = 10;
+  for (const item of S.recallPins ?? []) {
+    const d = Math.hypot(item.x - x, item.y - y);
+    if (d < distance) { pin = item; distance = d; }
+  }
+  return pin?.result ? recallResultTip(pin.result, recallNode(pin.result.id)) : pin;
+}
+
 function updateRecallTooltip(event) {
   if (event.buttons) { hideRecallTooltip(); return; }
   const bounds = cv.getBoundingClientRect();
@@ -1012,15 +1051,14 @@ function updateRecallTooltip(event) {
   const tag = S.recallTagRects?.find(find);
   const target = tag ?? S.stageRects?.find(find);
   const path = recallPath(target?.arm);
-  if (!path.title) { hideRecallTooltip(); return; }
-
-  recallTooltipTitle.textContent = path.label + ' · ' + path.title;
-  recallTooltipRule.textContent = path.rule;
-  recallTooltipHops.hidden = !tag || tag.arm !== 'graph';
-  if (!recallTooltipHops.hidden) {
-    recallTooltipHops.textContent = tag.graphHops ? '本次命中 ' + tag.graphHops + ' 跳' : '本次召回记录未提供跳数';
-  }
-  recallTooltip.style.borderColor = hexA(path.color, .6);
+  const tip = path.title ? { title:path.label + ' · ' + path.title, detail:path.rule, color:path.color,
+    note:tag?.arm === 'graph' ? (tag.graphHops ? `本次命中 ${tag.graphHops} 跳` : '本次召回记录未提供跳数') : '' } : recallPointTip(x, y);
+  if (!tip) { hideRecallTooltip(); return; }
+  recallTooltipTitle.textContent = tip.title;
+  recallTooltipRule.textContent = tip.detail;
+  recallTooltipHops.hidden = !tip.note;
+  recallTooltipHops.textContent = tip.note ?? '';
+  recallTooltip.style.borderColor = hexA(tip.color, .6);
   recallTooltip.hidden = false;
   const {offsetWidth:width, offsetHeight:height} = recallTooltip;
   const left = clamp(event.clientX + 12, 8, innerWidth - width - 8);
@@ -1030,6 +1068,7 @@ function updateRecallTooltip(event) {
   recallTooltip.style.top = top + 'px';
 }
 cv.addEventListener('pointermove', updateRecallTooltip);
+cv.addEventListener('pointerup', updateRecallTooltip);
 cv.addEventListener('pointerleave', hideRecallTooltip);
 cv.addEventListener('pointerdown', hideRecallTooltip);
 addEventListener('keydown', event => { if (event.key === 'Escape') hideRecallTooltip(); });
@@ -1396,7 +1435,7 @@ function storage() {
     const box = homeCardBoxes[i];
     if (!box) return;
     const {y:cy,h} = box;
-    S.railRects.push({...box, col});
+    S.railRects.push({...box, col, title:zh});
     panel(x, cy, w, h, '#7794ad', .28);
     const headerY = cy + 24;
     txt(zh, x + 18, headerY, F(700, 15), '#e9f1f9');
@@ -1888,59 +1927,6 @@ function context(t) {
   return y + h;
 }
 
-// 用线段与矩形的交集判断文字是否会压到真实路径。
-function centerLabelCrosses(box, [x1, y1, x2, y2]) {
-  let start = 0, end = 1;
-  for (const [origin, delta, low, high] of [
-    [x1, x2 - x1, box.x - 2, box.x + box.w + 2],
-    [y1, y2 - y1, box.y - 2, box.y + box.h + 2]
-  ]) {
-    if (delta === 0) {
-      if (origin < low || origin > high) return false;
-      continue;
-    }
-    const a = (low - origin) / delta, b = (high - origin) / delta;
-    start = Math.max(start, Math.min(a, b));
-    end = Math.min(end, Math.max(a, b));
-    if (start > end) return false;
-  }
-  return true;
-}
-
-function drawNebulaCenterLabel(cx, cy, visibleNodes, segments) {
-  const font = MONO(600, 10);
-  const w = Math.ceil(measure('NEBULA', font)) + 10, h = 16;
-  let placement = null, score = Infinity;
-  for (const gap of [10, 22]) {
-    const candidates = [
-      [gap, -h - gap], [gap, gap], [-w - gap, -h - gap], [-w - gap, gap],
-      [-w / 2, -h - gap], [-w / 2, gap], [gap, -h / 2], [-w - gap, -h / 2]
-    ];
-    for (const [dx, dy] of candidates) {
-      const box = { x:cx + dx, y:cy + dy, w, h };
-      const blocked = visibleNodes.filter(n =>
-        n.sx >= box.x - 11 && n.sx <= box.x + w + 11 &&
-        n.sy >= box.y - 11 && n.sy <= box.y + h + 11).length;
-      const crossed = segments.filter(segment => centerLabelCrosses(box, segment)).length;
-      const cost = blocked * (segments.length + 1) + crossed;
-      if (cost < score) { placement = box; score = cost; }
-      if (score === 0) break;
-    }
-    if (score === 0) break;
-  }
-  const {x, y} = placement;
-  const anchorX = clamp(cx, x, x + w), anchorY = clamp(cy, y, y + h);
-  const distance = Math.hypot(anchorX - cx, anchorY - cy);
-  line(cx + 4 * (anchorX - cx) / distance, cy + 4 * (anchorY - cy) / distance,
-    anchorX, anchorY, C.dim, .8, .7);
-  ctx.save();
-  rr(x, y, w, h, 4);
-  ctx.fillStyle = '#101d2b'; ctx.fill();
-  ctx.strokeStyle = hexA(C.dim, .3); ctx.lineWidth = .8; ctx.stroke();
-  txt('NEBULA', x + 5, y + 11.5, font, C.text);
-  ctx.restore();
-}
-
 function dynamics(t) {
   const { x, y, w, h, cx, cy } = NET;
   const a = S.anim;
@@ -2142,7 +2128,6 @@ function dynamics(t) {
       ctx.beginPath(); ctx.arc(n.sx, n.sy, haloR, 0, 6.3); ctx.stroke();
     }
   }
-  drawNebulaCenterLabel(cx, cy, visibleNodes, [...seedSegments, ...graphSegments]);
   ctx.restore(); // 结束裁切
   // 悬停命中：取离鼠标最近的投影点
   if (VIEW.mouse) {
@@ -2474,6 +2459,7 @@ function drawLandingGlow(x, y, col, t, phase) {
    召回：虚线 + 彗尾粒子朝外 + 球面切口弧
    query 芯片：左侧竖条 + 右侧输出点 + 呼吸外发光 */
 function drawBoardLinks(t) {
+  S.recallPins = [];
   if (!nodes.length) return;
   const TAU = 6.283185307;
   // 板块连线固定在动力学面板上，落点只随面板布局改变。
@@ -2533,8 +2519,8 @@ function drawBoardLinks(t) {
   rail.forEach(r => {
     const y = r.y + r.h / 2;
     const po = Math.min(16, Math.max(10, r.h * .2));
-    LINKS.push({ from: { x: r.x + r.w, y: y - po }, col: r.col, side: 'L', dir: 'in' });
-    LINKS.push({ from: { x: r.x + r.w, y: y + po }, col: r.col, side: 'L', dir: 'out' });
+    LINKS.push({ from: { x: r.x + r.w, y: y - po }, title:`${r.title} → 动力学层`, col: r.col, side: 'L', dir: 'in' });
+    LINKS.push({ from: { x: r.x + r.w, y: y + po }, title:`动力学层 → ${r.title}`, col: r.col, side: 'L', dir: 'out' });
   });
 
   /* ---- 右侧 8 条线统一排布 ----
@@ -2545,9 +2531,9 @@ function drawBoardLinks(t) {
   const stepRad = 40 / radius;
   const rightPlan = (() => {
     const items = [];
-    (S.chainRows || []).forEach((row) => items.push({ y: row.y, kind: 'chain', col: row.col }));
+    (S.chainRows || []).forEach((row) => items.push({ y:row.y, kind:'chain', col:row.col, title:row.k }));
     (S.anim?.results ?? []).forEach((result, i) => {
-      items.push({ y:cardMid(i), kind:'recall', i, col:recallPath(result.arm).color });
+      items.push({ y:cardMid(i), kind:'recall', i, result, col:recallPath(result.arm).color });
     });
     items.sort((p, q) => p.y - q.y);
     const n = items.length;
@@ -2566,6 +2552,7 @@ function drawBoardLinks(t) {
     rightPlan.filter((it) => it.kind === 'chain').forEach((it) => {
       LINKS.push({
         from: { x: CHAIN_BOX.x + 12, y: it.y },
+        title:`引擎数据链 · ${it.title}`,
         col: it.col,
         side: 'R', dir: 'in',
         _target: arcAt(it.theta, sideOffset),
@@ -2597,14 +2584,16 @@ function drawBoardLinks(t) {
     PIPE.push({ pts: [{ x: R.cx + 22, y: R.top - 1 }, { x: R.cx + 22, y: busB - 10 }, { x: B.cx + 22, y: busB - 10 }, { x: B.cx + 22, y: B.top - 1 }], col: C.amber });
     // 检索层的出口接在右侧圆弧上端，和下方的端点留一格间距。
     const entryAngle = Math.max(-Math.PI / 2, (rightPlan[0]?.theta ?? 0) - stepRad);
-    LINKS.push({ from: { x: R.cx, y: R.bot }, col: C.amber, side: 'T', dir: 'in',
+    LINKS.push({ from: { x: R.cx, y: R.bot }, title:'检索层 → 动力学层', col: C.amber, side: 'T', dir: 'in',
       _target:arcAt(entryAngle, sideOffset) });
   }
 
   // 星云 → 召回卡片：按**真实召回条数**连线（实线、粒子向内流；端点落在小卡左缘）
   rightPlan.filter((it) => it.kind === 'recall').forEach((it) => {
     const pt = arcAt(it.theta, sideOffset);
-    PIPE.push({ col: it.col, neb: pt, pts: [pt, { x: CARDS.x + 12, y: cardMid(it.i) }] });
+    const card = { x:CARDS.x + 12, y:cardMid(it.i) };
+    S.recallPins.push({ ...pt, result:it.result }, { ...card, result:it.result });
+    PIPE.push({ col: it.col, neb: pt, pts: [pt, card] });
   });
   // 召回片段 → 拼上下文：选中的片段拼进上下文（纵向汇流）
   PIPE.push({
@@ -2731,6 +2720,8 @@ function drawBoardLinks(t) {
       ctx.clip();
     }
     const target = lk._target;
+    const tip = { title:lk.title, detail:'板块连线端点', color:lk.col };
+    S.recallPins.push({ ...target, ...tip }, { ...lk.from, ...tip });
     const c = ctrlFor(lk, target);
     const c1 = c[0], c2 = c[1];
     const isIn = lk.dir === 'in';
