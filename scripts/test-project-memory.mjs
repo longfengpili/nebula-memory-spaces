@@ -121,8 +121,10 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   const oldRoot = process.env.NEBULA_SPACES_DIR
   process.env.NEBULA_SPACES_DIR = service.root
   const { handleProjectMemory } = await import('../lib/project-memory-http.mjs')
-  if (oldRoot === undefined) delete process.env.NEBULA_SPACES_DIR
-  else process.env.NEBULA_SPACES_DIR = oldRoot
+  t.after(() => {
+    if (oldRoot === undefined) delete process.env.NEBULA_SPACES_DIR
+    else process.env.NEBULA_SPACES_DIR = oldRoot
+  })
   const server = http.createServer((req, res) => {
     handleProjectMemory(req, res, new URL(req.url, 'http://127.0.0.1'))
   })

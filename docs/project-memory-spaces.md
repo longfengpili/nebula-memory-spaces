@@ -72,12 +72,12 @@ python -X utf8 tools/nebula_setup.py bind --workspace studio-a --project-id P000
 命名空间的普通记忆可通过 MCP 的 `workspace_id` 选择，各空间内还可继续使用原有的 `namespace`。
 同一普通库由一个写入进程维护，沿用上游的本地 JSONL 使用方式。
 
-本地记忆与登记默认保存在仓库根目录下的 `.nebula-memory-data`，不纳入 Git。
+本地记忆与登记默认保存在用户目录 `~/.nebula-memory-data`（Windows 为 `%USERPROFILE%\.nebula-memory-data`），首次使用时按需创建。
 网页普通库使用其 `ordinary/default`，MCP 默认库及命名空间使用 `ordinary/mcp`。
 两个入口各自维护 JSONL，总览可一起检索。业务记忆、个人经验、绑定和设置也在同一根目录下。
 如需改位置，请在 HTTP、MCP 和 CLI 进程中设置同一个 `NEBULA_SPACES_DIR`。
 `MEMORY_NEBULA_DATA_DIR`、`NEBULA_DATA_DIR` 仍可显式覆盖相应普通库。
-目录包含本机业务路径，备份或迁移时应与各自有权保留的数据一起处理。
+从仓库内的旧目录迁移时，先停止星云和 MCP，再把整个 `.nebula-memory-data` 复制到用户目录并核对文件。重启并验证项目绑定、检索和原件后，可以将旧目录移出仓库。如果用户目录没有数据而仓库内已有数据，启动时会提示迁移。已有数据的目录请分别保留，避免合并覆盖。
 这是单人本地工作空间隔离，运行进程本身仍依赖操作系统的用户与文件权限。
 
 ## 资料原件留存

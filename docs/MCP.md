@@ -38,7 +38,7 @@ git clone https://github.com/yb-zhai/agent-memory.git
 
 - `command`：你的 Node 可执行文件（通常 `node`）；
 - `args`：指向 `mcp-server.mjs` 的**绝对路径**；
-- `NEBULA_DATA_DIR`（可选）：记忆数据的存放目录，不填则默认仓库数据根目录下的 `ordinary/mcp`，根目录可用 `NEBULA_SPACES_DIR` 指定。
+- `NEBULA_DATA_DIR`（可选）：记忆数据的存放目录，不填则默认用户数据根目录下的 `ordinary/mcp`，根目录可用 `NEBULA_SPACES_DIR` 指定。
 
 ### 3. 重启 Claude Desktop
 
@@ -61,7 +61,7 @@ git clone https://github.com/yb-zhai/agent-memory.git
 
 | 变量 | 说明 | 默认 |
 |---|---|---|
-| `NEBULA_DATA_DIR` | 记忆数据目录 | `.nebula-memory-data/ordinary/mcp` |
+| `NEBULA_DATA_DIR` | 记忆数据目录 | `~/.nebula-memory-data/ordinary/mcp` |
 | `MEMORY_NEBULA_DATA_DIR` | 同上（兼容 DSH 插件命名） | — |
 
 ---
