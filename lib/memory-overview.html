@@ -511,7 +511,8 @@ function drawLabels() {
   ctx.font = '12px ' + tone('sans');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  const placed = [];
+  const placed = projectedGroups.filter(point => point.group.centerLabel && point.span)
+    .map(point => ({ left:point.labelX - point.span, right:point.labelX + point.span, y:point.labelY }));
   const prioritised = node => node.item.id === hovered || node.item.id === focused || node.item.id === selected;
   const eligible = projected.filter(node => prioritised(node) || matches.has(node.item.id) ||
     ((view.kind === 'project' || view.kind === 'personal') && visible.length <= 35));
@@ -521,15 +522,23 @@ function drawLabels() {
     if (!active && (placed.length >= 40 || (query && !matches.has(item.id)))) continue;
     const name = fitCaption(item.title, 178);
     const size = ctx.measureText(name).width;
-    let anchor = x + 12;
-    if (anchor + size + 6 > width) anchor = x - size - 12;
-    if (anchor < 4 || anchor + size > width - 4 || y < 10 || y > height - 10) continue;
-    if (placed.some(box => anchor < box.right + 6 && anchor + size + 6 > box.left && Math.abs(y - box.y) < 17)) continue;
-    placed.push({ left:anchor, right:anchor + size, y });
+    const projectView = view.kind === 'project';
+    const right = x + 12, left = x - size - 12;
+    const candidates = projectView ? [[right,y], [left,y], [right,y-18], [right,y+18], [left,y-18], [left,y+18]]
+      : [[right + size + 6 > width ? left : right,y]];
+    const position = candidates.find(([anchor, top]) => {
+      if (anchor < 4 || anchor + size > width - 4 || top < 10 || top > height - 10) return false;
+      if (placed.some(box => anchor < box.right + 6 && anchor + size + 6 > box.left && Math.abs(top - box.y) < 17)) return false;
+      return !projectView || !projected.some(node => node.item.id !== item.id &&
+        node.x >= anchor - 10 && node.x <= anchor + size + 10 && Math.abs(node.y - top) < 14);
+    });
+    if (!position) continue;
+    const [anchor, top] = position;
+    placed.push({ left:anchor, right:anchor + size, y:top });
     ctx.fillStyle = 'rgba(6,10,16,.92)';
-    ctx.fillRect(anchor - 3, y - 8, size + 6, 16);
+    ctx.fillRect(anchor - 3, top - 8, size + 6, 16);
     ctx.fillStyle = active ? tone('ink') : tone('quiet');
-    ctx.fillText(name, anchor, y);
+    ctx.fillText(name, anchor, top);
   }
   ctx.textBaseline = 'alphabetic';
 }

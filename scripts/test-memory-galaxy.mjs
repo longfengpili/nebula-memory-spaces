@@ -131,3 +131,21 @@ test('项目详情以项目名称为中心，知识点离开中心且空空间�
   assert.equal(project.orbits.length, 1)
   assert.deepEqual(project.orbits[0].centre, project.target)
 })
+
+test('项目视图只显示以本项目知识为当前定位的原件', () => {
+  const systems = [{ workspace_id:'team', name:'团队', projects:[
+    { project_id:'P1', name:'甲项目' }, { project_id:'P2', name:'乙项目' }
+  ] }]
+  const items = [
+    { id:'alpha', level:'project', workspace_id:'team', project_id:'P1' },
+    { id:'beta', level:'project', workspace_id:'team', project_id:'P2' },
+    { id:'file', level:'source' }, { id:'loose', level:'source' }
+  ]
+  const scene = (project, anchor) => galaxy.layout(items, systems, new Set(),
+    {kind:'project', space:'team', project}, 'all', new Set(), {file:anchor})
+  const alpha = scene('P1', 'alpha')
+  assert.deepEqual([...alpha.points.keys()], ['alpha', 'file'])
+  assert.ok(Math.hypot(...alpha.points.get('file').map((value,i) => value - alpha.points.get('alpha')[i])) < .03)
+  assert.deepEqual([...scene('P1', 'beta').points.keys()], ['alpha'])
+  assert.deepEqual([...scene('P2', 'beta').points.keys()], ['beta', 'file'])
+})
