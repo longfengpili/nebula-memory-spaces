@@ -51,8 +51,22 @@
     background:#152638;border-color:#375772;color:#eaf2fb}
   .home-record-label{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
   .home-record-meta{flex:none;color:#9fbed2;white-space:nowrap}
+  .home-record-badge{box-sizing:border-box;flex:none;padding:0 4px;border-radius:4px;
+    box-shadow:inset 0 0 0 1px #90b4cd38;background:#90b4cd12;color:#b2c8d8;
+    font-size:.92em;line-height:1.3;text-align:center;white-space:nowrap}
+  .home-record-badge[data-kind="linked"],.home-record-badge[data-kind="hit"]{
+    box-shadow:inset 0 0 0 1px #72dfb34d;background:#72dfb31a;color:#9cecc9}
+  .home-record-badge[data-kind="source"]{
+    min-width:6.4em;box-shadow:inset 0 0 0 1px #71c1f54d;background:#71c1f51a;color:#abd9f7}
+  .home-record-badge[data-kind="hit"],.home-record-badge[data-kind="miss"]{min-width:3.6em}
   .home-record-note{padding:1px 5px;color:#9fbed2}
   .home-records .home-record-more{align-self:flex-start;color:#6dddf1}
+  #home-record-dialog{width:min(650px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
+    color:#dbe7f3;background:#101923;border:1px solid #36546a;border-radius:12px;padding:16px}
+  #home-record-dialog::backdrop{background:#05070cbb}
+  #home-record-dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  #home-record-dialog h2{margin:0;font-size:17px}
+  #home-record-dialog .home-records{position:static;font-size:13px}
   .cfg-wrap{position:relative}
   #ws-panel{position:absolute;top:30px;right:0;width:290px;background:rgba(10,16,25,.98);
     border:1px solid rgba(120,180,220,.22);border-radius:12px;padding:14px;display:none;z-index:200;
@@ -159,8 +173,14 @@
 </div>
 <div id="wrap">
   <canvas id="c" tabindex="-1"></canvas>
+  <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
+  <div id="home-knowledge-rows" class="home-records" aria-label="选中任务的知识使用"></div>
 </div>
+<dialog id="home-record-dialog" aria-labelledby="home-record-title">
+  <header><h2 id="home-record-title"></h2><form method="dialog"><button class="tb-btn" autofocus>关闭</button></form></header>
+  <div id="home-record-full" class="home-records"></div>
+</dialog>
 <div id="homepage-recall-status" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">暂无有命中的召回</div>
 <script src="/api/project-memory/katex.min.js"></script>
 <script src="/api/project-memory/markdown.js"></script>
@@ -260,11 +280,11 @@ function fit() {
   cv.width = Math.round(W * px); cv.height = Math.round(H * px);
   cv.style.width = (W * s) + 'px';
   cv.style.height = (H * s) + 'px';
+  layoutHomeRecords(s);
   ctx.setTransform(px, 0, 0, px, 0, 0);
   // 下采样时的插值质量：低端浏览器默认可能取 nearest，务必显式打开平滑
   ctx.imageSmoothingEnabled = true;
   if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
-  layoutHomeRecalls(s);
 }
 addEventListener('resize', fit);
 
@@ -487,19 +507,31 @@ const businessKinds = {
 let catalogGraph = null;
 let homepage = null;
 let homepageUnavailable = false;
+let homepageRequest = 0;
+const taskPreference = 'nebula-home-selected-task';
+const HOME_PREVIEW_LIMIT = 5;
+let selectedHomeTask = '';
+try { selectedHomeTask = localStorage.getItem(taskPreference) || ''; } catch { /* 仍可在当前页面切换 */ }
 
 async function refreshHomepage() {
+  const request = ++homepageRequest;
   try {
-    const response = await fetch('/api/project-memory/homepage-summary', {
+    const params = new URLSearchParams();
+    if (selectedHomeTask) params.set('task', selectedHomeTask);
+    const response = await fetch('/api/project-memory/homepage-summary?' + params, {
       cache:'no-store', signal:AbortSignal.timeout(10000)
     });
     if (!response.ok) throw new Error('首页摘要暂不可用');
-    homepage = await response.json();
+    const next = await response.json();
+    if (request !== homepageRequest) return;
+    const changed = homepageUnavailable || JSON.stringify(homepage) !== JSON.stringify(next);
+    homepage = next;
     homepageUnavailable = false;
+    if (changed) renderHomeRecords();
   } catch {
+    if (request !== homepageRequest) return;
     homepageUnavailable = true;
-  } finally {
-    renderHomeRecalls();
+    renderHomeRecords();
   }
 }
 let catalogRevision = '';
@@ -715,7 +747,7 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
 function connect() {
   refreshCatalogGraph();
   setInterval(refreshCatalogGraph, 10000);
-  renderHomeRecalls();
+  renderHomeRecords();
   refreshHomepage();
   setInterval(refreshHomepage, 30000);
   refreshLatestRecall();
@@ -935,7 +967,7 @@ async function chooseHomeRecall(id) {
     const row = await response.json();
     if (historyRequest !== request) return;
     showRecallSnapshot(row, false, undefined, id);
-    renderHomeRecalls();
+    renderHomeList(document.getElementById('home-recall-rows'), 'recall');
   } catch {
     if (historyRequest === request) alert('无法读取这条检索历史，请重试。');
   } finally {
@@ -954,7 +986,7 @@ function returnToLatestRecall() {
     applyHops([]);
     document.getElementById('homepage-recall-status').textContent = '暂无有命中的召回';
   }
-  renderHomeRecalls();
+  renderHomeList(document.getElementById('home-recall-rows'), 'recall');
 }
 
 function showRecallSnapshot(snapshot, sample, latency, historyId) {
@@ -1090,6 +1122,11 @@ document.getElementById('open-engine-diagnostics').addEventListener('click', () 
   document.getElementById('engine-diagnostics').showModal();
 });
 
+
+const knowledgeDispositions = {adopted:'采用', partial:'部分采用', unresolved:'待核实'};
+const homeRecordDialog = document.getElementById('home-record-dialog');
+let homeDialogKind;
+
 function homeText(tag, text, className) {
   const element = document.createElement(tag);
   element.textContent = text;
@@ -1104,96 +1141,188 @@ function homeNote(target, value) {
 function homeRow(tag, title, meta) {
   const row = homeText(tag, '', 'home-record-line');
   row.title = title;
-  row.append(homeText('span', title, 'home-record-label'), homeText('span', meta, 'home-record-meta'));
+  row.append(homeText('span', title, 'home-record-label'));
+  if (meta) row.append(homeText('span', meta, 'home-record-meta'));
   return row;
 }
 
-function renderHomeRecalls() {
-  const target = document.getElementById('home-recall-rows');
-  const focusId = target.contains(document.activeElement) && document.activeElement.dataset.recallId;
+function homeBadge(text, kind) {
+  const badge = homeText('span', text, 'home-record-badge');
+  badge.dataset.kind = kind;
+  return badge;
+}
+
+function chooseHomeTask(key) {
+  selectedHomeTask = key;
+  try { localStorage.setItem(taskPreference, key); } catch { /* 保留本页选择 */ }
+  refreshHomepage();
+}
+
+function renderHomeList(target, kind, full = false) {
+  const focusKey = target.contains(document.activeElement) && document.activeElement.dataset.taskKey;
+  const focusRecall = target.contains(document.activeElement) && document.activeElement.dataset.recallId;
   const oldScroll = target.scrollTop;
-  const { items = [], total = 0 } = homepage?.recalls ?? {};
   target.replaceChildren();
-  if (!items.length) homeNote(target, homepage ? '暂无检索记录' : homepageUnavailable ? '摘要暂不可用' : '正在加载…');
-  for (const item of items) {
-    const row = homeRow('button', item.query, (recallClients.get(item.client) ?? item.client) + ' · ' + item.total + ' 条');
-    row.type = 'button';
-    row.dataset.recallId = item.id;
-    row.setAttribute('aria-pressed', String(S.anim?.historyId === item.id));
-    row.addEventListener('click', () => chooseHomeRecall(item.id));
-    target.append(row);
-    if (focusId === item.id) row.focus({preventScroll:true});
+  if (!homepage) {
+    homeNote(target, homepageUnavailable ? '摘要暂不可用' : '正在加载…');
+    return;
   }
-  if (S.anim?.historyId) {
-    const latest = homeText('button', '回到最新召回', 'home-record-more');
-    latest.type = 'button';
-    latest.addEventListener('click', returnToLatestRecall);
-    target.append(latest);
+  const task = homepage.task;
+  let rows = [];
+  let total = 0;
+  if (kind === 'task') {
+    rows = homepage.tasks ?? [];
+    total = rows.length;
+    const active = rows.filter(row => row.active).length;
+    const finished = total - active;
+    if (total) {
+      const counts = [active && active + ' 项在途', finished && finished + ' 项已结束'].filter(Boolean);
+      homeNote(target, counts.join(' · '));
+    } else {
+      const links = homepage.projectLinks ?? [];
+      if (links.length) {
+        homeNote(target, '项目 · 业务目录');
+        for (const item of links.slice(0, HOME_PREVIEW_LIMIT)) {
+          const row = homeRow('div', item.project + ' · ' + (item.directory ?? '—'));
+          row.append(item.directory ? homeBadge('已链接', 'linked') : homeBadge('未链接', 'unlinked'));
+          target.append(row);
+        }
+      }
+      if (links.length > HOME_PREVIEW_LIMIT || !links.some(item => item.directory)) {
+        const setup = homeText('a', '查看项目接入', 'home-record-more');
+        setup.href = '/memory-settings';
+        target.append(setup);
+      }
+      return;
+    }
+    const preview = rows.slice(0, HOME_PREVIEW_LIMIT);
+    const latestFinished = rows.find(row => !row.active);
+    if (latestFinished && preview.every(row => row.active)) preview[preview.length - 1] = latestFinished;
+    if (task && !preview.some(row => row.key === task.key)) {
+      const slot = task.active && preview.at(-1) === latestFinished ? preview.length - 2 : preview.length - 1;
+      preview[slot] = task;
+    }
+    for (const item of full ? rows : preview) {
+      const row = homeRow('button', item.project + ' · ' + item.id, taskStatuses.get(item.status) ?? item.status);
+      row.type = 'button';
+      row.dataset.taskKey = item.key;
+      row.title += ' · ' + summaryTime(item.at);
+      row.setAttribute('aria-pressed', String(task?.key === item.key));
+      row.addEventListener('click', () => chooseHomeTask(item.key));
+      target.append(row);
+      if (focusKey && focusKey === item.key) row.focus({preventScroll:true});
+    }
+  } else if (kind === 'recall') {
+    rows = homepage.recalls?.items ?? [];
+    total = homepage.recalls?.total ?? 0;
+    if (!rows.length) homeNote(target, '暂无检索记录');
+    for (const item of rows) {
+      const row = homeRow('button', item.query);
+      row.append(homeBadge(recallClients.get(item.client) ?? item.client, 'source'),
+        homeBadge(item.total + ' 条', item.total ? 'hit' : 'miss'));
+      row.type = 'button';
+      row.dataset.recallId = item.id;
+      row.setAttribute('aria-pressed', String(S.anim?.historyId === item.id));
+      row.addEventListener('click', () => chooseHomeRecall(item.id));
+      target.append(row);
+      if (focusRecall === item.id) row.focus({preventScroll:true});
+    }
+    if (S.anim?.historyId) {
+      const latest = homeText('button', '回到最新召回', 'home-record-more');
+      latest.type = 'button';
+      latest.addEventListener('click', returnToLatestRecall);
+      target.append(latest);
+    }
+  } else {
+    if (task) homeNote(target, task.project + ' · ' + task.id);
+    rows = task?.knowledge?.items ?? [];
+    total = rows.length;
+    if (!rows.length) homeNote(target, task?.knowledgeUnavailable ? '使用记录暂不可读'
+      : task?.knowledge ? '本任务无采用或待核实条目' : '暂无使用记录');
+    for (const item of full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)) {
+      target.append(homeRow('div', item.title, knowledgeDispositions[item.disposition]));
+    }
   }
-  if (total > items.length) {
-    const more = homeText('a', '查看全部（' + total + '）', 'home-record-more');
-    more.href = '/memories?history=1';
+  if (!full && total > HOME_PREVIEW_LIMIT) {
+    const more = homeText(kind === 'recall' ? 'a' : 'button', '查看全部（' + total + '）', 'home-record-more');
+    if (kind === 'recall') more.href = '/memories?history=1';
+    else {
+      more.type = 'button';
+      more.addEventListener('click', () => {
+        homeDialogKind = kind;
+        document.getElementById('home-record-title').textContent = kind === 'task' ? '分析与交付' : '知识使用';
+        renderHomeList(document.getElementById('home-record-full'), kind, true);
+        homeRecordDialog.showModal();
+      });
+    }
     target.append(more);
   }
   target.scrollTop = oldScroll;
 }
 
-function homeRailGeometry() {
+function renderHomeRecords() {
+  for (const kind of ['task', 'recall', 'knowledge']) {
+    renderHomeList(document.getElementById('home-' + kind + '-rows'), kind);
+  }
+  if (homeRecordDialog.open) renderHomeList(document.getElementById('home-record-full'), homeDialogKind, true);
+}
+
+function homeCardRects() {
   const gap = 6;
   const top = RAIL.y + 20;
-  const bottom = H - FOOTER_H - 46;
-  const h = Math.max(58, Math.floor((bottom - top - 4 * gap) / 5));
-  return { gap, top, h };
+  const height = H - FOOTER_H - 14 - top - gap * 4;
+  const compact = Math.round(clamp(height * .10, 66, 84));
+  const expanded = Math.floor((height - compact * 2) / 3);
+  let y = top;
+  return [compact, compact, expanded, expanded, expanded].map(h => {
+    const box = {x:RAIL.x, y, w:RAIL.w, h};
+    y += h + gap;
+    return box;
+  });
 }
 
-function layoutHomeRecalls(scale) {
-  const { gap, top, h } = homeRailGeometry();
-  const { x, w } = RAIL;
-  const target = document.getElementById('home-recall-rows');
-  const canvas = cv.getBoundingClientRect(), wrap = cv.parentElement.getBoundingClientRect();
-  const header = Math.round(h * .30) + 5;
-  target.style.left = (canvas.left - wrap.left + (x + 14) * scale) + 'px';
-  target.style.top = (canvas.top - wrap.top + (top + 4 * (h + gap) + header) * scale) + 'px';
-  target.style.width = (w - 28) * scale + 'px';
-  target.style.height = (h - header - 6) * scale + 'px';
-  target.style.setProperty('--record-size', Math.max(10, 12 * scale) + 'px');
+function layoutHomeRecords(scale) {
+  const fontSize = Math.max(10, 12 * scale);
+  const cvBox = cv.getBoundingClientRect();
+  const wrapBox = cv.parentElement.getBoundingClientRect();
+  const boxes = homeCardRects().slice(2);
+  ['task', 'recall', 'knowledge'].forEach((kind, i) => {
+    const target = document.getElementById('home-' + kind + '-rows');
+    const box = boxes[i];
+    target.style.left = (cvBox.left - wrapBox.left + (box.x + 14) * scale) + 'px';
+    target.style.top = (cvBox.top - wrapBox.top + (box.y + 32) * scale) + 'px';
+    target.style.width = (box.w - 28) * scale + 'px';
+    target.style.height = (box.h - 36) * scale + 'px';
+    target.style.setProperty('--record-size', fontSize + 'px');
+  });
 }
-
 function storage() {
   const {x, w} = RAIL;
   const FS = clamp(H / 900, .85, 1.25);
   const fallback = homepageUnavailable ? '摘要暂不可用' : '正在加载…';
   const connection = homepage?.connections;
-  const task = homepage?.task;
-  const usage = task?.knowledge;
   const memory = homepage?.memory;
-  const taskLabel = task ? task.project + ' · ' + task.id : '';
   const cards = [
     ['项目接入', 'PROJECTS', C.cyan, connection?.workspaces ?? fallback, connection
       ? `个空间 · ${connection.products} 个产品 · ${connection.scenes} 个场景` : '',
       connection ? `已绑定 ${connection.boundProjects} 个项目 · ${connection.directories} 个业务目录` +
         (connection.unclassified ? ' · 未分类 ' + connection.unclassified : '') : 'data-agent'],
-    ['分析与交付', 'DELIVERY', C.rose, task ? taskStatuses.get(task.status) ?? task.status
-      : homepage ? '暂无正式任务' : fallback, '', task ? taskLabel + ' · ' + summaryTime(task.at) : '已绑定目录'],
-    ['知识使用', 'KNOWLEDGE', C.lime, usage ? usage.adopted + usage.partial
-      : task?.knowledgeUnavailable ? '使用记录暂不可读' : homepage ? '暂无使用记录' : fallback,
-      usage ? '条采用或部分采用' : '', usage
-        ? `部分采用 ${usage.partial} · 待核实 ${usage.unresolved} · ${taskLabel}`
-        : taskLabel || '正式任务的知识使用索引'],
     ['记忆沉淀', 'MEMORY', C.amber, catalogGraph?.items.length ?? '—', '个记忆点',
       (memory ? '待确认 ' + memory.pending + ' 条' : '等待收录统计') +
       (memory?.latest ? ' · 最近入库 ' + memory.latest.project + ' / ' + memory.latest.title : '')],
-    ['记忆召回', 'RECALL', C.pink]
+    ['分析与交付', 'DELIVERY', C.rose],
+    ['记忆召回', 'RECALL', C.pink],
+    ['知识使用', 'KNOWLEDGE', C.lime]
   ];
-  let y = RAIL.y - 6;
+  const y = RAIL.y - 6;
   txt('业务与记忆', x + 14, y + 16, F(800, 19), '#eaf2fb');
   if (homepage?.partial || homepageUnavailable) {
     txt(homepageUnavailable ? '连接异常' : '部分记录不可读', x + w - 14, y + 14, F(400, 10), C.amber, 'right');
   }
-  const { gap, top, h } = homeRailGeometry();
+  const boxes = homeCardRects();
   S.railRects = [];
   cards.forEach(([zh, en, col, value, unit, sub], i) => {
-    const cy = top + i * (h + gap);
+    const {y:cy,h} = boxes[i];
     S.railRects.push({x, y:cy, w, h, col});
     panel(x, cy, w, h, col, 0);
     ctx.save();
@@ -1202,16 +1331,16 @@ function storage() {
     ctx.lineWidth = 2;
     ctx.stroke();
     ctx.restore();
-    const headerY = cy + Math.round(h * .30);
+    const headerY = cy + 27;
     txt(zh, x + 18, headerY, F(700, 15.5 * FS), '#e9f1f9');
     txt(en, x + w - 16, headerY, MONO(400, 9.5 * FS), hexA(col, .95), 'right');
-    if (en === 'RECALL') return;
-    const my = cy + Math.round(h * .60);
-    const mfont = typeof value === 'number' ? MONO(400, clamp(h * .22, 18, 25) * FS) : F(650, 16 * FS);
+    if (value === undefined) return;
+    const my = cy + Math.round(h * .63);
+    const mfont = typeof value === 'number' ? MONO(400, 18 * FS) : F(650, 14 * FS);
     const main = typeof value === 'number' ? fmt(value) : fitText(value, w - 36, mfont);
     txt(main, x + 18, my, mfont, hexA(col, .96));
-    if (unit) txt(unit, x + 22 + measure(main, mfont), my, F(400, 11.5 * FS), hexA(C.dim, .95));
-    txt(fitText(sub, w - 34, F(400, 11.5 * FS)), x + 18, cy + h - 12, F(400, 11.5 * FS), '#c4d4e2');
+    if (unit) txt(unit, x + 22 + measure(main, mfont), my, F(400, 10.5 * FS), hexA(C.dim, .95));
+    txt(fitText(sub, w - 34, F(400, 10.5 * FS)), x + 18, cy + h - 9, F(400, 10.5 * FS), '#c4d4e2');
   });
 }
 
@@ -2829,7 +2958,7 @@ async function runOneRecall() {
       historyRequest = null;
       showRecallSnapshot({ query:q, at:new Date().toISOString(), hits, recall, unavailable },
         true, performance.now() - S.pendingAt);
-      renderHomeRecalls();
+      renderHomeList(document.getElementById('home-recall-rows'), 'recall');
       return true;
     }
     return false;
