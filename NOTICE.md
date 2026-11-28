@@ -1,6 +1,6 @@
 # 许可与第三方声明 / NOTICE
 
-本项目（Nebula Memory / 记忆星云，包名 `dsh-nebula-memory`）以 **标准 MIT** 许可发布。
+记忆星域（Nebula Memory Spaces）以 **MIT** 许可发布。DSH 插件包名为 `dsh-nebula-memory`。
 分发本程序或其修改版时，请保留 [LICENSE](LICENSE) 与本文件。
 
 ---

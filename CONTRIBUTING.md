@@ -1,12 +1,12 @@
-# Contributing to Nebula Memory (agent-memory)
+# 参与贡献 · 记忆星域
 
 感谢你愿意参与。这个项目是**零依赖、纯本地**的 Agent 记忆系统，所以对提交有两项硬要求。
 
 ## 开始之前
 
 ```bash
-git clone https://github.com/yb-zhai/agent-memory.git
-cd agent-memory
+git clone https://github.com/longfengpili/nebula-memory-spaces.git
+cd nebula-memory-spaces
 node server.js          # 无需 npm install
 ```
 
@@ -361,7 +361,7 @@ chore: 生成图标（青色 / 紫色 / 黄色三套配色）
 
 - 操作系统与 Node.js 版本；
 - 当前模式（`local` / `hybrid`）与 Hindsight 是否可用；
-- 相关日志（`%DSH_HOME%/memory-nebula.log`），**提交前请先脱敏**；
+- 相关日志。独立启动时查看终端输出，DSH 插件模式查看 `%DSH_HOME%/memory-nebula.log`。提交前请脱敏；
 - 复现步骤。
 
 安全问题请勿开公开 Issue，见 [SECURITY.md](SECURITY.md)。

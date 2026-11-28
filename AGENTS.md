@@ -5,8 +5,8 @@
 
 ## 这个项目是什么
 
-`dsh-nebula-memory` —— 一个**零运行时依赖、纯本地**的 DSH Agent 记忆插件：
-本地四臂召回引擎（词法 / 激活 / 图扩散 / 画像，JSONL 存储）+ 可视化面板 + 可选 Hindsight 双引擎。
+记忆星域（Nebula Memory Spaces）是一个**零运行时依赖、纯本地**的 AI 记忆工作台。
+它提供本地四臂召回引擎（词法、激活、图扩散、画像，使用 JSONL 存储）、可视化面板、项目记忆和 MCP 接入。另支持 DSH 插件接入和可选的 Hindsight 语义增强。
 
 - 主入口：`server.js`（面板服务，端口 `8898`）、`panel.html`（前端）、`lib/engine.mjs`（引擎）
 - 规则文档：`CONTRIBUTING.md`（硬性约束、代码风格、提交规范、发布流程）
