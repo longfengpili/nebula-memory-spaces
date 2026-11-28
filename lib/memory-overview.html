@@ -66,12 +66,14 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #levels button,#level-details button,#source-filter button,#results button{display:flex;align-items:center;gap:7px;text-align:left;overflow-wrap:anywhere;width:100%}
 .number{margin-left:auto;color:var(--quiet);font:12px var(--mono);font-variant-numeric:tabular-nums}
 .dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--tone,var(--cyan))}
-.map{min-width:0;border:1px solid #344c67;border-radius:10px;overflow:hidden;background:var(--panel)}
+.map{position:relative;min-width:0;border:1px solid #344c67;border-radius:10px;overflow:hidden;background:var(--panel)}
 .map-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;padding:10px 13px;gap:8px}
 .tools{display:flex;gap:5px}
 #field{display:block;width:100%;height:clamp(410px,65vh,760px);cursor:grab;touch-action:none;
   background:radial-gradient(ellipse at 56% 39%,#131b37 0%,#0d1428 49%,#080d18 86%)}
 #field:active{cursor:grabbing}
+#profile-heart{position:absolute;top:0;left:0;pointer-events:none;filter:drop-shadow(0 3px 6px #ef476f59)}
+#profile-heart.highlighted{filter:brightness(1.18) drop-shadow(0 2px 6px #f9a8d49c)}
 .map-foot{color:var(--quiet);padding:7px 13px;border-top:1px solid var(--edge);font-size:12px}
 #count{font-family:var(--mono);font-variant-numeric:tabular-nums}
 .muted{color:var(--quiet);font-size:12px}
@@ -247,6 +249,9 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   </div>
   <div id="galaxy-branches" aria-label="星图导航"></div>
   <canvas id="field" tabindex="0" aria-label="立体记忆星图，用方向键选择记忆，按 Enter 查看正文"></canvas>
+  <svg id="profile-heart" viewBox="-1.35 -1.35 2.7 2.7" stroke-width=".024" stroke-linejoin="round" aria-hidden="true" hidden>
+    <defs><path d="M32 56s-22-12.6-22-28a12 12 0 0 1 22-6.4A12 12 0 0 1 54 28c0 15.4-22 28-22 28z"/></defs>
+  </svg>
   <p class="map-foot">拖动调整视角 · 滚轮或双指缩放 · 点击星团进入 · 虚线表示轨道</p>
 </section>
 <aside class="cards" aria-label="召回信息">
@@ -300,6 +305,7 @@ if (location.hash === '#business-memory') {
   requestAnimationFrame(() => byId('search-form').scrollIntoView());
 }
 const field = byId('field');
+const profileHeart = byId('profile-heart');
 const ctx = field.getContext('2d');
 const detailDialog = byId('detail');
 const nodeTip = byId('node-tip');
@@ -445,6 +451,115 @@ function renderOrbit(orbit, project) {
   ctx.setLineDash([]);
 }
 
+function profileHeartRadius() {
+  return Math.max(17, Math.min(27, Math.min(width, height) * .052));
+}
+
+function buildProfileHeartMesh() {
+  const sectors = 40, bands = 12;
+  const vertices = [[0, 0, .70]];
+  const faces = [];
+  const outline = profileHeart.querySelector('defs path');
+  const perimeter = outline.getTotalLength();
+  const boundary = Array.from({length:sectors}, (_, i) => {
+    const { x, y } = outline.getPointAtLength(perimeter * i / sectors);
+    return [(x - 32) / 22, (y - 35) / 23];
+  });
+  for (let band = 1; band < bands; band++) {
+    const latitude = Math.PI * band / bands;
+    const distance = Math.sin(latitude);
+    for (const [x, y] of boundary) vertices.push([x * distance, y * distance, .70 * Math.cos(latitude)]);
+  }
+  const rear = vertices.push([0, 0, -.70]) - 1;
+  const ring = (band, i) => 1 + (band - 1) * sectors + i % sectors;
+  const addFace = (a, b, c) => {
+    const p = vertices[a], q = vertices[b], r = vertices[c];
+    const u = q.map((value, i) => value - p[i]);
+    const v = r.map((value, i) => value - p[i]);
+    const normal = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]];
+    const direction = normal.reduce((sum, value, i) => sum + value * (p[i] + q[i] + r[i]), 0) < 0 ? -1 : 1;
+    const length = Math.hypot(...normal);
+    if (length) faces.push({ vertices:[a, b, c], normal:normal.map(value => value * direction / length) });
+  };
+  for (let i = 0; i < sectors; i++) {
+    addFace(0, ring(1, i), ring(1, i + 1));
+    for (let band = 1; band < bands - 1; band++) {
+      const a = ring(band, i), b = ring(band, i + 1);
+      const c = ring(band + 1, i), d = ring(band + 1, i + 1);
+      addFace(a, c, b);
+      addFace(b, c, d);
+    }
+    addFace(ring(bands - 1, i), rear, ring(bands - 1, i + 1));
+  }
+  return { vertices, faces };
+}
+
+const profileHeartMesh = buildProfileHeartMesh();
+
+const heartFrameCount = 180;
+const heartFrames = new Map();
+const heartShades = Array.from({length:18}, (_, i) => {
+  const face = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  const color = `hsl(339 78% ${25 + i * 4}%)`;
+  face.setAttribute('fill', color);
+  face.setAttribute('stroke', color);
+  profileHeart.append(face);
+  return face;
+});
+const heartBeatStages = [[0, 1], [.15, 1.25], [.30, .95], [.45, 1.15], [.60, 1], [1, 1]];
+let shownHeartFrame = -1;
+
+function heartBeatScale(time) {
+  const phase = (time % 1.1) / 1.1;
+  const next = heartBeatStages.findIndex(([at]) => at > phase);
+  const [from, start] = heartBeatStages[next - 1];
+  const [to, end] = heartBeatStages[next];
+  const blend = (phase - from) / (to - from);
+  return start + (end - start) * blend * blend * (3 - 2 * blend);
+}
+
+function profileHeartFrame(frame) {
+  if (heartFrames.has(frame)) return heartFrames.get(frame);
+  const turn = frame * tau / heartFrameCount;
+  const cos = Math.cos(turn), sin = Math.sin(turn);
+  const cp = Math.cos(-.12), sp = Math.sin(-.12);
+  const rotate = ([x, y, z]) => {
+    const depth = -x * sin + z * cos;
+    return [x * cos + z * sin, y * cp - depth * sp, y * sp + depth * cp];
+  };
+  const points = profileHeartMesh.vertices.map(vertex => {
+    const [x, y, z] = rotate(vertex);
+    const scale = 1 / (1 - z * .18);
+    return `${(x * scale).toFixed(3)} ${(y * scale).toFixed(3)}`;
+  });
+  const paths = Array(heartShades.length).fill('');
+  for (const face of profileHeartMesh.faces) {
+    const [nx, ny, nz] = rotate(face.normal);
+    if (nz <= 0) continue;
+    const diffuse = Math.max(0, -.46 * nx - .52 * ny + .72 * nz);
+    const shine = Math.max(0, -.25 * nx - .28 * ny + .93 * nz) ** 16;
+    const shade = Math.min(paths.length - 1, Math.round((41 * diffuse + 26 * shine) / 4));
+    const [a, b, c] = face.vertices.map(index => points[index]);
+    paths[shade] += `M${a}L${b} ${c}Z`;
+  }
+  heartFrames.set(frame, paths);
+  return paths;
+}
+
+function drawProfileHeart(group, highlighted, time) {
+  const frame = Math.floor(time / 9 * heartFrameCount) % heartFrameCount;
+  if (shownHeartFrame !== frame) {
+    profileHeartFrame(frame).forEach((path, i) => heartShades[i].setAttribute('d', path));
+    shownHeartFrame = frame;
+  }
+  const diameter = profileHeartRadius() * 2.7 * .5;
+  // SVG 按画布坐标定位，心跳和转身共用轨道时钟。
+  profileHeart.style.width = profileHeart.style.height = `${diameter}px`;
+  profileHeart.style.transform = `translate(${field.offsetLeft + group.x - diameter / 2}px, ${field.offsetTop + group.y - diameter / 2}px) scale(${heartBeatScale(time)})`;
+  profileHeart.style.opacity = group.count ? '1' : '.5';
+  profileHeart.classList.toggle('highlighted', highlighted);
+}
+
 function draw(now) {
   frame = 0;
   const reason = pointers.size ? '拖动时暂停轨道'
@@ -487,8 +602,12 @@ function draw(now) {
 
   projectedGroups = [];
   const spatial = groups.map(group => ({ ...group, ...project(group.centre) })).sort((a,b) => a.depth - b.depth);
+  const profile = spatial.find(group => group.kind === 'profile');
+  profileHeart.toggleAttribute('hidden', !profile);
+  const centreProfile = profile && projected.find(node =>
+    NebulaGalaxy.matchesOverviewFilter(node.item, 'profile') && Math.hypot(node.x - profile.x, node.y - profile.y) < 1);
   for (const group of spatial) {
-    const color = { personal:'#ffc379', profile:'#75d9b4', project:'#a5a6ff', unassigned:'#86bdff' }[group.kind] || '#68e9dc';
+    const color = { personal:'#ffc379', profile:'#f472a4', project:'#a5a6ff', unassigned:'#86bdff' }[group.kind] || '#68e9dc';
     if (group.ring || (group.kind === 'system' && group.expanded)) continue;
     const radius = Math.max(11, Math.min(140, group.size * group.unit * group.perspective));
     const halo = ctx.createRadialGradient(group.x, group.y, 0, group.x, group.y, radius);
@@ -497,7 +616,12 @@ function draw(now) {
     halo.addColorStop(1, color + '00');
     ctx.fillStyle = halo; ctx.globalAlpha = .66;
     ctx.beginPath(); ctx.arc(group.x, group.y, radius, 0, tau); ctx.fill();
-    if (!group.count || ['profile', 'system', 'project', 'unassigned'].includes(group.kind)) {
+    if (group.kind === 'profile') {
+      const id = centreProfile?.item.id;
+      drawProfileHeart(group, id !== undefined && (matches.has(id) || selected === id || hovered === id || focused === id), elapsed);
+      continue;
+    }
+    if (!group.count || ['system', 'project', 'unassigned'].includes(group.kind)) {
       ctx.fillStyle = color; ctx.globalAlpha = group.count ? .86 : .42;
       ctx.beginPath(); ctx.arc(group.x, group.y, group.kind === 'system' ? 5.5 : 3.8, 0, tau); ctx.fill();
       ctx.strokeStyle = color; ctx.globalAlpha = .40;
@@ -507,6 +631,7 @@ function draw(now) {
 
   const base = visible.length > 1000 ? 2 : 3;
   for (const { item, x, y, perspective } of projected) {
+    if (item.id === centreProfile?.item.id) continue;
     const active = selected === item.id || focused === item.id || hovered === item.id;
     const hit = query && matches.has(item.id);
     const radius = Math.min(9, Math.max(1.7, base * perspective + (active ? 1.9 : 0)));
@@ -527,7 +652,8 @@ function draw(now) {
   for (const group of [...spatial].sort((a,b) => priorities[a.kind] - priorities[b.kind] || b.depth - a.depth)) {
     const widthLimit = group.centerLabel ? Math.min(width * .44, 260) : width < 440 ? 97 : 166;
     const title = fitCaption(group.label, widthLimit);
-    const offset = Math.min(66, Math.max(14, group.size * group.unit * group.perspective));
+    const offset = Math.min(66, Math.max(group.kind === 'profile' ? profileHeartRadius() * 1.25 + 9 : 14,
+      group.size * group.unit * group.perspective));
     const span = ctx.measureText(title).width / 2 + 6;
     const labelX = Math.max(span + 4, Math.min(width - span - 4, group.x));
     const top = group.y - offset - (group.kind === 'system' && group.expanded ? 13 : 3);
@@ -574,7 +700,9 @@ function drawLabels() {
     const name = fitCaption(item.title, 178);
     const size = ctx.measureText(name).width;
     const projectView = view.kind === 'project';
-    const right = x + 12, left = x - size - 12;
+    const distance = (view.kind === 'overview' || view.kind === 'profile') &&
+      NebulaGalaxy.matchesOverviewFilter(item, 'profile') ? profileHeartRadius() * 1.25 + 7 : 12;
+    const right = x + distance, left = x - size - distance;
     const candidates = projectView ? [[right,y], [left,y], [right,y-18], [right,y+18], [left,y-18], [left,y+18]]
       : [[right + size + 6 > width ? left : right,y]];
     const position = candidates.find(([anchor, top]) => {
@@ -823,10 +951,12 @@ function hideTip() {
 
 function nearestPoint(event) {
   const box = field.getBoundingClientRect();
-  let nearest = null, limit = 15;
+  let nearest = null, limit = Infinity;
   for (const node of projected) {
     const distance = Math.hypot(node.x - event.clientX + box.left, node.y - event.clientY + box.top);
-    if (distance < limit) { nearest = node.item; limit = distance; }
+    const radius = (view.kind === 'overview' || view.kind === 'profile') &&
+      NebulaGalaxy.matchesOverviewFilter(node.item, 'profile') ? profileHeartRadius() * 1.25 + 2 : 15;
+    if (distance < radius && distance < limit) { nearest = node.item; limit = distance; }
   }
   return nearest;
 }
@@ -958,7 +1088,8 @@ field.addEventListener('pointerup', event => {
     const label = projectedGroups.slice().reverse().find(point =>
       point.span && Math.abs(x - point.labelX) < point.span && Math.abs(y - point.labelY) < 13);
     const node = nearestPoint(event);
-    const cluster = projectedGroups.slice().reverse().find(point => Math.hypot(x - point.x, y - point.y) < 16);
+    const cluster = projectedGroups.slice().reverse().find(point =>
+      Math.hypot(x - point.x, y - point.y) < (point.group.kind === 'profile' ? profileHeartRadius() * 1.25 + 2 : 16));
     if (label) openCluster(label.group);
     else if (node) openItem(node);
     else if (cluster) openCluster(cluster.group);
