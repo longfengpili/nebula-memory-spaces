@@ -70,7 +70,6 @@
   "hooks": {
     "before:init": [
       "node --check server.js",
-      "node scripts/check-commit-prefix.mjs",
       "node scripts/check-encoding.mjs --all --strict",
       "node scripts/check-readme-version.mjs --strict"
     ]

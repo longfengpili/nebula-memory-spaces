@@ -47,9 +47,8 @@ npm run check:encoding:all      # BOM + 仓库内行尾（严格）
 
 ## 提交与发布
 
-- 提交信息遵循 **Conventional Commits**，前缀决定 CHANGELOG 归类与版本号。
-- **SemVer 纪律**：README / 注释 / CI 配置 / 内部重构**不升版本**；加开关和配置项属于 Patch（用 `fix:`）。
-- 发布用 `release-it`：`npm run release:minor` 等。它会自动跑语法检查、提交前缀检查、编码检查。
+- **SemVer 纪律**：README / 注释 / CI 配置 / 内部重构**不升版本**；加开关和配置项属于 Patch。
+- 发布用 `release-it`：`npm run release:minor` 等。发版前会检查语法、编码和 README 版本信息。
 - 推送前请逐项过一遍 `CONTRIBUTING.md` 的「推送前先自检」。**发现问题先停下修好，不要先推。**
 
 ## 验证习惯（这条很重要）
