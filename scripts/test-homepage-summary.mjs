@@ -4,27 +4,47 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { homepageSummary } from '../lib/homepage-summary.mjs'
+import { SearchHistory } from '../lib/search-history.mjs'
 
-test('首页从已核验的绑定汇总，并只关联最新任务自己的知识使用记录', () => {
+test('首页从已核验的绑定汇总，并按在途优先且只关联选中任务的知识使用记录', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-homepage-test-'))
-  const writeTask = (directory, task, status, date, index) => {
+  const writeTask = (directory, task, status, date, index, timeline) => {
     const run = path.join(root, directory, '.data-agent', 'analysis-runs', task)
     fs.mkdirSync(path.join(run, 'artifacts', 'orchestrator'), {recursive:true})
     const file = path.join(run, 'state.json')
     fs.writeFileSync(file, JSON.stringify({task_id:task, status}))
     fs.utimesSync(file, date, date)
-    if (index) fs.writeFileSync(path.join(run, 'artifacts', 'orchestrator', 'knowledge-usage.md'), index)
+    if (timeline) {
+      const contract = path.join(run, 'task-contract.md')
+      fs.writeFileSync(contract, '# 任务契约')
+      fs.utimesSync(contract, timeline.start, timeline.start)
+      const events = [
+        {task_id:task, action:'run_finish', timestamp:timeline.end.toISOString()},
+        {task_id:'other', action:'run_finish', timestamp:date.toISOString()},
+        {task_id:task, action:'delivery_received', timestamp:date.toISOString()}
+      ]
+      fs.writeFileSync(path.join(run, 'agent-events.jsonl'), events.map(event => JSON.stringify(event)).join('\n'))
+    }
+    if (index) {
+      const usage = path.join(run, 'artifacts', 'orchestrator', 'knowledge-usage.md')
+      fs.writeFileSync(usage, index)
+      fs.utimesSync(usage, date, date)
+    }
   }
   const index = [
     '## 已发布知识的使用', '| 路径 | 问题 | 阶段 | 用途 | 证据 | 最终处置 | 原始证据 |',
     '| --- | --- | --- | --- | --- | --- | --- |',
-    '| 私有路径 | A | 分析 | B | C | 采用 | D |',
-    '| 私有路径\\|附注 | A | 分析 | B | C | **部分采用** | D |',
+    '| [业务口径.md](native/673b5184-44aa-47ec-87e2-d47535d098ff) | A | 分析 | B | C | 采用 | D |',
+    '| 私有路径/分析方法.md\\|附注 | A | 分析 | B | C | **部分采用** | D |',
     '| E | A | 分析 | B | C | 待核实 | D |',
     '## 版本变化与未决事项', '| E | A | 分析 | B | C | 采用 | D |'
   ].join('\n')
   writeTask('first', 'old', 'completed', new Date('2026-01-01'), index)
   writeTask('second', 'recent', 'running', new Date('2026-01-02'))
+  const start = new Date('2026-01-03T09:00:00Z')
+  const end = new Date('2026-01-03T10:15:00Z')
+  writeTask('first', 'newer-closed', 'completed', new Date('2026-01-04'), index, {start, end})
+  writeTask('first', 'recent', 'reviewed', new Date('2026-01-01T12:00:00Z'), index)
   writeTask('revoked', 'foreign', 'completed', new Date('2026-01-03'), index)
   const bindings = ['first', 'second', 'revoked'].map(context_id => ({
     owner:'data-agent', project_id:'P1', context_id, work_directory:path.join(root, context_id)
@@ -42,23 +62,69 @@ test('首页从已核验的绑定汇总，并只关联最新任务自己的知�
       if (binding.context_id === 'revoked') throw Error('已撤回')
     },
     management:{projects:() => ({items:[
-      {project_id:'P1', project_type:'product'}, {project_id:'P2', project_type:'product'},
-      {project_id:'P3', project_type:'scene'}
+      {project_id:'P1', name:'测试项目', project_type:'product'}, {project_id:'P2', name:'未链接产品', project_type:'product'},
+      {project_id:'P3', name:'未链接场景', project_type:'scene'}
     ]})},
     native:{load:() => state},
-    searchHistory:{latest:() => ({query:'查询', client:'data-agent', total:2})}
+    searchHistory:{
+      recent:() => ({total:1, items:[{query:'查询', client:'data-agent', total:2}]}),
+      rows:() => [
+        {operation:'search', client:'data-agent', at:'2026-01-03T09:10:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {operation:'search', client:'data-agent', at:'2026-01-03T09:12:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'second'}},
+        {operation:'search', client:'data-agent', at:'2026-01-03T10:16:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {operation:'search', client:'web', at:'2026-01-03T09:15:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}}
+      ]
+    }
   }
   const first = homepageSummary(service)
   assert.deepEqual(first.connections, {workspaces:1, products:2, scenes:1, unclassified:0, boundProjects:1, directories:2})
+  assert.deepEqual(first.projectLinks, [
+    {project:'测试项目', directory:'first'}, {project:'测试项目', directory:'second'},
+    {project:'未链接产品', directory:null}, {project:'未链接场景', directory:null}
+  ])
   assert.equal(first.task.id, 'recent')
   assert.equal(first.task.status, 'running')
   assert.equal(first.task.knowledge, null)
+  assert.deepEqual(first.memoryUsage.slice(0,5).map(row => row.taskId),
+    ['newer-closed', 'newer-closed', 'newer-closed', 'recent', 'recent'])
+  assert.equal(first.memoryUsage[0].memoryId, 'business:' + JSON.stringify(['team','native/673b5184-44aa-47ec-87e2-d47535d098ff']))
+  assert.deepEqual(homepageSummary(service, first.tasks[1].key).memoryUsage, first.memoryUsage)
   assert.equal(first.memory.pending, 1)
   assert.equal(first.memory.latest.title, '核验口径')
-  assert.equal(first.recall.total, 2)
+  assert.equal(first.recalls.items[0].total, 2)
+  assert.deepEqual(first.tasks.map(row => row.id), ['recent', 'recent', 'newer-closed', 'old'])
+  assert.equal(first.tasks.filter(row => row.active).length, 2)
+  assert.notEqual(first.tasks[0].key, first.tasks[1].key)
+  const finished = first.tasks.find(row => row.id === 'newer-closed')
+  assert.equal(finished.directory, 'first')
+  assert.equal(finished.startedAt, start.getTime())
+  assert.equal(finished.finishedAt, end.getTime())
+  assert.equal(finished.recallCount, 1)
+  assert.equal(finished.usageCount, 2)
+  assert.equal(first.tasks.find(row => row.id === 'old').recallCount, null)
   writeTask('second', 'recent', 'completed', new Date('2026-01-02'), index)
-  const second = homepageSummary(service)
+  assert.equal(homepageSummary(service).task.status, 'reviewed')
+  const second = homepageSummary(service, first.task.key)
   assert.equal(second.task.status, 'completed')
-  assert.deepEqual(second.task.knowledge, {adopted:1, partial:1, unresolved:1})
+  assert.deepEqual(second.task.knowledge, {adopted:1, partial:1, unresolved:1, items:[
+    {title:'业务口径.md', disposition:'adopted',
+      memoryId:'business:' + JSON.stringify(['team','native/673b5184-44aa-47ec-87e2-d47535d098ff'])},
+    {title:'分析方法.md|附注', disposition:'partial'},
+    {title:'E', disposition:'unresolved'}
+  ]})
   assert.ok(!JSON.stringify(second).includes('私有路径'))
+})
+
+test('首页检索摘要显示最近五条真实记录，包括零命中并排除试跑', () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-homepage-recall-test-'))
+  const history = new SearchHistory(root)
+  const add = (query, options = {}) => history.record({
+    query, operation:'global-recall', client:'web', scope:{kind:'all'}, options, hits:[]
+  })
+  for (let i = 1; i <= 6; i++) add('查询' + i)
+  add('首页试跑', {homepage_sample:true})
+  const data = history.recent()
+  assert.equal(data.total, 6)
+  assert.deepEqual(data.items.map(row => [row.query, row.total]), [['查询6',0], ['查询5',0], ['查询4',0], ['查询3',0], ['查询2',0]])
+  assert.ok(data.items.every(row => history.get(row.id)?.query === row.query))
 })
