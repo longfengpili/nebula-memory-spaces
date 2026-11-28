@@ -42,9 +42,68 @@ test('历史最多保留最近九十天内的一千条', t => {
     fs.writeFileSync(history.file(key), JSON.stringify({ id:key, query:'记录', scope:{kind:'all'} }))
   }
   fs.writeFileSync(history.file(expired), '{}')
-  const remaining = history.prune(now)
+  const remaining = history.prune(now).map(row => row.id)
   assert.equal(remaining.length, 1000)
   assert.equal(remaining[0], id(now))
   assert.equal(fs.existsSync(history.file(expired)), false)
   assert.equal(fs.existsSync(history.file(id(now - 1000))), false)
+})
+
+test('首页从真实历史提取去重问题，跳过试跑和被截断的记录', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-questions-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const history = new SearchHistory(root)
+  const record = (query, options) => history.record({ query, client:'web',
+    operation:'global-recall', scope:{kind:'all'}, options, hits:[] })
+  assert.deepEqual(history.recallQueries(), [])
+  record('内置试题', { homepage_sample:true })
+  record('长'.repeat(2001))
+  assert.deepEqual(history.recallQueries(), [])
+  record('  真实查询  ')
+  record('真实查询')
+  record('同事提交的口径')
+  assert.deepEqual(history.recallQueries().sort(), ['同事提交的口径', '真实查询'])
+})
+
+test('重复检索更新旧编号和快照，并按最新检索时间排序和保留', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-repeat-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const history = new SearchHistory(root)
+  const now = Date.now()
+  const legacyTime = now - 60 * 24 * 60 * 60 * 1000
+  const entry = { query:'关卡', client:'web', operation:'search',
+    scope:{kind:'directory', workspace_id:'studio', project_id:'P1', context_id:'C1', workspace:'原名称'},
+    options:{mode:'hybrid', top_k:5}, hits:[{title:'旧结果'}], recall:{lexical:[{title:'旧明细'}]} }
+  const legacy = {
+    ...entry, id:legacyTime + '-00000000-0000-0000-0000-000000000000',
+    at:new Date(legacyTime).toISOString()
+  }
+  fs.mkdirSync(history.root)
+  fs.writeFileSync(history.file(legacy.id), JSON.stringify(legacy))
+  const otherId = (now - 1000) + '-00000000-0000-0000-0000-000000000000'
+  fs.writeFileSync(history.file(otherId), JSON.stringify({
+    ...entry, id:otherId, at:new Date(now - 1000).toISOString(), query:'别的查询'
+  }))
+
+  const fresh = history.record({ ...entry, query:'  关卡  ', client:'cli',
+    scope:{...entry.scope, workspace:'新名称'}, options:{top_k:5, mode:'hybrid'},
+    hits:[{title:'新结果'}], recall:{graph:[{title:'新明细'}]} })
+  assert.equal(fresh.id, legacy.id)
+  assert.ok(Date.parse(fresh.at) > Date.parse(legacy.at))
+  const reopened = new SearchHistory(root)
+  assert.deepEqual(reopened.list().items.map(item => item.id), [legacy.id, otherId])
+  assert.equal(reopened.list({from:new Date(now).toISOString()}).total, 1)
+  assert.equal(reopened.get(legacy.id).hits[0].title, '新结果')
+  assert.equal(reopened.get(legacy.id).recall.graph[0].title, '新明细')
+  assert.deepEqual(reopened.get(legacy.id).recall.lexical, [])
+  assert.equal(reopened.get(legacy.id).scope.workspace, '新名称')
+  assert.equal(reopened.get(legacy.id).client, 'cli')
+  assert.ok(reopened.prune(now + 40 * 24 * 60 * 60 * 1000).some(row => row.id === legacy.id))
+
+  const project = reopened.record({...entry, scope:{kind:'project', workspace_id:'studio', project_id:'P1'}})
+  const version = reopened.record({...entry, options:{...entry.options, version:'1.2'}})
+  const directory = reopened.record({...entry, scope:{...entry.scope, context_id:'C2'}})
+  assert.equal(new Set([legacy.id, project.id, version.id, directory.id]).size, 4)
+  assert.equal(reopened.record({...entry, options:{top_k:5, version:'1.2', mode:'hybrid'}}).id, version.id)
+  assert.equal(reopened.list().total, 5)
 })

@@ -885,6 +885,10 @@ function applyHops(seeds) {
 
 /* ---------------- 召回事件 ---------------- */
 function onRecall(m, replay) {
+  if (!m.global) {
+    S.recall = m;
+    if (replay && S.anim?.global) return;
+  }
   S.pendingAt = 0;
   const seeds = (m.seeds || []).map(s => s.id);
   // 真实数据链：服务端已按 score 降序排好、并保留 source/arm/layer/kind 等字段。
@@ -892,8 +896,7 @@ function onRecall(m, replay) {
   const results = (m.results || []).slice(0, CARD_COUNT);
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
-  S.recall = m;
-  S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms, fresh: m.fresh === true, nAct: (m.activated || []).length, meta: m.meta || null };
+  S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms, fresh: m.fresh === true, meta: m.meta || null, global: m.global };
   applyHops(seeds);
   // 答案：取分数最高的那条的真实文本
   const top = results[0];
@@ -915,6 +918,7 @@ const ARM_META = {
 function armMeta(r) {
   if (!r) return { label: '', col: 'amber' };
   if (r.source === 'hindsight') return ARM_META.hindsight;
+  if (r.arm === 'time') return { label: '时效', col: 'violet' };
   return ARM_META[r.arm] || ARM_META.activation;
 }
 function cardColor(r) { return C[armMeta(r).col] || C.amber; }
@@ -1184,10 +1188,11 @@ function pipeline(t) {
   const yc = RET.cy;                      // 内容基线固定，面板上边界单独上抬
   panel(x, y, w, h, C.violet, .20);
   borderPulse(x, y, w, h, C.violet, active('pipeline', 3.2), 2.2, 'wave');
-  zoneTitle(x + 16, yc + 22, '②', '检索层', 'RETRIEVAL · 本地四臂 + Hindsight', C.violet, 1);
+  const all = a?.global;
+  zoneTitle(x + 16, yc + 22, '②', '检索层', all ? 'RETRIEVAL · 全部记忆' : 'RETRIEVAL · 本地四臂 + Hindsight', C.violet, 1);
   // 四段改为本地引擎四臂召回的真实命中数（来自 S.anim.meta.arms），不再是 EMBED/HNSW/BM25/RRF 示意管线
   const mh = a && a.meta ? (a.meta.hindsightCount || 0) : 0;
-  txt(mh ? `本地四臂 + HIND ${mh} · 真实` : '本地四臂命中 · 真实数据', x + w - 306, yc + 22, MONO(400, 9.5), hexA(C.dim, .8), 'right');
+  if (!all) txt(mh ? `本地四臂 + HIND ${mh} · 真实` : '本地四臂命中 · 真实数据', x + w - 306, yc + 22, MONO(400, 9.5), hexA(C.dim, .8), 'right');
 
   // 试一次召回（标题行右端；小的 query 芯片在 drawBoardLinks 里画）
   S.qbtn = { x: x + w - 202, y: yc + 8, w: 90, h: 24 };
@@ -1210,15 +1215,15 @@ function pipeline(t) {
   // 四段 = 本地引擎四臂召回的真实命中数（无召回时显示 —）
   const scols = [C.cyan, C.violet, C.lime, C.amber];
   const FS = clamp(H / 900, .85, 1.25);   // 字号随窗口比例放大
-  const arms = (a && a.meta && a.meta.arms) || null;
+  const arms = all?.arms || a?.meta?.arms;
   const hind = a && a.meta ? (a.meta.hindsightCount || 0) : 0;
   // 第四槽位：本地有画像命中就显示画像，否则显示 Hindsight 命中（当前记忆多在 Hindsight 层）
-  const slot4 = (arms && arms.profile > 0)
+  const slot4 = (all || arms?.profile > 0)
     ? ['PROFILE', arms.profile + ' 命中']
     : ['HIND', a ? (hind + ' 命中') : '— 叠加'];
   const stages = [
     ['LEX', arms ? arms.lexical + ' 命中' : '— 命中'],
-    ['ACT', arms ? arms.activation + ' 命中' : '— 激活'],
+    [all ? 'TIME' : 'ACT', arms ? (all ? arms.time : arms.activation) + ' 命中' : '— 激活'],
     ['GRAPH', arms ? arms.graph + ' 命中' : '— 联想'],
     slot4,
   ];
@@ -1254,12 +1259,12 @@ function pipeline(t) {
   // RRF 分数（1/(60+rank)，0.016~0.033）可读性差，这里只表达「融合动作」和「结果数量」。
   {
     const ry = sy + ch + 8;                    // 卡片下方 8px
-    const totalHits = arms ? (arms.lexical + arms.activation + arms.graph + arms.profile + hind) : 0;
+    const totalHits = all ? all.total : arms ? (arms.lexical + arms.activation + arms.graph + arms.profile + hind) : 0;
     const nCand = a && a.meta ? a.meta.n_candidates : null;
     const nPick = a && a.meta ? (a.meta.n_candidates - (a.meta.dropped || 0)) : null;
 
     // 左侧标签
-    const rrfLabel = 'RRF 融合';
+    const rrfLabel = all ? '总览检索' : 'RRF 融合';
     const labW = measure(rrfLabel, F(700, 11)) + 20;
     rr(x + 16, ry, labW, 20, 5);
     ctx.fillStyle = hexA(C.violet, .14); ctx.fill();
@@ -1288,7 +1293,7 @@ function pipeline(t) {
     if (totalHits > 0) parts.push(`命中 ${totalHits}`);
     if (nCand != null) parts.push(`候选 ${nCand}`);
     if (nPick != null) parts.push(`入选 ${nPick}`);
-    const resultTxt = a
+    const resultTxt = all ? `返回 ${all.total} 条 · 展示 ${a.results.length} 条` : a
       ? ('本次召回 · ' + (parts.length ? parts.join(' · ') : '融合中'))
       : '点右侧「试一次召回」查看本次召回结果';
     txt(fitText(resultTxt, w - (ax1 - x) - 32, MONO(400, 10)),
@@ -1296,7 +1301,7 @@ function pipeline(t) {
         hexA(totalHits > 0 ? C.cyan : C.dim, .95));
 
     // 右侧公式（窄屏隐藏）
-    if (w > 620) {
+    if (!all && w > 620) {
       txt('1/(k+rank) k=60', x + w - 16, ry + 14, MONO(400, 9), hexA(C.dim, .55), 'right');
     }
   }
@@ -1322,7 +1327,8 @@ function pipeline(t) {
   txt(fitText(capQ, w - 220, MONO(400, 10)), x + 16, y + h - 10, MONO(400, 10), hexA(C.dim, .95));
   // 底部标注真实召回口径：候选数 / 丢弃数（来自本地引擎 stats），不写死假参数
   const m2 = a && a.meta ? a.meta : null;
-  const foot = m2 ? `候选${m2.n_candidates} · 丢弃${m2.dropped}` : '本地四臂 + Hindsight 叠加';
+  const foot = all ? (all.unavailable ? `部分来源暂不可用（${all.unavailable}）` : '全部记忆')
+    : m2 ? `候选${m2.n_candidates} · 丢弃${m2.dropped}` : '本地四臂 + Hindsight 叠加';
   txt(foot, x + w - 16, y + h - 10, MONO(400, 10), hexA(C.dim, .95), 'right');
   return y + h;
 }
@@ -1402,7 +1408,7 @@ function cards(t) {
     ctx.strokeStyle = hexA(col, .4); ctx.stroke();
     txt(label, x + 46, topY, fTag, hexA(col, .95));
     txt(fitText(sub, w - 24 - 46 - tagW - 52, MONO(400, 11)), x + 46 + tagW + 6, topY, MONO(400, 11), hexA(C.dim, .95));
-    txt(dispScore(r).toFixed(2), x + w - 24, topY, MONO(600, 12), hexA(col, .95), 'right');
+    if (!a.global) txt(dispScore(r).toFixed(2), x + w - 24, topY, MONO(600, 12), hexA(col, .95), 'right');
 
     // 第二行：真实文本（按臂着色的细分数条）
     // 卡片变高（chh≥92）时用两行正文 + 一行「为什么命中」，把多出来的高度用掉，
@@ -1418,10 +1424,12 @@ function cards(t) {
     const lineH = 15;
     const lastY = cy + chh - 6;
     lines.forEach((ln, k) => txt(ln, x + 24, lastY - (lines.length - 1 - k) * lineH, f1, hexA('#e6f0f7', .95)));
-    const bx = x + 24, bw = w - 24 - 32;
-    const by = cy + chh - 3;
-    rr(bx, by, bw, 2, 1); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
-    rr(bx, by, bw * clamp(dispScore(r) / 1.2, 0, 1), 2, 1); ctx.fillStyle = hexA(col, .8); ctx.fill();
+    if (!a.global) {
+      const bx = x + 24, bw = w - 24 - 32;
+      const by = cy + chh - 3;
+      rr(bx, by, bw, 2, 1); ctx.fillStyle = 'rgba(255,255,255,.06)'; ctx.fill();
+      rr(bx, by, bw * clamp(dispScore(r) / 1.2, 0, 1), 2, 1); ctx.fillStyle = hexA(col, .8); ctx.fill();
+    }
 
     // 正被轮换点亮的那一片：加一层很弱的底光 + 描边，与球体呼吸同相位；
     // 亮度由 SPOT.level（0.6s 淡入 / 0.6s 淡出，缓动）控制，所以换片是渐变不是跳变。
@@ -1591,12 +1599,13 @@ function context(t) {
   const nEv = res.length;
   // 真实统计：候选数 / 实际用掉 tokens / 因预算丢弃数，全部来自本地引擎 recall 结果
   const meta = a && a.meta ? a.meta : null;
-  txt('拼上下文', x + 16, y + 24, F(700, 13), hexA('#dbe7f3', .95));
-  const statLine = a && !nEv ? '没有可拼装的片段' : meta
+  const all = a?.global;
+  txt(all ? '召回预览' : '拼上下文', x + 16, y + 24, F(700, 13), hexA('#dbe7f3', .95));
+  const statLine = all ? (nEv ? '首条命中' : '没有召回片段') : a && !nEv ? '没有可拼装的片段' : meta
     ? `${nEv} 条入选 · 候选${meta.n_candidates} · ${meta.tokensUsed.toLocaleString()} tokens · 丢弃${meta.dropped}`
     : '等待召回';  txt(statLine, x + 92, y + 24, F(400, 10), hexA(C.dim, .95));
   const onA = nEv ? clamp((el - 2.2) / .5) : 0;
-  txt(onA > .5 ? '已拼装 ●' : '待输入', x + w - 16, y + 24, F(400, 11), hexA(onA > .5 ? C.lime : C.faint, .95), 'right');
+  if (!all) txt(onA > .5 ? '已拼装 ●' : '待输入', x + w - 16, y + 24, F(400, 11), hexA(onA > .5 ? C.lime : C.faint, .95), 'right');
 
   // 片段芯片：数量与右侧召回卡一致（CARD_COUNT），一条横向串联的装配线：
   // 4 张卡一字排开，卡与卡之间用「连线规」的实线 + 彗尾粒子连起来（拼装＝写入侧，
@@ -1616,7 +1625,7 @@ function context(t) {
     rr(cx2, chipY, cw2, chh, 5); ctx.fillStyle = hexA(cc, .10); ctx.fill();
     ctx.strokeStyle = hexA(cc, .28); ctx.lineWidth = 1; ctx.stroke();
     txt(am.label, cx2 + 8, chipY + 15, MONO(400, 9.5), hexA(cc, .95));
-    txt(dispScore(res[i]).toFixed(2), cx2 + cw2 - 8, chipY + 15, MONO(400, 9.5), hexA(C.dim, .9), 'right');
+    if (!all) txt(dispScore(res[i]).toFixed(2), cx2 + cw2 - 8, chipY + 15, MONO(400, 9.5), hexA(C.dim, .9), 'right');
     ctx.restore();
     // 卡 → 下一张卡（或 → OUT）：装配线上的串联段
     if (ap > .5) {
@@ -1638,7 +1647,7 @@ function context(t) {
   ctx.strokeStyle = hexA(C.lime, .22); ctx.lineWidth = 1; ctx.stroke();
   txt('OUT', x + 26, outY + 16, MONO(400, 9), hexA(C.lime, .95));
   const typed = onA > 0 ? S.answer.slice(0, Math.floor(clamp(((S.answerT0 != null ? performance.now() - S.answerT0 : performance.now() - a.t0 - 4800)) / 1600) * S.answer.length)) : '';
-  txt(fitText(typed || (nEv ? '（等待拼装）' : '（空）'), w - 106, F(400, 12)), x + 66, outY + 19, F(400, 12), hexA(typed ? C.amber : C.dim, .95));
+  txt(fitText(typed || (nEv ? (all ? '…' : '（等待拼装）') : '（空）'), w - 106, F(400, 12)), x + 66, outY + 19, F(400, 12), hexA(typed ? C.amber : C.dim, .95));
   return y + h;
 }
 
@@ -2764,10 +2773,10 @@ cv.addEventListener('click', async ev => {
   const r = cv.getBoundingClientRect();
   const px = (ev.clientX - r.left) / r.width * W;
   const py = (ev.clientY - r.top) / r.height * H;
-  // 点「试一次召回」按钮：从历史查询池里随机挑一条真跑
+  // 点「试一次召回」按钮：从记忆总览的检索历史中抽题
   const qb = S.qbtn || { x: 1460, y: 96, w: 116, h: 42 };
   if (px > qb.x && px < qb.x + qb.w && py > qb.y && py < qb.y + qb.h) {
-    runOneRecall({ alertOnError: true, recordHistory: true });
+    runOneRecall({ alertOnError: true, allMemories: true });
   }
   // 点「🧹 压缩库」按钮：POST /compact
   const cb = S.cbtn;
@@ -2785,10 +2794,15 @@ async function runOneRecall(opts) {
   if (performance.now() < (S.recallCoolUntil || 0)) return false;
   S.recalling = true;
   try {
-    let pool = S.queryPool;
-    if (!pool || !pool.length) {
-      const qj = await (await fetch('/queries')).json();
-      pool = S.queryPool = (qj.queries || []).filter(Boolean);
+    const all = opts?.allMemories;
+    let pool = all ? null : S.queryPool;
+    if (!pool?.length) {
+      const route = all ? '/api/project-memory/recall-queries' : '/queries';
+      const response = await fetch(route, { signal:AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error('无法读取召回查询池');
+      const data = await response.json();
+      pool = data.queries;
+      if (!all) S.queryPool = pool;
     }
     if (!pool.length) throw new Error('没有可用的历史查询');
     // 查询长短直接决定种子数量：「我叫什么」这种 4 字查询只有 4 个起点，
@@ -2798,9 +2812,27 @@ async function runOneRecall(opts) {
     const head = ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 2)));
     const q = head[(Math.random() * head.length) | 0];
     S.pendingAt = performance.now();
-    const source = opts?.recordHistory ? 'web' : 'preview';
-    const resp = await fetch('/recall?client_source=' + source + '&q=' + encodeURIComponent(q));
+    const params = new URLSearchParams(all
+      ? { query:q, client_source:'web', homepage_sample:'true' } : { q, client_source:'preview' });
+    const route = all ? '/api/project-memory/global-recall' : '/recall';
+    const resp = await fetch(route + '?' + params, { signal:AbortSignal.timeout(60000) });
     if (!resp.ok) throw new Error(await resp.text());
+    if (all) {
+      const { hits, recall, unavailable } = await resp.json();
+      const kinds = { personal:'个人知识', personal_knowledge:'个人知识',
+        project:'业务知识', company:'业务知识', source:'资料原件' };
+      const profiles = new Set(catalogGraph?.items.filter(item => item.kind === 'profile').map(item => item.id));
+      const signals = Object.keys(recall).map(arm => [arm, new Set(recall[arm].map(hit => hit.id))]);
+      const results = hits.map(hit => ({
+        id:hit.id, text:hit.title, why:hit.reason,
+        kind:kinds[hit.level] || (profiles.has(hit.id) ? '个人画像' : '普通记忆'),
+        arm:hit.arm || signals.find(([, ids]) => ids.has(hit.id))?.[0] || 'lexical'
+      }));
+      for (const zone of ['pipeline', 'dynamics', 'cards', 'ctx', 'retrieve']) poke(zone, 1);
+      onRecall({ query:q, seeds:results, results, fresh:true, latency_ms:performance.now() - S.pendingAt,
+        global:{ arms:Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])),
+          total:hits.length, unavailable:unavailable.length } }, false);
+    }
     return true;
   } catch (err) {
     S.pendingAt = 0;

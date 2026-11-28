@@ -25,7 +25,7 @@ import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { handleProjectMemory } from './lib/project-memory-http.mjs'
-import { SearchHistory, searchArms } from './lib/search-history.mjs'
+import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
 import { webMemoryDirectory } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
@@ -138,14 +138,6 @@ const CORS = {
   'access-control-allow-headers': 'content-type,accept,authorization',
   'cache-control': 'no-store',
 }
-
-const FALLBACK_QUERIES = [
-  '最近在做什么',
-  '这个项目有哪些坑',
-  '我叫什么',
-  '我的偏好是什么',
-  '今天有哪些进展',
-]
 
 export function loadConfig(overrides = {}) {
   const home = webMemoryDirectory(overrides.dataDir)
@@ -875,7 +867,7 @@ export class MemoryNebulaServer {
     if (pathname === '/events') { this.serveEvents(res); return }
     if (pathname === '/recall') { await this.handleRecall(url, res); return }
     if (pathname === '/queries') {
-      const queries = this.recentQueries.length ? this.recentQueries : FALLBACK_QUERIES
+      const queries = this.recentQueries.length ? this.recentQueries : fallbackRecallQueries
       sendJson(res, 200, { queries, history: this.recentQueries.length })
       return
     }
