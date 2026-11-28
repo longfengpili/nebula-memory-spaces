@@ -1197,6 +1197,7 @@ async function openHomeUsage(item) {
 }
 
 function homeUsageTable(items) {
+  const tasks = new Map((homepage.tasks ?? []).map(task => [task.key, task]));
   const table = homeText('table', '', 'home-usage-table');
   table.setAttribute('aria-label', '记忆使用记录');
   const headers = table.createTHead().insertRow();
@@ -1208,14 +1209,18 @@ function homeUsageTable(items) {
   const body = table.createTBody();
   for (const item of items) {
     const row = body.insertRow();
+    const task = tasks.get(item.taskKey);
+    const tip = task ? taskHoverText(task) : '';
+    if (tip) row.title = tip;
     for (const value of [item.project, item.taskId]) {
       const cell = row.insertCell();
-      cell.title = cell.textContent = value;
+      cell.textContent = value;
+      if (!tip) cell.title = value;
     }
     const title = catalogGraph?.items.find(memory => memory.id === item.memoryId)?.title ?? item.title;
     const link = homeText('button', title, 'home-usage-link');
     link.type = 'button';
-    link.title = title;
+    link.title = tip || title;
     link.addEventListener('click', () => openHomeUsage(item));
     row.insertCell().append(link);
     row.insertCell().textContent = knowledgeDispositions[item.disposition];
@@ -1229,7 +1234,8 @@ function chooseHomeTask(key) {
   refreshHomepage();
 }
 
-function taskHoverText(item, title) {
+function taskHoverText(item) {
+  const title = item.project + ' · ' + item.id;
   if (item.active) return title + ' · ' + summaryTime(item.at);
   let duration = '—';
   if (item.startedAt != null && item.finishedAt >= item.startedAt) {
@@ -1292,7 +1298,7 @@ function renderHomeList(target, kind, full = false) {
       const row = homeRow('button', item.project + ' · ' + item.id, taskStatuses.get(item.status) ?? item.status);
       row.type = 'button';
       row.dataset.taskKey = item.key;
-      row.title = taskHoverText(item, row.title);
+      row.title = taskHoverText(item);
       row.setAttribute('aria-pressed', String(task?.key === item.key));
       row.addEventListener('click', () => chooseHomeTask(item.key));
       target.append(row);

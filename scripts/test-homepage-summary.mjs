@@ -106,6 +106,10 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   assert.equal(homepageSummary(service).task.status, 'reviewed')
   const second = homepageSummary(service, first.task.key)
   assert.equal(second.task.status, 'completed')
+  const repeatedTaskUsage = second.memoryUsage.filter(row => row.taskId === 'recent')
+  assert.deepEqual(new Set(repeatedTaskUsage.map(row => row.taskKey)), new Set(
+    second.tasks.filter(row => row.id === 'recent').map(row => row.key)
+  ))
   assert.deepEqual(second.task.knowledge, {adopted:1, partial:1, unresolved:1, items:[
     {title:'业务口径.md', disposition:'adopted',
       memoryId:'business:' + JSON.stringify(['team','native/673b5184-44aa-47ec-87e2-d47535d098ff'])},
