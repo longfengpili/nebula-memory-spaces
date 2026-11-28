@@ -901,6 +901,7 @@ let latestRecallKey = '';
 let latestRecall = null;
 let readingLatestRecall = false;
 let historyRequest = null;
+const recallSnapshotKey = ({ id, at, sequence }) => JSON.stringify([id, at, sequence]);
 async function refreshLatestRecall() {
   if (readingLatestRecall) return;
   readingLatestRecall = true;
@@ -910,10 +911,11 @@ async function refreshLatestRecall() {
     const { recall } = await response.json();
     latestRecall = recall;
     if (!recall?.hits?.length) return;
-    const key = JSON.stringify([recall.id, recall.at, recall.sequence]);
+    const key = recallSnapshotKey(recall);
     if (key === latestRecallKey) return;
     latestRecallKey = key;
     if (!historyRequest && !S.anim?.historyId) showRecallSnapshot(recall, false);
+    else if (S.anim?.historyId) updateRecallStatus();
   } catch {
     // 短暂断线时保留当前画面，下一次轮询继续同步。
   } finally {
@@ -955,7 +957,8 @@ function returnToLatestRecall() {
   renderHomeRecalls();
 }
 
-function showRecallSnapshot({ query, at, hits = [], recall, total = hits.length, unavailable }, sample, latency, historyId) {
+function showRecallSnapshot(snapshot, sample, latency, historyId) {
+  const { query, at, hits = [], recall, total = hits.length, unavailable } = snapshot;
   const kinds = { personal:'个人知识', personal_knowledge:'个人知识',
     project:'业务知识', company:'业务知识', source:'资料原件' };
   const profiles = new Set(catalogGraph?.items.filter(item => item.kind === 'profile').map(item => item.id));
@@ -967,7 +970,7 @@ function showRecallSnapshot({ query, at, hits = [], recall, total = hits.length,
     arm:hit.arm || signals.find(([, ids]) => ids.has(hit.id))?.[0] || 'unknown'
   }));
   if (sample) for (const zone of ['pipeline', 'dynamics', 'cards', 'ctx', 'retrieve']) poke(zone, 1);
-  onRecall({ query, at, sample, historyId, seeds:results, results, latency_ms:latency,
+  onRecall({ query, at, sample, historyId, snapshotKey:recallSnapshotKey(snapshot), seeds:results, results, latency_ms:latency,
     global:{ arms:recall ? Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])) : null,
       total, unavailable:unavailable?.length ?? 0 } }, !sample);
 }
@@ -980,8 +983,8 @@ function onRecall(m, replay) {
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
   S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms, at:m.at, sample:m.sample,
-    historyId:m.historyId, global: m.global };
-  document.getElementById('homepage-recall-status').textContent = recallCaption(S.anim);
+    historyId:m.historyId, snapshotKey:m.snapshotKey, global: m.global };
+  updateRecallStatus();
   applyHops(seeds);
   // 答案：取分数最高的那条的真实文本
   const top = results[0];
@@ -1061,14 +1064,17 @@ const taskStatuses = new Map([['planned','已规划'], ['running','分析中'], 
   ['completed','已交付'], ['partial','部分交付'], ['failed','失败'], ['blocked','受阻']]);
 const recallClients = new Map([['web','星云网页'], ['data-agent','data-agent'], ['mcp','MCP'], ['cli','CLI'], ['api','本地 API']]);
 function summaryTime(value) {
-  const time = new Date(value);
-  return value && Number.isFinite(time.getTime()) ? time.toLocaleString('zh-CN',
-    {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
+  return value ? formatNebulaTime(value) || '—' : '—';
 }
 
 function recallCaption(recall) {
-  const source = recall.sample ? '试跑' : recall.historyId ? '历史召回' : '最近有命中的召回';
+  const isLatest = !recall.historyId || recall.snapshotKey === latestRecallKey;
+  const source = recall.sample ? '试跑' : isLatest ? '最新命中' : '历史召回';
   return [source, summaryTime(recall.at), '命中 ' + recall.global.total + ' 条', recall.query].join(' · ');
+}
+
+function updateRecallStatus() {
+  document.getElementById('homepage-recall-status').textContent = recallCaption(S.anim);
 }
 
 document.getElementById('open-engine-diagnostics').addEventListener('click', () => {
