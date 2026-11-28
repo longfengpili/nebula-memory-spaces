@@ -73,14 +73,27 @@
 @keyframes ldspin{to{transform:rotate(360deg)}}
 #loading-text{font-family:'Cascadia Mono',Consolas,monospace;font-size:13px;color:#9fd8ef;letter-spacing:.3px}
 #loading-sub{font-size:11px;color:#5c7a90;font-family:'Cascadia Mono',Consolas,monospace}
-#memory-node-detail{width:min(660px,calc(100vw - 48px));max-height:75vh;box-sizing:border-box;
-  background:#101b29;color:#dbe7f3;border:1px solid #42627e;border-radius:12px;padding:18px 20px;
-  font-size:14px}
+#memory-node-detail{--detail-gap:24px;--detail-pad:20px;width:min(90vw,880px);
+  max-width:calc(100vw - 2 * var(--detail-gap));max-height:calc(100dvh - 2 * var(--detail-gap));
+  box-sizing:border-box;overflow:hidden;background:#101b29;color:#dbe7f3;border:1px solid #42627e;
+  border-radius:12px;padding:0;font-size:14px}
+#memory-node-detail[open]{display:flex;flex-direction:column}
 #memory-node-detail::backdrop{background:#05070cbf}
-#memory-node-detail form{float:right;margin:0 0 8px 12px}
-#memory-node-title{margin:0 0 8px;overflow-wrap:anywhere}
-#memory-node-origin{color:#a0b5cb;margin:0 0 16px}
+#memory-node-detail header{display:flex;flex:none;align-items:start;justify-content:space-between;
+  gap:12px;padding:14px var(--detail-pad);border-bottom:1px solid #42627e}
+#memory-node-detail header div{min-width:0;overflow-wrap:anywhere}
+#memory-node-detail form{margin:0;flex:none}
+#memory-node-title{font-size:18px;margin:0}
+#memory-node-origin{color:#a0b5cb;margin:5px 0 0}
+#memory-node-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;
+  padding:14px var(--detail-pad);scrollbar-gutter:stable}
 #memory-node-text{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
+@media(max-width:600px),(max-height:520px){
+  #memory-node-detail{--detail-gap:12px;--detail-pad:12px}
+}
+@media(max-width:600px){
+  #memory-node-detail{width:calc(100vw - 24px)}
+}
 </style>
 </head>
 <body>
@@ -130,10 +143,13 @@
   <div id="loading-text">正在唤醒本地记忆 …</div>
   <div id="loading-sub">重建索引 · 连接 Hindsight</div>
 </div>
-<div id="wrap"><canvas id="c"></canvas></div>
-<dialog id="memory-node-detail" aria-labelledby="memory-node-title">
-  <form method="dialog"><button class="tb-btn">关闭原文</button></form>
-  <h2 id="memory-node-title"></h2><p id="memory-node-origin"></p><pre id="memory-node-text"></pre>
+<div id="wrap"><canvas id="c" tabindex="-1"></canvas></div>
+<dialog id="memory-node-detail" aria-labelledby="memory-node-title" closedby="any">
+  <header>
+    <div><h2 id="memory-node-title"></h2><p id="memory-node-origin"></p></div>
+    <form method="dialog"><button class="tb-btn" autofocus>关闭</button></form>
+  </header>
+  <div id="memory-node-scroll" tabindex="0" role="region" aria-label="记忆原文"><pre id="memory-node-text"></pre></div>
 </dialog>
 <script src="/api/project-memory/galaxy.js"></script>
 <script>
@@ -531,7 +547,11 @@ async function openMemoryNode(node) {
   origin.textContent = metadata.filter(Boolean).join(' · ');
   const output = document.getElementById('memory-node-text');
   output.textContent = '正在读取原文…';
-  if (!nodeDialog.open) nodeDialog.showModal();
+  if (!nodeDialog.open) {
+    document.getElementById('c').focus({ preventScroll:true });
+    nodeDialog.showModal();
+  }
+  document.getElementById('memory-node-scroll').scrollTop = 0;
   const parameters = new URLSearchParams({ id: node.id });
   try {
     const response = await fetch('/api/project-memory/catalog-source?' + parameters, {

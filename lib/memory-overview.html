@@ -95,21 +95,52 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #recall-detail li{padding:4px 0;overflow-wrap:anywhere}
 #recall-detail button{border:0;border-radius:0;background:none;color:var(--cyan);
   padding:0;text-align:left;text-decoration:underline;text-underline-offset:3px}
-#detail{width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 40px);color:var(--ink);padding:18px;
-  background:#101b29;border-color:#42627e;box-shadow:0 20px 80px #0008}
-#detail::backdrop{background:#05070cbf}
-.detail-head{display:flex;align-items:start;justify-content:space-between;gap:12px;margin-bottom:8px}
-.detail-head button{flex:none}
-#detail-title{font-size:18px;font-weight:650;overflow-wrap:anywhere;margin:0}
+.memory-dialog,.history-dialog{--dialog-gap:24px;--dialog-pad:20px;
+  max-width:calc(100vw - 2 * var(--dialog-gap));max-height:calc(100dvh - 2 * var(--dialog-gap));
+  padding:0;overflow:hidden;color:var(--ink);background:#101b29;
+  border:1px solid #42627e;border-radius:12px;box-shadow:0 20px 80px #0008}
+.memory-dialog{width:min(90vw,880px)}
+#detail,.history-dialog{width:min(60vw,1400px);max-height:min(82dvh,calc(100dvh - 2 * var(--dialog-gap)))}
+.memory-dialog[open],.history-dialog[open]{display:flex;flex-direction:column}
+.memory-dialog::backdrop,.history-dialog::backdrop{background:#05070cbf}
+body:has(dialog[open]){overflow:hidden}
+.detail-head{flex:none;display:flex;align-items:start;justify-content:space-between;
+  gap:12px;padding:14px var(--dialog-pad);border-bottom:1px solid var(--edge)}
+.detail-head h2{font-size:18px;font-weight:650;overflow-wrap:anywhere}
+.detail-head form,.detail-head button{flex:none}
+.detail-head form{margin:0}
+.detail-title-group{min-width:0}
+.detail-title-group p{margin-top:5px;overflow-wrap:anywhere}
+.dialog-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;
+  padding:14px var(--dialog-pad);scrollbar-gutter:stable}
+.detail-head #detail-back-history{margin-bottom:6px}
+.memory-dialog h3{font-size:14px;margin:0 0 8px}
+.memory-tabs{display:flex;flex:none;gap:8px;padding:8px var(--dialog-pad);
+  background:#0c1522;border-bottom:1px solid var(--edge)}
+.memory-tabs button{min-width:80px;text-align:center}
+.memory-tabs button[aria-selected="true"]{color:var(--cyan);border-color:#35889c;background:#153345;font-weight:650}
+.memory-section{min-width:0;padding:14px;border:1px solid #2b4358;border-radius:9px;background:#142233}
+.memory-section h3{font-size:15px;margin:0 0 10px}
+#memory-reading .memory-section:not(:empty),#source-files:not(:empty){margin-top:14px}
+#memory-reading .memory-section:empty,#source-files:empty{display:none}
+#memory-reading .memory-section ul,#source-files ul{margin:0;padding-inline-start:20px}
+#memory-relation-status:empty{display:none}
+#memory-relation-status:not(:empty){margin-bottom:12px}
+#memory-relations:not([hidden]){display:grid;gap:12px}
+.memory-suggestions{border-color:#6f583e;background:#201f27}
+.memory-suggestions h3{color:#ffce95}
+#memory-manual summary{cursor:pointer;color:var(--cyan);font-weight:650}
+#memory-manual[open] summary{margin-bottom:8px}
 #node-tip{position:fixed;z-index:5;pointer-events:none;max-width:min(320px,calc(100vw - 24px));
   border:1px solid rgba(56,225,255,.26);border-radius:8px;background:#101b29;color:var(--ink);padding:7px 10px;
   box-shadow:0 8px 20px #0007;overflow-wrap:anywhere}
 #node-tip strong,#node-tip span{display:block}
 #node-tip span{color:var(--quiet);font-size:12px}
-#detail-body,#source-text{overflow-wrap:anywhere;max-height:60vh;overflow:auto;margin-top:10px}
-#detail-body:not(.markdown-document){white-space:pre-wrap}
+#detail-body,#source-text,#detail-files,#source-files{overflow-wrap:anywhere}
+#detail-body:not(.markdown-document),#source-text:not(.markdown-document){white-space:pre-wrap}
 .markdown-document{font-size:14px;line-height:1.7}
 .markdown-document :is(h1,h2,h3,h4,h5,h6){margin:1.05em 0 .35em;line-height:1.35}
+#detail-body>:first-child,#source-text>:first-child{margin-top:0}
 .markdown-document h1{font-size:1.6em}
 .markdown-document h2{font-size:1.32em;color:var(--cyan)}
 .markdown-document :is(h3,h4,h5,h6){font-size:1.08em}
@@ -121,44 +152,72 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 .markdown-document pre{padding:10px;border:1px solid var(--edge);border-radius:6px;overflow:auto}
 .markdown-document pre code{padding:0;white-space:pre}
 .markdown-document blockquote{padding-inline-start:.8em;border-inline-start:3px solid var(--edge);color:var(--quiet)}
-.markdown-document table{border-collapse:collapse}
+.markdown-document table{display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:collapse}
 .markdown-document :is(th,td){border:1px solid var(--edge);padding:.3em .55em;text-align:start}
 .markdown-document th{background:#101e2d}
 .markdown-document hr{border:0;border-top:1px solid var(--edge);margin:1.2em 0}
 .markdown-document img{display:block;max-width:100%;height:auto;margin:.55em 0;border-radius:6px}
 #detail-meta,#detail-ref{overflow-wrap:anywhere}
-#memory-relations:not(:empty){margin-top:14px;border-top:1px solid var(--edge);padding-top:10px}
-#memory-relations h3{font-size:14px;margin:8px 0}
-#memory-relations summary{cursor:pointer;color:var(--cyan);margin-top:9px}
 #memory-relations input,#memory-relations select{min-width:0;max-width:100%}
 #memory-relations input{width:100%;margin:.6em 0}
 .relation-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:.45em 0}
-.relation-row span{color:var(--quiet);font-size:12px}
-.relation-candidate{padding:8px 0;border-bottom:1px solid var(--edge)}
-.relation-candidate p{margin:5px 0}
+.relation-row button,.relation-candidate button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
+.relation-row span{color:var(--quiet);font-size:12px;padding:2px 6px;background:#0e1a28;border-radius:5px}
+.relation-candidate{padding:10px;border:1px solid #54463d;border-radius:7px;background:#1a1c27;overflow-wrap:anywhere}
+.relation-candidate+.relation-candidate{margin-top:8px}
+.relation-candidate p{margin:6px 0;font-size:13px}
+.relation-candidate .relation-row{margin-bottom:0}
+.relation-legacy h4{margin:12px 0 4px}
 #galaxy-branches{display:flex;align-items:center;gap:6px;min-height:32px;overflow-x:auto;padding:0 14px 5px;white-space:nowrap;
   scrollbar-width:thin;scrollbar-color:#385168 transparent}
 #galaxy-branches button[data-expanded="true"]{border-color:var(--cyan);color:var(--cyan)}
 #galaxy-branches span{font-weight:600;color:var(--ink)}
-#history-dialog{width:min(810px,calc(100vw - 28px));max-height:calc(100dvh - 36px);overflow:auto;
-  border:1px solid var(--edge);border-radius:12px;color:var(--ink);background:#101a29;padding:16px}
-#history-dialog::backdrop{background:#05070cbf}
-#history-filters{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;align-items:end;margin:8px 0}
-#history-filters label{display:grid;gap:4px;min-width:0}
-#history-filters label:first-child{grid-column:span 2}
+.history-dialog{height:82dvh}
+.history-tools{display:flex;align-items:center;gap:8px}
+#history-menu{position:relative}
+#history-menu summary{cursor:pointer;color:var(--quiet)}
+#history-menu button{position:absolute;inset:calc(100% + 8px) 0 auto auto;
+  z-index:1;white-space:nowrap;border-color:#9c6957;color:#ffd2bd;background:#29212a}
+#history-status:not(:empty){padding:6px var(--dialog-pad);border-bottom:1px solid var(--edge)}
+#history-layout{display:grid;flex:1;min-height:0;grid-template-columns:minmax(220px,36%) minmax(0,1fr)}
+#history-list-pane,#history-reading{display:flex;flex-direction:column;min-width:0;min-height:0}
+#history-list-pane{border-right:1px solid var(--edge)}
+#history-list-scroll,#history-detail{flex:1}
+#history-filters{display:grid;gap:8px;margin-bottom:12px}
+#history-filters label{gap:3px;min-width:0}
 #history-filters :is(input,select){width:100%;min-width:0}
+#history-filter-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;margin-top:6px}
+#history-filters summary,#history-detail summary{cursor:pointer;color:var(--cyan)}
 .history-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
-@media(max-width:620px){#history-filters{grid-template-columns:repeat(2,minmax(0,1fr))}}
-#history-rows{display:grid;gap:6px;margin-top:10px}
-#history-rows .history-row{display:grid;text-align:left;gap:3px;overflow-wrap:anywhere}
-#history-detail:not(:empty){border-top:1px solid var(--edge);margin-top:12px;padding-top:10px}
-#history-detail :is(h3,h4,p){margin:4px 0;overflow-wrap:anywhere}
+#history-rows{display:grid;gap:6px}
+#history-rows .history-row{display:grid;text-align:left;gap:3px;overflow-wrap:anywhere;padding:8px 10px}
+#history-rows .history-row[aria-current="true"]{border-color:var(--cyan);background:#183249}
+#history-pages{flex:none;margin:0;padding:8px var(--dialog-pad);border-top:1px solid var(--edge)}
+#history-back-list{display:none}
+#history-detail :is(h3,h4,p,li){overflow-wrap:anywhere}
+#history-detail h3{margin:0 0 5px;font-size:18px}
 #history-detail h4{margin-top:12px;color:var(--cyan)}
+#history-detail details{margin:12px 0;border-top:1px solid var(--edge);padding-top:8px}
+#history-detail section+section{margin-top:8px}
 #history-detail li{margin:5px 0}
 #history-detail li span{margin-left:6px}
-.history-key{display:block;color:var(--quiet);overflow-wrap:anywhere;font-size:11px}
-#related{margin-top:8px}
-#related button{display:block;text-align:left;margin-top:6px;width:100%;overflow-wrap:anywhere}
+.history-key{display:block;color:var(--quiet);overflow-wrap:anywhere;font-size:12px}
+@media(max-width:860px){
+  .history-dialog{width:92vw}
+  #history-layout{grid-template-columns:minmax(0,1fr)}
+  #history-list-pane{border:0}
+  #history-dialog[data-view="list"] #history-reading,
+  #history-dialog[data-view="detail"] #history-list-pane{display:none}
+  #history-back-list{display:block;align-self:start;margin:8px var(--dialog-pad) 0}
+}
+@media(max-width:600px),(max-height:520px){
+  .memory-dialog,.history-dialog{--dialog-gap:12px;--dialog-pad:12px}
+}
+@media(max-width:600px){
+  .memory-dialog,.history-dialog{width:calc(100vw - 24px)}
+  #detail{width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
+}
+#related button{display:block;text-align:left;margin-top:6px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 [hidden]{display:none}
 #search-form{flex-wrap:wrap}
 #search-form label{flex:0 1 auto;min-width:0;max-width:100%}
@@ -172,13 +231,13 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #business-memory section + section:not([hidden]){margin-top:10px}
 #business-memory article{border-top:1px solid var(--edge);padding:9px 0;overflow-wrap:anywhere}
 #business-memory article h3{font-size:14px;margin:0 0 4px}
-#business-memory p,#connection-list{margin:6px 0}
+#business-memory p:not(#source-review),#connection-list{margin:6px 0}
 #business-memory .warning{color:#ffce95}
 #business-memory button:disabled{opacity:.55;cursor:default}
-#business-memory dialog{width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 40px);
+#business-memory #confirm-candidate{width:min(680px,calc(100vw - 32px));max-height:calc(100dvh - 40px);
   overflow:auto;background:#101b29;color:var(--ink);border:1px solid #42627e;border-radius:8px;padding:18px}
 #business-memory dialog::backdrop{background:#05070cbf}
-#business-memory dialog pre{white-space:pre-wrap;overflow-wrap:anywhere}
+#confirm-candidate pre{white-space:pre-wrap;overflow-wrap:anywhere}
 #confirm-form h2,#confirmation-context,#confirmation-error{flex:1 0 100%}
 /* 桌面由星图与两侧面板共用剩余高度，窄屏按文档顺序滚动。 */
 @media(min-width:900px) and (min-height:620px){
@@ -271,31 +330,83 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   <!-- BUSINESS_MEMORY -->
 </aside>
 </div>
-<dialog class="card" id="history-dialog" aria-labelledby="history-title">
-  <header class="detail-head"><h2 id="history-title">检索历史</h2><form method="dialog"><button autofocus>关闭</button></form></header>
-  <form id="history-filters">
-    <label>关键词<input type="search" name="query"></label>
-    <label>开始日期<input type="date" name="start"></label>
-    <label>结束日期<input type="date" name="end"></label>
-    <label>来源<select name="client"><option value="">所有来源</option><option value="web">星云网页</option><option>data-agent</option><option value="mcp">MCP</option><option value="cli">CLI</option><option value="api">本地 API</option></select></label>
-    <label>空间<select name="workspace_id"><option value="">所有空间</option></select></label>
-    <label>项目<select name="project_id"><option value="">所有项目</option></select></label>
-    <button type="submit">筛选</button>
-    <button type="button" id="history-clear">清空历史</button>
-  </form>
+<dialog class="history-dialog" id="history-dialog" aria-labelledby="history-title" closedby="any" data-view="list">
+  <header class="detail-head">
+    <h2 id="history-title">检索历史</h2>
+    <div class="history-tools">
+      <details id="history-menu"><summary>更多操作</summary><button type="button" id="history-clear">清空历史</button></details>
+      <form method="dialog"><button autofocus>关闭</button></form>
+    </div>
+  </header>
   <p id="history-status" class="muted" role="status"></p>
-  <div id="history-rows" aria-live="polite"></div>
-  <nav class="history-actions" aria-label="检索历史分页"><button type="button" id="history-previous" disabled>上一页</button>
-    <span id="history-page" class="muted"></span><button type="button" id="history-next" disabled>下一页</button></nav>
-  <div id="history-detail"></div>
+  <div id="history-layout">
+    <div id="history-list-pane">
+      <div class="dialog-scroll" id="history-list-scroll">
+        <form id="history-filters">
+          <label>关键词<input type="search" name="query"></label>
+          <details id="history-advanced">
+            <summary>更多筛选<span id="history-filter-count"></span></summary>
+            <div id="history-filter-fields">
+              <label>开始日期<input type="date" name="start"></label>
+              <label>结束日期<input type="date" name="end"></label>
+              <label>来源<select name="client"><option value="">所有来源</option><option value="web">星云网页</option><option>data-agent</option><option value="mcp">MCP</option><option value="cli">CLI</option><option value="api">本地 API</option></select></label>
+              <label>空间<select name="workspace_id"><option value="">所有空间</option></select></label>
+              <label>项目<select name="project_id"><option value="">所有项目</option></select></label>
+            </div>
+          </details>
+          <button type="submit">筛选</button>
+        </form>
+        <div id="history-rows" aria-live="polite"></div>
+      </div>
+      <nav class="history-actions" id="history-pages" aria-label="检索历史分页">
+        <button type="button" id="history-previous" disabled>上一页</button>
+        <span id="history-page" class="muted"></span><button type="button" id="history-next" disabled>下一页</button>
+      </nav>
+    </div>
+    <div id="history-reading">
+      <button type="button" id="history-back-list">返回列表</button>
+      <div class="dialog-scroll" id="history-detail" tabindex="0" role="region" aria-label="检索详情"></div>
+    </div>
+  </div>
 </dialog>
-<script src="/api/project-memory/search-history.js"></script>
+<script defer src="/api/project-memory/search-history.js"></script>
 </main>
 <div id="node-tip" role="tooltip" hidden><strong id="tip-title"></strong><span id="tip-meta"></span></div>
-<dialog class="card" id="detail" aria-labelledby="detail-title">
-  <div class="detail-head"><h2 id="detail-title"></h2><form method="dialog"><button autofocus>关闭</button></form></div>
-  <p class="muted" id="detail-meta"></p><p class="muted" id="detail-ref"></p>
-  <div id="detail-body" aria-live="polite"></div><div id="detail-files"></div><div id="memory-relations"></div><div id="related"></div>
+<dialog class="memory-dialog" id="detail" aria-labelledby="detail-title" closedby="any">
+  <header class="detail-head">
+    <div class="detail-title-group">
+      <button type="button" id="detail-back-history" hidden>返回检索历史</button>
+      <h2 id="detail-title"></h2><p class="muted" id="detail-meta"></p>
+    </div>
+    <form method="dialog"><button autofocus>关闭</button></form>
+  </header>
+  <div class="memory-tabs" id="memory-tabs" role="tablist" aria-label="记忆详情分区">
+    <button type="button" id="memory-reading-tab" role="tab" aria-selected="true" aria-controls="memory-reading">正文</button>
+    <button type="button" id="memory-links-tab" role="tab" aria-selected="false" aria-controls="memory-links" tabindex="-1">关联</button>
+  </div>
+  <div class="dialog-scroll" id="detail-scroll">
+    <div id="memory-reading" role="tabpanel" aria-labelledby="memory-reading-tab" tabindex="0">
+      <div id="detail-body" aria-live="polite"></div>
+      <section class="memory-section" id="detail-ref"></section>
+      <section class="memory-section" id="detail-files"></section>
+    </div>
+    <div id="memory-links" role="tabpanel" aria-labelledby="memory-links-tab" tabindex="0" hidden>
+      <p class="muted" id="memory-relation-status" role="status"></p>
+      <div id="memory-relations" hidden>
+        <p class="muted" id="memory-map-location" hidden></p>
+        <section class="memory-section" aria-labelledby="memory-confirmed-title">
+          <h3 id="memory-confirmed-title">已建立的关联</h3>
+          <div id="memory-confirmed"></div>
+          <div class="relation-legacy" id="related"></div>
+        </section>
+        <section class="memory-section memory-suggestions" aria-labelledby="memory-suggested-title">
+          <h3 id="memory-suggested-title">建议关联</h3>
+          <div id="memory-suggested"></div>
+        </section>
+        <details class="memory-section" id="memory-manual"><summary>添加关联</summary><div id="memory-manual-fields"></div></details>
+      </div>
+    </div>
+  </div>
 </dialog>
 <script>
 'use strict';
@@ -827,19 +938,18 @@ function relationSelect(value) {
 
 async function renderRelations(item, controller) {
   const target = byId('memory-relations');
+  const feedback = byId('memory-relation-status');
   const live = () => controller === request && !controller.signal.aborted;
   try {
     const data = await api('memory-relations', {id:item.id}, controller.signal);
     if (!live()) return;
-    target.replaceChildren();
 
     const isSource = NebulaGalaxy.matchesOverviewFilter(item, 'source');
+    const location = byId('memory-map-location');
+    location.hidden = !isSource;
     if (isSource) {
       const anchor = byKey.get(sourceAnchors[item.id]);
-      const location = document.createElement('p');
-      location.className = 'muted';
       location.textContent = '星图位置 · ' + (anchor ? anchor.title : '独立资料');
-      target.append(location);
     }
     const save = async (to, type, button, status) => {
       button.disabled = true;
@@ -859,9 +969,8 @@ async function renderRelations(item, controller) {
       }
     };
 
-    const label = document.createElement('h3');
-    label.textContent = '已建立的关联';
-    const confirmed = document.createElement('div');
+    const confirmed = byId('memory-confirmed');
+    confirmed.replaceChildren();
     for (const edge of data.relations) {
       const other = byKey.get(relationTarget(edge, item.id));
       if (!other) continue;
@@ -872,42 +981,37 @@ async function renderRelations(item, controller) {
       row.append(resultButton(other), kind);
       confirmed.append(row);
     }
-    if (confirmed.childElementCount) target.append(label, confirmed);
-
-    if (data.suggestions.length) {
-      const heading = document.createElement('h3');
-      heading.textContent = '建议关联';
-      target.append(heading);
-      for (const suggestion of data.suggestions) {
-        const row = document.createElement('div');
-        row.className = 'relation-candidate';
-        const note = document.createElement('p');
-        note.className = 'muted';
-        note.textContent = suggestion.reason + (suggestion.snippet ? ' · ' + suggestion.snippet : '');
-        const field = document.createElement('div');
-        field.className = 'relation-row';
-        const type = relationSelect(suggestion.type);
-        const button = document.createElement('button');
-        button.textContent = '确认关联';
-        const status = document.createElement('span');
-        status.setAttribute('role', 'status');
-        button.onclick = () => save(suggestion.id, type.value, button, status);
-        const other = byKey.get(suggestion.id);
-        row.append(other ? resultButton(other) : document.createTextNode(suggestion.title), note, field, status);
-        field.append(type, button);
-        target.append(row);
-      }
+    const suggested = byId('memory-suggested');
+    suggested.replaceChildren();
+    for (const suggestion of data.suggestions) {
+      const row = document.createElement('div');
+      row.className = 'relation-candidate';
+      const note = document.createElement('p');
+      note.className = 'muted';
+      note.textContent = suggestion.reason + (suggestion.snippet ? ' · ' + suggestion.snippet : '');
+      const field = document.createElement('div');
+      field.className = 'relation-row';
+      const type = relationSelect(suggestion.type);
+      type.dataset.initial = type.value;
+      const button = document.createElement('button');
+      button.textContent = '确认关联';
+      const status = document.createElement('span');
+      status.setAttribute('role', 'status');
+      button.onclick = () => save(suggestion.id, type.value, button, status);
+      const other = byKey.get(suggestion.id);
+      row.append(other ? resultButton(other) : document.createTextNode(suggestion.title), note, field, status);
+      field.append(type, button);
+      suggested.append(row);
     }
+    if (!suggested.childElementCount) suggested.append(relationEmptyState('暂无建议关联。'));
 
-    const manual = document.createElement('details');
-    const summary = document.createElement('summary');
-    summary.textContent = '添加关联';
     const input = document.createElement('input');
     input.type = 'search';
     input.placeholder = '按记忆标题、空间或项目搜索';
     input.setAttribute('aria-label', '搜索关联目标');
     const result = document.createElement('select');
     result.setAttribute('aria-label', '关联目标');
+    result.dataset.initial = '';
     const type = relationSelect(isSource ? 'source' : 'related');
     const submit = document.createElement('button');
     submit.textContent = '保存关联';
@@ -919,10 +1023,12 @@ async function renderRelations(item, controller) {
     const legacy = byId('related');
     legacy.replaceChildren();
     if (inherited.size) {
-      const heading = document.createElement('p');
-      heading.className = 'muted';
+      const heading = document.createElement('h4');
       heading.textContent = '其他直接关联';
       legacy.append(heading, ...[...inherited].slice(0, 30).map(id => resultButton(byKey.get(id))));
+    }
+    if (!confirmed.childElementCount && !inherited.size) {
+      confirmed.append(relationEmptyState('还没有已建立的关联。'));
     }
     function matchTargets() {
       const query = input.value.trim().toLowerCase();
@@ -939,14 +1045,21 @@ async function renderRelations(item, controller) {
     const fields = document.createElement('div');
     fields.className = 'relation-row';
     fields.append(result, type, submit);
-    manual.append(summary, input, fields, status);
+    byId('memory-manual-fields').replaceChildren(input, fields, status);
     matchTargets();
-    target.append(manual);
+    feedback.textContent = '';
+    target.hidden = false;
   } catch (error) {
-    if (live()) target.textContent = error.message;
+    if (live()) feedback.textContent = '关联暂不可读取：' + error.message;
   }
 }
 
+function relationEmptyState(message) {
+  const empty = document.createElement('p');
+  empty.className = 'muted';
+  empty.textContent = message;
+  return empty;
+}
 function describeItem(item) {
   const level = { chat_summary:'聊天总结', published_wiki:'已发布知识副本',
     registered_source:'旧库资料原件' }[item.source_kind] ?? tones[item.level][0];
@@ -991,6 +1104,38 @@ function showTip(event) {
   nodeTip.style.top = top + 'px';
 }
 
+const memoryTabs = [...byId('memory-tabs').querySelectorAll('[role="tab"]')];
+function selectMemoryTab(active) {
+  for (const tab of memoryTabs) {
+    const selected = tab === active;
+    tab.setAttribute('aria-selected', String(selected));
+    tab.tabIndex = selected ? 0 : -1;
+    byId(tab.getAttribute('aria-controls')).hidden = !selected;
+  }
+  byId('detail-scroll').scrollTop = 0;
+}
+for (const [index, tab] of memoryTabs.entries()) {
+  tab.addEventListener('click', () => selectMemoryTab(tab));
+  tab.addEventListener('keydown', event => {
+    const next = { ArrowLeft:memoryTabs.at(index - 1), ArrowRight:memoryTabs[(index + 1) % memoryTabs.length],
+      Home:memoryTabs[0], End:memoryTabs.at(-1) }[event.key];
+    if (!next) return;
+    event.preventDefault();
+    selectMemoryTab(next);
+    next.focus();
+  });
+}
+
+function canLeaveMemory() {
+  const fields = [...byId('memory-relations').querySelectorAll('select[data-initial]')];
+  return !fields.some(field => field.value !== field.dataset.initial) ||
+    confirm('关联设置尚未保存，确定离开这条记忆？');
+}
+for (const event of ['cancel', 'submit']) {
+  detailDialog.addEventListener(event, action => {
+    if (!canLeaveMemory()) action.preventDefault();
+  });
+}
 detailDialog.addEventListener('close', () => {
   if (!detailDialog.open) request?.abort();
   schedule();
@@ -1002,6 +1147,8 @@ for (const event of ['focus', 'blur', 'input']) searchInput.addEventListener(eve
 });
 
 async function openItem(item) {
+  if (detailDialog.open && !canLeaveMemory()) return;
+  const focusReading = detailDialog.open && byId('memory-links').contains(document.activeElement);
   hideTip();
   selected = item.id;
   focused = item.id;
@@ -1015,17 +1162,28 @@ async function openItem(item) {
   byId('detail-meta').textContent = [describeItem(item), item.confirmed_at, publication, review].filter(Boolean).join(' · ');
   byId('detail-ref').textContent = '';
   byId('detail-body').textContent = '正在读取正文…';
-  byId('related').replaceChildren();
-  byId('memory-relations').replaceChildren();
   byId('detail-files').replaceChildren();
+  byId('memory-relation-status').textContent = '正在读取关联…';
+  byId('memory-relations').hidden = true;
+  byId('memory-manual').open = false;
+  for (const id of ['memory-confirmed', 'memory-suggested', 'memory-manual-fields', 'related']) byId(id).replaceChildren();
+  selectMemoryTab(memoryTabs[0]);
   if (!detailDialog.open) detailDialog.showModal();
+  if (focusReading) memoryTabs[0].focus();
+  renderRelations(item, controller);
   try {
     const data = await api('catalog-source', { id:item.id }, controller.signal);
     if (request !== controller || controller.signal.aborted) return;
     renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title:item.title });
     renderArchiveFiles(byId('detail-files'), data, item.id);
-    byId('detail-ref').textContent = data.confirmation_ref || '';
-    renderRelations(item, controller);
+    if (data.confirmation_ref) {
+      const heading = document.createElement('h3');
+      heading.textContent = '确认依据';
+      const ref = document.createElement('p');
+      ref.className = 'muted';
+      ref.textContent = data.confirmation_ref;
+      byId('detail-ref').append(heading, ref);
+    }
   } catch (error) {
     if (request === controller && !controller.signal.aborted) byId('detail-body').textContent = error.message;
   }

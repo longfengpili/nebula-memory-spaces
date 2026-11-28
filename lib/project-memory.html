@@ -20,7 +20,16 @@
 <button type="button" id="confirm-cancel">取消</button>
 <p id="confirmation-error" class="warning" role="status"></p>
 </form></dialog>
-<dialog id="source"><form method="dialog"><button>关闭原文</button></form><p class="muted" id="source-review"></p><div id="source-text"></div><div id="source-files"></div></dialog>
+<dialog class="memory-dialog" id="source" aria-labelledby="source-title" closedby="any">
+  <header class="detail-head">
+    <div class="detail-title-group"><h2 id="source-title"></h2><p class="muted" id="source-review"></p></div>
+    <form method="dialog"><button autofocus>关闭</button></form>
+  </header>
+  <div class="dialog-scroll" id="source-scroll" tabindex="0" role="region" aria-label="记忆原文">
+    <h3>正文</h3>
+    <div id="source-text"></div><section class="memory-section" id="source-files"></section>
+  </div>
+</dialog>
 
 <script>
 (() => {
@@ -211,11 +220,13 @@ async function openBusinessSource(entry, selected) {
     })
     if (before !== generation) return
     const status = publicationDetails(entry)
+    byId('source-title').textContent = entry.title || '记忆原文'
     byId('source-review').textContent = status
     byId('source-review').hidden = !status
     renderMemoryMarkdown(byId('source-text'), data)
     renderArchiveFiles(byId('source-files'), data)
     byId('source').showModal()
+    byId('source-scroll').scrollTop = 0
   } catch (error) { if (before === generation) report(error.message) }
 }
 function openOverviewSource(item) {
