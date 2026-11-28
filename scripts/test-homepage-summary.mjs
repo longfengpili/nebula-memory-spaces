@@ -14,12 +14,16 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
     const file = path.join(run, 'state.json')
     fs.writeFileSync(file, JSON.stringify({task_id:task, status}))
     fs.utimesSync(file, date, date)
-    if (index) fs.writeFileSync(path.join(run, 'artifacts', 'orchestrator', 'knowledge-usage.md'), index)
+    if (index) {
+      const usage = path.join(run, 'artifacts', 'orchestrator', 'knowledge-usage.md')
+      fs.writeFileSync(usage, index)
+      fs.utimesSync(usage, date, date)
+    }
   }
   const index = [
     '## 已发布知识的使用', '| 路径 | 问题 | 阶段 | 用途 | 证据 | 最终处置 | 原始证据 |',
     '| --- | --- | --- | --- | --- | --- | --- |',
-    '| 私有路径/业务口径.md | A | 分析 | B | C | 采用 | D |',
+    '| [业务口径.md](native/673b5184-44aa-47ec-87e2-d47535d098ff) | A | 分析 | B | C | 采用 | D |',
     '| 私有路径/分析方法.md\\|附注 | A | 分析 | B | C | **部分采用** | D |',
     '| E | A | 分析 | B | C | 待核实 | D |',
     '## 版本变化与未决事项', '| E | A | 分析 | B | C | 采用 | D |'
@@ -60,6 +64,10 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   assert.equal(first.task.id, 'recent')
   assert.equal(first.task.status, 'running')
   assert.equal(first.task.knowledge, null)
+  assert.deepEqual(first.memoryUsage.slice(0,5).map(row => row.taskId),
+    ['newer-closed', 'newer-closed', 'newer-closed', 'recent', 'recent'])
+  assert.equal(first.memoryUsage[0].memoryId, 'business:' + JSON.stringify(['team','native/673b5184-44aa-47ec-87e2-d47535d098ff']))
+  assert.deepEqual(homepageSummary(service, first.tasks[1].key).memoryUsage, first.memoryUsage)
   assert.equal(first.memory.pending, 1)
   assert.equal(first.memory.latest.title, '核验口径')
   assert.equal(first.recalls.items[0].total, 2)
@@ -71,7 +79,8 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   const second = homepageSummary(service, first.task.key)
   assert.equal(second.task.status, 'completed')
   assert.deepEqual(second.task.knowledge, {adopted:1, partial:1, unresolved:1, items:[
-    {title:'业务口径.md', disposition:'adopted'},
+    {title:'业务口径.md', disposition:'adopted',
+      memoryId:'business:' + JSON.stringify(['team','native/673b5184-44aa-47ec-87e2-d47535d098ff'])},
     {title:'分析方法.md|附注', disposition:'partial'},
     {title:'E', disposition:'unresolved'}
   ]})

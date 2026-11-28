@@ -59,6 +59,14 @@
   .home-record-badge[data-kind="source"]{
     min-width:6.4em;box-shadow:inset 0 0 0 1px #71c1f54d;background:#71c1f51a;color:#abd9f7}
   .home-record-badge[data-kind="hit"],.home-record-badge[data-kind="miss"]{min-width:3.6em}
+  .home-usage-table{width:100%;table-layout:fixed;border-collapse:collapse;flex:none;font:inherit}
+  .home-usage-table th,.home-usage-table td{padding:2px 4px;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .home-usage-table th{color:#9fbed2;font-weight:600}
+  .home-usage-table th:last-child,.home-usage-table td:last-child{width:5em;text-align:right}
+  .home-usage-table th:nth-child(3){width:33%}
+  .home-usage-table .home-usage-link{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;
+    white-space:nowrap;color:#afe2f3;padding:0;border:0;border-radius:2px}
+  .home-usage-table .home-usage-link:hover{text-decoration:underline}
   .home-record-note{padding:1px 5px;color:#9fbed2}
   .home-records .home-record-more{align-self:flex-start;color:#6dddf1}
   #home-recall-latest{position:absolute;box-sizing:border-box;transform:translateY(-50%);padding:2px 6px;
@@ -67,11 +75,11 @@
     overflow:hidden;text-overflow:ellipsis;cursor:pointer}
   #home-recall-latest:hover{background:#43233e;border-color:#f472b6;color:#ffe6f5}
   #home-recall-latest:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
-  #home-record-dialog{width:min(650px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
+  #home-record-dialog,#home-usage-unavailable{width:min(650px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
     color:#dbe7f3;background:#101923;border:1px solid #36546a;border-radius:12px;padding:16px}
-  #home-record-dialog::backdrop{background:#05070cbb}
-  #home-record-dialog header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
-  #home-record-dialog h2{margin:0;font-size:17px}
+  #home-record-dialog::backdrop,#home-usage-unavailable::backdrop{background:#05070cbb}
+  #home-record-dialog header,#home-usage-unavailable header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+  #home-record-dialog h2,#home-usage-unavailable h2{margin:0;font-size:17px}
   #home-record-dialog .home-records{position:static;font-size:13px}
   .cfg-wrap{position:relative}
   #ws-panel{position:absolute;top:30px;right:0;width:290px;background:rgba(10,16,25,.98);
@@ -182,12 +190,18 @@
   <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
   <button type="button" id="home-recall-latest" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
-  <div id="home-knowledge-rows" class="home-records" aria-label="选中任务的知识使用"></div>
+  <div id="home-knowledge-rows" class="home-records" aria-label="最近记忆使用"></div>
 </div>
 <dialog id="home-record-dialog" aria-labelledby="home-record-title">
   <header><h2 id="home-record-title"></h2><form method="dialog"><button class="tb-btn" autofocus>关闭</button></form></header>
   <div id="home-record-full" class="home-records"></div>
 </dialog>
+<dialog id="home-usage-unavailable" aria-labelledby="home-usage-title">
+  <header><h2 id="home-usage-title"></h2><form method="dialog"><button class="tb-btn" autofocus>关闭</button></form></header>
+  <p id="home-usage-context"></p>
+  <p>当前记忆目录无法定位这条记录引用的原文。</p>
+</dialog>
+
 <div id="homepage-recall-status" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">暂无有命中的召回</div>
 <script src="/api/project-memory/katex.min.js"></script>
 <script src="/api/project-memory/markdown.js"></script>
@@ -574,6 +588,7 @@ async function refreshCatalogGraph() {
       business:item.level === 'ordinary' ? undefined : item
     })), edges:graph.edges });
     catalogGraph = graph;
+    if (homepage?.memoryUsage?.length) renderHomeRecords();
     catalogRevision = revision;
     VIEW.pick = nbyId.get(picked) || null;
     if (S.anim?.seeds) applyHops(S.anim.seeds);
@@ -1164,6 +1179,50 @@ function homeBadge(text, kind) {
   return badge;
 }
 
+async function openHomeUsage(item) {
+  let entry = item.memoryId && catalogGraph?.items.find(memory => memory.id === item.memoryId);
+  if (!entry && item.memoryId && !catalogGraph) {
+    await refreshCatalogGraph();
+    entry = catalogGraph?.items.find(memory => memory.id === item.memoryId);
+  }
+  if (entry) {
+    await memoryDetail.open(entry);
+    return;
+  }
+  document.getElementById('home-usage-title').textContent = item.title;
+  document.getElementById('home-usage-context').textContent =
+    [item.project, item.taskId, knowledgeDispositions[item.disposition]].join(' · ');
+  const dialog = document.getElementById('home-usage-unavailable');
+  if (!dialog.open) dialog.showModal();
+}
+
+function homeUsageTable(items) {
+  const table = homeText('table', '', 'home-usage-table');
+  table.setAttribute('aria-label', '记忆使用记录');
+  const headers = table.createTHead().insertRow();
+  for (const label of ['项目', '任务编号', '知识条目', '使用状态']) {
+    const header = homeText('th', label);
+    header.scope = 'col';
+    headers.append(header);
+  }
+  const body = table.createTBody();
+  for (const item of items) {
+    const row = body.insertRow();
+    for (const value of [item.project, item.taskId]) {
+      const cell = row.insertCell();
+      cell.title = cell.textContent = value;
+    }
+    const title = catalogGraph?.items.find(memory => memory.id === item.memoryId)?.title ?? item.title;
+    const link = homeText('button', title, 'home-usage-link');
+    link.type = 'button';
+    link.title = title;
+    link.addEventListener('click', () => openHomeUsage(item));
+    row.insertCell().append(link);
+    row.insertCell().textContent = knowledgeDispositions[item.disposition];
+  }
+  return table;
+}
+
 function chooseHomeTask(key) {
   selectedHomeTask = key;
   try { localStorage.setItem(taskPreference, key); } catch { /* 保留本页选择 */ }
@@ -1240,14 +1299,10 @@ function renderHomeList(target, kind, full = false) {
       if (focusRecall === item.id) row.focus({preventScroll:true});
     }
   } else {
-    if (task) homeNote(target, task.project + ' · ' + task.id);
-    rows = task?.knowledge?.items ?? [];
+    rows = homepage.memoryUsage ?? [];
     total = rows.length;
-    if (!rows.length) homeNote(target, task?.knowledgeUnavailable ? '使用记录暂不可读'
-      : task?.knowledge ? '本任务无采用或待核实条目' : '暂无使用记录');
-    for (const item of full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)) {
-      target.append(homeRow('div', item.title, knowledgeDispositions[item.disposition]));
-    }
+    if (!total) homeNote(target, '暂无记忆使用记录');
+    else target.append(homeUsageTable(full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)));
   }
   if (!full && total > HOME_PREVIEW_LIMIT) {
     const more = homeText(kind === 'recall' ? 'a' : 'button', '查看全部（' + total + '）', 'home-record-more');
@@ -1256,7 +1311,7 @@ function renderHomeList(target, kind, full = false) {
       more.type = 'button';
       more.addEventListener('click', () => {
         homeDialogKind = kind;
-        document.getElementById('home-record-title').textContent = kind === 'task' ? '分析与交付' : '知识使用';
+        document.getElementById('home-record-title').textContent = kind === 'task' ? '分析与交付' : '记忆使用';
         renderHomeList(document.getElementById('home-record-full'), kind, true);
         homeRecordDialog.showModal();
       });
@@ -1325,7 +1380,7 @@ function storage() {
       (memory?.latest ? ' · 最近入库 ' + memory.latest.project + ' / ' + memory.latest.title : '')],
     ['分析与交付', 'DELIVERY', C.rose],
     ['记忆召回', 'RECALL', C.pink],
-    ['知识使用', 'KNOWLEDGE', C.lime]
+    ['记忆使用', 'MEMORY USE', C.lime]
   ];
   const y = RAIL.y - 6;
   txt('业务与记忆', x + 14, y + 16, F(800, 19), '#eaf2fb');
