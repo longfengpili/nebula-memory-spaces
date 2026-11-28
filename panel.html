@@ -147,14 +147,11 @@ const CARD_COUNT = 4;
 const RAIL = { x: RAIL_X, y: 86, w: RAIL_W };
 const homeRecordKinds = ['task', 'recall', 'knowledge'];
 let homeCardBoxes = [];
-
 let RET = { x: 0, y: 0, w: 0, h: 0 };
 let NET = { x: 0, y: 0, w: 0, h: 0, cx: 0, cy: 0 };
 let CARDS = { x: 0, y: 0, w: 0, h: 0 };
 let CTX = { x: 0, y: 0, w: 0, h: 0 };
 let CHAIN_BOX = { x: 0, y: 0, w: 0, h: 0 };
-// 顶部状态栏占用的设计空间高度（由 fit() 按窗口缩放比算出，见 fit 里的 HEADER_INSET）
-let HEADER_INSET = 48;
 // 召回卡片行几何由 layout() 决定（行距固定，框高按内容算，不留死空）
 let CARD_GEOM = { chh: 80, gap: 18 };
 
@@ -452,7 +449,7 @@ async function refreshHomepage() {
     if (!response.ok) throw new Error('首页摘要暂不可用');
     const next = await response.json();
     if (request !== homepageRequest) return;
-      if (selectedHomeTask && !next.taskFilter) selectedHomeTask = '';
+    if (selectedHomeTask && !next.taskFilter) selectedHomeTask = '';
     const changed = homepageUnavailable || JSON.stringify(homepage) !== JSON.stringify(next);
     homepage = next;
     homepageUnavailable = false;
@@ -496,8 +493,8 @@ async function refreshCatalogGraph() {
       business:item.level === 'ordinary' ? undefined : item
     })), edges:graph.edges });
     catalogGraph = graph;
-    if (homepage?.memoryUsage?.length) renderHomeRecords();
     catalogRevision = revision;
+    if (homepage?.memoryUsage?.length) renderHomeRecords();
     VIEW.pick = nbyId.get(picked) || null;
     updateRecallGraph();
     SPOT.key = '';
@@ -655,10 +652,10 @@ function connect() {
     if (st.version) S.version = st.version;
     if (st.mode) S.mode = st.mode;
     if (st.bank) S.bank = st.bank;
-    S.personalProfileStore = st.personalProfileStore === true;
     if (st.counts) S.counts = st.counts;
     if (st.layers) S.layers = st.layers;
     if (st.layerStats) S.layerStats = st.layerStats;
+    S.personalProfileStore = st.personalProfileStore === true;
     S.booted = true;   // 首帧数据已就绪，撤掉加载覆盖层
   }).catch(() => {});
   // 自更新：DSH 的 iframe 在 URL 不变时会复用缓存页面，升级插件后重启也看不到新面板。
@@ -754,10 +751,10 @@ function connect() {
       .then((r) => (r.ok ? r.json() : null))
       .then((st) => {
         if (!st) return;
-        S.personalProfileStore = st.personalProfileStore === true;
         if (st.counts) S.counts = st.counts;
         if (st.layers) S.layers = st.layers;
         if (st.layerStats) S.layerStats = st.layerStats;
+        S.personalProfileStore = st.personalProfileStore === true;
         // 只有在「服务端明明活着（/state 能拉到）、SSE 却连了 4 次还卡死」时才整页重载。
         // 服务端本来就挂着的时候绝不重载，否则页面会停在错误页、服务恢复后也不会自己回来。
         if (esStaleTries >= 4) { esStaleTries = 0; try { location.reload(); } catch { } }
@@ -999,6 +996,8 @@ const recallTooltip = document.getElementById('recall-path-tooltip');
 const recallTooltipTitle = recallTooltip.querySelector('strong');
 const recallTooltipRule = recallTooltip.querySelector('.recall-path-rule');
 const recallTooltipHops = recallTooltip.querySelector('.recall-path-hops');
+const diffusionFormula = 'A(v) = ∏ ( w^α · γ^hop )';
+const diffusionFormulaFont = MONO(400, 10);
 
 function hideRecallTooltip() {
   recallTooltip.hidden = true;
@@ -1013,6 +1012,14 @@ function recallResultTip(result, node) {
 }
 
 function recallPointTip(x, y) {
+  const formulaRight = NET.x + NET.w - 18;
+  const formulaBaseline = NET.y + NET.h - 16;
+  if (y >= formulaBaseline - 16 && y <= formulaBaseline + 5 &&
+      x <= formulaRight + 4 && x >= formulaRight - measure(diffusionFormula, diffusionFormulaFont) - 4) {
+    return { title:'图扩散示意', color:C.violet,
+      detail:'A(v) 是节点激活值，∏ 表示连乘。w 是关联权重，α 调节权重影响，γ 是衰减系数，hop 是经过的关联步数。',
+      note:'项目记忆实际按「种子分 × 0.3 的跳数次方」计算关联分，最多扩展两跳。关联分参与召回排序。' };
+  }
   let node, distance = 14;
   if (x >= NET.x && x <= NET.x + NET.w && y >= NET.y + 56 && y <= NET.y + NET.h - 20) {
     for (const item of displayedRecallNodes()) {
@@ -1083,8 +1090,7 @@ function dispScore(r) {
 }
 
 /* ---------------- 绘制 ---------------- */
-// 顶部标题/连接状态/版本/时钟已由 DOM 状态栏(#topbar)承担，
-// canvas 不再重复绘制，避免与状态栏重叠、也把空间留给内容。
+// 导航和引擎状态由画布外的页面组件呈现。
 function header(t) {
   // 顶部状态栏是 DOM 浮层，canvas 的 y=0 就在它下面 —— 这里不再画任何东西，
   // 免得装饰线被状态栏盖住、或者变成一条悬在检索层上方的杂线。
@@ -1127,9 +1133,9 @@ const allTaskRecallsButton = document.getElementById('home-recall-task-all');
 const allHomeUsageButton = document.getElementById('home-knowledge-all');
 let homeDialogKind;
 allHomeTasksButton.addEventListener('click', () => openHomeRecordList('task'));
-clearHomeTask.addEventListener('click', () => chooseHomeTask(''));
-allTaskRecallsButton.addEventListener('click', () => openHomeRecordList('recall'));
 allHomeUsageButton.addEventListener('click', () => openHomeRecordList('knowledge'));
+allTaskRecallsButton.addEventListener('click', () => openHomeRecordList('recall'));
+clearHomeTask.addEventListener('click', () => chooseHomeTask(''));
 
 function openHomeRecordList(kind) {
   homeDialogKind = kind;
@@ -1159,10 +1165,10 @@ function homeRow(tag, title) {
   return row;
 }
 
-function homeTaskRow(tag, project, taskId, status) {
+function homeProjectRow(tag, project, detail, status) {
   const row = homeText(tag, '', 'home-record-line home-task-columns');
   row.append(homeText('span', project, 'home-record-label'),
-    homeText('span', taskId, 'home-record-label'), status);
+    homeText('span', detail, 'home-record-label'), status);
   return row;
 }
 
@@ -1270,10 +1276,12 @@ function appendHomeBoundDirectories(target, limit) {
     target.append(setup);
     return;
   }
-  appendHomeHeading(target, '已绑定项目 · 业务目录', '状态');
+  const heading = homeProjectRow('div', '项目', '业务目录', homeText('span', '状态', 'home-record-status'));
+  heading.classList.add('home-record-head');
+  target.append(heading);
   for (const item of links) {
-    const row = homeRow('div', item.project + ' · ' + item.directory);
-    row.append(homeStatus('已绑定', 'positive'));
+    const row = homeProjectRow('div', item.project, item.directory, homeStatus('已绑定', 'positive'));
+    row.title = item.project + ' · ' + item.directory;
     target.append(row);
   }
 }
@@ -1293,20 +1301,19 @@ function renderHomeList(target, kind, full = false) {
   if (kind === 'task') {
     rows = homepage.tasks ?? [];
     total = rows.length;
-    const active = rows.filter(row => row.active).length;
-    if (active) homeNote(target, active + ' 项在途');
+    const active = rows.filter(row => row.active);
+    if (active.length) homeNote(target, active.length + ' 项在途');
     else if (!total) homeNote(target, '暂无任务记录');
-    // 摘要接口已将在途任务排在前面，每组按更新时间排序。
     const visible = full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT);
     if (visible.length) {
-      const heading = homeTaskRow('div', '项目', '任务编号', homeText('span', '状态', 'home-record-status'));
+      const heading = homeProjectRow('div', '项目', '任务编号', homeText('span', '状态', 'home-record-status'));
       heading.classList.add('home-record-head');
       target.append(heading);
     }
     for (const item of visible) {
       const status = homeStatus(taskStatuses.get(item.status) ?? item.status,
         item.status === 'completed' ? 'positive' : item.active ? 'pending' : 'status');
-      const row = homeTaskRow('button', item.project, item.id, status);
+      const row = homeProjectRow('button', item.project, item.id, status);
       row.type = 'button';
       row.dataset.taskKey = item.key;
       row.title = taskHoverText(item);
@@ -1349,20 +1356,18 @@ function renderHomeList(target, kind, full = false) {
 }
 
 function renderHomeRecords() {
+  const tasks = homepage?.tasks ?? [];
   const filtered = Boolean(homepage?.taskFilter);
   const recallCount = homepage?.recalls?.total ?? 0;
+  const usageCount = homepage?.memoryUsage?.length ?? 0;
+  allHomeTasksButton.hidden = tasks.length <= HOME_PREVIEW_LIMIT;
+  allHomeTasksButton.title = '查看全部（' + tasks.length + '）';
   clearHomeTask.hidden = !filtered;
   allHomeRecallsLink.hidden = filtered || recallCount <= HOME_PREVIEW_LIMIT;
   allTaskRecallsButton.hidden = !filtered || recallCount <= HOME_PREVIEW_LIMIT;
   allHomeRecallsLink.title = allTaskRecallsButton.title = '查看全部（' + recallCount + '）';
-  const links = [
-    [allHomeTasksButton, homepage?.tasks?.length ?? 0],
-    [allHomeUsageButton, homepage?.memoryUsage?.length ?? 0]
-  ];
-  for (const [link, count] of links) {
-    link.hidden = count <= HOME_PREVIEW_LIMIT;
-    link.title = '查看全部（' + count + '）';
-  }
+  allHomeUsageButton.hidden = usageCount <= HOME_PREVIEW_LIMIT;
+  allHomeUsageButton.title = '查看全部（' + usageCount + '）';
   for (const kind of homeRecordKinds) {
     renderHomeList(document.getElementById('home-' + kind + '-rows'), kind);
   }
@@ -2159,7 +2164,7 @@ function dynamics(t) {
       (unresolved ? ' · ' + unresolved + ' 条路径未定位' : '') : '点击「试一次召回」查看命中';
     txt(summary, x + 18, foot, MONO(400, 10.5), hexA(C.dim, .85));
   }
-  txt('A(v) = ∏ ( w^α · γ^hop )', x + w - 18, foot, MONO(400, 10), hexA(C.violet, .95), 'right');
+  txt(diffusionFormula, x + w - 18, foot, diffusionFormulaFont, hexA(C.violet, .95), 'right');
 }
 
 /* 页脚 */
@@ -2893,6 +2898,7 @@ function diagBanner(t) {
 }
 
 fit();
+new ResizeObserver(fit).observe(cv.parentElement);
 requestAnimationFrame(frame);
 
 /* 交互 */
