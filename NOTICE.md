@@ -9,17 +9,18 @@
 
 | 部分 | 许可 | 说明 |
 |---|---|---|
-| **全部源代码**（`server.js`、`lib/`、`memory/`、`panel.html`、`index.js` 等） | **MIT** | 见 [LICENSE](LICENSE)。可自由使用、修改、分发、商用 |
+| **项目源代码**（`server.js`、`lib/` 中的项目代码、`memory/`、`panel.html`、`index.js` 等） | **MIT** | 见 [LICENSE](LICENSE)。可自由使用、修改、分发、商用 |
 | **文档与图片**（`docs/` 下除下列声明外的全部、`assets/icon.*`） | **MIT** | 随项目一同授权 |
+| **KaTeX**（`lib/vendor/katex/katex.min.js`） | **MIT**（上游） | 随包分发的公式渲染器，保留 [KaTeX 许可](lib/vendor/katex/LICENSE) |
 | **Hindsight**（可选的双引擎后端） | **MIT**（上游） | 独立项目，**不随本仓库分发**，见第 1 节 |
 | **模型权重**（embedding / reranker） | 各自上游许可 | 由 Hindsight 自行下载，**本仓库不分发**，见第 1 节 |
 
 ### 一句话总结
 
-**本项目零运行时依赖**（`package.json` 的 `dependencies` 为空），
-所以「本项目代码 + 本许可」这个组合是完整的 —— 没有从别处继承来的代码需要单独声明。
+**本项目无需安装额外的运行时依赖**（`package.json` 的 `dependencies` 为空）。
+公式脚本来自 [KaTeX 0.19.1 官方 npm 发布包](https://registry.npmjs.org/katex/-/katex-0.19.1.tgz) 的 `dist/katex.min.js`，在本机离线加载。
 
-唯一的例外是**可选的** Hindsight 后端：它由使用者自己安装，许可归上游（标准 MIT）。
+可选的 Hindsight 后端由使用者自行安装，许可归上游（标准 MIT）。
 
 ---
 

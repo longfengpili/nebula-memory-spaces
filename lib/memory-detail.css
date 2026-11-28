@@ -68,6 +68,9 @@ body:has(dialog[open]){overflow:hidden}
 .markdown-document :is(th,td){border:1px solid var(--edge);padding:.3em .55em;text-align:start}
 .markdown-document th{background:#101e2d}
 .markdown-document hr{border:0;border-top:1px solid var(--edge);margin:1.2em 0}
+.memory-math-block{max-width:100%;overflow-x:auto;overflow-y:hidden;margin:.8em 0;padding-block:4px;
+  text-align:center;white-space:pre-wrap}
+.memory-math-block .katex{display:block;min-width:max-content}
 .markdown-document img{display:block;max-width:100%;height:auto;margin:.55em 0;border-radius:6px}
 #detail-meta,#detail-ref{overflow-wrap:anywhere}
 #memory-relations input,#memory-relations select{min-width:0;max-width:100%}

@@ -187,6 +187,13 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   const detailMarkup = /<dialog class="memory-dialog" id="detail"[\s\S]*?<\/dialog>/
   assert.ok(detailMarkup.test(homepage), '首页应包含记忆总览的详情弹窗')
   assert.equal(homepage.match(detailMarkup)[0], overview.match(detailMarkup)[0])
+  for (const html of [homepage, overview]) {
+    assert.match(html, /src="\/api\/project-memory\/katex\.min\.js"[\s\S]*src="\/api\/project-memory\/markdown\.js"/)
+  }
+  const mathScript = await fetch(new URL('/api/project-memory/katex.min.js', url))
+  assert.equal(mathScript.status, 200)
+  assert.match(mathScript.headers.get('content-type'), /^text\/javascript/)
+  assert.ok((await mathScript.text()).length > 0)
   const sharedController = await fetch(new URL('/api/project-memory/memory-detail.js', url))
   assert.equal(sharedController.status, 200)
   assert.match(await sharedController.text(), /function createMemoryDetail/)
