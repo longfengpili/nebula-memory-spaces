@@ -15,7 +15,7 @@
   canvas{display:block;background:#05070c}
   .home-records{--home-status-width:5em;position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:auto;
     scrollbar-color:#466174 transparent;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;color:#c4d4e2;
-    font-size:var(--record-size,11px);line-height:1.3}
+    font-size:var(--record-size,10px);line-height:1.3}
   .home-records button,.home-records a,.home-record-line{box-sizing:border-box;min-width:0;min-height:1.55em;
     display:flex;align-items:center;gap:.45em;padding:0 3px;border:1px solid transparent;border-radius:4px;
     background:transparent;color:inherit;font:inherit;text-align:left;text-decoration:none}
@@ -53,7 +53,7 @@
   .home-recall-actions{display:flex;align-items:center;gap:4px}
   .home-title-action{box-sizing:border-box;min-width:0;padding:2px 6px;text-decoration:none;
     border:1px solid #f472b659;border-radius:999px;background:#2a1b32;color:#f9b7d7;
-    font:600 var(--title-action-size,11px)/1.1 system-ui,sans-serif;white-space:nowrap;
+    font:600 var(--title-action-size,10px)/1.1 system-ui,sans-serif;white-space:nowrap;
     overflow:hidden;text-overflow:ellipsis;cursor:pointer}
   .home-title-action:hover{background:#43233e;border-color:#f472b6;color:#ffe6f5}
   .home-title-action:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
@@ -1333,7 +1333,7 @@ function layoutHomeRecords(scale) {
   const wrapBox = cv.parentElement.getBoundingClientRect();
   const left = cvBox.left - wrapBox.left;
   const top = cvBox.top - wrapBox.top;
-  const fontSize = Math.max(10, 12 * scale);
+  const fontSize = Math.max(9, 11 * scale);
   const bodyTop = 31, bodyBottom = 9, gap = 7;
   const firstY = RAIL.y + 20;
   const compact = 70;
@@ -1362,11 +1362,11 @@ function layoutHomeRecords(scale) {
     [allHomeUsageButton, homeCardBoxes[4], '记忆使用']
   ];
   for (const [action, box, title] of titleActions) {
-    const offset = 26 + measure(title, F(700, 16));
+    const offset = 26 + measure(title, F(700, 15));
     action.style.left = left + (box.x + offset) * scale + 'px';
     action.style.top = top + (box.y + 18) * scale + 'px';
     action.style.maxWidth = (box.w - offset - 75) * scale + 'px';
-    action.style.setProperty('--title-action-size', Math.max(8, 11 * scale) + 'px');
+    action.style.setProperty('--title-action-size', Math.max(7, 10 * scale) + 'px');
   }
 }
 function storage() {
@@ -1387,9 +1387,9 @@ function storage() {
     ['记忆使用', 'MEMORY USE', C.lime]
   ];
   const y = RAIL.y - 6;
-  txt('业务与记忆', x + 14, y + 16, F(800, 19), '#eaf2fb');
+  txt('业务与记忆', x + 14, y + 16, F(800, 18), '#eaf2fb');
   if (homepage?.partial || homepageUnavailable) {
-    txt(homepageUnavailable ? '连接异常' : '部分记录不可读', x + w - 14, y + 14, F(400, 10), C.amber, 'right');
+    txt(homepageUnavailable ? '连接异常' : '部分记录不可读', x + w - 14, y + 14, F(400, 9), C.amber, 'right');
   }
   S.railRects = [];
   cards.forEach(([zh, en, col, value, sub], i) => {
@@ -1399,10 +1399,10 @@ function storage() {
     S.railRects.push({...box, col});
     panel(x, cy, w, h, '#7794ad', .28);
     const headerY = cy + 24;
-    txt(zh, x + 18, headerY, F(700, 16), '#e9f1f9');
-    txt(en, x + w - 16, headerY, MONO(500, 10), hexA(col, .9), 'right');
+    txt(zh, x + 18, headerY, F(700, 15), '#e9f1f9');
+    txt(en, x + w - 16, headerY, MONO(500, 9), hexA(col, .9), 'right');
     if (value === undefined) return;
-    const countFont = F(400, 11);
+    const countFont = F(400, 10);
     txt(fitText(value, w - 36, countFont), x + 18, cy + 45, countFont, '#c4d4e2');
     txt(fitText(sub, w - 34, countFont), x + 18, cy + h - 9, countFont, '#9fbed2');
   });
