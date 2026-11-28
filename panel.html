@@ -2474,48 +2474,16 @@ function drawLandingGlow(x, y, col, t, phase) {
    召回：虚线 + 彗尾粒子朝外 + 球面切口弧
    query 芯片：左侧竖条 + 右侧输出点 + 呼吸外发光 */
 function drawBoardLinks(t) {
-  const P0 = nodes;
-  if (!P0 || !P0.length || P0[0].sx === undefined) return;
+  if (!nodes.length) return;
   const TAU = 6.283185307;
-  const PTS = P0.map(n => ({ x: n.sx, y: n.sy, hop: n.hop }));
-  const a = S.anim;
-  const el = a ? (performance.now() - a.t0) / 1000 : 99;
-
-  const ringPoint = (deg) => {
-    const R = Math.min(NET.w, NET.h) * .40, ang = deg * Math.PI / 180;
-    return { x: NET.cx + Math.cos(ang) * R, y: NET.cy + Math.sin(ang) * R };
-  };
-  // 落点优先吸到「休眠」节点上：点亮节点（hop 0/1/2）正被用户盯着看，
-  // 连线头和彗尾粒子落上去会把它盖住。外圈壳层本来就是暗点，落上去几乎无损。
-  // 外壳半径每帧只算一次：cloudEdgeF 一帧会被调用 20 多次，之前每次都重扫 28k 个点。
-  let rMaxAll = 1;
-  for (const p of PTS) { const r = Math.hypot(p.x - NET.cx, p.y - NET.cy); if (r > rMaxAll) rMaxAll = r; }
-  const cloudEdgeF = (ideal, maxX) => {
-    const rMax = rMaxAll;
-    const rMin = rMax * .78;
-    const okX = p => (maxX === undefined || p.x <= maxX);
-    // 两轮筛选：先只要休眠节点，实在没有再退回全部节点
-    const pick = (preferAsleep) => {
-      let best = null, bd = 1e18;
-      for (const p of PTS) {
-        const r = Math.hypot(p.x - NET.cx, p.y - NET.cy);
-        if (r < rMin) continue;
-        if (preferAsleep && p.hop <= 2) continue;
-        if (!okX(p)) continue;
-        const d = (p.x - ideal.x) ** 2 + (p.y - ideal.y) ** 2;
-        if (d < bd) { bd = d; best = p; }
-      }
-      return best;
-    };
-    let best = pick(true) || pick(false);
-    if (!best) best = ideal;
-    // 落点统一收窄到「暗点外壳带」的中线：外缘 rMax、内缘 rMin = 0.78·rMax，
-    // 中线 = (rMax + rMin) / 2 ≈ 0.89·rMax。所有连线都用同一半径，
-    // 左右天然对称，也不会再贴在壳层最外沿的暗点上。
-    const dx = best.x - NET.cx, dy = best.y - NET.cy, L = Math.hypot(dx, dy) || 1;
-    const k = (rMax * .89) / L;
-    return { x: NET.cx + dx * k, y: NET.cy + dy * k };
-  };
+  // 板块连线固定在动力学面板上，落点只随面板布局改变。
+  const radius = Math.max(1, Math.min(NET.w, NET.h) * .40);
+  // 平移左右圆弧，使最外侧距对应边框约为面板宽度的 20%。
+  const sideOffset = NET.w * .30 - radius;
+  const arcAt = (th, offsetX = 0) => ({
+    x: NET.cx + offsetX + Math.cos(th) * radius,
+    y: NET.cy + Math.sin(th) * radius,
+  });
   const bez = (p0, p1, p2, p3, k) => {
     const mk = 1 - k;
     return {
@@ -2538,10 +2506,6 @@ function drawBoardLinks(t) {
       target -= seg[i];
     }
     return pts[pts.length - 1];
-  };
-  const topEntry = (lk) => {
-    const x = clamp(lk.from.x, NET.x + 90, NET.x + NET.w * .62);
-    return cloudEdgeF({ x, y: NET.cy - Math.min(NET.w, NET.h) * .30 });
   };
   const ctrlFor = (lk, b) => {
     const A = lk.from, off = lk.dir === 'in' ? 0 : 12;
@@ -2566,14 +2530,11 @@ function drawBoardLinks(t) {
   // ---- 左栏卡片的示意连线 ----
   const rail = S.railRects || [];
   const LINKS = [];
-  rail.forEach((r, i) => {
+  rail.forEach(r => {
     const y = r.y + r.h / 2;
-    // 星云落点：以星云中心为基准，连线向左侧中间（180°）收窄；
-    // 两组都按「卡片从上到下 → 落点从高到低」单调排列（角度递减），这样线不会互相穿插；
-    // 相邻 2.5° 均匀铺开，配合下方 used 避让保证落点间距不重合
-    const po = Math.min(16, Math.max(10, r.h * .2));   // 出入端口各自的垂直偏移
-    LINKS.push({ from: { x: r.x + r.w, y: y - po }, col: r.col, side: 'L', dir: 'in', theta: 178.75 - i * 2.5 });
-    LINKS.push({ from: { x: r.x + r.w, y: y + po }, col: r.col, side: 'L', dir: 'out', theta: 193.75 - i * 2.5 });
+    const po = Math.min(16, Math.max(10, r.h * .2));
+    LINKS.push({ from: { x: r.x + r.w, y: y - po }, col: r.col, side: 'L', dir: 'in' });
+    LINKS.push({ from: { x: r.x + r.w, y: y + po }, col: r.col, side: 'L', dir: 'out' });
   });
 
   /* ---- 右侧 8 条线统一排布 ----
@@ -2581,15 +2542,7 @@ function drawBoardLinks(t) {
      之前两组各按自己的角度铺，落点混在一起就互相穿插。
      现在把所有右侧锚点**按源 y 排序**后，在右外壳上均匀分配角度：
      同一半径 → 同一弧长间距；源在上→落点在上，源在下→落点在下，8 条线不会交叉。 */
-  // 落点间距与左栏完全一致：左栏是按「弧上 40px 一格」铺的，这里用同一间距，
-  // 换算成角度就是 stepRad = 40 / 中线半径，8 条 → 总张角 7 格。
-  const midRadius = Math.max(1, rMaxAll * .89);
-  S.__midR = midRadius;   // 中线半径，供需要时复用
-  const stepRad = 40 / midRadius;
-  // 右侧 8 个落点直接取精确圆弧（中线半径），不再吸附到最近节点 ——
-  // 吸附会把角度带偏，间距就变得忽宽忽窄；左栏是先吸附再重新等距铺开的，
-  // 走的是"等弧长"，所以这里也用纯几何点，才能和左栏间距一致。
-  const arcAt = (th) => ({ x: NET.cx + Math.cos(th) * midRadius, y: NET.cy + Math.sin(th) * midRadius });
+  const stepRad = 40 / radius;
   const rightPlan = (() => {
     const items = [];
     (S.chainRows || []).forEach((row) => items.push({ y: row.y, kind: 'chain', col: row.col }));
@@ -2615,8 +2568,7 @@ function drawBoardLinks(t) {
         from: { x: CHAIN_BOX.x + 12, y: it.y },
         col: it.col,
         side: 'R', dir: 'in',
-        theta: it.theta * 180 / Math.PI,
-        _target: arcAt(it.theta),
+        _target: arcAt(it.theta, sideOffset),
       });
     });
   }
@@ -2643,13 +2595,15 @@ function drawBoardLinks(t) {
     PIPE.push({ pts: [{ x: H.cx, y: H.top - 1 }, { x: H.cx, y: busA }, { x: R.cx - 22, y: busA }, { x: R.cx - 22, y: R.top - 1 }], col: C.violet });
     PIPE.push({ pts: [{ x: B.cx, y: B.top - 1 }, { x: B.cx, y: busB }, { x: R.cx, y: busB }, { x: R.cx, y: R.top - 1 }], col: C.lime });
     PIPE.push({ pts: [{ x: R.cx + 22, y: R.top - 1 }, { x: R.cx + 22, y: busB - 10 }, { x: B.cx + 22, y: busB - 10 }, { x: B.cx + 22, y: B.top - 1 }], col: C.amber });
-    // RRF → 星云（整条管线的出口）
-    LINKS.push({ from: { x: R.cx, y: R.bot }, col: C.amber, side: 'T', dir: 'in' });
+    // 检索层的出口接在右侧圆弧上端，和下方的端点留一格间距。
+    const entryAngle = Math.max(-Math.PI / 2, (rightPlan[0]?.theta ?? 0) - stepRad);
+    LINKS.push({ from: { x: R.cx, y: R.bot }, col: C.amber, side: 'T', dir: 'in',
+      _target:arcAt(entryAngle, sideOffset) });
   }
 
   // 星云 → 召回卡片：按**真实召回条数**连线（实线、粒子向内流；端点落在小卡左缘）
   rightPlan.filter((it) => it.kind === 'recall').forEach((it) => {
-    const pt = arcAt(it.theta);
+    const pt = arcAt(it.theta, sideOffset);
     PIPE.push({ col: it.col, neb: pt, pts: [pt, { x: CARDS.x + 12, y: cardMid(it.i) }] });
   });
   // 召回片段 → 拼上下文：选中的片段拼进上下文（纵向汇流）
@@ -2717,10 +2671,6 @@ function drawBoardLinks(t) {
   // ---- 折线（管线 / 证据 / 拼上下文）----
   PIPE.forEach((p, i) => {
     const pts = p.pts.slice();
-    if (p.deg !== undefined) {
-      const edge = cloudEdgeF(ringPoint(p.deg));
-      if (p.rev || p.edgeEnd) pts[pts.length - 1] = edge; else pts[0] = edge;
-    }
     if (p.horiz) {
       const refY = p.yRef !== undefined ? p.yRef : (p.rev ? pts[pts.length - 1].y : pts[0].y);
       for (let k = 0; k < pts.length; k++) pts[k] = { x: pts[k].x, y: refY };
@@ -2749,10 +2699,7 @@ function drawBoardLinks(t) {
     }
     const ends = [pts[0], pts[pts.length - 1]];
     // 与星云接触的那一端：与左栏同一套呼吸光晕（不再用更大更亮的一版）
-    if (p.neb || p.deg !== undefined) {
-      const nb = p.neb ? p.neb : ((p.rev || p.edgeEnd) ? pts[pts.length - 1] : pts[0]);
-      drawLandingGlow(nb.x, nb.y, p.col, t, i * .9);
-    }
+    if (p.neb) drawLandingGlow(p.neb.x, p.neb.y, p.col, t, i * .9);
     ends.forEach(pt => {
       ctx.beginPath(); ctx.arc(pt.x, pt.y, 3.4, 0, TAU);
       ctx.fillStyle = hexA(p.col, .12); ctx.fill();
@@ -2762,31 +2709,13 @@ function drawBoardLinks(t) {
     ctx.restore();
   });
 
-  // ---- 左栏落点：先吸附到外壳，再按 y 排序和等距重排 ----
-  // 吸附会打乱上下顺序（外壳节点位置不规则，常有多个理想点吸到同一颗节点），
-  // 所以先按 y 排序，再把 12 个落点在外壳弧上均匀铺开：顺序不交叉、间距一致。
-  {
-    const railLinks = LINKS.filter(lk => lk.side === 'L');
-    const maxX = NET.x + NET.w * .42;
-    const ps = railLinks.map(lk => cloudEdgeF(ringPoint(lk.theta), maxX));
-    ps.sort((p, q) => p.y - q.y);
-    const Rm = ps.reduce((s, p) => s + Math.hypot(p.x - NET.cx, p.y - NET.cy), 0) / ps.length;
-    // 沿外壳弧等弧长铺开：间距约等于一个休眠光点直径（44px 内自适应），
-    // 用角度而不是 y 来分布，避免拉到弧顶/弧底时 x 塌到星云中心
-    const n = ps.length;
-    const GAP = Math.min(40, (Rm * 2.4) / (n - 1));     // 最多铺 ±69°
-    const dTh = (GAP * (n - 1)) / Rm;
-    for (let k = 0; k < n; k++) {
-      const th = Math.PI + dTh / 2 - (dTh * k) / (n - 1);
-      ps[k] = { x: NET.cx + Rm * Math.cos(th), y: NET.cy + Rm * Math.sin(th) };
-    }
-    railLinks.forEach((lk, k) => { lk._target = ps[k]; });
-    S.linkTargets = ps.map(p => ({ x: Math.round(p.x), y: Math.round(p.y) }));
-  }
+  // 左栏落点按卡片上下顺序等距排在固定圆弧上。
+  const railLinks = LINKS.filter(lk => lk.side === 'L');
+  const halfArc = Math.min(40 * Math.max(0, railLinks.length - 1) / (2 * radius), 1.2);
+  railLinks.forEach((lk, i) => {
+    lk._target = arcAt(Math.PI + halfArc - 2 * halfArc * i / (railLinks.length - 1), -sideOffset);
+  });
 
-  // ---- 左栏链路（三次贝塞尔，写入/召回两套通道）----
-  // 只允许画在「左栏右缘 → 证据面板左缘」这条走廊里，越界一律裁掉
-  const used = [];
   LINKS.forEach((lk, i) => {
     ctx.save();
     if (lk.side === 'L') {
@@ -2801,17 +2730,7 @@ function drawBoardLinks(t) {
       ctx.rect(NET.cx, RET.y - 6, CHAIN_BOX.x + 15 - NET.cx, CTX.y - RET.y + 12);
       ctx.clip();
     }
-    let target = lk.side === 'T' ? topEntry(lk)
-      : (lk._target || cloudEdgeF(ringPoint(lk.theta), lk.side === 'L' ? NET.x + NET.w * .42 : undefined));
-    // 落点避让：与已有端点太近就沿圆周错开，避免叠成一条珠子（左栏连线已在上面排好序，不再二次挪动）
-    let guard = 0;
-    while (!lk._target && used.some(u => Math.hypot(u.x - target.x, u.y - target.y) < 11) && guard < 14) {
-      const ang = Math.atan2(target.y - NET.cy, target.x - NET.cx) + .06;
-      const R0 = Math.hypot(target.x - NET.cx, target.y - NET.cy);
-      target = { x: NET.cx + Math.cos(ang) * R0, y: NET.cy + Math.sin(ang) * R0 };
-      guard++;
-    }
-    used.push(target);
+    const target = lk._target;
     const c = ctrlFor(lk, target);
     const c1 = c[0], c2 = c[1];
     const isIn = lk.dir === 'in';
