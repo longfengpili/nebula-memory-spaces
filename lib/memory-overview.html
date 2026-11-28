@@ -692,7 +692,7 @@ function drawLabels() {
     .map(point => ({ left:point.labelX - point.span, right:point.labelX + point.span, y:point.labelY }));
   const prioritised = node => node.item.id === hovered || node.item.id === focused || node.item.id === selected;
   const eligible = projected.filter(node => prioritised(node) || matches.has(node.item.id) ||
-    ((view.kind === 'project' || view.kind === 'personal') && visible.length <= 35));
+    (['project', 'workspace', 'personal'].includes(view.kind) && visible.length <= 35));
   eligible.sort((a,b) => Number(prioritised(b)) - Number(prioritised(a)));
   for (const { item, x, y } of eligible) {
     const active = item.id === hovered || item.id === focused || item.id === selected;
