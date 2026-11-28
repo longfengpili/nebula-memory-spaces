@@ -243,11 +243,11 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 </section>
 <section class="map" aria-labelledby="map-title">
   <div class="map-head"><div><h2 id="map-title">记忆星图</h2><p id="count" class="muted" aria-live="polite">正在加载记忆…</p></div>
-    <div class="tools"><button type="button" id="rotate" aria-pressed="false">暂停旋转</button><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
+    <div class="tools"><button type="button" id="rotate" aria-pressed="false">暂停轨道</button><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
   </div>
   <div id="galaxy-branches" aria-label="星图导航"></div>
   <canvas id="field" tabindex="0" aria-label="立体记忆星图，用方向键选择记忆，按 Enter 查看正文"></canvas>
-  <p class="map-foot">拖动旋转 · 滚轮或双指缩放 · 点击星团进入 · 虚线表示归属</p>
+  <p class="map-foot">拖动调整视角 · 滚轮或双指缩放 · 点击星团进入 · 虚线表示轨道</p>
 </section>
 <aside class="cards" aria-label="召回信息">
   <section class="card" aria-labelledby="results-title">
@@ -314,7 +314,7 @@ const tau = Math.PI * 2;
 let items = [], links = [], visible = [], visibleLinks = [], selected, focused, hovered, request;
 let level = 'all', query = '', matches = new Set();
 let position = new Map(), groups = [], orbits = [], projected = [], projectedGroups = [], byKey = new Map();
-let width = 1, height = 1, frame = 0, clock = 0, motion;
+let width = 1, height = 1, frame = 0, clock = 0, elapsed = 0, motion, placeScene;
 let galaxies = { systems:[], expanded:[] }, view = {kind:'overview'}, sourceAnchors = {};
 const camera = { yaw:-.22, pitch:.23, zoom:1, target:[0,0,0] };
 const searchInput = byId('query');
@@ -334,10 +334,14 @@ function arrange(animate = false) {
   if (query) for (const item of items) {
     if (matches.has(item.id) && item.workspace_id) preview.add(item.workspace_id);
   }
-  const scene = NebulaGalaxy.layout(items, galaxies.systems, preview, view, level, matches, sourceAnchors);
-  position = scene.points;
-  groups = scene.clusters;
-  orbits = scene.orbits;
+  placeScene = () => {
+    const scene = NebulaGalaxy.layout(items, galaxies.systems, preview, view, level, matches, sourceAnchors, elapsed);
+    position = scene.points;
+    groups = scene.clusters;
+    orbits = scene.orbits;
+    return scene;
+  };
+  const scene = placeScene();
   if (animate) {
     motion = { start:performance.now(), from:[...camera.target], zoom:camera.zoom,
       target:scene.target, toZoom:scene.zoom };
@@ -345,6 +349,7 @@ function arrange(animate = false) {
     if (!motion) camera.target = scene.target;
     if (!position.has(focused)) focused = undefined;
   }
+  return scene;
 }
 
 function renderBranches() {
@@ -399,12 +404,8 @@ function changeView(next) {
   view = next;
   level = 'all';
   focused = undefined;
-  arrange(!reducedMotion);
-  if (reducedMotion) {
-    const destination = NebulaGalaxy.layout(items, galaxies.systems, new Set(galaxies.expanded), view, level, matches, sourceAnchors);
-    camera.target = destination.target;
-    camera.zoom = destination.zoom;
-  }
+  const scene = arrange(!reducedMotion);
+  if (reducedMotion) camera.zoom = scene.zoom;
   renderBranches();
   filter();
 }
@@ -429,7 +430,7 @@ function resize() {
 }
 
 function renderOrbit(orbit, project) {
-  const color = { system:'#687faf', knowledge:'#c79165', project:'#61b0c5' }[orbit.color];
+  const color = { system:'#687faf', knowledge:'#c79165', company:'#75d9b4', project:'#61b0c5' }[orbit.color];
   ctx.strokeStyle = color;
   ctx.lineWidth = 1;
   ctx.setLineDash([2, 5]);
@@ -446,16 +447,21 @@ function renderOrbit(orbit, project) {
 
 function draw(now) {
   frame = 0;
-  const reason = pointers.size ? '拖动时暂停旋转'
-    : detailDialog.open || byId('source').open ? '查看详情时暂停旋转'
-    : searchInput.value.trim() || document.activeElement === searchInput ? '搜索时暂停旋转'
-    : hovered ? '查看星点时暂停旋转' : '';
+  const reason = pointers.size ? '拖动时暂停轨道'
+    : document.querySelector('dialog[open]') ? '打开窗口时暂停轨道'
+    : searchInput.value.trim() || document.activeElement === searchInput ? '搜索时暂停轨道'
+    : hovered ? '查看星点时暂停轨道' : '';
   const rotateButton = byId('rotate');
-  const hint = paused ? '已手动暂停旋转' : reason;
+  const hint = paused ? '已手动暂停轨道' : reason;
   if (rotateButton.title !== hint) rotateButton.title = hint;
   const rotate = !paused && !reason;
-  if (rotate && !motion && clock) camera.yaw += Math.min(now - clock, 50) * .00010;
-  clock = now;
+  if (rotate && !motion && placeScene) {
+    if (clock) {
+      elapsed += Math.min(now - clock, 50) / 1000;
+      placeScene();
+    }
+    clock = now;
+  } else clock = 0;
   if (motion) {
     const t = Math.min(1, (now - motion.start) / 430);
     const eased = t * t * (3 - 2 * t);
@@ -845,7 +851,7 @@ detailDialog.addEventListener('close', () => {
   if (!detailDialog.open) request?.abort();
   schedule();
 });
-byId('source').addEventListener('close', schedule);
+document.addEventListener('close', schedule, true);
 for (const event of ['focus', 'blur', 'input']) searchInput.addEventListener(event, () => {
   clock = 0;
   schedule();
@@ -888,7 +894,7 @@ function zoom(multiplier) {
   schedule();
 }
 function syncRotation() {
-  byId('rotate').textContent = paused ? '开始旋转' : '暂停旋转';
+  byId('rotate').textContent = paused ? '继续运行' : '暂停轨道';
   byId('rotate').setAttribute('aria-pressed', String(paused));
 }
 syncRotation();

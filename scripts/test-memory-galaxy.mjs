@@ -172,3 +172,41 @@ test('工作空间默认展开公共知识和最近更新的项目', () => {
   assert.ok(initial.clusters.some(group => group.project === 'P1'))
   assert.ok(scene(new Set(['older'])).points.has('older'))
 })
+
+test('轨道按各自速度运行，中心与资料关系保持稳定', () => {
+  const systems=Array.from({length:4}, (_, i)=>({workspace_id:'s'+i, name:'空间'+i,
+    projects:[{project_id:'p1',name:'项目甲'},{project_id:'p2',name:'项目乙'}]}))
+  const items=[
+    {id:'profile',level:'ordinary',kind:'profile'},
+    {id:'personal',level:'personal_knowledge'},
+    {id:'public',level:'company',workspace_id:'s0'},
+    {id:'project',level:'project',workspace_id:'s0',project_id:'p1',confirmed_at:'2026-11-28'},
+    {id:'personal-file',level:'source'}, {id:'project-file',level:'source'}
+  ]
+  const anchors={'personal-file':'personal','project-file':'project'}
+  const scene=(view, elapsed)=>galaxy.layout(items,systems,new Set(['s0']),view,'all',new Set(),anchors,elapsed)
+  const before=scene({kind:'overview'},0), after=scene({kind:'overview'},8)
+  const subtract=(a,b)=>a.map((value,i)=>value-b[i])
+  const moving=(a,b)=>assert.ok(Math.hypot(...subtract(b,a))>.001)
+  const linked=(a,b,node,file)=>{
+    const offset=s=>subtract(s.points.get(file),s.points.get(node))
+    assert.ok(Math.hypot(...subtract(offset(a),offset(b)))<1e-9)
+  }
+  assert.deepEqual(before.points.get('profile'),after.points.get('profile'))
+  moving(before.points.get('personal'),after.points.get('personal'))
+  linked(before,after,'personal','personal-file')
+  const spaces=s=>s.clusters.filter(group=>group.kind==='system').map(group=>group.centre)
+  spaces(before).forEach((centre,i)=>moving(centre,spaces(after)[i]))
+  const outer=after.orbits.filter(orbit=>orbit.color==='system')
+  assert.equal(outer.length,systems.length)
+  assert.equal(new Set(outer.map(orbit=>orbit.radius)).size,systems.length)
+
+  for(const view of [{kind:'workspace',space:'s0'},{kind:'project',space:'s0',project:'p1'}]){
+    const a=scene(view,0), b=scene(view,8)
+    assert.deepEqual(a.target,b.target)
+    assert.deepEqual(b.clusters.find(group=>group.centerLabel).centre,b.target)
+    moving(a.points.get('project'),b.points.get('project'))
+    linked(a,b,'project','project-file')
+    if(view.kind==='workspace') moving(a.points.get('public'),b.points.get('public'))
+  }
+})
