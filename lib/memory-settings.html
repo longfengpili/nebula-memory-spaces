@@ -141,13 +141,13 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <form id="galaxy-workspace-form">
         <div class="picker">
           <label>空间内展开深度<select name="depth">
-            <option value="1">1 层 · 项目星团与公共知识</option>
+            <option value="1">1 层 · 项目星团与空间记忆</option>
             <option value="2">2 层 · 具体记忆</option>
           </select></label>
           <label>空间内默认展开<select name="scope">
-            <option value="none">仅展开公共知识</option>
-            <option value="recent">展开公共知识和最近更新的项目</option>
-            <option value="all">展开公共知识和所有项目</option>
+            <option value="none">仅展开空间记忆</option>
+            <option value="recent">展开空间记忆和最近更新的项目</option>
+            <option value="all">展开空间记忆和所有项目</option>
           </select></label>
         </div>
         <button type="submit" class="primary">保存空间内设置</button>
@@ -156,15 +156,16 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     </section>
   </section>
   <section class="card" id="behavior-panel" role="tabpanel" aria-labelledby="behavior-tab" hidden>
-    <h2 id="behavior-title">普通记忆 · 全局行为</h2>
+    <h2 id="behavior-title">本地记忆库 · 全局行为</h2>
+    <p class="muted">这些设置适用于个人画像和本地记忆库中的个人记录。</p>
     <form id="behavior-form">
       <label class="toggle"><input id="auto-strengthen" type="checkbox" disabled>
-        <span><strong>自动强化</strong><small>允许召回更新普通记忆的激活与关联。关闭后，停止自动更新。</small></span></label>
+        <span><strong>自动强化</strong><small>允许本地记忆库在召回时更新记录的激活与关联。关闭后，停止自动更新。</small></span></label>
       <label class="toggle"><input id="auto-forget" type="checkbox" disabled>
         <span><strong>自动遗忘</strong><small>允许系统随时间降低旧记忆的召回优先级；记忆正文保留。关闭后，停止自动降权。</small></span></label>
-      <button class="primary" type="submit" disabled>保存普通记忆设置</button>
+      <button class="primary" type="submit" disabled>保存全局行为</button>
     </form>
-    <p id="behavior-status" class="status" role="status">正在加载普通记忆设置…</p>
+    <p id="behavior-status" class="status" role="status">正在加载全局行为设置…</p>
   </section>
 </main>
 <dialog class="dialog settings-dialog" id="workspace-dialog" aria-labelledby="workspace-dialog-title">
@@ -529,7 +530,7 @@ behaviorForm.addEventListener('submit', async event => {
   try {
     const result = await api('settings-behavior', {body});
     showBehavior(typeof result.auto_strengthen === 'boolean' ? result : body);
-    report('behavior-status', '已保存普通记忆设置。');
+    report('behavior-status', '已保存全局行为设置。');
   } catch (error) {
     showBehavior(savedBehavior);
     report('behavior-status', error.message, true);

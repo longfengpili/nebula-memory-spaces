@@ -218,7 +218,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
       <div id="recent-query-list"></div>
     </section>
   </div>
-  <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人知识条目</option></select></label>
+  <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人记忆 · 知识条目</option></select></label>
   <label id="project-setting" hidden>项目<select id="project" disabled><option value="">选择项目</option></select></label>
   <button type="submit" id="search-submit" disabled>搜索</button>
   <button type="button" id="open-search-history">检索历史</button>
@@ -321,8 +321,8 @@ const theme = getComputedStyle(document.documentElement);
 const tone = name => theme.getPropertyValue('--' + name).trim();
 const tones = {
   personal: ['个人方法', tone('personal')], personal_knowledge: ['个人知识', '#f4c77f'],
-  company: ['空间共用', tone('company')],
-  project: ['项目', tone('project')], ordinary: ['普通', tone('ordinary')], source: ['资料原件', '#86bdff']
+  company: ['空间记忆', tone('company')],
+  project: ['项目记忆', tone('project')], ordinary: ['个人记忆', tone('ordinary')], source: ['资料原件', '#86bdff']
 };
 const tau = Math.PI * 2;
 let items = [], links = [], visible = [], visibleLinks = [], selected, focused, hovered;
@@ -746,12 +746,10 @@ function drawLabels() {
 
 function renderLevels() {
   const knowledgeDetails = [['personal_knowledge', ['知识条目', tones.personal_knowledge[1]]], ['personal', tones.personal]];
-  const businessDetails = [['project', ['项目记忆', tones.project[1]]], ['company', tones.company]];
-  const group = knowledgeDetails.some(([value]) => value === level) ? 'knowledge'
-    : businessDetails.some(([value]) => value === level) ? 'business' : level;
+  const group = knowledgeDetails.some(([value]) => value === level) ? 'knowledge' : level;
   const groups = [
     ['all', ['全部', tone('cyan')]], ['profile', ['个人画像', '#75d9b4']],
-    ['knowledge', tones.personal_knowledge], ['business', ['业务知识', tones.project[1]]]
+    ['knowledge', ['个人记忆', tones.personal_knowledge[1]]], ['company', tones.company], ['project', tones.project]
   ];
   const buttonFor = (value, label, color, selected, main = false) => {
     const button = document.createElement('button');
@@ -774,7 +772,7 @@ function renderLevels() {
   };
   const focusedFilter = document.activeElement?.dataset.memoryFilter;
   byId('levels').replaceChildren(...groups.map(([value, [label, color]]) => buttonFor(value, label, color, group, true)));
-  const details = group === 'knowledge' ? knowledgeDetails : group === 'business' ? businessDetails : [];
+  const details = group === 'knowledge' ? knowledgeDetails : [];
   byId('level-details').replaceChildren(...details.map(([value, [label, color]]) => buttonFor(value, label, color, level)));
   byId('source-filter').replaceChildren(buttonFor('source', ...tones.source, level, true));
   if (focusedFilter) {

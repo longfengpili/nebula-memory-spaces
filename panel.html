@@ -430,13 +430,9 @@ function hash(s) {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0);
 }
-const ordinaryMemoryColor = '#748da5';
-const businessKinds = {
-  project: ['项目', '#4be5ee'],
-  company: ['空间共用', '#98ed6c'],
-  personal: ['个人方法', '#f4a261'],
-  personal_knowledge: ['个人知识', '#f4c77f'],
-  source: ['资料原件', '#86bdff']
+const memoryCategoryColors = {
+  profile:'#75d9b4', knowledge:'#f4c77f', company:'#98ed6c',
+  project:'#4be5ee', source:'#86bdff'
 };
 let catalogGraph = null;
 let homepage = null;
@@ -496,6 +492,7 @@ async function refreshCatalogGraph() {
     const kinds = { project:'observation', company:'world', source:'world' };
     buildGraph({ nodes:graph.items.map(item => ({
       id:item.id, text:item.title, fact_type:kinds[item.level],
+      category:NebulaGalaxy.memoryCategory(item),
       business:item.level === 'ordinary' ? undefined : item
     })), edges:graph.edges });
     catalogGraph = graph;
@@ -540,7 +537,7 @@ function buildGraph(g) {
     const bx = c0[0] + Math.cos(a) * rad, by = c0[1] + Math.sin(a) * rad * .86, bz = 0;
     return {
       id: n.id, text: n.text || '', fact: n.fact_type || 'experience', g: grp, w: n.w || 1,
-      business: n.business,
+      business: n.business, category:n.category,
       // bx/by/bz 是簇内基准坐标；x/y/z 是每帧实际用的坐标（种子会被往内收，见 updateRecallGraph）
       bx, by, bz,
       x: bx, y: by, z: bz,
@@ -923,9 +920,7 @@ function returnToLatestRecall() {
 
 function showRecallSnapshot(snapshot, sample, latency, historyId) {
   const { query, at, hits = [], recall, total = hits.length, unavailable } = snapshot;
-  const kinds = { personal:'个人知识', personal_knowledge:'个人知识',
-    project:'业务知识', company:'业务知识', source:'资料原件' };
-  const profiles = new Set(catalogGraph?.items.filter(item => item.kind === 'profile').map(item => item.id));
+  const categories = new Map(catalogGraph?.items.map(item => [item.id, NebulaGalaxy.memoryCategory(item)]));
   const signals = RECALL_STAGES.map(arm => [arm,
     new Map((recall?.[arm] ?? []).filter(hit => hit.id).map(hit => [hit.id, hit]))]);
   const results = hits.map(hit => {
@@ -941,7 +936,7 @@ function showRecallSnapshot(snapshot, sample, latency, historyId) {
     const graph = matches.find(([path]) => path === 'graph')?.[1].get(hit.id);
     return {
       id:hit.id, text:hit.title, why:hit.reason, source:hit.source,
-      kind:kinds[hit.level] || (profiles.has(hit.id) ? '个人画像' : '普通记忆'),
+      kind:NebulaGalaxy.categoryLabels[categories.get(hit.id) ?? NebulaGalaxy.memoryCategory(hit)] ?? '记忆',
       arm, otherArms:matches.map(([path]) => path).filter(path => path !== arm),
       graphHops:graphRecallHops(graph, arm === 'graph' ? hit : undefined),
       graphPath:graph?.graph_path, graphReason:graph?.reason ?? (arm === 'graph' ? hit.reason : undefined)
@@ -1963,9 +1958,8 @@ function dynamics(t) {
   }
 
   // 图例统计本次在图内可见的记忆点。
-  const lg = [['普通', ordinaryMemoryColor, visibleNodes.filter(node => !node.business).length],
-    ...Object.entries(businessKinds).map(([level, [label, color]]) =>
-      [label, color, visibleNodes.filter(node => node.business?.level === level).length])];
+  const lg = Object.entries(memoryCategoryColors).map(([category, color]) =>
+    [NebulaGalaxy.categoryLabels[category], color, visibleNodes.filter(node => node.category === category).length]);
   let lx = x + 18;
   lg.forEach(([s, col, n]) => {
     ctx.fillStyle = hexA(col, .95); ctx.beginPath(); ctx.arc(lx, y + 44, 3, 0, 6.3); ctx.fill();
@@ -2066,7 +2060,7 @@ function dynamics(t) {
     const pop = n.seen ? 1 : clamp((performance.now() - (n.born || performance.now())) / 900);
     n.seen = 1;
     const asleep = n.hop > 2;
-    const categoryColor = businessKinds[n.business?.level]?.[1] ?? ordinaryMemoryColor;
+    const categoryColor = memoryCategoryColors[n.category] ?? C.dim;
     // 结果节点与对应召回片段同色；只出现在路径上的中间点用 GRAPH 色。
     const arm = S.recallGraph.paths.get(n.id) ?? (n.hop === 1 ? 'graph' : 'unknown');
     const col = recallPath(arm).color;

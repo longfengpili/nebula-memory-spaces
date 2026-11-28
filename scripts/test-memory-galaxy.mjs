@@ -57,7 +57,7 @@ test('首页与记忆总览目录包含个人知识并只统计有效关系', ()
   assert.deepEqual(catalog.edges, edges.slice(0, 2))
 })
 
-test('三组浏览筛选只将明确标注的普通画像归入个人画像', () => {
+test('五类浏览入口分别归类画像、个人记录、业务记忆和旧库原件', () => {
   const items = [
     { id:'profile', level:'ordinary', kind:'profile' },
     { id:'note', level:'ordinary', kind:'note', title:'我的偏好是中文' },
@@ -72,11 +72,17 @@ test('三组浏览筛选只将明确标注的普通画像归入个人画像', ()
   const ids = filter => items.filter(item => galaxy.matchesOverviewFilter(item, filter)).map(item => item.id)
   assert.deepEqual(ids('all'), items.map(item => item.id))
   assert.deepEqual(ids('profile'), ['profile'])
-  assert.deepEqual(ids('knowledge'), ['method', 'wiki', 'registered'])
+  assert.deepEqual(ids('knowledge'), ['note', 'summary', 'method', 'wiki'])
+  assert.deepEqual(ids('personal_knowledge'), ['wiki'])
   assert.deepEqual(ids('business'), ['project', 'company'])
   assert.deepEqual(ids('source'), ['registered', 'file'])
   assert.deepEqual(ids('personal'), ['method'])
   assert.deepEqual(ids('project'), ['project'])
+  assert.deepEqual(ids('company'), ['company'])
+  const categories = ['profile', 'knowledge', 'project', 'company', 'source']
+  for (const item of items) {
+    assert.equal(categories.filter(filter => galaxy.matchesOverviewFilter(item, filter)).length, 1, item.id)
+  }
 })
 
 test('画像居中，个人知识在工作空间内侧，空画像入口不产生条目', () => {

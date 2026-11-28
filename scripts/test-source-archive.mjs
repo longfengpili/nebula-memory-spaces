@@ -48,7 +48,7 @@ test('聊天总结用于阅读和检索，逐字原件保留独立下载', t => 
   assert.equal(fs.readFileSync(archive.file(id, '0').path, 'utf8'), original)
 })
 
-test('旧知识库 Wiki 和来源归个人知识，正文召回保留类别', t => {
+test('旧知识库发布条目归个人知识，未归类的来源只保留为原件', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-personal-knowledge-'))
   t.after(() => fs.rmSync(root, { recursive:true, force:true }))
   const archive = new SourceArchive(root)
@@ -60,9 +60,12 @@ test('旧知识库 Wiki 和来源归个人知识，正文召回保留类别', t 
   archive.save({ id:'W' + 'a'.repeat(32), version:'v001', title:'参考知识', files,
     legacy:{ kind:'published_wiki', status:'published', origin:'wiki/参考资料.md', references:[] } })
   archive.save({ id:'S000004', version:'v001', title:'其他附件', files })
-  assert.equal(archive.entries().filter(item => item.level === 'personal_knowledge').length, 2)
+  assert.deepEqual(archive.entries().filter(item => item.level === 'source').map(item => item.title),
+    ['参考原件', '其他附件'])
   const hits = archive.recall('个人知识正文', 5, 'personal_knowledge').hits
   assert.equal(hits[0]?.source_kind, 'published_wiki')
   assert.ok(hits.every(item => item.level === 'personal_knowledge'))
+  assert.equal(archive.recall('参考原件', 5, 'personal_knowledge').hits.length, 0)
+  assert.ok(archive.recall('参考原件', 5).hits.some(item => item.level === 'source' && item.title === '参考原件'))
   assert.equal(archive.recall('其他附件', 5, 'personal_knowledge').hits.length, 0)
 })
