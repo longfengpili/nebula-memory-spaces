@@ -61,6 +61,9 @@
     padding:8px 10px;border:1px solid #496076;border-radius:7px;background:#101c2a;
     color:#dbe7f3;font-size:13px;line-height:1.5;overflow-wrap:anywhere;box-shadow:0 4px 18px #040810b3;pointer-events:none}
   #recall-path-tooltip strong{display:block;color:#eef6fc}
+  #recall-path-tooltip strong.has-badges{font-weight:500}
+  .recall-tip-badge{display:inline-block;padding:0 5px;border:1px solid;border-radius:4px;
+    font:600 11px/1.4 "Cascadia Mono",Consolas,monospace;white-space:nowrap}
   #recall-path-tooltip .recall-path-hops{display:block;margin-top:4px;color:#cbee9a}
   #recall-path-tooltip .recall-path-hops[hidden]{display:none}
   #home-record-dialog,#home-usage-unavailable{width:min(650px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
@@ -1007,20 +1010,11 @@ function hideRecallTooltip() {
 }
 
 function recallResultTip(result, node) {
-  if (!result) {
-    const hop = node.hop;
-    return { title: (hop === 1 || hop === 2 ? `GRAPH(${hop})` : 'GRAPH') + ' · ' + node.text,
-      detail:hop === 0 ? '关系扩展起点' : '关系路径中的中间节点', color:C.lime };
-  }
-  const known = [...new Set([result.arm, ...(result.otherArms ?? [])])]
-    .filter(arm => Object.hasOwn(RECALL_PATHS, arm));
-  const graph = known.includes('graph');
-  const route = graph && node && !result.graphHops ? verifiedRecallPath(result, node) : undefined;
-  const hops = result.graphHops ?? (route ? route.length - 1 : undefined);
-  const labels = known.map(arm => arm === 'graph' && hops ? `GRAPH(${hops})` : recallPath(arm).label);
-  return { title:(labels.join(' + ') || UNKNOWN_RECALL_PATH.label) + ' · ' + (result.text || node?.text || '未命名记忆'),
-    detail:result.kind || '', note:graph ? (hops ? `关系扩展 ${hops} 跳` : '本次召回记录未提供跳数') : '',
-    color:recallPath(result.arm).color };
+  const arms = result ? [result.arm, ...(result.otherArms ?? [])] : ['graph'];
+  const badges = [...new Set(arms)]
+    .filter(arm => Object.hasOwn(RECALL_PATHS, arm)).map(recallPath);
+  if (!badges.length) badges.push(UNKNOWN_RECALL_PATH);
+  return { title:result?.text || node?.text || '未命名记忆', badges, color:badges[0].color };
 }
 
 function recallPointTip(x, y) {
@@ -1056,8 +1050,19 @@ function updateRecallTooltip(event) {
   const tip = path.title ? { title:path.label + ' · ' + path.title, detail:path.rule, color:path.color,
     note:tag?.arm === 'graph' ? (tag.graphHops ? `本次命中 ${tag.graphHops} 跳` : '本次召回记录未提供跳数') : '' } : recallPointTip(x, y);
   if (!tip) { hideRecallTooltip(); return; }
-  recallTooltipTitle.textContent = tip.title;
-  recallTooltipRule.textContent = tip.detail;
+  const badges = (tip.badges ?? []).map(({label, color}) => {
+    const badge = document.createElement('span');
+    badge.className = 'recall-tip-badge';
+    badge.textContent = label;
+    badge.style.color = color;
+    badge.style.borderColor = hexA(color, .45);
+    badge.style.backgroundColor = hexA(color, .12);
+    return badge;
+  });
+  recallTooltipTitle.classList.toggle('has-badges', badges.length > 0);
+  recallTooltipTitle.replaceChildren(...badges.flatMap(badge => [badge, ' ']), (badges.length ? '· ' : '') + tip.title);
+  recallTooltipRule.hidden = !tip.detail;
+  recallTooltipRule.textContent = tip.detail ?? '';
   recallTooltipHops.hidden = !tip.note;
   recallTooltipHops.textContent = tip.note ?? '';
   recallTooltip.style.borderColor = hexA(tip.color, .6);
