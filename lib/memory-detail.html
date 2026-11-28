@@ -1,0 +1,37 @@
+<dialog class="memory-dialog" id="detail" aria-labelledby="detail-title" closedby="any">
+  <header class="detail-head">
+    <div class="detail-title-group">
+      <button type="button" id="detail-back-history" hidden>返回检索历史</button>
+      <h2 id="detail-title"></h2><p class="muted" id="detail-meta"></p>
+    </div>
+    <form method="dialog"><button autofocus>关闭</button></form>
+  </header>
+  <div class="memory-tabs" id="memory-tabs" role="tablist" aria-label="记忆详情分区">
+    <button type="button" id="memory-reading-tab" role="tab" aria-selected="true" aria-controls="memory-reading">正文</button>
+    <button type="button" id="memory-links-tab" role="tab" aria-selected="false" aria-controls="memory-links" tabindex="-1">关联</button>
+  </div>
+  <div class="dialog-scroll" id="detail-scroll">
+    <div id="memory-reading" role="tabpanel" aria-labelledby="memory-reading-tab" tabindex="0">
+      <div id="detail-body" aria-live="polite"></div>
+      <section class="memory-section" id="detail-ref"></section>
+      <section class="memory-section" id="detail-files"></section>
+    </div>
+    <div id="memory-links" role="tabpanel" aria-labelledby="memory-links-tab" tabindex="0" hidden>
+      <p class="muted" id="memory-relation-status" role="status"></p>
+      <div id="memory-relations" hidden>
+        <p class="muted" id="memory-map-location" hidden></p>
+        <section class="memory-section" aria-labelledby="memory-confirmed-title">
+          <h3 id="memory-confirmed-title">已建立的关联</h3>
+          <div id="memory-confirmed"></div>
+          <div class="relation-legacy" id="related"></div>
+        </section>
+        <section class="memory-section memory-suggestions" aria-labelledby="memory-suggested-title">
+          <h3 id="memory-suggested-title">建议关联</h3>
+          <div id="memory-suggested"></div>
+        </section>
+        <details class="memory-section" id="memory-manual"><summary>添加关联</summary><div id="memory-manual-fields"></div></details>
+      </div>
+    </div>
+  </div>
+</dialog>
+<script src="/api/project-memory/memory-detail.js"></script>

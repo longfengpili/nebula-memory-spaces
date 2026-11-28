@@ -24,7 +24,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
-import { handleProjectMemory } from './lib/project-memory-http.mjs'
+import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime } from './lib/project-memory-http.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
 import { webMemoryDirectory } from './lib/storage-paths.mjs'
@@ -496,8 +496,8 @@ export class MemoryNebulaServer {
     let html
     let build = '0'
     try {
-      html = fs.readFileSync(PANEL, 'utf8')
-      build = String(Math.round(fs.statSync(PANEL).mtimeMs))
+      html = includeMemoryDetail(fs.readFileSync(PANEL, 'utf8'))
+      build = this.panelBuild()
       html = html.split('__BUILD__').join(build)
     } catch (error) {
       sendJson(res, 500, { error: `panel.html missing: ${error.message}` })
@@ -509,9 +509,9 @@ export class MemoryNebulaServer {
     res.end(html)
   }
 
-  /** 当前面板 build（panel.html 的 mtime）。页面用它判断自己是否过期。 */
+  /** 面板和共用详情组件的时间戳。页面用它判断自己是否过期。 */
   panelBuild() {
-    try { return String(Math.round(fs.statSync(PANEL).mtimeMs)) } catch { return '0' }
+    try { return String(Math.round(Math.max(fs.statSync(PANEL).mtimeMs, memoryDetailMtime()))) } catch { return '0' }
   }
 
   serveIcon(res) {

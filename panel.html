@@ -73,27 +73,7 @@
 @keyframes ldspin{to{transform:rotate(360deg)}}
 #loading-text{font-family:'Cascadia Mono',Consolas,monospace;font-size:13px;color:#9fd8ef;letter-spacing:.3px}
 #loading-sub{font-size:11px;color:#5c7a90;font-family:'Cascadia Mono',Consolas,monospace}
-#memory-node-detail{--detail-gap:24px;--detail-pad:20px;width:min(90vw,880px);
-  max-width:calc(100vw - 2 * var(--detail-gap));max-height:calc(100dvh - 2 * var(--detail-gap));
-  box-sizing:border-box;overflow:hidden;background:#101b29;color:#dbe7f3;border:1px solid #42627e;
-  border-radius:12px;padding:0;font-size:14px}
-#memory-node-detail[open]{display:flex;flex-direction:column}
-#memory-node-detail::backdrop{background:#05070cbf}
-#memory-node-detail header{display:flex;flex:none;align-items:start;justify-content:space-between;
-  gap:12px;padding:14px var(--detail-pad);border-bottom:1px solid #42627e}
-#memory-node-detail header div{min-width:0;overflow-wrap:anywhere}
-#memory-node-detail form{margin:0;flex:none}
-#memory-node-title{font-size:18px;margin:0}
-#memory-node-origin{color:#a0b5cb;margin:5px 0 0}
-#memory-node-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;
-  padding:14px var(--detail-pad);scrollbar-gutter:stable}
-#memory-node-text{font:inherit;white-space:pre-wrap;overflow-wrap:anywhere;margin:0}
-@media(max-width:600px),(max-height:520px){
-  #memory-node-detail{--detail-gap:12px;--detail-pad:12px}
-}
-@media(max-width:600px){
-  #memory-node-detail{width:calc(100vw - 24px)}
-}
+/* MEMORY_DETAIL_STYLE */
 </style>
 </head>
 <body>
@@ -144,13 +124,8 @@
   <div id="loading-sub">重建索引 · 连接 Hindsight</div>
 </div>
 <div id="wrap"><canvas id="c" tabindex="-1"></canvas></div>
-<dialog id="memory-node-detail" aria-labelledby="memory-node-title" closedby="any">
-  <header>
-    <div><h2 id="memory-node-title"></h2><p id="memory-node-origin"></p></div>
-    <form method="dialog"><button class="tb-btn" autofocus>关闭</button></form>
-  </header>
-  <div id="memory-node-scroll" tabindex="0" role="region" aria-label="记忆原文"><pre id="memory-node-text"></pre></div>
-</dialog>
+<script src="/api/project-memory/markdown.js"></script>
+<!-- MEMORY_DETAIL -->
 <script src="/api/project-memory/galaxy.js"></script>
 <script>
 "use strict";
@@ -506,7 +481,7 @@ async function refreshCatalogGraph() {
     if (!response.ok) throw new Error('记忆目录暂不可用');
     const data = await response.json();
     catalogUnavailable = data.unavailable.length > 0;
-    const graph = NebulaGalaxy.catalogGraph(data);
+    const graph = { ...NebulaGalaxy.catalogGraph(data), sourceAnchors:data.sourceAnchors ?? {} };
     const revision = JSON.stringify([graph, data.primaryNodePrefix]);
     if (revision === catalogRevision) return;
     primaryNodePrefix = data.primaryNodePrefix || '';
@@ -528,44 +503,16 @@ async function refreshCatalogGraph() {
   }
 }
 
-const nodeDialog = document.getElementById('memory-node-detail');
-let detailRequest;
-nodeDialog.addEventListener('close', () => {
-  if (!nodeDialog.open) detailRequest?.abort();
+const memoryDetail = createMemoryDetail({
+  getCatalog: () => catalogGraph,
+  refreshCatalog: refreshCatalogGraph
 });
 
-async function openMemoryNode(node) {
-  detailRequest?.abort();
-  const request = new AbortController();
-  detailRequest = request;
-  const { level, workspace, project_id, confirmed_at, review_status, publication_mode } = node.business || { level:'ordinary' };
-  const review = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }[review_status];
-  const publication = publication_mode === 'automatic_delivery' ? '交付核验后自动收录' : '';
-  document.getElementById('memory-node-title').textContent = node.text;
-  const origin = document.getElementById('memory-node-origin');
-  const metadata = [businessKinds[level]?.[0] || '普通', workspace, project_id, confirmed_at, publication, review];
-  origin.textContent = metadata.filter(Boolean).join(' · ');
-  const output = document.getElementById('memory-node-text');
-  output.textContent = '正在读取原文…';
-  if (!nodeDialog.open) {
-    document.getElementById('c').focus({ preventScroll:true });
-    nodeDialog.showModal();
-  }
-  document.getElementById('memory-node-scroll').scrollTop = 0;
-  const parameters = new URLSearchParams({ id: node.id });
-  try {
-    const response = await fetch('/api/project-memory/catalog-source?' + parameters, {
-      cache: 'no-store', signal: request.signal
-    });
-    if (!response.ok) throw new Error('此记忆原文暂不可读取');
-    const data = await response.json();
-    if (detailRequest === request && !request.signal.aborted) {
-      output.textContent = data.text;
-      origin.textContent = [...metadata, data.confirmation_ref].filter(Boolean).join(' · ');
-    }
-  } catch (error) {
-    if (detailRequest === request && !request.signal.aborted) output.textContent = error.message;
-  }
+function openMemoryNode(node) {
+  const item = catalogGraph?.items.find(entry => entry.id === node.id);
+  if (!item) return;
+  if (!document.getElementById('detail').open) cv.focus({ preventScroll:true });
+  return memoryDetail.open(item);
 }
 
 function buildGraph(g) {

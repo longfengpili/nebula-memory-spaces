@@ -95,79 +95,12 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #recall-detail li{padding:4px 0;overflow-wrap:anywhere}
 #recall-detail button{border:0;border-radius:0;background:none;color:var(--cyan);
   padding:0;text-align:left;text-decoration:underline;text-underline-offset:3px}
-.memory-dialog,.history-dialog{--dialog-gap:24px;--dialog-pad:20px;
-  max-width:calc(100vw - 2 * var(--dialog-gap));max-height:calc(100dvh - 2 * var(--dialog-gap));
-  padding:0;overflow:hidden;color:var(--ink);background:#101b29;
-  border:1px solid #42627e;border-radius:12px;box-shadow:0 20px 80px #0008}
-.memory-dialog{width:min(90vw,880px)}
-#detail,.history-dialog{width:min(60vw,1400px);max-height:min(82dvh,calc(100dvh - 2 * var(--dialog-gap)))}
-.memory-dialog[open],.history-dialog[open]{display:flex;flex-direction:column}
-.memory-dialog::backdrop,.history-dialog::backdrop{background:#05070cbf}
-body:has(dialog[open]){overflow:hidden}
-.detail-head{flex:none;display:flex;align-items:start;justify-content:space-between;
-  gap:12px;padding:14px var(--dialog-pad);border-bottom:1px solid var(--edge)}
-.detail-head h2{font-size:18px;font-weight:650;overflow-wrap:anywhere}
-.detail-head form,.detail-head button{flex:none}
-.detail-head form{margin:0}
-.detail-title-group{min-width:0}
-.detail-title-group p{margin-top:5px;overflow-wrap:anywhere}
-.dialog-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;
-  padding:14px var(--dialog-pad);scrollbar-gutter:stable}
-.detail-head #detail-back-history{margin-bottom:6px}
-.memory-dialog h3{font-size:14px;margin:0 0 8px}
-.memory-tabs{display:flex;flex:none;gap:8px;padding:8px var(--dialog-pad);
-  background:#0c1522;border-bottom:1px solid var(--edge)}
-.memory-tabs button{min-width:80px;text-align:center}
-.memory-tabs button[aria-selected="true"]{color:var(--cyan);border-color:#35889c;background:#153345;font-weight:650}
-.memory-section{min-width:0;padding:14px;border:1px solid #2b4358;border-radius:9px;background:#142233}
-.memory-section h3{font-size:15px;margin:0 0 10px}
-#memory-reading .memory-section:not(:empty),#source-files:not(:empty){margin-top:14px}
-#memory-reading .memory-section:empty,#source-files:empty{display:none}
-#memory-reading .memory-section ul,#source-files ul{margin:0;padding-inline-start:20px}
-#memory-relation-status:empty{display:none}
-#memory-relation-status:not(:empty){margin-bottom:12px}
-#memory-relations:not([hidden]){display:grid;gap:12px}
-.memory-suggestions{border-color:#6f583e;background:#201f27}
-.memory-suggestions h3{color:#ffce95}
-#memory-manual summary{cursor:pointer;color:var(--cyan);font-weight:650}
-#memory-manual[open] summary{margin-bottom:8px}
+/* MEMORY_DETAIL_STYLE */
 #node-tip{position:fixed;z-index:5;pointer-events:none;max-width:min(320px,calc(100vw - 24px));
   border:1px solid rgba(56,225,255,.26);border-radius:8px;background:#101b29;color:var(--ink);padding:7px 10px;
   box-shadow:0 8px 20px #0007;overflow-wrap:anywhere}
 #node-tip strong,#node-tip span{display:block}
 #node-tip span{color:var(--quiet);font-size:12px}
-#detail-body,#source-text,#detail-files,#source-files{overflow-wrap:anywhere}
-#detail-body:not(.markdown-document),#source-text:not(.markdown-document){white-space:pre-wrap}
-.markdown-document{font-size:14px;line-height:1.7}
-.markdown-document :is(h1,h2,h3,h4,h5,h6){margin:1.05em 0 .35em;line-height:1.35}
-#detail-body>:first-child,#source-text>:first-child{margin-top:0}
-.markdown-document h1{font-size:1.6em}
-.markdown-document h2{font-size:1.32em;color:var(--cyan)}
-.markdown-document :is(h3,h4,h5,h6){font-size:1.08em}
-.markdown-document :is(p,ul,ol,blockquote,pre,table){margin:.55em 0 .9em}
-.markdown-document :is(ul,ol){padding-inline-start:1.6em}
-.markdown-document li > :is(ol,ul,p){margin-block:.2em}
-.markdown-document :is(pre,code){background:#08121e}
-.markdown-document code{padding:.12em .3em;border-radius:4px}
-.markdown-document pre{padding:10px;border:1px solid var(--edge);border-radius:6px;overflow:auto}
-.markdown-document pre code{padding:0;white-space:pre}
-.markdown-document blockquote{padding-inline-start:.8em;border-inline-start:3px solid var(--edge);color:var(--quiet)}
-.markdown-document table{display:block;width:max-content;max-width:100%;overflow-x:auto;border-collapse:collapse}
-.markdown-document :is(th,td){border:1px solid var(--edge);padding:.3em .55em;text-align:start}
-.markdown-document th{background:#101e2d}
-.markdown-document hr{border:0;border-top:1px solid var(--edge);margin:1.2em 0}
-.markdown-document img{display:block;max-width:100%;height:auto;margin:.55em 0;border-radius:6px}
-#detail-meta,#detail-ref{overflow-wrap:anywhere}
-#memory-relations input,#memory-relations select{min-width:0;max-width:100%}
-#memory-relations input{width:100%;margin:.6em 0}
-.relation-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:.45em 0}
-.relation-row button,.relation-candidate button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
-.relation-row span{color:var(--quiet);font-size:12px;padding:2px 6px;background:#0e1a28;border-radius:5px}
-.relation-candidate{padding:10px;border:1px solid #54463d;border-radius:7px;background:#1a1c27;overflow-wrap:anywhere}
-.relation-candidate+.relation-candidate{margin-top:8px}
-.relation-candidate p{margin:6px 0;font-size:13px}
-.relation-candidate .relation-row{margin-bottom:0}
-.relation-legacy h4{margin:12px 0 4px}
 #galaxy-branches{display:flex;align-items:center;gap:6px;min-height:32px;overflow-x:auto;padding:0 14px 5px;white-space:nowrap;
   scrollbar-width:thin;scrollbar-color:#385168 transparent}
 #galaxy-branches button[data-expanded="true"]{border-color:var(--cyan);color:var(--cyan)}
@@ -211,13 +144,11 @@ body:has(dialog[open]){overflow:hidden}
   #history-back-list{display:block;align-self:start;margin:8px var(--dialog-pad) 0}
 }
 @media(max-width:600px),(max-height:520px){
-  .memory-dialog,.history-dialog{--dialog-gap:12px;--dialog-pad:12px}
+  .history-dialog{--dialog-gap:12px;--dialog-pad:12px}
 }
 @media(max-width:600px){
-  .memory-dialog,.history-dialog{width:calc(100vw - 24px)}
-  #detail{width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
+  .history-dialog{width:calc(100vw - 24px)}
 }
-#related button{display:block;text-align:left;margin-top:6px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
 [hidden]{display:none}
 #search-form{flex-wrap:wrap}
 #search-form label{flex:0 1 auto;min-width:0;max-width:100%}
@@ -372,42 +303,7 @@ body:has(dialog[open]){overflow:hidden}
 <script defer src="/api/project-memory/search-history.js"></script>
 </main>
 <div id="node-tip" role="tooltip" hidden><strong id="tip-title"></strong><span id="tip-meta"></span></div>
-<dialog class="memory-dialog" id="detail" aria-labelledby="detail-title" closedby="any">
-  <header class="detail-head">
-    <div class="detail-title-group">
-      <button type="button" id="detail-back-history" hidden>返回检索历史</button>
-      <h2 id="detail-title"></h2><p class="muted" id="detail-meta"></p>
-    </div>
-    <form method="dialog"><button autofocus>关闭</button></form>
-  </header>
-  <div class="memory-tabs" id="memory-tabs" role="tablist" aria-label="记忆详情分区">
-    <button type="button" id="memory-reading-tab" role="tab" aria-selected="true" aria-controls="memory-reading">正文</button>
-    <button type="button" id="memory-links-tab" role="tab" aria-selected="false" aria-controls="memory-links" tabindex="-1">关联</button>
-  </div>
-  <div class="dialog-scroll" id="detail-scroll">
-    <div id="memory-reading" role="tabpanel" aria-labelledby="memory-reading-tab" tabindex="0">
-      <div id="detail-body" aria-live="polite"></div>
-      <section class="memory-section" id="detail-ref"></section>
-      <section class="memory-section" id="detail-files"></section>
-    </div>
-    <div id="memory-links" role="tabpanel" aria-labelledby="memory-links-tab" tabindex="0" hidden>
-      <p class="muted" id="memory-relation-status" role="status"></p>
-      <div id="memory-relations" hidden>
-        <p class="muted" id="memory-map-location" hidden></p>
-        <section class="memory-section" aria-labelledby="memory-confirmed-title">
-          <h3 id="memory-confirmed-title">已建立的关联</h3>
-          <div id="memory-confirmed"></div>
-          <div class="relation-legacy" id="related"></div>
-        </section>
-        <section class="memory-section memory-suggestions" aria-labelledby="memory-suggested-title">
-          <h3 id="memory-suggested-title">建议关联</h3>
-          <div id="memory-suggested"></div>
-        </section>
-        <details class="memory-section" id="memory-manual"><summary>添加关联</summary><div id="memory-manual-fields"></div></details>
-      </div>
-    </div>
-  </div>
-</dialog>
+<!-- MEMORY_DETAIL -->
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
@@ -418,7 +314,6 @@ if (location.hash === '#business-memory') {
 const field = byId('field');
 const profileHeart = byId('profile-heart');
 const ctx = field.getContext('2d');
-const detailDialog = byId('detail');
 const nodeTip = byId('node-tip');
 const theme = getComputedStyle(document.documentElement);
 const tone = name => theme.getPropertyValue('--' + name).trim();
@@ -428,7 +323,7 @@ const tones = {
   project: ['项目', tone('project')], ordinary: ['普通', tone('ordinary')], source: ['资料原件', '#86bdff']
 };
 const tau = Math.PI * 2;
-let items = [], links = [], visible = [], visibleLinks = [], selected, focused, hovered, request;
+let items = [], links = [], visible = [], visibleLinks = [], selected, focused, hovered;
 let level = 'all', query = '', matches = new Set();
 let position = new Map(), groups = [], orbits = [], projected = [], projectedGroups = [], byKey = new Map();
 let width = 1, height = 1, frame = 0, clock = 0, elapsed = 0, motion, placeScene;
@@ -885,13 +780,6 @@ function renderLevels() {
   }
 }
 
-function resultButton(item) {
-  const button = document.createElement('button');
-  button.type = 'button'; button.textContent = item.title;
-  button.addEventListener('click', () => openItem(item));
-  return button;
-}
-
 function filter() {
   visible = items.filter(item => position.has(item.id) && NebulaGalaxy.matchesOverviewFilter(item, level));
   const visibleIds = new Set(visible.map(item => item.id));
@@ -904,169 +792,6 @@ function filter() {
   byId('count').textContent = pointCount + ' 个记忆点 · ' + linkCount + ' 条已记录关系';
   renderLevels();
   schedule();
-}
-
-function renderArchiveFiles(target, data, fallbackId) {
-  target.replaceChildren();
-  const id = data.archive_id ?? fallbackId;
-  if (!id || !data.files?.length) return;
-  const heading = document.createElement('h3');
-  heading.textContent = data.source_kind === 'chat_summary' ? '原始对话与截图（下载）' : '已保存的原始文件';
-  const list = document.createElement('ul');
-  for (const file of data.files) {
-    const row = document.createElement('li');
-    const link = document.createElement('a');
-    link.href = archiveFileUrl(id, file.index);
-    link.textContent = file.name;
-    link.download = file.name.split('/').at(-1);
-    row.append(link);
-    list.append(row);
-  }
-  target.append(heading, list);
-}
-const relationNames = { reference:'引用', source:'来源', same:'同一口径', related:'相关',
-  update:'更新', difference:'口径差异' };
-const relationTarget = (edge, id) => edge.from === id ? edge.to : edge.from;
-
-function relationSelect(value) {
-  const select = document.createElement('select');
-  select.setAttribute('aria-label', '关联类型');
-  for (const [type, label] of Object.entries(relationNames)) select.add(new Option(label, type));
-  select.value = value;
-  return select;
-}
-
-async function renderRelations(item, controller) {
-  const target = byId('memory-relations');
-  const feedback = byId('memory-relation-status');
-  const live = () => controller === request && !controller.signal.aborted;
-  try {
-    const data = await api('memory-relations', {id:item.id}, controller.signal);
-    if (!live()) return;
-
-    const isSource = NebulaGalaxy.matchesOverviewFilter(item, 'source');
-    const location = byId('memory-map-location');
-    location.hidden = !isSource;
-    if (isSource) {
-      const anchor = byKey.get(sourceAnchors[item.id]);
-      location.textContent = '星图位置 · ' + (anchor ? anchor.title : '独立资料');
-    }
-    const save = async (to, type, button, status) => {
-      button.disabled = true;
-      status.textContent = '';
-      try {
-        const response = await fetch('/api/project-memory/confirm-relation', {
-          method:'POST', headers:{'content-type':'application/json'},
-          body:JSON.stringify(isSource && type === 'source' && !NebulaGalaxy.matchesOverviewFilter(byKey.get(to), 'source')
-            ? {from:to, to:item.id, type} : {from:item.id, to, type})
-        });
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || '保存关联失败');
-        await loadCatalog();
-        if (live()) await renderRelations(item, controller);
-      } catch (error) {
-        if (live()) { status.textContent = error.message; button.disabled = false; }
-      }
-    };
-
-    const confirmed = byId('memory-confirmed');
-    confirmed.replaceChildren();
-    for (const edge of data.relations) {
-      const other = byKey.get(relationTarget(edge, item.id));
-      if (!other) continue;
-      const row = document.createElement('div');
-      row.className = 'relation-row';
-      const kind = document.createElement('span');
-      kind.textContent = relationNames[edge.type] + (edge.automatic ? ' · 自动' : '');
-      row.append(resultButton(other), kind);
-      confirmed.append(row);
-    }
-    const suggested = byId('memory-suggested');
-    suggested.replaceChildren();
-    for (const suggestion of data.suggestions) {
-      const row = document.createElement('div');
-      row.className = 'relation-candidate';
-      const note = document.createElement('p');
-      note.className = 'muted';
-      note.textContent = suggestion.reason + (suggestion.snippet ? ' · ' + suggestion.snippet : '');
-      const field = document.createElement('div');
-      field.className = 'relation-row';
-      const type = relationSelect(suggestion.type);
-      type.dataset.initial = type.value;
-      const button = document.createElement('button');
-      button.textContent = '确认关联';
-      const status = document.createElement('span');
-      status.setAttribute('role', 'status');
-      button.onclick = () => save(suggestion.id, type.value, button, status);
-      const other = byKey.get(suggestion.id);
-      row.append(other ? resultButton(other) : document.createTextNode(suggestion.title), note, field, status);
-      field.append(type, button);
-      suggested.append(row);
-    }
-    if (!suggested.childElementCount) suggested.append(relationEmptyState('暂无建议关联。'));
-
-    const input = document.createElement('input');
-    input.type = 'search';
-    input.placeholder = '按记忆标题、空间或项目搜索';
-    input.setAttribute('aria-label', '搜索关联目标');
-    const result = document.createElement('select');
-    result.setAttribute('aria-label', '关联目标');
-    result.dataset.initial = '';
-    const type = relationSelect(isSource ? 'source' : 'related');
-    const submit = document.createElement('button');
-    submit.textContent = '保存关联';
-    const status = document.createElement('p');
-    status.setAttribute('role', 'status');
-    const known = new Set(data.relations.map(edge => relationTarget(edge, item.id)));
-    const inherited = new Set(links.flatMap(([a,b]) => a === item.id ? [b] : b === item.id ? [a] : [])
-      .filter(id => !known.has(id) && byKey.has(id)));
-    const legacy = byId('related');
-    legacy.replaceChildren();
-    if (inherited.size) {
-      const heading = document.createElement('h4');
-      heading.textContent = '其他直接关联';
-      legacy.append(heading, ...[...inherited].slice(0, 30).map(id => resultButton(byKey.get(id))));
-    }
-    if (!confirmed.childElementCount && !inherited.size) {
-      confirmed.append(relationEmptyState('还没有已建立的关联。'));
-    }
-    function matchTargets() {
-      const query = input.value.trim().toLowerCase();
-      const matches = query ? items.filter(entry => entry.id !== item.id && !known.has(entry.id) &&
-        [entry.title, entry.workspace, entry.project_name].filter(Boolean).join(' ').toLowerCase().includes(query)).slice(0, 20) : [];
-      result.replaceChildren(new Option(query ? '选择目标记忆' : '请输入搜索词', ''),
-        ...matches.map(entry => new Option([entry.title, entry.workspace, entry.project_name].filter(Boolean).join(' · '), entry.id)));
-      submit.disabled = true;
-      status.textContent = query && !matches.length ? '没有匹配的记忆' : '';
-    }
-    input.addEventListener('input', matchTargets);
-    result.addEventListener('change', () => { submit.disabled = !result.value; });
-    submit.onclick = () => save(result.value, type.value, submit, status);
-    const fields = document.createElement('div');
-    fields.className = 'relation-row';
-    fields.append(result, type, submit);
-    byId('memory-manual-fields').replaceChildren(input, fields, status);
-    matchTargets();
-    feedback.textContent = '';
-    target.hidden = false;
-  } catch (error) {
-    if (live()) feedback.textContent = '关联暂不可读取：' + error.message;
-  }
-}
-
-function relationEmptyState(message) {
-  const empty = document.createElement('p');
-  empty.className = 'muted';
-  empty.textContent = message;
-  return empty;
-}
-function describeItem(item) {
-  const level = { chat_summary:'聊天总结', published_wiki:'已发布知识副本',
-    registered_source:'旧库资料原件' }[item.source_kind] ?? tones[item.level][0];
-  const pending = item.source_status === 'pending' ? '旧库待处理' : undefined;
-  const personal = item.level === 'personal_knowledge' ? '个人知识' : undefined;
-  const profile = NebulaGalaxy.matchesOverviewFilter(item, 'profile') ? '个人画像' : undefined;
-  return [...new Set([personal, profile || level, item.workspace, item.project_name, pending].filter(Boolean))].join(' · ');
 }
 
 function hideTip() {
@@ -1094,7 +819,7 @@ function showTip(event) {
   if (hovered !== item.id) {
     hovered = item.id;
     byId('tip-title').textContent = item.title;
-    byId('tip-meta').textContent = describeItem(item);
+    byId('tip-meta').textContent = describeMemoryItem(item);
     nodeTip.hidden = false;
     schedule();
   }
@@ -1104,89 +829,30 @@ function showTip(event) {
   nodeTip.style.top = top + 'px';
 }
 
-const memoryTabs = [...byId('memory-tabs').querySelectorAll('[role="tab"]')];
-function selectMemoryTab(active) {
-  for (const tab of memoryTabs) {
-    const selected = tab === active;
-    tab.setAttribute('aria-selected', String(selected));
-    tab.tabIndex = selected ? 0 : -1;
-    byId(tab.getAttribute('aria-controls')).hidden = !selected;
-  }
-  byId('detail-scroll').scrollTop = 0;
-}
-for (const [index, tab] of memoryTabs.entries()) {
-  tab.addEventListener('click', () => selectMemoryTab(tab));
-  tab.addEventListener('keydown', event => {
-    const next = { ArrowLeft:memoryTabs.at(index - 1), ArrowRight:memoryTabs[(index + 1) % memoryTabs.length],
-      Home:memoryTabs[0], End:memoryTabs.at(-1) }[event.key];
-    if (!next) return;
-    event.preventDefault();
-    selectMemoryTab(next);
-    next.focus();
-  });
-}
-
-function canLeaveMemory() {
-  const fields = [...byId('memory-relations').querySelectorAll('select[data-initial]')];
-  return !fields.some(field => field.value !== field.dataset.initial) ||
-    confirm('关联设置尚未保存，确定离开这条记忆？');
-}
-for (const event of ['cancel', 'submit']) {
-  detailDialog.addEventListener(event, action => {
-    if (!canLeaveMemory()) action.preventDefault();
-  });
-}
-detailDialog.addEventListener('close', () => {
-  if (!detailDialog.open) request?.abort();
-  schedule();
-});
 document.addEventListener('close', schedule, true);
 for (const event of ['focus', 'blur', 'input']) searchInput.addEventListener(event, () => {
   clock = 0;
   schedule();
 });
 
-async function openItem(item) {
-  if (detailDialog.open && !canLeaveMemory()) return;
-  const focusReading = detailDialog.open && byId('memory-links').contains(document.activeElement);
-  hideTip();
-  selected = item.id;
-  focused = item.id;
-  schedule();
-  request?.abort();
-  const controller = new AbortController();
-  request = controller;
-  byId('detail-title').textContent = item.title;
-  const review = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }[item.review_status];
-  const publication = { automatic_delivery:'交付核验后自动收录', conflict_review:'用户确认冲突后收录' }[item.publication_mode] ?? '';
-  byId('detail-meta').textContent = [describeItem(item), item.confirmed_at, publication, review].filter(Boolean).join(' · ');
-  byId('detail-ref').textContent = '';
-  byId('detail-body').textContent = '正在读取正文…';
-  byId('detail-files').replaceChildren();
-  byId('memory-relation-status').textContent = '正在读取关联…';
-  byId('memory-relations').hidden = true;
-  byId('memory-manual').open = false;
-  for (const id of ['memory-confirmed', 'memory-suggested', 'memory-manual-fields', 'related']) byId(id).replaceChildren();
-  selectMemoryTab(memoryTabs[0]);
-  if (!detailDialog.open) detailDialog.showModal();
-  if (focusReading) memoryTabs[0].focus();
-  renderRelations(item, controller);
-  try {
-    const data = await api('catalog-source', { id:item.id }, controller.signal);
-    if (request !== controller || controller.signal.aborted) return;
-    renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title:item.title });
-    renderArchiveFiles(byId('detail-files'), data, item.id);
-    if (data.confirmation_ref) {
-      const heading = document.createElement('h3');
-      heading.textContent = '确认依据';
-      const ref = document.createElement('p');
-      ref.className = 'muted';
-      ref.textContent = data.confirmation_ref;
-      byId('detail-ref').append(heading, ref);
-    }
-  } catch (error) {
-    if (request === controller && !controller.signal.aborted) byId('detail-body').textContent = error.message;
-  }
+const memoryDetail = createMemoryDetail({
+  getCatalog: () => ({ items, edges:links, sourceAnchors }),
+  refreshCatalog: loadCatalog,
+  onOpen: item => {
+    hideTip();
+    selected = item.id;
+    focused = item.id;
+    schedule();
+  },
+  onClose: schedule
+});
+
+function openItem(item) {
+  return memoryDetail.open(item);
+}
+
+function canLeaveMemory() {
+  return memoryDetail.canLeave();
 }
 
 function zoom(multiplier) {

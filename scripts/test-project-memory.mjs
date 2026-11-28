@@ -121,12 +121,15 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   const oldRoot = process.env.NEBULA_SPACES_DIR
   process.env.NEBULA_SPACES_DIR = service.root
   const { handleProjectMemory } = await import('../lib/project-memory-http.mjs')
+  const { MemoryNebulaServer } = await import('../server.js')
   t.after(() => {
     if (oldRoot === undefined) delete process.env.NEBULA_SPACES_DIR
     else process.env.NEBULA_SPACES_DIR = oldRoot
   })
+  const panel = Object.create(MemoryNebulaServer.prototype)
   const server = http.createServer((req, res) => {
-    handleProjectMemory(req, res, new URL(req.url, 'http://127.0.0.1'))
+    if (req.url === '/') panel.servePanel(res)
+    else handleProjectMemory(req, res, new URL(req.url, 'http://127.0.0.1'))
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
@@ -180,6 +183,13 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   assert.doesNotMatch(overview, /<details[^>]+id="business-memory"/)
   assert.equal([...form.matchAll(/type="search"/g)].length, 1)
   assert.match(overview, /id="history-dialog"[\s\S]*name="query"/)
+  const homepage = await (await fetch(new URL('/', url))).text()
+  const detailMarkup = /<dialog class="memory-dialog" id="detail"[\s\S]*?<\/dialog>/
+  assert.ok(detailMarkup.test(homepage), '首页应包含记忆总览的详情弹窗')
+  assert.equal(homepage.match(detailMarkup)[0], overview.match(detailMarkup)[0])
+  const sharedController = await fetch(new URL('/api/project-memory/memory-detail.js', url))
+  assert.equal(sharedController.status, 200)
+  assert.match(await sharedController.text(), /function createMemoryDetail/)
 
   const child = spawn(process.execPath, ['mcp-server.mjs'], { env, stdio: ['pipe', 'pipe', 'inherit'] })
   t.after(async () => {
