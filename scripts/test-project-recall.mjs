@@ -179,3 +179,38 @@ test('同一项目不同目录的冲突须确认，并存保留各目录口径',
   assert.ok(service.overviewSearch({ workspace_id:scope.workspace_id, project_id:scope.project_id,
     query:'留存' }).conflicts.some(conflict => conflict.concept_key === 'metric'))
 })
+
+test('项目默认检索个人方法并保留业务范围，支持跨层关联和原文', t => {
+  const { service, scope, file } = setup(t)
+  const note = path.join(path.dirname(file), 'method.md')
+  fs.writeFileSync(note, '# 事件缺失推断方法\n用观测事件识别实际到达和推断到达。')
+  service.sourceArchive.save({
+    id:'S000010', version:'v001', title:'事件缺失推断方法',
+    files:[{ source:note, name:'method.md' }],
+    legacy:{ kind:'published_wiki', origin:'wiki/method.md', status:'published', references:[] }
+  })
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+  state.items[0].definition += '。另有事件缺失推断方法。'
+  fs.writeFileSync(file, JSON.stringify(state))
+  const archive = 'source-archive:S000010:v001'
+  const project = 'business:' + JSON.stringify([scope.workspace_id, 'native/funnel'])
+  const hidden = 'business:' + JSON.stringify([scope.workspace_id, 'native/hidden'])
+  const records = service.catalogOverview({}, true).records
+  service.relations.confirm(records, { from:project, to:archive, type:'reference' })
+  service.relations.confirm(records, { from:archive, to:hidden, type:'related' })
+
+  const definition = service.search({ ...scope, query:'关卡到达人数' })
+  assert.equal(definition.hits[0].path, 'native/funnel')
+  assert.ok(definition.recall.graph.some(hit => hit.path === archive))
+  assert.ok(!definition.hits.some(hit => hit.path === 'native/hidden'))
+  const method = service.search({ ...scope, query:'事件缺失推断方法' })
+  assert.equal(method.hits[0].path, archive)
+  assert.equal(method.hits[0].level, 'personal_knowledge')
+  assert.equal(method.hits[0].usage, 'method_reference')
+  assert.match(service.source({ ...scope, path:archive }).text, /区分|识别/)
+  assert.throws(() => service.source({ ...scope, path:archive, include_personal:false }), /可用记忆/)
+  assert.ok(!service.search({ ...scope, query:'事件缺失推断方法', include_personal:false })
+    .hits.some(hit => hit.path === archive))
+  assert.ok(service.search({ ...scope, query:'事件缺失推断方法', mode:'lexical' })
+    .hits.some(hit => hit.path === archive))
+})

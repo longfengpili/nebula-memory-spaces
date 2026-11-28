@@ -42,7 +42,7 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
     evidence_refs: ['calculations/delivery/result.md']
   }
   const execute = (action, input) => service.workflow(action, { ...scope, ...input })
-  const query = { ...scope, query: '关卡漏斗', layered: true, include_personal: true }
+  const query = { ...scope, query: '关卡漏斗', layered: true }
   assert.throws(() => execute('capture', { items: [item] }), /授权/)
   execute('authorize', { authorization_ref: '测试授权' })
   assert.deepEqual(execute('capture', { items: [item] }), { added: 1, existing: 0, published: 1 })

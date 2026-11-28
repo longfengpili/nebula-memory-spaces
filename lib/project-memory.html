@@ -200,6 +200,10 @@ function record(container, entry, selected) {
 async function openBusinessSource(entry, selected) {
   const before = generation
   try {
+    if (entry.level === 'personal_knowledge') {
+      openOverviewSource(entry)
+      return
+    }
     const data = await api('source', {
       ...selected, project_id:entry.source_project_id ?? selected.project_id,
       context_id:entry.source_context_id ?? selected.context_id, path:entry.path, layered:true,
@@ -365,7 +369,8 @@ const resultLevels = { project:'项目记忆', linked_scene:'关联场景', comp
 function recallRow(item, selected) {
   const button = text('button', '', 'recall-row')
   button.type = 'button'
-  const origin = [resultLevels[item.level], item.workspace, item.project_name].filter(Boolean).join(' · ')
+  const usage = item.usage === 'method_reference' ? '方法参考' : ''
+  const origin = [resultLevels[item.level], usage, item.workspace, item.project_name].filter(Boolean).join(' · ')
   button.append(text('strong', item.title))
   if (origin) button.append(text('span', origin, 'muted'))
   if (item.reason) button.append(text('span', item.reason, 'recall-reason'))
@@ -419,7 +424,7 @@ searchForm.addEventListener('submit', async event => {
       return
     }
     document.dispatchEvent(new CustomEvent('galaxy-space-search', { detail:selected.workspace_id }))
-    markMatches(data.hits.map(item => 'business:' + JSON.stringify([
+    markMatches(data.hits.map(item => item.id ?? 'business:' + JSON.stringify([
       item.level === 'personal' ? 'personal' : selected.workspace_id, item.path
     ])), query)
     for (const item of data.review_required ?? []) {
