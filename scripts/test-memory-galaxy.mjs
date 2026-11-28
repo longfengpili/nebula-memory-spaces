@@ -32,3 +32,64 @@ test('空间与项目星团保留三维坐标，半圈旋转反转前后深度',
   assert.ok(near.depth > 0 && far.depth < 0 && near.perspective > far.perspective)
   assert.equal(scene({kind:'project', space:'a', project:'P1'}).points.size, 8)
 })
+
+test('首页与记忆总览目录包含个人知识并只统计有效关系', () => {
+  const items = [
+    { id:'ordinary-1', level:'ordinary' },
+    { id:'wiki-1', level:'personal_knowledge' },
+    { id:'project-1', level:'project' },
+    { id:'source-1', level:'source' },
+    { id:'unknown-1', level:'unknown' }
+  ]
+  const edges = [
+    ['wiki-1', 'project-1', 1],
+    ['source-1', 'wiki-1', 1],
+    ['unknown-1', 'wiki-1', 1],
+    ['ordinary-1', 'missing-1', 1]
+  ]
+  const catalog = galaxy.catalogGraph({ items, edges })
+  assert.deepEqual(catalog.items.map(item => item.id), ['ordinary-1', 'wiki-1', 'project-1', 'source-1'])
+  assert.deepEqual(catalog.edges, edges.slice(0, 2))
+})
+
+test('三组浏览筛选只将明确标注的普通画像归入个人画像', () => {
+  const items = [
+    { id:'profile', level:'ordinary', kind:'profile' },
+    { id:'note', level:'ordinary', kind:'note', title:'我的偏好是中文' },
+    { id:'summary', level:'ordinary', kind:'summary' },
+    { id:'method', level:'personal' },
+    { id:'wiki', level:'personal_knowledge', source_kind:'published_wiki' },
+    { id:'registered', level:'personal_knowledge', source_kind:'registered_source' },
+    { id:'project', level:'project' },
+    { id:'company', level:'company' },
+    { id:'file', level:'source' }
+  ]
+  const ids = filter => items.filter(item => galaxy.matchesOverviewFilter(item, filter)).map(item => item.id)
+  assert.deepEqual(ids('all'), items.map(item => item.id))
+  assert.deepEqual(ids('profile'), ['profile'])
+  assert.deepEqual(ids('knowledge'), ['method', 'wiki', 'registered'])
+  assert.deepEqual(ids('business'), ['project', 'company'])
+  assert.deepEqual(ids('source'), ['registered', 'file'])
+  assert.deepEqual(ids('personal'), ['method'])
+  assert.deepEqual(ids('project'), ['project'])
+})
+
+test('画像居中，个人知识在工作空间内侧，空画像入口不产生条目', () => {
+  const systems = [{ workspace_id:'team', name:'工作空间', projects:[] }]
+  const knowledge = { id:'wiki', level:'personal_knowledge' }
+  const profile = { id:'pref', level:'ordinary', kind:'profile' }
+  const ordinary = { id:'note', level:'ordinary', kind:'note' }
+  const overview = items => galaxy.layout(items, systems, new Set(), {kind:'overview'}, 'all', new Set())
+  const empty = overview([knowledge, ordinary])
+  const anchor = empty.clusters.find(group => group.kind === 'profile')
+  assert.deepEqual(anchor.centre, [0, 0, 0])
+  assert.equal(anchor.count, 0)
+  assert.equal(empty.points.size, 2)
+  const populated = overview([knowledge, profile, ordinary])
+  assert.deepEqual(populated.points.get('pref'), [0, 0, 0])
+  const innerRadius = Math.hypot(...populated.points.get('wiki'))
+  const outerRadius = Math.hypot(...populated.clusters.find(group => group.kind === 'system').centre)
+  assert.ok(innerRadius > .10 && innerRadius < outerRadius)
+  const focus = galaxy.layout([profile, ordinary], systems, new Set(), {kind:'profile'}, 'all', new Set())
+  assert.deepEqual([...focus.points.keys()], ['pref'])
+})

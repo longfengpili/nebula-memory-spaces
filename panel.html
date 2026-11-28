@@ -135,6 +135,7 @@
   <form method="dialog"><button class="tb-btn">关闭原文</button></form>
   <h2 id="memory-node-title"></h2><p id="memory-node-origin"></p><pre id="memory-node-text"></pre>
 </dialog>
+<script src="/api/project-memory/galaxy.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -428,13 +429,10 @@ const short = (s, n) => (s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 const S = {
   layers: null,
   counts: {}, delta: {}, spark: { units: new Array(60).fill(0), links: new Array(60).fill(0), traces: new Array(60).fill(0) },
-  graph: { nodes: [], edges: [] },
-  newUnits: [],
   recall: null,
   recallCoolUntil: 0,   // 召回冷却截止（performance.now 基准）：完成后再等一会才允许下一次，防连点打爆 DB 连接池
   compacting: false,    // 压缩进行中（防重复触发）
-  anim: null,          // 当前演示
-  known: new Set(),
+  anim: null,          // 最近一次召回
   connected: false,
   booted: false,      // 首帧数据（hello / 首次 /state）到达前为 false，驱动加载覆盖层
   db: true,
@@ -465,36 +463,47 @@ function hash(s) {
 const businessKinds = {
   project: ['项目', '#4be5ee'],
   company: ['空间共用', '#98ed6c'],
-  personal: ['个人方法', '#f4a261']
+  personal: ['个人方法', '#f4a261'],
+  personal_knowledge: ['个人知识', '#f4c77f'],
+  source: ['资料原件', '#86bdff']
 };
-let businessGraph = { nodes: [], edges: [], unavailable: [] };
-let businessGraphLoading = false;
+let catalogGraph = null;
+let catalogRevision = '';
+let primaryNodePrefix = '';
+let catalogUnavailable = false;
+let catalogLoading = false;
 
-function buildCombinedGraph() {
-  const picked = VIEW.pick?.id;
-  buildGraph({
-    nodes: [...(S.graph?.nodes ?? []), ...businessGraph.nodes],
-    edges: [...(S.graph?.edges ?? []), ...businessGraph.edges]
-  });
-  VIEW.pick = nbyId.get(picked) || null;
-  if (S.anim?.seeds) applyHops(S.anim.seeds);
+function recallNode(id) {
+  return nbyId.get(id) || (primaryNodePrefix ? nbyId.get(primaryNodePrefix + id) : undefined);
 }
 
-async function refreshBusinessGraph() {
-  if (businessGraphLoading) return;
-  businessGraphLoading = true;
+async function refreshCatalogGraph() {
+  if (catalogLoading) return;
+  catalogLoading = true;
   try {
-    const response = await fetch('/api/project-memory/diagram', { cache: 'no-store', signal: AbortSignal.timeout(5000) });
-    if (!response.ok) throw new Error('业务记忆图谱不可用');
-    const graph = await response.json();
-    if (graph.rev === businessGraph.rev) return;
-    businessGraph = graph;
-    buildCombinedGraph();
+    const response = await fetch('/api/project-memory/catalog', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error('记忆目录暂不可用');
+    const data = await response.json();
+    catalogUnavailable = data.unavailable.length > 0;
+    const graph = NebulaGalaxy.catalogGraph(data);
+    const revision = JSON.stringify([graph, data.primaryNodePrefix]);
+    if (revision === catalogRevision) return;
+    primaryNodePrefix = data.primaryNodePrefix || '';
+    const picked = VIEW.pick?.id;
+    const kinds = { project:'observation', company:'world', source:'world' };
+    buildGraph({ nodes:graph.items.map(item => ({
+      id:item.id, text:item.title, fact_type:kinds[item.level],
+      business:item.level === 'ordinary' ? undefined : item
+    })), edges:graph.edges });
+    catalogGraph = graph;
+    catalogRevision = revision;
+    VIEW.pick = nbyId.get(picked) || null;
+    if (S.anim?.seeds) applyHops(S.anim.seeds);
+    SPOT.key = '';
   } catch {
-    businessGraph = { nodes: [], edges: [], unavailable: ['业务记忆'] };
-    buildCombinedGraph();
+    catalogUnavailable = true;
   } finally {
-    businessGraphLoading = false;
+    catalogLoading = false;
   }
 }
 
@@ -504,16 +513,17 @@ nodeDialog.addEventListener('close', () => {
   if (!nodeDialog.open) detailRequest?.abort();
 });
 
-async function openBusinessNode(node) {
+async function openMemoryNode(node) {
   detailRequest?.abort();
   const request = new AbortController();
   detailRequest = request;
-  const { level, workspaceName, project_id, confirmed_at, confirmation_ref, review_status, publication_mode } = node.business;
+  const { level, workspace, project_id, confirmed_at, review_status, publication_mode } = node.business || { level:'ordinary' };
   const review = { self_checked: '已自检，未独立审核', independent_reviewed: '独立复核通过' }[review_status];
   const publication = publication_mode === 'automatic_delivery' ? '交付核验后自动收录' : '';
   document.getElementById('memory-node-title').textContent = node.text;
-  document.getElementById('memory-node-origin').textContent =
-    [businessKinds[level][0], workspaceName, project_id, confirmed_at, publication, review, confirmation_ref].filter(Boolean).join(' · ');
+  const origin = document.getElementById('memory-node-origin');
+  const metadata = [businessKinds[level]?.[0] || '普通', workspace, project_id, confirmed_at, publication, review];
+  origin.textContent = metadata.filter(Boolean).join(' · ');
   const output = document.getElementById('memory-node-text');
   output.textContent = '正在读取原文…';
   if (!nodeDialog.open) nodeDialog.showModal();
@@ -524,7 +534,10 @@ async function openBusinessNode(node) {
     });
     if (!response.ok) throw new Error('此记忆原文暂不可读取');
     const data = await response.json();
-    if (detailRequest === request && !request.signal.aborted) output.textContent = data.text;
+    if (detailRequest === request && !request.signal.aborted) {
+      output.textContent = data.text;
+      origin.textContent = [...metadata, data.confirmation_ref].filter(Boolean).join(' · ');
+    }
   } catch (error) {
     if (detailRequest === request && !request.signal.aborted) output.textContent = error.message;
   }
@@ -552,7 +565,7 @@ function buildGraph(g) {
       x: bx, y: by, z: bz,
       r: 2.4, deg: 0,
       ph: ((h >>> 3) % 1000) / 1000 * 6.28,
-      seen: S.known.has(n.id) ? 1 : 0,
+      seen: 1,
       hop: 9, act: 0
     };
   });
@@ -680,13 +693,13 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
       if (d < bd) { bd = d; best = n; }
     }
     VIEW.pick = best;
-    if (best?.business) openBusinessNode(best);
+    if (best) openMemoryNode(best);
   });
 })();
 
 function connect() {
-  refreshBusinessGraph();
-  setInterval(refreshBusinessGraph, 10000);
+  refreshCatalogGraph();
+  setInterval(refreshCatalogGraph, 10000);
   // 首帧先把 /state 拉一遍，避免 SSE 首包到达前左栏是 0
   fetch('/state').then(r => r.json()).then(st => {
     if (typeof st.db === 'boolean') S.db = st.db;
@@ -696,7 +709,6 @@ function connect() {
     if (st.counts) S.counts = st.counts;
     if (st.layers) S.layers = st.layers;
     if (st.layerStats) S.layerStats = st.layerStats;
-    if (st.graph?.nodes && !S.graph.rev) { S.graph = st.graph; buildCombinedGraph(); }
     if (st.recall && !S.anim) onRecall(st.recall, true);
     S.booted = true;   // 首帧数据已就绪，撤掉加载覆盖层
   }).catch(() => {});
@@ -748,7 +760,6 @@ function connect() {
       S.booted = true;   // hello 帧到达 = 首帧数据就绪
       // SSE 即时驱动状态栏（不等 60s 轮询）：hello 帧带完整连接状态
       applyHindsightUI(!!(m.hindsightAvailable || m.db), m.mode, m.bank);
-      if (m.graph?.nodes) { S.graph = m.graph; buildCombinedGraph(); }
       if (m.recall) onRecall(m.recall, true);
       return;
     }
@@ -781,21 +792,6 @@ function connect() {
       if (m.spark) S.spark = m.spark;
       if (m.layers) S.layers = m.layers;
       if (m.layerStats) S.layerStats = m.layerStats;
-      if (m.graph && m.graph.nodes) {
-        const changed = m.graph.rev !== S.graph.rev;
-        S.graph = m.graph;
-        if (changed) buildCombinedGraph();
-      }
-      if (m.new_units && m.new_units.length) {
-        for (const u of m.new_units) {
-          if (S.known.has(u.id)) continue;
-          S.known.add(u.id);
-          S.newUnits.unshift({ ...u, born: performance.now() });
-          const n = nbyId.get(u.id);
-          if (n) { n.seen = 0; n.hop = 9; n.act = 0; }
-        }
-        S.newUnits = S.newUnits.slice(0, 7);
-      }
     }
   };
   }
@@ -827,19 +823,10 @@ function connect() {
   }, 5000);
 }
 
-/* 跳数着色：图重建后节点是新对象，必须能重新算一遍，否则高亮会消失
-   兜底：召回种子若不在当前子图里（后端只返回子图时仍可能出现），
-   就按它的邻居坐标插值动态插一个节点，让它能亮起来而不是被静默丢掉 */
+/* 图谱刷新后，用同一批召回种子重新计算当前目录中的跳数。 */
 function applyHops(seeds) {
-  const hop = new Map();
-  const lit = [];
-  for (const s of seeds) {
-    if (!s) continue;
-    if (nbyId.has(s)) { if (!hop.has(s)) { hop.set(s, 0); lit.push(s); } }
-    else attachOrphanSeed(s);
-  }
-  // 刚插进来的节点也要成为 BFS 起点
-  for (const s of seeds) if (s && nbyId.has(s) && !hop.has(s)) { hop.set(s, 0); lit.push(s); }
+  const lit = [...new Set(seeds.map(id => recallNode(id)?.id).filter(Boolean))];
+  const hop = new Map(lit.map(id => [id, 0]));
   // 每跳设上限、按边权从大到小取：不设上限时，图一密就会把整张图点亮，
   // 失去「一圈亮点 + 大片休眠」的层次（旧版 种子12/1跳32/2跳16 即此比例）。
   // 倍数与 server.js 的 hopQuota 保持一致，否则面板统计和 /state 对不上。
@@ -878,7 +865,7 @@ function applyHops(seeds) {
     n.act = n.hop === 0 ? 1 : (n.hop < 9 ? Math.pow(.58, n.hop) : 0);
     // 先把上一轮的位移还原，再按本轮 hop 重算，避免多次召回累积漂移
     if (n.bx !== undefined) { n.x = n.bx; n.y = n.by; n.z = n.bz; }
-    if (n.hop > 2 || n.orphan) continue;
+    if (n.hop > 2) continue;
     // 以前是整体乘一个固定 pull（0.72/0.84/0.89）：同类节点本来挤在一处，乘完还是挤。
     // 现在按 hop 分带 + 每点确定性抖动（半径在带内随机、绕 z 轴小角度旋转），
     // 既把点亮的那几十个点铺开，又不让它们跑到落点圈外面去。
@@ -896,40 +883,6 @@ function applyHops(seeds) {
   }
 }
 
-/* 把图外的种子挂到图上：优先贴近它的已有邻居，找不到就用极坐标撒在外圈 */
-function attachOrphanSeed(id) {
-  if (nbyId.has(id)) return;
-  // 在边的两端里找已知节点的邻域质心（后端子图有时只带一端）
-  let sx = 0, sy = 0, sz = 0, found = 0;
-  for (const [A, B] of (nodes._edges || [])) {
-    if (A.id !== id && B.id !== id) continue;
-    const other = A.id === id ? B : A;
-    if (!other || !Number.isFinite(other.x)) continue;
-    sx += other.x; sy += other.y; sz += other.z || 0; found++;
-  }
-  const h = hash(id);
-  let x, y, z;
-  if (found) {
-    // 落在邻居附近，稍微外推一点，避免完全重叠
-    x = sx / found + (Math.cos((h % 628) / 100) * 26);
-    y = sy / found + (Math.sin((h % 628) / 100) * 22);
-    z = sz / found + (((h >>> 9) % 100) / 100 - .5) * 40;
-  } else {
-    const a = ((h % 10000) / 10000) * Math.PI * 2;
-    const r = 90 + (((h >>> 7) % 1000) / 1000) * 120;
-    x = Math.cos(a) * r; y = Math.sin(a) * r * .86; z = (((h >>> 11) % 100) / 100 - .5) * 160;
-  }
-  const node = {
-    id, text: '', fact: 'seed', g: 0, w: 1,
-    x, y, z, wn: 1, r: 2.4, deg: 0,
-    ph: ((h >>> 3) % 1000) / 1000 * 6.28,
-    seen: 1, hop: 0, act: 1, orphan: 1,
-  };
-  nodes.push(node);
-  nbyId.set(id, node);
-  adj.set(id, []);
-}
-
 /* ---------------- 召回事件 ---------------- */
 function onRecall(m, replay) {
   S.pendingAt = 0;
@@ -940,7 +893,7 @@ function onRecall(m, replay) {
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
   S.recall = m;
-  S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms || 0, fresh: m.fresh === true, nAct: (m.activated || []).length, meta: m.meta || null };
+  S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms, fresh: m.fresh === true, nAct: (m.activated || []).length, meta: m.meta || null };
   applyHops(seeds);
   // 答案：取分数最高的那条的真实文本
   const top = results[0];
@@ -967,8 +920,7 @@ function armMeta(r) {
 function cardColor(r) { return C[armMeta(r).col] || C.amber; }
 
 /* 显示用分数：排序已经用 RRF（score = 1/(60+rank)，量级 0.016~0.033，可读性差），
-   这里展示原始相关度分 rawScore（0~1 或 Hindsight 语义分），回退到 score 兜底
-   （demo 卡片没有 rawScore，用 score）。 */
+   这里展示原始相关度分 rawScore（0~1 或 Hindsight 语义分），缺少时使用 score。 */
 function dispScore(r) {
   if (!r) return 0;
   return Number(r.rawScore != null ? r.rawScore : r.score) || 0;
@@ -999,32 +951,6 @@ function cardTint(i) {
   }
   return S.tints[i] || C.amber;
 }
-/* 召回卡片示例数据：只在**没有任何真实召回**时垫底，让人一眼看清卡片结构
-   （序号 / 臂标签 / 分层·类型 / 分数 / 正文 / 分数条）。有真数据时永远优先真数据；
-   真的召回跑过但返回 0 条也照实显示空，不会用示例盖住"空结果"。
-   首次打开随机抽 4 条并缓存在 S.demo，刷新面板换一组。 */
-const DEMO_CARDS = [
-  { source: 'local', arm: 'lexical', layer: 'fragment', kind: 'note', score: 0.91, why: '词法命中 3 词 · 词频 0.62', text: '四臂召回：词法 0.55 / 激活 0.30 / 时效 0.15，沿边扩散两跳' },
-  { source: 'hindsight', kind: 'observation', score: 0.86, why: 'Hindsight semantic · 距离 0.24', text: '连线规则：双向通信画两条（一实一虚），单向只画一条实线' },
-  { source: 'local', arm: 'activation', layer: 'event', kind: 'episode', score: 0.79, why: '1 跳激活 · 边权 0.71', text: '试一次召回：4 条片段入选，候选 163、丢弃 155，约 4.6 秒' },
-  { source: 'local', arm: 'graph', layer: 'fragment', kind: 'fact', score: 0.72, why: '2 跳联想 · 路径 2 条', text: '边类型只允许语义 / 赫布 / 显式，导入后共 41,352 条' },
-  { source: 'local', arm: 'profile', layer: 'summary', kind: 'note', score: 0.66, why: '画像偏好命中', text: '面板按真实数据链整理：标签卡只读现有接口，不发新请求' },
-  { source: 'hindsight', kind: 'world', score: 0.61, why: 'Hindsight world 视图', text: 'Hindsight 是真实记忆库；本地 JSONL 只是单向镜像' },
-];
-function demoCards() {
-  if (S.demo && S.demo.length) return S.demo;
-  const pool = DEMO_CARDS.slice();
-  for (let i = pool.length - 1; i > 0; i--) {
-    const j = (Math.random() * (i + 1)) | 0;
-    [pool[i], pool[j]] = [pool[j], pool[i]];
-  }
-  // 按分数降序排（和真实召回一致），别让示例卡出现 0.91 / 0.64 / 0.68 这种乱序
-  S.demo = pool.slice(0, CARD_COUNT)
-    .sort((x, y) => y.score - x.score)
-    .map((c) => ({ ...c, demo: true }));
-  return S.demo;
-}
-
 /* ---------------- 绘制 ---------------- */
 // 顶部标题/连接状态/版本/时钟已由 DOM 状态栏(#topbar)承担，
 // canvas 不再重复绘制，避免与状态栏重叠、也把空间留给内容。
@@ -1049,7 +975,6 @@ function storage(t) {
   const conv = L.conversation || {};
   const sess = L.sessions || {};
   const ing = L.ingest || {};
-  const mem = L.memory || {};
   const ret = L.retrieval || {};
   const llm = L.llm || {};
   const nowS = Date.now() / 1000;
@@ -1072,8 +997,8 @@ function storage(t) {
       `待办 ${conv.todos || 0} · 子代理 ${conv.subagents || 0} · 主力 ${top1[0]} ${top1[1]}`, conv.last_ts, '仅最新会话'],
     ['④', '抽取层', 'EXTRACT', C.lime, (ing.entities || 0), '个去重实体',
       `文档 ${ing.documents || 0} · 分块 ${fmt(ing.chunks)} · 实体被提及累计 ${fmt(ing.unit_entities)} 次`, null, '去重实体 / 累计提及'],
-    ['⑤', '记忆层', 'MEMORY', C.amber, (mem.units || S.counts.units || 0), '条 · 全库',
-      `边 ${fmt(mem.links || 0)} · 印迹 ${fmt(mem.engrams)} · 桥 ${fmt(mem.bridges)}`, null, '全库 /stats'],
+    ['⑤', '记忆层', 'MEMORY', C.amber, catalogGraph?.items.length ?? 0, '个记忆点',
+      catalogGraph ? fmt(catalogGraph.edges.length) + ' 条已记录关系' : '等待记忆目录', null, '记忆总览目录'],
     ['⑥', '检索 · 推理', 'RETRIEVE · LLM', C.pink, (ret.traces || 0), '次召回',
       /* 口径拆分：traces 是本地与 Hindsight 去重后的总数，
          legacy_traces / local_traces 由 server.js 一并透出。
@@ -1391,7 +1316,8 @@ function pipeline(t) {
 
   // a.latency 是单次召回的 HTTP 往返耗时，不是 p50；旧文案写 p50 是把单次值冒充分位统计。
   // restored 状态（m.fresh!==true）下的这个数字是上一次落盘的留存值，不是本进程刚测的，必须标清楚。
-  const capQ = a ? ('▸ ' + a.query + (a.fresh ? ' · 本次 ' : ' · 上次留存 ') + Math.round(a.latency || 0) + 'ms · ' + a.results.length + ' 条片段')
+  const latency = Number.isFinite(a?.latency) ? Math.round(a.latency) + 'ms · ' : '';
+  const capQ = a ? ('▸ ' + a.query + (a.fresh ? ' · 本次 ' : ' · 上次留存 ') + latency + a.results.length + ' 条片段')
                  : (S.pendingAt ? '▸ 检索中 …' : '▸ 点右侧按钮真跑一次召回');
   txt(fitText(capQ, w - 220, MONO(400, 10)), x + 16, y + h - 10, MONO(400, 10), hexA(C.dim, .95));
   // 底部标注真实召回口径：候选数 / 丢弃数（来自本地引擎 stats），不写死假参数
@@ -1420,14 +1346,18 @@ function cards(t) {
   panel(x, y, w, h, C.amber, .18);
   borderPulse(x, y, w, h, C.amber, active('cards', 3.4), 1.9, 'beat');
   txt('召回片段', x + 16, y + 24, F(700, 15), hexA('#dbe7f3', .95));
-  // 真实数据链：按召回臂/来源着色，分数降序，不再随机轮播
-  const meta = a && a.meta ? a.meta : null;
-  // 有真数据就只认真数据；只有"还没跑过召回"时才用示例垫底
-  const real = a && a.results && a.results.length ? a.results : null;
-  const res = real || demoCards();
-  const armSummary = meta && meta.arms
-    ? `命中${meta.arms.lexical}·激活${meta.arms.activation}·联想${meta.arms.graph}·画像${meta.arms.profile}` + (meta.hindsightCount ? `·HIND${meta.hindsightCount}` : '')
-    : (real ? '等待召回' : '示例结构 · 未召回');
+  const meta = a?.meta;
+  const res = a?.results ?? [];
+  const pending = S.recalling || S.pendingAt;
+  const armSummary = res.length && meta?.arms
+    ? ['命中' + meta.arms.lexical, '激活' + meta.arms.activation, '联想' + meta.arms.graph, '画像' + meta.arms.profile,
+      meta.hindsightCount ? 'HIND' + meta.hindsightCount : ''].filter(Boolean).join('·')
+    : '';
+  if (!res.length) {
+    const status = pending ? '正在召回…' : a ? '本次召回没有命中' : '暂无召回结果';
+    txt(status, x + w / 2, y + h / 2, F(400, 13), hexA(C.dim, .95), 'center');
+    return y + h;
+  }
   // 标题「召回片段」和右侧统计摘要在窄栏里会互相压字，先按可用宽度截断摘要
   const cTitleW = measure('召回片段', F(700, 15));
   txt(fitText(armSummary, w - 32 - cTitleW - 12, F(400, 10.5)), x + w - 16, y + 24, F(400, 10.5), hexA(C.dim, .9), 'right');
@@ -1446,17 +1376,11 @@ function cards(t) {
 
   const g = cardGeom();
   const chh = g.chh, gap = g.gap, y0 = g.top;
-  for (let i = 0; i < CARD_COUNT; i++) {
+  for (let i = 0; i < res.length; i++) {
     const cy = y0 + i * (chh + gap);
     const r = res[i];
-    const ap = real ? clamp((el - 1.6 - i * .10) / .35) : 1;
-    if (!r || ap <= 0) {
-      rr(x + 12, cy, w - 24, chh, 7);
-      ctx.fillStyle = 'rgba(255,255,255,.022)'; ctx.fill();
-      ctx.strokeStyle = 'rgba(255,255,255,.05)'; ctx.lineWidth = 1; ctx.stroke();
-      if (a) txt(`${i + 1}`, x + 24, cy + chh / 2 + 4, MONO(400, 11), hexA(C.dim, .95));
-      continue;
-    }
+    const ap = clamp((el - 1.6 - i * .10) / .35);
+    if (ap <= 0) continue;
     ctx.save(); ctx.globalAlpha = ap;
     rr(x + 12, cy + (1 - ap) * 8, w - 24, chh, 7);
     ctx.fillStyle = 'rgba(20,30,44,.86)'; ctx.fill();
@@ -1572,9 +1496,9 @@ function chainCards(t) {
   // 外框与标题与「召回片段」完全一致（同样的 panel / 标题字号基线 / 内边距）
   panel(x, y, w, h, C.amber, .18);
   borderPulse(x, y, w, h, C.amber, active('cards', 3.4), 1.9, 'beat');
-  txt('数据链', x + 16, y + 24, F(700, 15), hexA('#dbe7f3', .95));
+  txt('引擎数据链', x + 16, y + 24, F(700, 15), hexA('#dbe7f3', .95));
   // 标题栏右侧信息：窄卡时可能和标题撞上，先按可用宽度截断
-  const titleW = measure('数据链', F(700, 15));
+  const titleW = measure('引擎数据链', F(700, 15));
   const sideW = w - 32 - titleW - 12;
   if (sideW > 60) {
     const sideTxt = fitText(`稳定度 ${(Number(ls.avgStability) || 0).toFixed(2)} · 词表 ${fmt(ls.tokens || 0)}`, sideW, F(400, 10.5));
@@ -1668,10 +1592,10 @@ function context(t) {
   // 真实统计：候选数 / 实际用掉 tokens / 因预算丢弃数，全部来自本地引擎 recall 结果
   const meta = a && a.meta ? a.meta : null;
   txt('拼上下文', x + 16, y + 24, F(700, 13), hexA('#dbe7f3', .95));
-  const statLine = meta
+  const statLine = a && !nEv ? '没有可拼装的片段' : meta
     ? `${nEv} 条入选 · 候选${meta.n_candidates} · ${meta.tokensUsed.toLocaleString()} tokens · 丢弃${meta.dropped}`
     : '等待召回';  txt(statLine, x + 92, y + 24, F(400, 10), hexA(C.dim, .95));
-  const onA = a ? clamp((el - 2.2) / .5) : 0;
+  const onA = nEv ? clamp((el - 2.2) / .5) : 0;
   txt(onA > .5 ? '已拼装 ●' : '待输入', x + w - 16, y + 24, F(400, 11), hexA(onA > .5 ? C.lime : C.faint, .95), 'right');
 
   // 片段芯片：数量与右侧召回卡一致（CARD_COUNT），一条横向串联的装配线：
@@ -1714,7 +1638,7 @@ function context(t) {
   ctx.strokeStyle = hexA(C.lime, .22); ctx.lineWidth = 1; ctx.stroke();
   txt('OUT', x + 26, outY + 16, MONO(400, 9), hexA(C.lime, .95));
   const typed = onA > 0 ? S.answer.slice(0, Math.floor(clamp(((S.answerT0 != null ? performance.now() - S.answerT0 : performance.now() - a.t0 - 4800)) / 1600) * S.answer.length)) : '';
-  txt(fitText(typed || (a ? '（等待拼装）' : '（空）'), w - 106, F(400, 12)), x + 66, outY + 19, F(400, 12), hexA(typed ? C.amber : C.dim, .95));
+  txt(fitText(typed || (nEv ? '（等待拼装）' : '（空）'), w - 106, F(400, 12)), x + 66, outY + 19, F(400, 12), hexA(typed ? C.amber : C.dim, .95));
   return y + h;
 }
 
@@ -1725,8 +1649,10 @@ function dynamics(t) {
   panel(x, y, w, h, C.blue, .20);
   borderPulse(x, y, w, h, C.blue, active('dynamics', 2.8), 1.1, 'pulse');
   zoneTitle(x + 16, y + 24, '③', '动力学层', 'DYNAMICS', C.blue);
-  txt(businessGraph.unavailable.length ? '部分记忆暂不可用' : '普通记忆抽样 · 业务记忆全量',
-    x + w - 16, y + 24, MONO(400, 10), hexA(C.dim, .9), 'right');
+  const catalogStatus = catalogGraph
+    ? catalogGraph.items.length + ' 个记忆点 · ' + catalogGraph.edges.length + ' 条已记录关系' + (catalogUnavailable ? ' · 更新未完成' : '')
+    : (catalogUnavailable ? '记忆目录暂不可用' : '正在读取记忆目录…');
+  txt(catalogStatus, x + w - 16, y + 24, MONO(400, 10), hexA(C.dim, .95), 'right');
 
   // 召回瞬间：一条扫描亮线自上而下扫过星云
   if (a) {
@@ -1743,20 +1669,9 @@ function dynamics(t) {
 
   // 图例：色点 + 名称 + 实时数量（数量直接画进图例，避免"只有颜色没有数"看起来像缺数据）
   // 数据来自当前图节点的 hop 字段（applyHops 写入），无召回时全部为 0。
-  const hopCount = {
-    seed: nodes.filter((n) => n.hop === 0 && n.act > 0).length,
-    h1: nodes.filter((n) => n.hop === 1).length,
-    h2: nodes.filter((n) => n.hop === 2).length,
-    ordinary: nodes.filter(n => !n.business).length,
-  };
-  const lg = [
-    ['种子', C.amber, hopCount.seed],
-    ['1 跳', C.pink, hopCount.h1],
-    ['2 跳', C.violet, hopCount.h2],
-    ['普通', '#748da5', hopCount.ordinary],
+  const lg = [['普通', '#748da5', nodes.filter(node => !node.business).length],
     ...Object.entries(businessKinds).map(([level, [label, color]]) =>
-      [label, color, nodes.filter(node => node.business?.level === level).length]),
-  ];
+      [label, color, nodes.filter(node => node.business?.level === level).length])];
   let lx = x + 18;
   lg.forEach(([s, col, n]) => {
     ctx.fillStyle = hexA(col, .95); ctx.beginPath(); ctx.arc(lx, y + 44, 3, 0, 6.3); ctx.fill();
@@ -1767,7 +1682,6 @@ function dynamics(t) {
     txt(numTxt, lx + 7 + nameW + 5, y + 47, MONO(600, 10.5), hexA(col, .95));
     lx += 7 + nameW + 5 + measure(numTxt, MONO(600, 10.5)) + 14;
   });
-  txt(`视窗 ${nodes.length} 节点 · ${(nodes._edges || []).length} 条边 · 3D`, x + w - 16, y + 47, MONO(400, 10), hexA(C.dim, .95), 'right');
 
   // 底光
 
@@ -2004,17 +1918,6 @@ function dynamics(t) {
     }
     VIEW.hover = best;
   }
-  // 详情卡：点击节点后显示它的记忆正文与权重
-  if (VIEW.pick && !VIEW.pick.business) {
-    const pk = VIEW.pick;
-    const bx = x + 18, by = y + h - 96, bw = Math.min(560, w - 36), bh = 66;
-    panel(bx, by, bw, bh, C.pink, .5);
-    txt(pk.text || '(空)', bx + 12, by + 24, F(400, 12), hexA(C.text, .95));
-    txt(`w ${(pk.w || 0).toFixed(2)} · ${pk.fact} · hop ${pk.hop < 3 ? pk.hop : '—'} · ${(pk.id || '').slice(0, 8)}`,
-      bx + 12, by + 46, MONO(400, 10), hexA(C.dim, .85));
-    txt('点击空白处关闭', bx + bw - 12, by + 46, F(400, 9.5), hexA(C.dim, .9), 'right');
-  }
-
   // 角落统计：无论是否召回过都显示种子/1跳/2跳计数（无召回时为 0），
   // 避免"空闲"提示把三个数值一起藏起来、让人以为面板缺数据。
   const foot = y + h - 16;
@@ -2056,9 +1959,9 @@ function footer(t) {
   // 留下的装饰文案，极易让人误以为系统在 01:00 跑过这些维护，因此删除。
   const row2Y = y + 14;            // 字顶 ≈ y + 6，与框底保持 6px 平行间距
 
-  const msg = S.mode === 'native'
-    ? `Hindsight ${S.bank || ''} · 记忆 ${fmt(S.counts.units)} · 关系 ${fmt(S.counts.links)} · 召回 ${fmt(S.counts.traces)} · CE 2.6s · embed 46 texts/s`
-    : `memory_units ${fmt(S.counts.units)} · memory_links ${fmt(S.counts.links)} · link_bridge ${fmt(S.counts.bridges)} · recall_trace ${fmt(S.counts.traces)} · CE 2.6s · embed 46 texts/s · Hindsight 1.2.0`;
+  const msg = S.layers?.retrieval
+    ? '引擎召回 ' + fmt(S.layers.retrieval.traces || 0) + ' 次'
+    : '等待引擎状态';
   ctx.font = MONO(400, 10.5);
   const mw = ctx.measureText(msg).width;
   ctx.save(); ctx.beginPath(); ctx.rect(24, y, W - 48, 22); ctx.clip();
@@ -2218,8 +2121,7 @@ function dbBanner(t) {
   txt(msg, x + w - 16, y + 22, F(400, 11), hexA(C.mute, .9), 'right');
 }
 
-/* 没有 Hindsight 且本地库为空时的提示：这时整屏都是 0，不解释一句
-   就等于让用户以为插件坏了。数据一出现（units > 0）或切到 hybrid 自动消失。 */
+/* 记忆目录加载成功且为空时，显示空状态。 */
 function emptyBanner(t) {
   const x = NET.x + 16, y = NET.y + 56, w = NET.w - 32, h = 34;
   const pulse = .55 + .25 * Math.sin(t * 2.2);
@@ -2228,9 +2130,9 @@ function emptyBanner(t) {
   ctx.strokeStyle = hexA(C.amber, .30 + .12 * pulse); ctx.lineWidth = 1; ctx.stroke();
   ctx.fillStyle = hexA(C.amber, .95);
   ctx.beginPath(); ctx.arc(x + 18, y + h / 2, 3.4, 0, 6.3); ctx.fill();
-  const title = '本地库为空 · 未接入 Hindsight';
+  const title = '暂无可展示的记忆';
   txt(title, x + 32, y + 22, F(600, 12.5), hexA(C.amber, .95));
-  const msg = '面板只展示已有数据；本地引擎不会自动积累 —— 接入 Hindsight 或向 /remember 写入';
+  const msg = '可在「记忆总览」查看记忆目录';
   const room = w - 32 - measure(title, F(600, 12.5)) - 24;
   if (room > 60) txt(fitText(msg, room, F(400, 11)), x + w - 16, y + 22, F(400, 11), hexA(C.dim, .95), 'right');
 }
@@ -2264,7 +2166,7 @@ function updateSpotlight(now) {
     for (let i = 0; i < Math.min(a.results.length, CARD_COUNT); i++) {
       const r = a.results[i];
       if (!r || r.source === 'hindsight') continue;
-      const n = r.id ? nbyId.get(String(r.id)) : null;
+      const n = r.id ? recallNode(String(r.id)) : null;
       if (!n) continue;
       // 轮换点亮的就是「这张片段自己在图里的那个节点」：
       // 它平时是暗点，轮到时被光晕临时点亮 —— 这才是"把召回片段点亮"的观感。
@@ -2822,7 +2724,7 @@ function frame() {
   // 纯本地模式（mode=local）本来就没有 Hindsight，不该弹红色"库未连接"吓人，
   // 只在 hybrid 掉线时才报错。
   if (S.mode !== 'local' && S.db === false) safe(dbBanner, 'dbBanner');
-  else if (S.mode === 'local' && S.counts && S.counts.units === 0) safe(emptyBanner, 'emptyBanner');
+  else if (catalogGraph && !catalogUnavailable && !catalogGraph.items.length) safe(emptyBanner, 'emptyBanner');
   safe(footer, 'footer');
   safe(diagBanner, 'diag');
   requestAnimationFrame(frame);

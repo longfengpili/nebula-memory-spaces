@@ -47,8 +47,12 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 .recall-count{color:var(--cyan);font:12px var(--mono);white-space:nowrap}
 #results-query{margin:0 0 8px;overflow-wrap:anywhere}
 .card h2{margin-bottom:8px}
-#levels,#results{display:grid;gap:6px}
-#levels button,#results button{display:flex;align-items:center;gap:7px;text-align:left;overflow-wrap:anywhere;width:100%}
+#levels,#level-details,#results{display:grid;gap:6px}
+#level-details,#source-filter{margin-top:8px}
+#level-details{padding-left:10px;border-left:1px solid rgba(120,180,220,.26)}
+#level-details:empty,#source-filter:empty{display:none}
+#level-details button[aria-pressed='true']{border-color:var(--cyan)}
+#levels button,#level-details button,#source-filter button,#results button{display:flex;align-items:center;gap:7px;text-align:left;overflow-wrap:anywhere;width:100%}
 .number{margin-left:auto;color:var(--quiet);font:12px var(--mono);font-variant-numeric:tabular-nums}
 .dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--tone,var(--cyan))}
 .map{min-width:0;border:1px solid rgba(96,165,250,.22);border-radius:10px;overflow:hidden;background:var(--panel)}
@@ -178,7 +182,7 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
 <main>
 <form id="search-form">
   <label class="query">搜索记忆<input id="query" type="search" placeholder="例如：关卡漏斗" maxlength="2000" required></label>
-  <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人知识</option></select></label>
+  <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人知识条目</option></select></label>
   <label id="project-setting" hidden>项目<select id="project" disabled><option value="">选择项目</option></select></label>
   <button type="submit" id="search-submit" disabled>搜索</button>
   <button type="button" id="open-search-history">检索历史</button>
@@ -188,7 +192,12 @@ button[aria-pressed="true"],main>form button{color:var(--cyan);background:rgba(5
   </div>
 </form>
 <div class="layout">
-<section class="card" aria-labelledby="levels-title"><h2 id="levels-title">记忆类型</h2><div id="levels"></div></section>
+<section class="card" aria-labelledby="levels-title">
+  <h2 id="levels-title">浏览分类</h2>
+  <div id="levels"></div>
+  <div id="level-details" role="group" aria-label="组内筛选"></div>
+  <div id="source-filter" role="group" aria-label="资料筛选"></div>
+</section>
 <section class="map" aria-labelledby="map-title">
   <div class="map-head"><div><h2 id="map-title">记忆星图</h2><p id="count" class="muted" aria-live="polite">正在加载记忆…</p></div>
     <div class="tools"><button type="button" id="rotate" aria-pressed="false">暂停旋转</button><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
@@ -266,6 +275,7 @@ let position = new Map(), groups = [], orbits = [], projected = [], projectedGro
 let width = 1, height = 1, frame = 0, clock = 0, motion;
 let galaxies = { systems:[], expanded:[] }, view = {kind:'overview'};
 const camera = { yaw:-.22, pitch:.23, zoom:1, target:[0,0,0] };
+const searchInput = byId('query');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
 let paused = reducedMotion, gesture;
 const pointers = new Map();
@@ -308,6 +318,9 @@ function renderBranches() {
   };
   if (view.kind !== 'overview') add('返回总览', () => changeView({kind:'overview'}));
   if (view.kind === 'overview') {
+    const profile = groups.find(group => group.kind === 'profile');
+    if (profile) add(profile.label, () => changeView({kind:'profile'}));
+    add('个人知识', () => changeView({kind:'personal'}));
     for (const space of galaxies.systems) {
       const id = space.workspace_id;
       const flags = [galaxies.updated === id && '最近更新', galaxies.searched === id && '最近检索'].filter(Boolean);
@@ -353,6 +366,7 @@ function openCluster(group) {
   if (group.kind === 'system' || group.kind === 'company') changeView({kind:'workspace', space:group.space});
   if (group.kind === 'project') changeView({kind:'project', space:group.space, project:group.project});
   if (group.kind === 'personal') changeView({kind:'personal'});
+  if (group.kind === 'profile') changeView({kind:'profile'});
 }
 
 function schedule() { if (!frame) frame = requestAnimationFrame(draw); }
@@ -367,7 +381,7 @@ function resize() {
 }
 
 function renderOrbit(orbit, project) {
-  const color = orbit.color === 'system' ? '#687faf' : '#61b0c5';
+  const color = { system:'#687faf', knowledge:'#c79165', project:'#61b0c5' }[orbit.color];
   ctx.strokeStyle = color;
   ctx.lineWidth = 1;
   ctx.setLineDash([2, 5]);
@@ -384,8 +398,15 @@ function renderOrbit(orbit, project) {
 
 function draw(now) {
   frame = 0;
-  const rotate = !paused && !pointers.size && !hovered && !detailDialog.open && !byId('source').open;
-  if (rotate && !motion && clock) camera.yaw += Math.min(now - clock, 50) * .00016;
+  const reason = pointers.size ? '拖动时暂停旋转'
+    : detailDialog.open || byId('source').open ? '查看详情时暂停旋转'
+    : searchInput.value.trim() || document.activeElement === searchInput ? '搜索时暂停旋转'
+    : hovered ? '查看星点时暂停旋转' : '';
+  const rotateButton = byId('rotate');
+  const hint = paused ? '已手动暂停旋转' : reason;
+  if (rotateButton.title !== hint) rotateButton.title = hint;
+  const rotate = !paused && !reason;
+  if (rotate && !motion && clock) camera.yaw += Math.min(now - clock, 50) * .00010;
   clock = now;
   if (motion) {
     const t = Math.min(1, (now - motion.start) / 430);
@@ -413,8 +434,8 @@ function draw(now) {
   projectedGroups = [];
   const spatial = groups.map(group => ({ ...group, ...project(group.centre) })).sort((a,b) => a.depth - b.depth);
   for (const group of spatial) {
-    const color = group.kind === 'personal' ? '#ffc379' : group.kind === 'project' ? '#a5a6ff' : '#68e9dc';
-    if (group.kind === 'system' && group.expanded) continue;
+    const color = { personal:'#ffc379', profile:'#75d9b4', project:'#a5a6ff' }[group.kind] || '#68e9dc';
+    if (group.ring || (group.kind === 'system' && group.expanded)) continue;
     const radius = Math.max(11, Math.min(140, group.size * group.unit * group.perspective));
     const halo = ctx.createRadialGradient(group.x, group.y, 0, group.x, group.y, radius);
     halo.addColorStop(0, color + '53');
@@ -422,7 +443,7 @@ function draw(now) {
     halo.addColorStop(1, color + '00');
     ctx.fillStyle = halo; ctx.globalAlpha = .66;
     ctx.beginPath(); ctx.arc(group.x, group.y, radius, 0, tau); ctx.fill();
-    if (!group.count || group.kind === 'system' || group.kind === 'project') {
+    if (!group.count || ['profile', 'system', 'project'].includes(group.kind)) {
       ctx.fillStyle = color; ctx.globalAlpha = group.count ? .86 : .42;
       ctx.beginPath(); ctx.arc(group.x, group.y, group.kind === 'system' ? 5.5 : 3.8, 0, tau); ctx.fill();
       ctx.strokeStyle = color; ctx.globalAlpha = .40;
@@ -435,7 +456,7 @@ function draw(now) {
     const active = selected === item.id || focused === item.id || hovered === item.id;
     const hit = query && matches.has(item.id);
     const radius = Math.min(9, Math.max(1.7, base * perspective + (active ? 1.9 : 0)));
-    const tint = hit ? tone('amber') : tones[item.level][1];
+    const tint = hit ? tone('amber') : NebulaGalaxy.matchesOverviewFilter(item, 'profile') ? '#75d9b4' : tones[item.level][1];
     ctx.globalAlpha = query && !hit && !active ? .20 : Math.min(.97, .59 + .29 * perspective);
     ctx.fillStyle = tint;
     ctx.beginPath(); ctx.arc(x, y, radius, 0, tau); ctx.fill();
@@ -447,7 +468,7 @@ function draw(now) {
   ctx.globalAlpha = 1;
   ctx.textAlign = 'center';
   ctx.font = '600 13px ' + tone('sans');
-  const priorities = { personal:0, system:1, company:2, project:3 };
+  const priorities = { profile:0, personal:1, system:2, company:3, project:4 };
   const occupied = [];
   for (const group of [...spatial].sort((a,b) => priorities[a.kind] - priorities[b.kind] || b.depth - a.depth)) {
     const title = fitCaption(group.label, width < 440 ? 97 : 166);
@@ -465,7 +486,7 @@ function draw(now) {
     }
     occupied.push({ x:labelX, y, span });
     ctx.fillStyle = '#0b1329ec'; ctx.fillRect(labelX - span, y - 14, span * 2, 21);
-    ctx.fillStyle = group.kind === 'personal' ? '#ffd4a0' : group.kind === 'project' ? '#c1c5ff' : '#a5f6ec';
+    ctx.fillStyle = { personal:'#ffd4a0', profile:'#a9f3d8', project:'#c1c5ff' }[group.kind] || '#a5f6ec';
     ctx.fillText(title, labelX, y);
     projectedGroups.push({ group, x:group.x, y:group.y, labelX, labelY:y - 5, span });
   }
@@ -509,21 +530,41 @@ function drawLabels() {
 }
 
 function renderLevels() {
-  const count = new Map();
-  for (const item of items) count.set(item.level, (count.get(item.level) || 0) + 1);
-  const options = [['all', ['全部', tone('cyan')]], ...Object.entries(tones)];
-  byId('levels').replaceChildren(...options.map(([value, [label, color]]) => {
+  const knowledgeDetails = [['personal_knowledge', ['知识条目', tones.personal_knowledge[1]]], ['personal', tones.personal]];
+  const businessDetails = [['project', ['项目记忆', tones.project[1]]], ['company', tones.company]];
+  const group = knowledgeDetails.some(([value]) => value === level) ? 'knowledge'
+    : businessDetails.some(([value]) => value === level) ? 'business' : level;
+  const groups = [
+    ['all', ['全部', tone('cyan')]], ['profile', ['个人画像', '#75d9b4']],
+    ['knowledge', tones.personal_knowledge], ['business', ['业务知识', tones.project[1]]]
+  ];
+  const buttonFor = (value, label, color, selected, main = false) => {
     const button = document.createElement('button');
     const dot = document.createElement('span');
-    const n = document.createElement('span');
+    const count = document.createElement('span');
     dot.className = 'dot'; dot.style.setProperty('--tone', color);
-    n.className = 'number'; n.textContent = value === 'all' ? items.length : count.get(value) || 0;
+    count.className = 'number'; count.textContent = items.filter(item => NebulaGalaxy.matchesOverviewFilter(item, value)).length;
     button.type = 'button';
-    button.setAttribute('aria-pressed', String(value === level));
-    button.append(dot, label, n);
-    button.addEventListener('click', () => { level = value; arrange(); filter(); });
+    button.dataset.memoryFilter = value;
+    button.setAttribute('aria-pressed', String(value === selected));
+    button.append(dot, label, count);
+    button.addEventListener('click', () => {
+      if (main && view.kind !== 'overview') changeView({ kind:'overview' });
+      level = value;
+      arrange();
+      filter();
+      renderBranches();
+    });
     return button;
-  }));
+  };
+  const focusedFilter = document.activeElement?.dataset.memoryFilter;
+  byId('levels').replaceChildren(...groups.map(([value, [label, color]]) => buttonFor(value, label, color, group, true)));
+  const details = group === 'knowledge' ? knowledgeDetails : group === 'business' ? businessDetails : [];
+  byId('level-details').replaceChildren(...details.map(([value, [label, color]]) => buttonFor(value, label, color, level)));
+  byId('source-filter').replaceChildren(buttonFor('source', ...tones.source, level, true));
+  if (focusedFilter) {
+    document.querySelector('[data-memory-filter=' + CSS.escape(focusedFilter) + ']')?.focus({ preventScroll:true });
+  }
 }
 
 function resultButton(item) {
@@ -534,12 +575,15 @@ function resultButton(item) {
 }
 
 function filter() {
-  visible = items.filter(item => position.has(item.id) && (level === 'all' || item.level === level));
+  visible = items.filter(item => position.has(item.id) && NebulaGalaxy.matchesOverviewFilter(item, level));
   const visibleIds = new Set(visible.map(item => item.id));
   hideTip();
   if (!visibleIds.has(focused)) focused = undefined;
   visibleLinks = links.filter(([a,b]) => visibleIds.has(a) && visibleIds.has(b));
-  byId('count').textContent = visible.length + ' 个记忆点 · ' + visibleLinks.length + ' 条已记录关系';
+  const fullCatalog = view.kind === 'overview' && level === 'all';
+  const pointCount = fullCatalog ? items.length : visible.length;
+  const linkCount = fullCatalog ? links.length : visibleLinks.length;
+  byId('count').textContent = pointCount + ' 个记忆点 · ' + linkCount + ' 条已记录关系';
   renderLevels();
   schedule();
 }
@@ -692,7 +736,8 @@ function describeItem(item) {
     registered_source:'旧库资料原件' }[item.source_kind] ?? tones[item.level][0];
   const pending = item.source_status === 'pending' ? '旧库待处理' : undefined;
   const personal = item.level === 'personal_knowledge' ? '个人知识' : undefined;
-  return [...new Set([personal, level, item.workspace, item.project_name, pending].filter(Boolean))].join(' · ');
+  const profile = NebulaGalaxy.matchesOverviewFilter(item, 'profile') ? '个人画像' : undefined;
+  return [...new Set([personal, profile || level, item.workspace, item.project_name, pending].filter(Boolean))].join(' · ');
 }
 
 function hideTip() {
@@ -733,6 +778,10 @@ detailDialog.addEventListener('close', () => {
   schedule();
 });
 byId('source').addEventListener('close', schedule);
+for (const event of ['focus', 'blur', 'input']) searchInput.addEventListener(event, () => {
+  clock = 0;
+  schedule();
+});
 
 async function openItem(item) {
   hideTip();
@@ -799,6 +848,7 @@ field.addEventListener('pointerdown', event => {
   pointers.set(event.pointerId, { x:event.clientX, y:event.clientY });
   if (pointers.size === 1) gesture = { x:event.clientX, y:event.clientY, moved:false };
   else gesture.moved = true;
+  schedule();
 });
 field.addEventListener('pointermove', event => {
   const previous = pointers.get(event.pointerId);
@@ -876,8 +926,9 @@ new ResizeObserver(resize).observe(field);
 async function loadCatalog() {
   try {
     const data = await api('catalog');
-    items = data.items.filter(item => Object.hasOwn(tones, item.level));
-    links = data.edges;
+    const catalog = NebulaGalaxy.catalogGraph(data);
+    items = catalog.items;
+    links = catalog.edges;
     galaxies = data.galaxies;
     byKey = new Map(items.map(item => [item.id, item]));
     arrange();
