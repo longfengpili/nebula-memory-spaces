@@ -152,7 +152,14 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 [hidden]{display:none}
 #search-form{flex-wrap:wrap}
 #search-form label{flex:0 1 auto;min-width:0;max-width:100%}
-#search-form label.query{flex:1 1 230px}
+#query-control{flex:1 1 230px;min-width:0;position:relative}
+#recent-queries{position:absolute;inset:calc(100% + 4px) 0 auto;z-index:8;
+  border:1px solid #42627e;border-radius:8px;padding:6px;background:#101b29;box-shadow:0 8px 24px #0008}
+#recent-queries p{margin:4px 8px 3px;color:var(--quiet);font-size:12px}
+#recent-query-list{display:grid;gap:2px}
+#recent-query-list button{min-width:0;width:100%;background:transparent;border-color:transparent;
+  text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#recent-query-list button:is(:hover,:focus-visible){background:#183249;border-color:#35889c}
 #search-form select{min-width:0;max-width:100%;padding:6px 9px}
 #scope-options{display:flex;gap:8px;flex-wrap:wrap;align-items:end}
 #scope-options[hidden]{display:none}
@@ -196,7 +203,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   .topbar{padding:4px 10px}
   .topbar .brand-note{display:none}
   .layout{grid-template-columns:minmax(0,1fr)}
-  #search-form label.query{flex-basis:100%}
+  #query-control{flex-basis:100%}
   #levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
   #levels button{width:100%}
   #search-form :is(input:not([type=checkbox]),select){font-size:16px}
@@ -216,7 +223,14 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 <main>
 <h1>记忆总览</h1>
 <form id="search-form">
-  <label class="query">搜索记忆<input id="query" type="search" placeholder="例如：关卡漏斗" maxlength="2000" required></label>
+  <div id="query-control">
+    <label>搜索记忆<input id="query" type="search" placeholder="例如：关卡漏斗" maxlength="2000"
+      autocomplete="off" aria-controls="recent-queries" required></label>
+    <section id="recent-queries" aria-labelledby="recent-queries-title" hidden>
+      <p id="recent-queries-title">最近有命中的搜索</p>
+      <div id="recent-query-list"></div>
+    </section>
+  </div>
   <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人知识条目</option></select></label>
   <label id="project-setting" hidden>项目<select id="project" disabled><option value="">选择项目</option></select></label>
   <button type="submit" id="search-submit" disabled>搜索</button>
@@ -834,6 +848,62 @@ document.addEventListener('close', schedule, true);
 for (const event of ['focus', 'blur', 'input']) searchInput.addEventListener(event, () => {
   clock = 0;
   schedule();
+});
+
+const queryControl = byId('query-control');
+const recentQueries = byId('recent-queries');
+let recentQueryRequest;
+function closeRecentQueries() {
+  recentQueryRequest?.abort();
+  recentQueryRequest = undefined;
+  recentQueries.hidden = true;
+}
+async function showRecentQueries() {
+  if (recentQueryRequest || !recentQueries.hidden) return;
+  const request = new AbortController();
+  recentQueryRequest = request;
+  try {
+    const { queries } = await api('recent-hit-queries', {}, request.signal);
+    if (request.signal.aborted || !queries.length) return;
+    byId('recent-query-list').replaceChildren(...queries.map(query => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.textContent = query;
+      button.title = query;
+      button.addEventListener('click', () => {
+        searchInput.value = query;
+        searchInput.focus({ preventScroll:true });
+        closeRecentQueries();
+        byId('search-form').requestSubmit();
+      });
+      return button;
+    }));
+    recentQueries.hidden = false;
+  } catch { /* 历史暂不可用时仍可输入并搜索。 */ }
+  finally { if (recentQueryRequest === request) recentQueryRequest = undefined; }
+}
+searchInput.addEventListener('focus', showRecentQueries);
+searchInput.addEventListener('click', showRecentQueries);
+searchInput.addEventListener('input', closeRecentQueries);
+byId('search-form').addEventListener('submit', closeRecentQueries);
+queryControl.addEventListener('focusout', event => {
+  if (event.relatedTarget && !queryControl.contains(event.relatedTarget)) closeRecentQueries();
+});
+document.addEventListener('pointerdown', event => {
+  if (!queryControl.contains(event.target)) closeRecentQueries();
+});
+queryControl.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && (recentQueryRequest || !recentQueries.hidden)) {
+    event.preventDefault();
+    searchInput.focus({ preventScroll:true });
+    closeRecentQueries();
+  } else if (!recentQueries.hidden && (event.key === 'ArrowDown' || event.key === 'ArrowUp')) {
+    const buttons = [...byId('recent-query-list').querySelectorAll('button')];
+    const offset = event.key === 'ArrowDown' ? 1 : -1;
+    const next = buttons[buttons.indexOf(event.target) + offset] ?? searchInput;
+    event.preventDefault();
+    next.focus({ preventScroll:true });
+  }
 });
 
 const memoryDetail = createMemoryDetail({

@@ -166,6 +166,14 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   assert.deepEqual(await (await fetch(allUrl)).json(), global)
   assert.equal(await historyTotal(), beforeRecall + 2)
   assert.deepEqual(await (await fetch(entryUrl)).json(), beforePreview)
+  for (let i = 1; i <= 6; i++) {
+    service.searchHistory.record({ query:'有命中的历史 ' + i, operation:'global-recall',
+      scope:{kind:'all'}, hits:[{title:'记忆 ' + i}] })
+  }
+  service.searchHistory.record({ query:'最新但无命中', operation:'global-recall', scope:{kind:'all'}, hits:[] })
+  const recent = await fetch(new URL('/api/project-memory/recent-hit-queries', url))
+  assert.equal(recent.status, 200)
+  assert.deepEqual((await recent.json()).queries, [6, 5, 4, 3, 2].map(i => '有命中的历史 ' + i))
   assert.equal((await fetch(url, { headers: { Origin: 'https://example.test' } })).status, 403)
   assert.equal((await fetch(url, { method: 'POST' })).status, 405)
   const topLevelPanel = new URL('/projects', url)
