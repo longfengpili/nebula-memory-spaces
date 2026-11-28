@@ -124,6 +124,7 @@
   <div id="loading-sub">重建索引 · 连接 Hindsight</div>
 </div>
 <div id="wrap"><canvas id="c" tabindex="-1"></canvas></div>
+<script src="/api/project-memory/katex.min.js"></script>
 <script src="/api/project-memory/markdown.js"></script>
 <!-- MEMORY_DETAIL -->
 <script src="/api/project-memory/galaxy.js"></script>
@@ -146,7 +147,6 @@ let RET = { x: 0, y: 0, w: 0, h: 0 };
 let NET = { x: 0, y: 0, w: 0, h: 0, cx: 0, cy: 0 };
 let CARDS = { x: 0, y: 0, w: 0, h: 0 };
 let CTX = { x: 0, y: 0, w: 0, h: 0 };
-<script src="/api/project-memory/katex.min.js"></script>
 let CHAIN_BOX = { x: 0, y: 0, w: 0, h: 0 };
 // 顶部状态栏占用的设计空间高度（由 fit() 按窗口缩放比算出，见 fit 里的 HEADER_INSET）
 let HEADER_INSET = 48;
