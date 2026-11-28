@@ -17,13 +17,13 @@
  * 环境变量：
  *   HINDSIGHT_URL  Hindsight API（默认 http://127.0.0.1:8888）
  *   BANK           源 bank（必填，缺失时直接报错退出）
- *   DATA_DIR       本地记忆目录（默认仓库数据根下 ordinary/default）
+ *   DATA_DIR       明确指定镜像的普通记忆目录
  *   PER_TYPE_LIMIT 每类最多取多少条边（默认 20000，即 Hindsight 单类上限）
  *   SKIP_EXISTING  设 1 跳过本地已有边的端点对（默认 1，增量友好）
  */
 import fs from 'node:fs'
 import path from 'node:path'
-import { webMemoryDirectory } from '../lib/storage-paths.mjs'
+import { isPersonalProfileDirectory, webMemoryDirectory } from '../lib/storage-paths.mjs'
 import { createRequire } from 'node:module'
 
 const require = createRequire(import.meta.url)
@@ -37,7 +37,9 @@ if (!BANK) {
   console.error('  BANK=<你的 bank> node scripts/mirror-edges.mjs')
   process.exit(1)
 }
+if (!process.env.DATA_DIR?.trim()) throw new Error('请用 DATA_DIR 明确指定镜像目标')
 const DATA_DIR = webMemoryDirectory(process.env.DATA_DIR)
+if (isPersonalProfileDirectory(DATA_DIR)) throw new Error('镜像目标不能是个人画像库')
 const PER_TYPE_LIMIT = Math.max(100, Number(process.env.PER_TYPE_LIMIT) || 20000)
 const SKIP_EXISTING = process.env.SKIP_EXISTING !== '0'
 

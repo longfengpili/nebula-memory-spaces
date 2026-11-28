@@ -103,72 +103,32 @@ test('关闭自动遗忘暂停分数衰减和维护归档，允许手动忘记',
   }
 })
 
-test('MCP 默认库和命名空间读取最新设置并保留手动忘记', { timeout: 10000 }, async (t) => {
-  const { root, spaces, configure } = setup(t)
+test('MCP 阻止未迁移旧库的读写，保留旧命名空间及其原文', { timeout:10000 }, async t => {
+  const { root, spaces } = setup(t)
   const memoryDir = path.join(root, 'memory')
-  const scopes = [undefined, 'alternate']
-  const now = Date.now()
-  for (const ns of scopes) {
-    const dir = ns ? path.join(memoryDir, '__ns__', ns) : memoryDir
-    fs.mkdirSync(dir, { recursive: true })
-    fs.writeFileSync(path.join(dir, 'nodes.jsonl'), JSON.stringify({
-      id: 'old', kind: 'note', text: '可追溯的记忆', tags: [], ts: now - 60 * DAY,
-      lastAccessAt: now - 60 * DAY, importance: 0.5, access: 0,
-    }) + '\n' + JSON.stringify({
-      id: 'archived', kind: 'note', text: '可复原的记忆', tags: [], ts: now - 130 * DAY,
-      lastAccessAt: now - 130 * DAY, importance: 0.5, access: 0, archived: true, dormant: true,
-    }) + '\n')
-  }
-  configure(false, false, now - 60 * DAY)
+  const namespaceDir = path.join(memoryDir, '__ns__', 'alternate')
+  fs.mkdirSync(namespaceDir, { recursive:true })
+  const ledger = path.join(namespaceDir, 'nodes.jsonl')
+  const original = JSON.stringify({ id:'old', kind:'note', text:'可追溯的记忆', ts:Date.now() }) + '\n'
+  fs.writeFileSync(ledger, original)
   const child = spawn(process.execPath, ['mcp-server.mjs'], {
-    env: { ...process.env, NEBULA_DATA_DIR: memoryDir, NEBULA_SPACES_DIR: spaces, NEBULA_WORKSPACE_ID: 'default' },
-    stdio: ['pipe', 'pipe', 'inherit'],
+    env:{ ...process.env, NEBULA_DATA_DIR:memoryDir, NEBULA_SPACES_DIR:spaces, NEBULA_WORKSPACE_ID:'default' },
+    stdio:['pipe', 'pipe', 'inherit']
   })
   const exited = once(child, 'exit')
-  const lines = createInterface({ input: child.stdout })
-  const pending = new Map()
-  lines.on('line', line => {
-    const message = JSON.parse(line)
-    const resolve = pending.get(message.id)
-    pending.delete(message.id)
-    resolve?.(message)
-  })
-  let id = 0
-  async function call(name, args) {
-    const input = { jsonrpc: '2.0', id: ++id, method: 'tools/call', params: { name, arguments: args } }
-    const response = await new Promise(resolve => {
-      pending.set(id, resolve)
-      child.stdin.write(JSON.stringify(input) + '\n')
-    })
-    assert.equal(response.error, undefined, JSON.stringify(response.error))
-    return response.result.content[0].text
+  const replies = createInterface({ input:child.stdout })[Symbol.asyncIterator]()
+  async function call(name, arguments_) {
+    child.stdin.write(JSON.stringify({ jsonrpc:'2.0', id:1, method:'tools/call', params:{ name, arguments:arguments_ } }) + '\n')
+    return JSON.parse((await replies.next()).value)
   }
-  const score = async (namespace) => Number((await call('recall', { query: '可追溯的记忆', namespace }))
-    .match(/score ([.\d]+)/)?.[1])
   try {
-    for (const namespace of scopes) assert.equal(await score(namespace), 1)
-    configure(false, true)
-    for (const namespace of scopes) assert.ok(await score(namespace) < 0.2)
-    configure(false, false, now)
-    for (const namespace of scopes) {
-      const args = { id: 'archived', namespace }
-      assert.match(await call('recall', { query: '可复原的记忆', namespace }), /无匹配/)
-      assert.equal(JSON.parse(await call('restore', args)).changed, true)
-      assert.equal(JSON.parse(await call('restore', args)).changed, false)
-      assert.match(await call('recall', { query: '可复原的记忆', namespace }), /可复原的记忆/)
-      assert.equal(JSON.parse(await call('forget', { id: 'old', namespace })).ok, true)
-    }
+    assert.match((await call('recall', { query:'可追溯的记忆' })).error.message, /仍有记录.*迁移/)
+    assert.match((await call('remember', { scope:'personal_knowledge', text:'新记录' })).error.message, /仍有记录.*迁移/)
+    assert.match((await call('forget', { id:'old' })).error.message, /已停用/)
+    assert.equal(fs.readFileSync(ledger, 'utf8'), original)
+    assert.deepEqual(fs.readdirSync(namespaceDir), ['nodes.jsonl'])
   } finally {
     child.stdin.end()
     await exited
-  }
-
-  for (const namespace of scopes) {
-    const dir = namespace ? path.join(memoryDir, '__ns__', namespace) : memoryDir
-    const restored = fs.readFileSync(path.join(dir, 'nodes.jsonl'), 'utf8').trim().split('\n')
-      .map(line => JSON.parse(line)).findLast(node => node.id === 'archived')
-    assert.equal(restored.dormant, false)
-    assert.notEqual(restored.archived, true)
-    assert.ok(restored.lastAccessAt >= now)
   }
 })

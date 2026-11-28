@@ -1,92 +1,42 @@
-# MCP Server 接入说明
+# MCP 接入星云记忆
 
-`nebula-memory` 提供一个**零依赖的 MCP Server**，让 Claude Desktop / Cursor / Windsurf 等任何 MCP 客户端一键接入这套记忆引擎。
+MCP 保留 stdio 接入。启动本机星云后，MCP 的 `recall` 和记忆总览共享检索与权限规则。指定工作空间、项目或已绑定的业务目录时，使用对应范围。
 
-> **MCP 入口目前只接本地四臂引擎**（NebulaMemory），零依赖、零花费、不联网、不上云。
->
-> 需要 Hindsight 语义增强时，可运行记忆星域面板，并接入 Hindsight 服务。
-> Hindsight 是[开源项目](https://github.com/vectorize-io/hindsight)，服务端需自行安装，
-> 详见 [README 的「关于语义增强」](../README.md#双引擎架构本地四臂-与-hindsight)。MCP 入口暂未接入它。
+## 连接
 
----
-
-## 快速接入（Claude Desktop）
-
-### 1. clone 仓库
-
-```bash
-git clone https://github.com/longfengpili/nebula-memory-spaces.git
-```
-
-### 2. 编辑 Claude Desktop 配置
-
-打开 Claude Desktop 的配置文件 `claude_desktop_config.json`（不同系统位置不同），加入：
+先运行星云 `node server.js`，再在 MCP 客户端中配置本地源码入口。例如：
 
 ```json
 {
   "mcpServers": {
     "nebula-memory": {
       "command": "node",
-      "args": ["C:\\完整路径\\nebula-memory-spaces\\mcp-server.mjs"],
-      "env": {
-        "NEBULA_DATA_DIR": "C:\\完整路径\\memory-data"
-      }
+      "args": ["/path/to/nebula-memory-spaces/mcp-server.mjs"],
+      "env": { "MEMORY_NEBULA_PORT": "8898" }
     }
   }
 }
 ```
 
-- `command`：你的 Node 可执行文件（通常 `node`）；
-- `args`：指向 `mcp-server.mjs` 的**绝对路径**；
-- `NEBULA_DATA_DIR`（可选）：记忆数据的存放目录，不填则默认用户数据根目录下的 `ordinary/mcp`，根目录可用 `NEBULA_SPACES_DIR` 指定。
+`MEMORY_NEBULA_PORT` 默认为 8898。星云使用自定义记忆根目录时，MCP 和星云都需要设置相同的 `NEBULA_SPACES_DIR`。如设置了 `NEBULA_WORKSPACE_ID`，则为项目操作提供默认工作空间。
 
-### 3. 重启 Claude Desktop
+## 工具
 
-重启后，Claude 会自动连上 MCP Server，你就能在对话中让 Claude 使用记忆了。
+| 工具 | 行为 |
+|---|---|
+| `recall` | 默认搜索当前可见记忆。传入 `workspace_id` 可限定工作空间，另传 `project_id` 可限定项目。有目录绑定时也可传 `work_directory`，或同时传 `project_id`、`context_id`。 |
+| `remember` | 要求提供 `scope` 与 `text`，按下表归档。 |
+| `stats` | 统计星云可见目录的条目和关系。 |
+| `project_memory_search` / `project_profile_get` | 按原有绑定读取项目记忆和项目画像。 |
 
----
-
-## 提供的工具
-
-| 工具 | 作用 | 参数 |
+| `remember.scope` | 补充字段 | 保存位置 |
 |---|---|---|
-| `remember` | 写入一条记忆 | `text`（必填）、`kind`、`importance`（1.0=永久置顶）、`tags` |
-| `recall` | 召回相关记忆 | `query`（必填）、`limit` |
-| `stats` | 记忆库统计 | 无 |
-| `forget` | 按 id 删除 | `id`（必填） |
+| `personal_profile` | 可选 `tags`、`importance` | 个人画像 |
+| `personal_knowledge` | `title` | 个人知识 |
+| `business_knowledge` | `title`、`concept_key`、`applicability` 和已绑定的项目范围 | 项目待确认列表，确认后可召回 |
 
----
+业务知识提交要有项目收录授权。工作空间公共知识仍走现有审核与发布流程。
 
-## 环境变量
+## 切换旧库
 
-| 变量 | 说明 | 默认 |
-|---|---|---|
-| `NEBULA_DATA_DIR` | 记忆数据目录 | `~/.nebula-memory-data/ordinary/mcp` |
-| `MEMORY_NEBULA_DATA_DIR` | 同上（兼容变量名） | — |
-
----
-
-## 测试（确认 MCP 正常工作）
-
-```bash
-node mcp-server.mjs
-```
-
-然后手动输入一行 JSON-RPC（回车）：
-
-```json
-{"jsonrpc":"2.0","id":1,"method":"tools/list"}
-```
-
-返回的工具列表包含 `remember`、`recall`、`stats`、`forget`、`project_memory_search`、`project_profile_get`、`restore`、`compact`。
-
----
-
-## 纯本地 vs Hindsight 增强
-
-| | MCP 入口（当前） | 记忆星域面板 |
-|---|---|---|
-| 依赖 | 零 | 本地四臂零依赖；Hindsight 需 Postgres + LLM |
-| 成本 | 零 | 本地零成本；Hindsight 有 LLM 计费 |
-| 能力 | 四臂召回（词法/激活/图扩散/画像） | 四臂 + 可选 Hindsight 语义叠加 |
-| Hindsight | 暂未接入 | ✅ 支持，装好服务端后自动识别并叠加 |
+升级时先盘点默认的 `ordinary/mcp`、`NEBULA_DATA_DIR` 指向的旧目录和其中的命名空间。空库可以直接停用并备份。有记录时，MCP 会提示先完成迁移。逐条核对归属和原文，再通过对应的星云入口迁移和验证。感兴趣的旧关系、已归档内容及原始历史需一并核对。独立目录迁移后保留原件备份，再撤去旧目录配置。旧库的 `namespace`、`forget`、`restore`、`compact` 停用。

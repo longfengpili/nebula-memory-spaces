@@ -1635,7 +1635,7 @@ class NebulaMemory {
         summaryInterval === 0 ||
         !this._lastSummaryRefreshAt ||
         now - num(this._lastSummaryRefreshAt, 0) >= summaryInterval;
-      if (summaryDue) {
+      if (!this.opts.personalProfileStore && summaryDue) {
         summary = dynamics.refreshSummary(this, { now });
         this._lastSummaryRefreshAt = now;
       }
@@ -1643,7 +1643,7 @@ class NebulaMemory {
         !this._lastConsolidateAt ||
         now - num(this._lastConsolidateAt, 0) >=
           Math.max(0.001, num(this.opts.tickConsolidateDays, 1)) * DAY_MS;
-      if (due) consolidated = await this.consolidate();
+      if (!this.opts.personalProfileStore && due) consolidated = await this.consolidate();
       this._lastTickAt = now;
       this._flushPending();
       this._maybeFlushIndex(true);

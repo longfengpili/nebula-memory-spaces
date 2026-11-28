@@ -95,7 +95,7 @@ test('同一个已登记空间不能跨公司重复绑定，原文读取受上�
   assert.throws(() => service.source({ ...a.scope, path: '../project-index.json' }), /不属于/)
 })
 
-test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库仍可使用', async (t) => {
+test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索且遵守项目范围', async (t) => {
   const { root, service, addCompany } = setup(t)
   const a = addCompany('alpha')
   const b = addCompany('beta')
@@ -109,9 +109,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   // 原语义是未配置值走默认库。清掉宿主继承的设置。
   delete env.NEBULA_WORKSPACE_ID
   fs.mkdirSync(env.NEBULA_DATA_DIR)
-  fs.writeFileSync(path.join(env.NEBULA_DATA_DIR, 'nodes.jsonl'), JSON.stringify({
-    id: 'old-id', text: 'historicalfixture', kind: 'fact', importance: 1
-  }) + '\n')
+  const legacyLedger = path.join(env.NEBULA_DATA_DIR, 'nodes.jsonl')
+  fs.writeFileSync(legacyLedger, '')
   const args = { ...a.scope, query: '注册漏斗' }
   const expected = service.search(args)
   const cli = execFileSync(process.execPath, ['scripts/project-memory.mjs', 'search', '--workspace', 'alpha',
@@ -155,6 +154,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   assert.deepEqual(await (await fetch(url)).json(), expected)
   const allUrl = new URL('/api/project-memory/global-recall', url)
   allUrl.searchParams.set('query', args.query)
+  const mismatched = await fetch(allUrl, { headers:{ 'x-nebula-memory-root':'another-root' } })
+  assert.equal(mismatched.status, 403)
   const historyUrl = new URL('/api/project-memory/search-history', url)
   const historyTotal = async () => (await (await fetch(historyUrl)).json()).total
   const beforeRecall = await historyTotal()
@@ -223,6 +224,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   assert.equal(sharedController.status, 200)
   assert.match(await sharedController.text(), /function createMemoryDetail/)
 
+  env.MEMORY_NEBULA_PORT = String(server.address().port)
   const child = spawn(process.execPath, ['mcp-server.mjs'], { env, stdio: ['pipe', 'pipe', 'inherit'] })
   t.after(async () => {
     if (child.exitCode === null) {
@@ -249,13 +251,18 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   }
   assert.deepEqual(JSON.parse(await call('project_memory_search', args)), expected)
   assert.deepEqual(JSON.parse(await call('project_profile_get', a.scope)), service.profile(a.scope))
-  assert.match(await call('recall', { query: 'historicalfixture' }), /historicalfixture/)
-  await call('remember', { workspace_id: 'alpha', namespace: 'notes', text: '隔离普通记忆 onlyalphafixture' })
-  assert.match(await call('recall', { workspace_id: 'alpha', namespace: 'notes', query: 'onlyalphafixture' }), /onlyalphafixture/)
-  assert.doesNotMatch(await call('recall', { workspace_id: 'beta', namespace: 'notes', query: 'onlyalphafixture' }), /onlyalphafixture/)
-  const record = JSON.parse(await call('remember', { text: 'ordinary regression fixture' }))
-  assert.equal(JSON.parse(await call('forget', { id: record.id })).ok, true)
-  assert.equal(JSON.parse(await call('compact', {})).ok, true)
+  assert.match(await call('recall', { query: args.query }), /注册漏斗/)
+  assert.match(await call('recall', args), /观察窗口/)
+  await assert.rejects(call('recall', { ...args, context_id:'C999' }), /绑定/)
+  await assert.rejects(call('recall', { query:args.query, namespace:'notes' }), /命名空间/)
+  await assert.rejects(call('remember', { text:'缺少分类' }), /分类/)
+  await assert.rejects(call('remember', { scope:'business_knowledge', text:'缺少绑定' }), /绑定/)
+  const knowledge = { scope:'personal_knowledge', title:'MCP 测试笔记', text:'本地索引校验 unifiedfixture' }
+  const saved = JSON.parse(await call('remember', knowledge))
+  assert.equal(JSON.parse(await call('remember', knowledge)).id, saved.id)
+  assert.match(await call('recall', { query:'unifiedfixture' }), /本地索引校验 unifiedfixture/)
+  assert.equal(fs.readFileSync(legacyLedger, 'utf8'), '')
+  assert.equal(fs.readdirSync(env.NEBULA_DATA_DIR).length, 1)
 })
 test('画像标记与原文分开保存，原文修订后须重新指定画像', (t) => {
   const { service, addCompany } = setup(t)

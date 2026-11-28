@@ -108,8 +108,11 @@ async function loadInbox() {
         const progress = latest ? latest.decision === 'PASS' ? '独立审核通过' : '独立审核未通过' : '等待独立审核'
         card.append(text('p', ['空间共用候选', progress, latest?.evidence_ref].filter(Boolean).join(' · '), 'muted'))
       } else {
-        card.append(text('p', ['任务：' + item.task_id, reviewLabels[item.review_status]].filter(Boolean).join(' · '), 'muted'),
-          text('p', '依据：' + [...new Set([item.review_ref, ...item.evidence_refs])].join(' · '), 'muted'))
+        const state = item.submission_source === 'mcp' ? ['MCP 提交', '待确认']
+          : ['任务：' + item.task_id, reviewLabels[item.review_status]].filter(Boolean)
+        card.append(text('p', state.join(' · '), 'muted'))
+        const evidence = [...new Set([item.review_ref, ...item.evidence_refs].filter(Boolean))]
+        if (evidence.length) card.append(text('p', '依据：' + evidence.join(' · '), 'muted'))
       }
       if (item.requires_conflict_review) {
         card.append(text('p', '待处理冲突 · ' + (item.conflicts.length ? item.conflicts.length + ' 条现行口径' : '请重新核对范围'), 'warning'))

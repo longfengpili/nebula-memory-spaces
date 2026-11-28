@@ -170,6 +170,19 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   assert.deepEqual(after.hits.map(hit => hit.level), ['project'])
   assert.equal(after.review_required[0].path, 'native/' + company.id)
   assert.equal(fs.existsSync(path.join(platform, 'knowledge')), false)
+  const submit = (action, input) => reopened.workflow(action, { ...secondContext, ...input })
+  submit('authorize', { authorization_ref:'MCP 测试授权' })
+  const note = { title:'MCP 审核测试', concept_key:'mcp-note', applicability:'测试项目', text:'待确认业务定义' }
+  const submitted = submit('submit-note', note)
+  assert.equal(submitted.status, 'pending')
+  assert.equal(submit('submit-note', note).id, submitted.id)
+  assert.equal(reopened.search({ ...secondContext, query:note.text }).hits.length, 0)
+  submit('confirm', { id:submitted.id, title:note.title, confirmation_ref:'测试确认' })
+  assert.equal(reopened.search({ ...secondContext, query:note.text }).hits[0].title, note.title)
+  const unconfirmed = submit('submit-note', { ...note, concept_key:'another' })
+  submit('revoke', {})
+  assert.throws(() => submit('confirm', { id:unconfirmed.id, title:note.title, confirmation_ref:'撤回后确认' }), /授权/)
+  assert.throws(() => submit('submit-note', { ...note, concept_key:'new' }), /授权/)
 })
 
 test('memory management creates spaces and unbound projects and persists policies', t => {

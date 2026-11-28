@@ -68,14 +68,17 @@ python -X utf8 tools/nebula_setup.py bind --workspace studio-a --project-id P000
 切换公司时先创建独立空间，再由该公司的 data-agent 绑定项目。
 
 可用 `rename --workspace studio-a --name "<新名称>"` 更新显示名称，数据继续使用相同空间 ID。默认空间保留各旧入口原有的数据目录。
-命名空间的普通记忆可通过 MCP 的 `workspace_id` 选择，各空间内还可继续使用原有的 `namespace`。
+MCP 可用 `workspace_id` 限定检索范围，旧 `namespace` 已停用。
 同一普通库由一个写入进程维护，沿用上游的本地 JSONL 使用方式。
 
 本地记忆与登记默认保存在用户目录 `~/.nebula-memory-data`（Windows 为 `%USERPROFILE%\.nebula-memory-data`），首次使用时按需创建。
-网页普通库使用其 `ordinary/default`，MCP 默认库及命名空间使用 `ordinary/mcp`。
+个人画像使用 `ordinary/personal-profile`。MCP 与网页共用统一记忆，`ordinary/mcp` 仅保留旧数据核对用途。
+旧网页默认库 `ordinary/default` 已停用。升级时运行 `node scripts/migrate-personal-profile.mjs`
+复制其中的画像并保留记忆 ID。验证画像、关联和召回后，可将旧目录移到数据根之外作备份。
+新网页服务的 `POST /remember` 接受明确标记 `scope: "personal_profile"` 的画像写入。
 两个入口各自维护 JSONL，总览可一起检索。业务记忆、个人经验、绑定和设置也在同一根目录下。
 如需改位置，请在 HTTP、MCP 和 CLI 进程中设置同一个 `NEBULA_SPACES_DIR`。
-`MEMORY_NEBULA_DATA_DIR`、`NEBULA_DATA_DIR` 仍可显式覆盖相应普通库。
+`MEMORY_NEBULA_DATA_DIR` 可覆盖网页普通库。MCP 的旧 `NEBULA_DATA_DIR` 只用于检查是否还有待迁移记录。
 从仓库内的旧目录迁移时，先停止星云和 MCP，再把整个 `.nebula-memory-data` 复制到用户目录并核对文件。重启并验证项目绑定、检索和原件后，可以将旧目录移出仓库。如果用户目录没有数据而仓库内已有数据，启动时会提示迁移。已有数据的目录请分别保留，避免合并覆盖。
 这是单人本地工作空间隔离，运行进程本身仍依赖操作系统的用户与文件权限。
 
@@ -130,7 +133,7 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 删除历史不会删除记忆。历史不复制记忆正文或附件。
 升级时同时重启网页、MCP 等可能记录检索的旧进程。新版首次写历史时自动合并旧 JSON 文件，旧文件原地保留作备份。之后查询、删除和清空只使用 `query.jsonl`。
 
-- 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/memories`，默认「全部记忆」搜索本机登记的普通库、MCP 分库和已收录的业务记忆。选择空间和项目可切换到项目检索。项目搜索涵盖当前已绑定的目录，data-agent 仍按各自目录检索。两个范围都返回四路召回结果，且各自遵循适用范围。原 `/projects` 链接跳转到此处。
+- 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/memories`，默认「全部记忆」搜索当前可见的个人画像、个人知识、业务知识和资料原件。选择空间和项目可切换到项目检索。项目搜索涵盖当前已绑定的目录，data-agent 仍按各自目录检索。两个范围都返回四路召回结果，且各自遵循适用范围。原 `/projects` 链接跳转到此处。
 - 立体星图以个人为中心，空间内部以公共知识为中心。总览默认就地展开最近更新和最近检索的空间，
   重合时只展开一个。点空间或项目可以进入，拖动旋转，滚轮或双指缩放。
 - CLI 运行 `node scripts/project-memory.mjs search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。

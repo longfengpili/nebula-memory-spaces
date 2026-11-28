@@ -267,69 +267,15 @@ await memory.close()
 
 ### 2. 作为独立 HTTP 服务
 
-在仓库根目录运行 `node server.js`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/recall`、`/remember`、`/state`、`/graph`）和 SSE 实时推流。
+在仓库根目录运行 `node server.js`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/recall`、`/remember`、`/state`、`/graph`）和 SSE 实时推流。默认 `/remember` 只接受明确指定 `scope: "personal_profile"` 的画像写入；要检索所有可见记忆，使用 `/api/project-memory/global-recall`。
 
 ### 3. 作为 MCP Server（接入 Claude / Cursor / ChatGPT / Grok / Gemini 等）
 
-**最省事：用 npm 包，一条 `npx` 命令，不用 clone 仓库、不用装依赖：**
-
-```json
-{
-  "mcpServers": {
-    "nebula-memory": {
-      "command": "npx",
-      "args": ["-y", "nebula-memory-mcp@latest"],
-      "env": { "NEBULA_DATA_DIR": "/path/to/your/memory" }
-    }
-  }
-}
-```
-
-包地址：[nebula-memory-mcp on npm](https://www.npmjs.com/package/nebula-memory-mcp) · 零依赖。
-
-写一个 MCP Server，就同时接入了 **Claude、Cursor、ChatGPT、Grok、Gemini、Windsurf、Cline** 等所有支持 MCP 的主流 AI 客户端——**DSH 也能作为 MCP 客户端挂载它**——它们都能直接读写你的记忆。**MCP 入口当前只接本地四臂**（零依赖、零花费）；需要语义增强请用 DSH 插件面板，见[下文](#双引擎架构本地四臂-与-hindsight)。详见 [docs/MCP.md](docs/MCP.md) 或 [小白版快速上手](docs/快速上手.md)。
-
-> 想用源码方式（而非 npm 包）：`command` 填 `node`，`args` 填 `["路径/mcp-server.mjs"]` 即可。
-
-**装完怎么用？** MCP 是后台工具，AI 不会自动用——直接说「**记住：xxx**」存记忆，说「**我之前说过 xxx 吗？**」取记忆。如果 AI 说没这工具，提醒它一句「你有 nebula-memory 的 MCP 工具，用 remember/recall」即可。详见 [快速上手第 6 步](docs/快速上手.md)。
+先启动本机星云，再让客户端通过 `node <工程目录>/mcp-server.mjs` 接入。MCP 和网页共用一套可见记忆，`recall` 使用统一检索，`remember` 需要明确选择个人画像、个人知识或业务知识。
 
 ### 多 Agent 共享记忆
 
-一套记忆，**所有 Agent 共享**——这是 MCP 架构最自然的用法。
-
-```
-NebulaMemory（一个库）
-  └─ MCP Server（一个进程）
-       ├─ Claude Desktop   记忆互通
-       ├─ Cursor           记忆互通
-       ├─ ChatGPT          记忆互通
-       └─ Windsurf / Cline 记忆互通
-```
-
-**做法**：让多个 AI 客户端接入**同一个 MCP Server、指向同一个 `NEBULA_DATA_DIR`**——Claude 记住的东西，Cursor 下次就能查到。零改造、即配即用。
-
-```json
-{
-  "mcpServers": {
-    "nebula-memory": {
-      "command": "npx",
-      "args": ["-y", "nebula-memory-mcp@latest"],
-      "env": { "NEBULA_DATA_DIR": "/path/共享的记忆目录" }
-    }
-  }
-}
-```
-
-> 每个客户端的 MCP 配置里填**相同的 `NEBULA_DATA_DIR`**，就是共享同一份记忆。
-
-**几点说明**：
-
-| 场景 | 支持吗 |
-|---|---|
-| 多个 AI 客户端经 MCP 共享一个库 | ✅ 推荐，最稳 |
-| 多个独立进程同时读写一个库 | ⚠️ 追加是原子的、能用，但各进程把库加载进内存，**看不到彼此的实时更新**（需重启同步）；同时跑压缩会冲突，不建议重度并发 |
-| 各 Agent 独立库 | ✅ 用工具的可选 `namespace` 参数（`remember`/`recall`/`stats`/`forget` 都支持），不填走默认库、填了走独立子库 |
-| 多个独立库之间互相查询 | ❌ 暂不支持（需分别用不同 namespace 调用） |
+让不同客户端连接同一个本机星云服务即可共享记忆。端口默认 8898。自定义数据目录时，客户端与服务使用同一 `NEBULA_SPACES_DIR`。接入参数、写入字段和旧库切换说明见 [MCP 接入星云记忆](docs/MCP.md)。
 
 ### 4. 作为 DSH 插件（可视化面板）
 
@@ -1308,7 +1254,7 @@ git config core.hooksPath .githooks
 
 ### Q：能让几个 Agent 共享记忆吗？
 
-见 [多 Agent 共享记忆](#多-agent-共享记忆)。简短说：多个 AI 客户端接入同一个 MCP Server、指向同一个 `NEBULA_DATA_DIR`，就共享同一份记忆。
+见 [多 Agent 共享记忆](#多-agent-共享记忆)。简短说：多个 AI 客户端通过 MCP 连接同一个本机星云服务，就共享同一套记忆。
 
 ### Q：这不就是早期的 memory.json 本地化吗？
 

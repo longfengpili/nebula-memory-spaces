@@ -655,6 +655,7 @@ function connect() {
     if (st.version) S.version = st.version;
     if (st.mode) S.mode = st.mode;
     if (st.bank) S.bank = st.bank;
+    S.personalProfileStore = st.personalProfileStore === true;
     if (st.counts) S.counts = st.counts;
     if (st.layers) S.layers = st.layers;
     if (st.layerStats) S.layerStats = st.layerStats;
@@ -753,6 +754,7 @@ function connect() {
       .then((r) => (r.ok ? r.json() : null))
       .then((st) => {
         if (!st) return;
+        S.personalProfileStore = st.personalProfileStore === true;
         if (st.counts) S.counts = st.counts;
         if (st.layers) S.layers = st.layers;
         if (st.layerStats) S.layerStats = st.layerStats;
@@ -1736,7 +1738,7 @@ function cards(t) {
    锚点 x 放在「标签文字右侧的空档」，不再贴着字。 */
 function chainRowGeom() {
   const { x, y, w, h } = CHAIN_BOX;
-  const labels = ['双源', '本地分层', '边类型', '活性态'];
+  const labels = ['双源', S.personalProfileStore ? '个人画像' : '本地分层', '边类型', '活性态'];
   const cols = [C.lime, C.cyan, C.violet, C.rose];
   const n = labels.length;
   const fK = F(700, 12.5);
@@ -1810,7 +1812,9 @@ function chainCards(t) {
   //   → 边类型（层内节点之间建语/赫/显边）→ 活性态（召回沿边扩散，醒/眠）
   const items = [
     { k: '双源', v: `${compact(by.local)} / ${compact(by.hindsight)}`, s: '本/HIND', col: C.lime },
-    { k: '本地分层', v: `${compact(layers.event)} / ${compact(layers.fragment)} / ${compact(layers.summary)}`, s: 'ev/fg/sm', col: C.cyan },
+    S.personalProfileStore
+      ? { k:'个人画像', v:compact(ls.nodes), s:'条', col:C.cyan }
+      : { k:'本地分层', v: `${compact(layers.event)} / ${compact(layers.fragment)} / ${compact(layers.summary)}`, s:'ev/fg/sm', col:C.cyan },
     { k: '边类型', v: `${compact(edges.semantic)} / ${compact(edges.hebbian)} / ${compact(edges.explicit)}`, s: '语/赫/显', col: C.violet },
     { k: '活性态', v: `${compact(awake)} / ${compact(asleep)}`, s: '醒/眠', col: C.rose },
   ];

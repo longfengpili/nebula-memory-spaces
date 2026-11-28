@@ -8,7 +8,7 @@
  *
  * 环境变量前缀统一为 MEMORY_NEBULA_*：
  *   MEMORY_NEBULA_PORT           面板端口（默认 8898）
- *   MEMORY_NEBULA_DATA_DIR       本地 JSONL 数据目录（默认用户目录 ~/.nebula-memory-data 下的 ordinary/default）
+ *   MEMORY_NEBULA_DATA_DIR       本地 JSONL 数据目录（默认用户目录 ~/.nebula-memory-data 下的 ordinary/personal-profile）
  *   MEMORY_NEBULA_HINDSIGHT_URL  Hindsight HTTP API 地址（默认 http://127.0.0.1:8888，留空=禁用叠加）
  *   MEMORY_NEBULA_HINDSIGHT_DIR  Hindsight 根目录（默认空；安装器写入用户配置，留空则状态未知）
  *   MEMORY_NEBULA_BANK           指定 Hindsight bank（留空自动选）
@@ -28,7 +28,7 @@ import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime } from './l
 import { includeSiteNavigation, siteNavigationMtime } from './lib/site-navigation.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
-import { webMemoryDirectory } from './lib/storage-paths.mjs'
+import { assertPersonalProfileReady, isPersonalProfileDirectory, memoryRootFingerprint, webMemoryDirectory } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 
@@ -149,6 +149,7 @@ export function loadConfig(overrides = {}) {
     port: Number(env('PORT') || overrides.port || 8898) || 8898,
     host: '127.0.0.1',
     dataDir: home,
+    personalProfileStore: isPersonalProfileDirectory(home),
     hindsightUrl: String(env('HINDSIGHT_URL') || overrides.hindsightUrl || 'http://127.0.0.1:8888').replace(/\/+$/, ''),
     hindsightKey: String(env('HINDSIGHT_KEY') || overrides.hindsightKey || ''),
     bank: String(env('BANK') || overrides.bank || '').trim(),
@@ -386,6 +387,7 @@ export class MemoryNebulaServer {
       counts,
       stats: this.engine.lastStats,
       layerStats: engineState.layerStats,
+      personalProfileStore: this.cfg.personalProfileStore,
       graph: this.graph,
       recall: this.lastRecall,
       new_units: this.graph.newUnits || [],
@@ -680,7 +682,7 @@ export class MemoryNebulaServer {
       arm:item.arm === 'activation' ? 'time' : item.arm, reason:item.why }))
     if (url.searchParams.get('client_source') !== 'preview') searchHistory.record({
       client:previous || url.searchParams.get('client_source') === 'web' ? 'web' : 'api',
-      operation:'panel-recall', query, scope:{kind:'ordinary', workspace:'网页默认库'},
+      operation:'panel-recall', query, scope:{kind:'ordinary', workspace:this.cfg.personalProfileStore ? '个人画像' : '本地普通库'},
       options:{mode:this.engine.mode, top_k:topK, budget_chars:budgetChars}, hits,
       recall:Object.fromEntries(searchArms.map(arm => [arm, hits.filter(item => item.arm === arm)]))
     })
@@ -908,7 +910,15 @@ export class MemoryNebulaServer {
       for await (const chunk of req) body += chunk
       try {
         const input = JSON.parse(body || '{}')
-        const r = await this.remember(input)
+        const mcpRoot = req.headers['x-nebula-memory-root']
+        if (mcpRoot && mcpRoot !== memoryRootFingerprint()) throw new Error('MCP 与本机星云连接的记忆目录不一致')
+        if (input?.scope === 'personal_profile' && !this.cfg.personalProfileStore) {
+          throw new Error('当前服务未使用专用个人画像库')
+        }
+        if (this.cfg.personalProfileStore && input?.scope !== 'personal_profile') {
+          throw new Error('此入口仅写入个人画像，请明确传入 scope=personal_profile。个人知识和业务知识使用各自的录入入口')
+        }
+        const r = await this.remember(this.cfg.personalProfileStore ? { ...input, kind:'profile', layer:'fragment' } : input)
         sendJson(res, 200, r)
       } catch (error) {
         sendJson(res, 400, { error: error.message })
@@ -1122,6 +1132,10 @@ export class MemoryNebulaServer {
       }
     }
     if (pathname === '/observe' && req.method === 'POST') {
+      if (this.cfg.personalProfileStore) {
+        sendJson(res, 410, { error:'网页默认库已停用，个人画像请通过 /remember 明确写入' })
+        return
+      }
       let body = ''
       for await (const chunk of req) body += chunk
       try {
@@ -1134,6 +1148,10 @@ export class MemoryNebulaServer {
       return
     }
     if (pathname === '/consolidate' && req.method === 'POST') {
+      if (this.cfg.personalProfileStore) {
+        sendJson(res, 410, { error:'个人画像库不执行普通记忆巩固' })
+        return
+      }
       try { sendJson(res, 200, await this.engine.consolidate()) } catch (error) { sendJson(res, 500, { error: error.message }) }
       return
     }
@@ -1180,6 +1198,7 @@ export async function start(overrides = {}) {
     return { port: firstPort, mode: existing.mode, reused: true, stop() {} }
   }
 
+  assertPersonalProfileReady(cfg.dataDir)
   const instance = new MemoryNebulaServer({ ...cfg, port: firstPort })
   try {
     await instance.listen()
