@@ -28,6 +28,8 @@ p{overflow-wrap:anywhere}
 .tabs button{text-align:left}
 .tabs button[aria-selected="true"]{color:var(--cyan);border-color:#257386;background:#0b212b}
 .picker{display:grid;gap:7px;max-width:540px;margin-bottom:10px}
+#hindsight-fields{padding:0;border:0;margin:12px 0 0;min-width:0}
+#cn-probe-out:empty{display:none}
 .dialog label+label{margin-top:8px}
 #directory option{padding:3px 6px}
 .actions,.inline{display:flex;flex-wrap:wrap;gap:7px;align-items:end}
@@ -87,6 +89,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     <button id="management-tab" type="button" role="tab" aria-selected="true" aria-controls="management-panel">记忆管理</button>
     <button id="galaxy-tab" type="button" role="tab" aria-selected="false" aria-controls="galaxy-panel" tabindex="-1">星图设置</button>
     <button id="behavior-tab" type="button" role="tab" aria-selected="false" aria-controls="behavior-panel" tabindex="-1">全局行为</button>
+    <button id="hindsight-tab" type="button" role="tab" aria-selected="false" aria-controls="hindsight-panel" tabindex="-1">Hindsight</button>
   </div>
   <section id="management-panel" role="tabpanel" aria-labelledby="management-tab">
     <section class="card" aria-labelledby="workspace-title">
@@ -166,6 +169,27 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <button class="primary" type="submit" disabled>保存全局行为</button>
     </form>
     <p id="behavior-status" class="status" role="status">正在加载全局行为设置…</p>
+  </section>
+  <section class="card" id="hindsight-panel" role="tabpanel" aria-labelledby="hindsight-tab" hidden>
+    <h2>Hindsight 连接</h2>
+    <p class="muted">独立版和 DSH 插件共用这些设置。Windows 上的 API Key 加密保存。</p>
+    <form id="hindsight-form">
+      <fieldset id="hindsight-fields" disabled>
+        <div class="picker">
+          <label>服务地址<input id="cn-url" type="url" placeholder="http://127.0.0.1:8888" required></label>
+          <label>运行目录（可选）<input id="cn-dir" type="text" placeholder="用于读取 worker 和额度状态"></label>
+          <label>API Key（可选）<input id="cn-key" type="password" autocomplete="new-password" placeholder="留空保留当前密钥"></label>
+        </div>
+        <div class="actions">
+          <button type="submit" class="primary" id="cn-save">保存并测试连接</button>
+          <button type="button" id="cn-probe">仅检测连接</button>
+          <button type="button" id="cn-clear">清除已保存的 Key</button>
+        </div>
+      </fieldset>
+    </form>
+    <p class="status" id="cn-hint"></p>
+    <p class="status" id="cn-status" role="status">正在加载 Hindsight 设置…</p>
+    <div class="status" id="cn-probe-out" aria-live="polite"></div>
   </section>
 </main>
 <dialog class="dialog settings-dialog" id="workspace-dialog" aria-labelledby="workspace-dialog-title">
@@ -292,6 +316,11 @@ tabs.forEach((tab, index) => {
     next.focus();
   });
 });
+function selectSettingsFromHash() {
+  if (location.hash === '#hindsight') selectTab(byId('hindsight-tab'));
+}
+selectSettingsFromHash();
+addEventListener('hashchange', selectSettingsFromHash);
 
 function updateControls() {
   byId('rename-workspace').disabled = !workspace.value;

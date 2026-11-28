@@ -3,7 +3,6 @@
 # Usage:
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -Profile desktop
-#   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -HindsightDir "<你的 Hindsight 根目录>"
 #   powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1 -DryRun
 #
 # Upgrade transaction:
@@ -21,7 +20,6 @@
 param(
     [string]$Profile = $(if ($env:DSH_PROFILE) { $env:DSH_PROFILE } else { 'desktop' }),
     [string]$DshHome = $env:DSH_HOME,
-    [string]$HindsightDir = $env:MEMORY_NEBULA_HINDSIGHT_DIR,
     [string]$DataDir = $env:MEMORY_NEBULA_DATA_DIR,
     [string]$RuntimePath = $(if ($env:DSH_NODE) { $env:DSH_NODE } else { $env:DSH_EXECUTABLE }),
     [ValidateRange(1, 20)][int]$KeepBackups = 5,
@@ -148,7 +146,7 @@ if ($selfUpdateReexec) {
     Write-Host '[自更新] 以新版 install.ps1 重新执行...' -ForegroundColor Green
     $reexecArgs = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', $PSCommandPath, '-SkipSelfUpdate')
     foreach ($kv in @{
-        Profile = $Profile; DshHome = $DshHome; HindsightDir = $HindsightDir
+        Profile = $Profile; DshHome = $DshHome
         DataDir = $DataDir; RuntimePath = $RuntimePath
         KeepBackups = $KeepBackups; HealthTimeoutSec = $HealthTimeoutSec
     }.GetEnumerator()) {
@@ -340,7 +338,7 @@ function Invoke-HealthCheck([string]$runtime, [string]$serverPath, [string]$logD
     $stderr = Join-Path $logDir 'health.stderr.log'
     $names = @(
         'ELECTRON_RUN_AS_NODE', 'MEMORY_NEBULA_PORT', 'MEMORY_NEBULA_DATA_DIR',
-        'MEMORY_NEBULA_HINDSIGHT_DIR', 'MEMORY_NEBULA_DISABLE_HINDSIGHT', 'DSH_HOME'
+        'MEMORY_NEBULA_DISABLE_HINDSIGHT', 'DSH_HOME'
     )
     $oldEnv = @{}
     foreach ($name in $names) { $oldEnv[$name] = [Environment]::GetEnvironmentVariable($name, 'Process') }
@@ -349,7 +347,6 @@ function Invoke-HealthCheck([string]$runtime, [string]$serverPath, [string]$logD
         [Environment]::SetEnvironmentVariable('ELECTRON_RUN_AS_NODE', '1', 'Process')
         [Environment]::SetEnvironmentVariable('MEMORY_NEBULA_PORT', [string]$port, 'Process')
         [Environment]::SetEnvironmentVariable('MEMORY_NEBULA_DATA_DIR', $DataDir, 'Process')
-        [Environment]::SetEnvironmentVariable('MEMORY_NEBULA_HINDSIGHT_DIR', $HindsightDir, 'Process')
         [Environment]::SetEnvironmentVariable('MEMORY_NEBULA_DISABLE_HINDSIGHT', '1', 'Process')
         [Environment]::SetEnvironmentVariable('DSH_HOME', $DshHome, 'Process')
         $process = Start-Process -FilePath $runtime -ArgumentList ('"{0}"' -f $serverPath) `
@@ -527,9 +524,6 @@ $config = [pscustomobject]@{}
 if (Test-Path -LiteralPath $configPath) {
     $config = [System.IO.File]::ReadAllText($configPath, [System.Text.Encoding]::UTF8) | ConvertFrom-Json
 }
-if (-not $HindsightDir -and $config.PSObject.Properties['hindsightDir']) { $HindsightDir = [string]$config.hindsightDir }
-if (-not $HindsightDir) { $HindsightDir = Join-Path $DshHome 'hindsight' }
-$HindsightDir = [System.IO.Path]::GetFullPath($HindsightDir).TrimEnd('\')
 if (-not $DataDir -and $config.PSObject.Properties['dataDir']) { $DataDir = [string]$config.dataDir }
 if (-not $DataDir) { $DataDir = Join-Path $DshHome 'memory-nebula-data' }
 $DataDir = [System.IO.Path]::GetFullPath($DataDir).TrimEnd('\')
@@ -583,7 +577,6 @@ Write-Host "  profile: $profileDir"
 Write-Host "  files  : $installRoot"
 Write-Host "  config : $configPath"
 Write-Host "  data   : $DataDir"
-Write-Host "  Hindsight: $HindsightDir"
 if ($oldVersion) { Write-Host "  upgrade: $oldVersion -> $($pkg.version)" } else { Write-Host "  install: $($pkg.version)" }
 Write-Host ''
 
@@ -654,9 +647,7 @@ try {
     Move-Item -LiteralPath $stageModule -Destination $moduleDir
     Write-Host '新版代码已暂存并替换。'
 
-    # Preserve all other user settings; persist the resolved paths so later DSH
-    # launches and upgrades use the same Hindsight and memory directories.
-    $config | Add-Member -NotePropertyName hindsightDir -NotePropertyValue $HindsightDir -Force
+    # 保留其他宿主设置，记录本次安装使用的记忆目录。
     $config | Add-Member -NotePropertyName dataDir -NotePropertyValue $DataDir -Force
     [System.IO.File]::WriteAllText($configPath, ($config | ConvertTo-Json -Depth 20), $utf8NoBom)
 
@@ -700,23 +691,7 @@ try {
     Write-Host '安装/升级完成，本地记忆未替换。' -ForegroundColor Green
     Write-Host "备份保留在：$backupDir"
 
-    # ---- 没有 Hindsight 时的明确提示（只提示，不阻断安装）------------------
-    # 纯本地模式下面板能打开，但本地库不会自动积累记忆：不说明一句，
-    # 用户第一次打开看到满屏 0 会以为插件坏了。
-    $hsOk = $false
-    try {
-        if ($HindsightDir -and (Test-Path -LiteralPath $HindsightDir)) {
-            $probe = Invoke-WebRequest -Uri 'http://127.0.0.1:8888/health' -TimeoutSec 3 -UseBasicParsing -ErrorAction Stop
-            $hsOk = ($probe.StatusCode -eq 200)
-        }
-    } catch { $hsOk = $false }
-    if (-not $hsOk) {
-        Write-Host ''
-        Write-Host '提示：未检测到 Hindsight（127.0.0.1:8888 未响应，或 Hindsight 目录不存在）' -ForegroundColor Yellow
-        Write-Host '      插件仍会正常安装，面板以「纯本地」模式运行；但本地库当前为空，只展示已有数据。'
-        Write-Host '      要看到完整记忆：部署 Hindsight 后重跑本脚本并传 -HindsightDir <Hindsight 根目录>，'
-        Write-Host '      或把记忆导入本地库（面板服务的 POST /remember）。'
-    }
+    Write-Host '如需接入 Hindsight，请在记忆星域的「设置 → Hindsight」中配置。'
 
     Write-Host '请重新启动 DeepSeek Harness，然后在左侧栏「更多」中打开「记忆星云」。'
 } catch {

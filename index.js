@@ -88,9 +88,6 @@ export function apply(ctx) {
           ELECTRON_RUN_AS_NODE: '1',
           [`${PREFIX}PORT`]: String(ports[0]),
           [`${PREFIX}DATA_DIR`]: webMemoryDirectory(process.env[`${PREFIX}DATA_DIR`] || cfg.dataDir),
-          // 安装器把真实 Hindsight 根目录写入用户级 memory-nebula.json；
-          // 环境变量优先，空值保持空值，让 server 明确降级为「未知」。
-          [`${PREFIX}HINDSIGHT_DIR`]: String(process.env[`${PREFIX}HINDSIGHT_DIR`] || cfg.hindsightDir || ''),
           DSH_HOME: home,
         }
         const child = spawn(process.execPath || 'node', [SERVER], {

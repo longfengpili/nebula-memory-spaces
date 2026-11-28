@@ -1,5 +1,5 @@
 /**
- * DSH-memory-nebula — 本地面板服务（零依赖，单目录可外发）。
+ * 记忆星域 — 本地面板服务。
  *
  * 数据面统一由 lib/engine.mjs 的 MemoryEngine 提供：
  *   - 默认纯本地 JSONL（NebulaMemory，零依赖，独立可运行）；
@@ -9,10 +9,7 @@
  * 环境变量前缀统一为 MEMORY_NEBULA_*：
  *   MEMORY_NEBULA_PORT           面板端口（默认 8898）
  *   MEMORY_NEBULA_DATA_DIR       本地 JSONL 数据目录（默认用户目录 ~/.nebula-memory-data 下的 ordinary/personal-profile）
- *   MEMORY_NEBULA_HINDSIGHT_URL  Hindsight HTTP API 地址（默认 http://127.0.0.1:8888，留空=禁用叠加）
- *   MEMORY_NEBULA_HINDSIGHT_DIR  Hindsight 根目录（默认空；安装器写入用户配置，留空则状态未知）
  *   MEMORY_NEBULA_BANK           指定 Hindsight bank（留空自动选）
- *   MEMORY_NEBULA_HINDSIGHT_KEY  Hindsight API key（可选，经 Authorization 头带上；插件不落盘）
  *   MEMORY_NEBULA_DISABLE_HINDSIGHT  设 1 强制禁用 Hindsight 叠加
  *   MEMORY_NEBULA_SANITIZE_CONTENT   设 0 关闭写入清洗（默认开：剔除思考标签、丢弃纯 JSON 工具输出）
  */
@@ -31,6 +28,7 @@ import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
 import { assertPersonalProfileReady, isPersonalProfileDirectory, memoryRootFingerprint, webMemoryDirectory } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import * as keyVault from './lib/key-vault.mjs'
+import { readHindsightSettings, runtimeHome, saveHindsightSettings } from './lib/hindsight-settings.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 const searchHistory = new SearchHistory()
@@ -57,32 +55,26 @@ const STARTED_AT = Date.now()
 
 const PREFIX = 'MEMORY_NEBULA_'
 
-const DEFAULT_DSH_HOME = process.env.DSH_HOME || path.join(os.homedir(), '.dsh')
+// 插件入口与安装器显式设置 DSH_HOME，用于宿主统计。
+const DSH_HOME = process.env.DSH_HOME || ''
 
-// 安装器写在 <DSH_HOME>/memory-nebula.json 里的 hindsightDir。
-// 环境变量优先；环境变量为空时才回退读它 —— 这样「安装器写入的配置」和
-// 「用户手工设的环境变量」两条路都能生效，手动重启也不会丢配置。
-function readConfigHindsightDir() {
-  try {
-    const file = path.join(DEFAULT_DSH_HOME, 'memory-nebula.json')
-    if (!fs.existsSync(file)) return ''
-    const json = JSON.parse(fs.readFileSync(file, 'utf8'))
-    const dir = String((json && json.hindsightDir) || '').trim()
-    // 配置文件里允许写 ~ 或 %USERPROFILE%，统一展开成绝对路径后再用
-    const expanded = dir
-      .replace(/^~(?=[\\/]|$)/, os.homedir())
-      .replace(/%([^%]+)%/g, (m, name) => process.env[name] ?? m)
-    return expanded.replace(/[\\/]+$/, '')
-  } catch {
-    // 配置损坏/不可读时按未配置处理，不阻断服务启动
-    return ''
-  }
+function expandHindsightDirectory(value) {
+  const directory = String(value || '').trim()
+    .replace(/^~(?=[\\/]|$)/, os.homedir())
+    .replace(/%([^%]+)%/g, (m, name) => process.env[name] ?? m)
+  return path.isAbsolute(directory) ? path.resolve(directory) : directory
 }
 
-// Hindsight 侧文件路径——由 MEMORY_NEBULA_HINDSIGHT_DIR（环境变量）或配置文件派生。
-// 两者都没有时不猜测本机路径：worker/额度状态显示「未知」，写设置会明确报错，
-// 且绝不能把空目录交给 path.join 退化成当前工作目录下的相对路径。
-const HINDSIGHT_DIR = String(process.env.MEMORY_NEBULA_HINDSIGHT_DIR || '').trim().replace(/[\\/]+$/, '') || readConfigHindsightDir()
+function normalizeHindsightUrl(value) {
+  const url = URL.canParse(value) ? new URL(value) : null
+  if (!url || !['http:', 'https:'].includes(url.protocol) || url.username || url.password || url.search || url.hash) {
+    throw new Error('Hindsight 地址须为不含凭据的 HTTP 或 HTTPS 地址')
+  }
+  return url.href.replace(/\/+$/, '')
+}
+
+// 未在共享设置配置运行目录时，worker 和额度状态显示「未知」。
+const HINDSIGHT_DIR = expandHindsightDirectory(readHindsightSettings().directory)
 const WORKER_WINDOW_JSON = HINDSIGHT_DIR ? path.join(HINDSIGHT_DIR, 'worker-window.json') : null
 const WORKER_WINDOW_PS1 = HINDSIGHT_DIR ? path.join(HINDSIGHT_DIR, 'maintenance', 'worker-window.ps1') : null
 const COST_GUARD_STATE = HINDSIGHT_DIR ? path.join(HINDSIGHT_DIR, 'logs', 'cost-guard.state.json') : null
@@ -143,15 +135,19 @@ const CORS = {
 export function loadConfig(overrides = {}) {
   const home = webMemoryDirectory(overrides.dataDir)
   const env = (k) => process.env[`${PREFIX}${k}`]
+  const hindsight = readHindsightSettings()
+  const connectionUrl = String(hindsight.url || 'http://127.0.0.1:8888').replace(/\/+$/, '')
 
   const cfg = {
     version: VERSION,
     port: Number(env('PORT') || overrides.port || 8898) || 8898,
     host: '127.0.0.1',
+    hostProfile: DSH_HOME ? process.env.DSH_PROFILE || '' : '',
     dataDir: home,
     personalProfileStore: isPersonalProfileDirectory(home),
-    hindsightUrl: String(env('HINDSIGHT_URL') || overrides.hindsightUrl || 'http://127.0.0.1:8888').replace(/\/+$/, ''),
-    hindsightKey: String(env('HINDSIGHT_KEY') || overrides.hindsightKey || ''),
+    connectionUrl,
+    hindsightUrl: connectionUrl,
+    hindsightDir: expandHindsightDirectory(hindsight.directory),
     bank: String(env('BANK') || overrides.bank || '').trim(),
     disableHindsight: env('DISABLE_HINDSIGHT') === '1' || overrides.disableHindsight === true,
     // 旧全功能面板需要饱满星图：每类多拉节点（三类合计）、边上限相应提高。
@@ -196,19 +192,8 @@ function sendJson(res, status, value) {
 export class MemoryNebulaServer {
   constructor(cfg) {
     this.cfg = cfg
-    // API key 持久化：环境变量优先；否则尝试从 DPAPI 加密文件恢复（重启免重输）。
-    this.keySource = 'none'
-    if (String(cfg.hindsightKey || '').trim()) {
-      this.keySource = 'env'
-    } else {
-      try {
-        const restored = keyVault.loadKey(DEFAULT_DSH_HOME)
-        if (restored) {
-          cfg.hindsightKey = restored
-          this.keySource = 'vault'
-        }
-      } catch { /* 解密失败按未配置处理 */ }
-    }
+    cfg.hindsightKey = keyVault.decryptKey(readHindsightSettings().keyCiphertext)
+    this.keySource = cfg.hindsightKey ? 'vault' : 'none'
     this.engine = new MemoryEngine(cfg, (m) => console.log(m))
     this.server = null
     this.ready = false
@@ -224,7 +209,8 @@ export class MemoryNebulaServer {
     this.recentQueries = []
     // 旧全功能面板的数据兼容层：session 扫描 + Hindsight 额外字段。
     this.legacy = new LegacyStats({
-      hostDataDir: DEFAULT_DSH_HOME,
+      runtimeDir: DSH_HOME || runtimeHome,
+      hostDataDir: DSH_HOME,
       hindsightUrl: cfg.hindsightUrl,
       bank: cfg.bank,
       statsProvider: () => this.engine.hindsight?.statsCache || {},
@@ -261,7 +247,7 @@ export class MemoryNebulaServer {
     this.currentUrl = this.cfg.hindsightUrl
     // legacy 铭牌/抽取层统计不是 ready 的必要条件，且其中的 Hindsight 元数据请求
     // （entitiesTotal/llm/llmStats/apiVersion）会同步等待 ~1.5s，拖慢冷启动。
-    // 改成后台触发：本地会话扫描照跑，Hindsight 元数据等后台探测就绪后自然补上。
+    // 后台触发宿主会话扫描和 Hindsight 元数据刷新。
     this.legacy.maybeRefresh().catch(() => {})
     await this.refreshGraph()
     this.graphAt = Date.now()
@@ -855,6 +841,12 @@ export class MemoryNebulaServer {
 
     const pathname = url.pathname
 
+    if (req.method === 'POST' && ['/connection-settings', '/hindsight-probe'].includes(pathname)
+      && req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) {
+      sendJson(res, 403, { error:'请从记忆星域页面修改或检测连接设置' })
+      return
+    }
+
     if (pathname === '/icon.svg') { this.serveIcon(res); return }
     if (pathname === '/' || pathname === '/index.html') { this.servePanel(res); return }
     if (pathname === '/healthz') {
@@ -947,7 +939,7 @@ export class MemoryNebulaServer {
     // 是唯一能证明「LLM 现在真的可用」的判据。实测 1.2.0 上 health/llm
     // 端点 feature flag 为 false（404），不能依赖它。
     if (pathname === '/hindsight-probe') {
-      const base = String(this.cfg.hindsightUrl || '').replace(/\/+$/, '')
+      let base = String(this.cfg.hindsightUrl || '').replace(/\/+$/, '')
       // 可选：本次探测用的临时 key。只作用于这一次请求，不写 cfg、不落盘。
       // 用途是让面板的「检测」成为纯只读操作 —— 用户想测一下手里的 key 能不能用，
       // 不该顺带把明文存到磁盘。缺省时回落到已保存的 cfg.hindsightKey。
@@ -956,9 +948,16 @@ export class MemoryNebulaServer {
         let probeBody = ''
         for await (const chunk of req) probeBody += chunk
         try {
-          const tmpKey = (JSON.parse(probeBody || '{}').hindsightKey || '').trim()
-          if (tmpKey) probeKey = tmpKey
-        } catch { /* body 非法就当没传，继续用已保存的 key */ }
+          const input = JSON.parse(probeBody || '{}')
+          const probeUrl = typeof input.hindsightUrl === 'string' && input.hindsightUrl.trim()
+            ? normalizeHindsightUrl(input.hindsightUrl.trim()) : base
+          const tmpKey = typeof input.hindsightKey === 'string' ? input.hindsightKey.trim() : ''
+          probeKey = tmpKey || (probeUrl === base ? probeKey : '')
+          base = probeUrl
+        } catch (error) {
+          sendJson(res, 400, { error:error.message })
+          return
+        }
       }
       const out = {
         url: base,
@@ -1075,13 +1074,15 @@ export class MemoryNebulaServer {
         // 只回显是否已配置与脱敏预览，绝不返回明文 key
         const key = String(this.cfg.hindsightKey || '')
         sendJson(res, 200, {
-          hindsightUrl: this.cfg.hindsightUrl || '',
+          hindsightUrl: this.cfg.connectionUrl || this.cfg.hindsightUrl || '',
+          hindsightDir: this.cfg.hindsightDir || '',
           hasKey: Boolean(key),
           keyHint: key ? `${key.slice(0, 3)}***${key.slice(-3)}` : '',
           source: this.keySource || 'none',
           vaultSupported: keyVault.supported,
           // 是否已持久化（重启后会自动恢复），面板据此提示"已保存"
-          persisted: this.keySource === 'vault' || this.keySource === 'env',
+          persisted: this.keySource === 'vault',
+          restartRequired: this.cfg.hindsightDir !== HINDSIGHT_DIR,
         })
         return
       }
@@ -1090,24 +1091,33 @@ export class MemoryNebulaServer {
         for await (const chunk of req) body += chunk
         try {
           const input = JSON.parse(body || '{}')
+          const update = {}
           if (typeof input.hindsightUrl === 'string' && input.hindsightUrl.trim()) {
-            this.cfg.hindsightUrl = input.hindsightUrl.trim().replace(/\/+$/, '')
+            update.url = normalizeHindsightUrl(input.hindsightUrl.trim())
           }
-          if (typeof input.hindsightKey === 'string') {
-            const nextKey = input.hindsightKey.trim()
-            this.cfg.hindsightKey = nextKey
-            this.keySource = nextKey ? 'panel' : 'none'
-            if (this.engine.hindsight) this.engine.hindsight.base = this.cfg.hindsightUrl
-            // 持久化：用 Windows DPAPI（当前用户作用域）加密写入，重启后自动恢复。
-            // 空值表示清除已保存的 key。
-            try {
-              const persisted = keyVault.saveKey(DEFAULT_DSH_HOME, nextKey)
-              if (persisted) this.keySource = nextKey ? 'vault' : 'none'
-              this.keyPersisted = persisted
-            } catch (e) {
-              this.keyPersisted = false
-              this.keyPersistError = e.message
+          if (typeof input.hindsightDir === 'string') {
+            update.directory = expandHindsightDirectory(input.hindsightDir)
+            if (update.directory && !path.isAbsolute(update.directory)) throw new Error('Hindsight 运行目录须为绝对路径')
+          }
+          const nextKey = typeof input.hindsightKey === 'string' ? input.hindsightKey.trim() : undefined
+          if (nextKey !== undefined && (!nextKey || keyVault.supported)) {
+            update.keyCiphertext = nextKey ? keyVault.encryptKey(nextKey) : null
+          }
+          if (Object.keys(update).length) {
+            const saved = saveHindsightSettings(update)
+            this.cfg.hindsightDir = expandHindsightDirectory(saved.directory)
+            if (update.url) {
+              this.cfg.connectionUrl = update.url
+              if (!this.cfg.disableHindsight) {
+                this.cfg.hindsightUrl = update.url
+                this.legacy.hindsightUrl = update.url
+                if (this.engine.hindsight) this.engine.hindsight.base = update.url
+              }
             }
+          }
+          if (nextKey !== undefined) {
+            this.cfg.hindsightKey = nextKey
+            this.keySource = nextKey ? (keyVault.supported ? 'vault' : 'panel') : 'none'
           }
           // 立即重连验证
           let ok = false
@@ -1117,13 +1127,12 @@ export class MemoryNebulaServer {
           sendJson(res, 200, {
             ok: true,
             connected: ok,
-            hindsightUrl: this.cfg.hindsightUrl,
+            hindsightUrl: this.cfg.connectionUrl || this.cfg.hindsightUrl,
+            hindsightDir: this.cfg.hindsightDir || '',
             hasKey: Boolean(this.cfg.hindsightKey),
-            persisted: this.keyPersisted === true,
-            persistError: this.keyPersistError || '',
-            note: this.keyPersisted
-              ? 'API key 已用 Windows DPAPI（当前用户）加密保存，重启后自动恢复'
-              : 'API key 仅保存在本进程内存，重启后需重新设置（DPAPI 不可用或保存失败）',
+            persisted: Object.keys(update).length > 0,
+            persistError: nextKey && !keyVault.supported ? '此平台不支持 DPAPI，密钥仅在本次运行中有效' : '',
+            restartRequired: this.cfg.hindsightDir !== HINDSIGHT_DIR,
           })
         } catch (error) {
           sendJson(res, 400, { error: error.message })
