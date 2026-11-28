@@ -1229,6 +1229,39 @@ function chooseHomeTask(key) {
   refreshHomepage();
 }
 
+function taskHoverText(item, title) {
+  if (item.active) return title + ' · ' + summaryTime(item.at);
+  let duration = '—';
+  if (item.startedAt != null && item.finishedAt >= item.startedAt) {
+    const seconds = Math.floor((item.finishedAt - item.startedAt) / 1000);
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    duration = hours ? hours + ' 小时 ' + minutes + ' 分' : minutes ? minutes + ' 分 ' + seconds % 60 + ' 秒' : seconds + ' 秒';
+  }
+  const startNote = item.startSource === 'contract' ? '（任务建档）' : item.startSource === 'event' ? '（首条任务事件）' : '';
+  const finishNote = item.finishSource === 'state' ? '（状态更新时间）' : '';
+  const recalls = item.recallCount == null ? '暂无可核对记录' : item.recallCount + ' 次（目录内留档，已去重）';
+  const uses = item.usageCount == null ? '暂无可核对记录' : item.usageCount + ' 次（采用或部分采用）';
+  return [title, '开始时间  ' + summaryTime(item.startedAt) + startNote, '结束时间  ' + summaryTime(item.finishedAt) + finishNote,
+    '用时  ' + duration, '记忆召回  ' + recalls, '记忆使用  ' + uses, '业务目录  ' + (item.directory || '—')].join('\n');
+}
+
+function appendHomeBoundDirectories(target) {
+  const links = (homepage.projectLinks ?? []).filter(item => item.directory);
+  if (!links.length) {
+    const setup = homeText('a', '查看项目接入', 'home-record-more');
+    setup.href = '/memory-settings';
+    target.append(setup);
+    return;
+  }
+  homeNote(target, '已绑定项目 · 业务目录');
+  for (const item of links) {
+    const row = homeRow('div', item.project + ' · ' + item.directory);
+    row.append(homeBadge('已绑定', 'linked'));
+    target.append(row);
+  }
+}
+
 function renderHomeList(target, kind, full = false) {
   const focusKey = target.contains(document.activeElement) && document.activeElement.dataset.taskKey;
   const focusRecall = target.contains(document.activeElement) && document.activeElement.dataset.recallId;
@@ -1249,23 +1282,7 @@ function renderHomeList(target, kind, full = false) {
     if (total) {
       const counts = [active && active + ' 项在途', finished && finished + ' 项已结束'].filter(Boolean);
       homeNote(target, counts.join(' · '));
-    } else {
-      const links = homepage.projectLinks ?? [];
-      if (links.length) {
-        homeNote(target, '项目 · 业务目录');
-        for (const item of links.slice(0, HOME_PREVIEW_LIMIT)) {
-          const row = homeRow('div', item.project + ' · ' + (item.directory ?? '—'));
-          row.append(item.directory ? homeBadge('已链接', 'linked') : homeBadge('未链接', 'unlinked'));
-          target.append(row);
-        }
-      }
-      if (links.length > HOME_PREVIEW_LIMIT || !links.some(item => item.directory)) {
-        const setup = homeText('a', '查看项目接入', 'home-record-more');
-        setup.href = '/memory-settings';
-        target.append(setup);
-      }
-      return;
-    }
+    } else homeNote(target, '暂无任务记录');
     const preview = rows.slice(0, HOME_PREVIEW_LIMIT);
     const latestFinished = rows.find(row => !row.active);
     if (latestFinished && preview.every(row => row.active)) preview[preview.length - 1] = latestFinished;
@@ -1277,7 +1294,7 @@ function renderHomeList(target, kind, full = false) {
       const row = homeRow('button', item.project + ' · ' + item.id, taskStatuses.get(item.status) ?? item.status);
       row.type = 'button';
       row.dataset.taskKey = item.key;
-      row.title += ' · ' + summaryTime(item.at);
+      row.title = taskHoverText(item, row.title);
       row.setAttribute('aria-pressed', String(task?.key === item.key));
       row.addEventListener('click', () => chooseHomeTask(item.key));
       target.append(row);
@@ -1318,6 +1335,7 @@ function renderHomeList(target, kind, full = false) {
     }
     target.append(more);
   }
+  if (!full && kind === 'task') appendHomeBoundDirectories(target);
   target.scrollTop = oldScroll;
 }
 

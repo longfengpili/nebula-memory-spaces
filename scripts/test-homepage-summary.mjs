@@ -8,12 +8,23 @@ import { SearchHistory } from '../lib/search-history.mjs'
 
 test('首页从已核验的绑定汇总，并按在途优先且只关联选中任务的知识使用记录', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-homepage-test-'))
-  const writeTask = (directory, task, status, date, index) => {
+  const writeTask = (directory, task, status, date, index, timeline) => {
     const run = path.join(root, directory, '.data-agent', 'analysis-runs', task)
     fs.mkdirSync(path.join(run, 'artifacts', 'orchestrator'), {recursive:true})
     const file = path.join(run, 'state.json')
     fs.writeFileSync(file, JSON.stringify({task_id:task, status}))
     fs.utimesSync(file, date, date)
+    if (timeline) {
+      const contract = path.join(run, 'task-contract.md')
+      fs.writeFileSync(contract, '# 任务契约')
+      fs.utimesSync(contract, timeline.start, timeline.start)
+      const events = [
+        {task_id:task, action:'run_finish', timestamp:timeline.end.toISOString()},
+        {task_id:'other', action:'run_finish', timestamp:date.toISOString()},
+        {task_id:task, action:'delivery_received', timestamp:date.toISOString()}
+      ]
+      fs.writeFileSync(path.join(run, 'agent-events.jsonl'), events.map(event => JSON.stringify(event)).join('\n'))
+    }
     if (index) {
       const usage = path.join(run, 'artifacts', 'orchestrator', 'knowledge-usage.md')
       fs.writeFileSync(usage, index)
@@ -30,7 +41,9 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   ].join('\n')
   writeTask('first', 'old', 'completed', new Date('2026-01-01'), index)
   writeTask('second', 'recent', 'running', new Date('2026-01-02'))
-  writeTask('first', 'newer-closed', 'completed', new Date('2026-01-04'), index)
+  const start = new Date('2026-01-03T09:00:00Z')
+  const end = new Date('2026-01-03T10:15:00Z')
+  writeTask('first', 'newer-closed', 'completed', new Date('2026-01-04'), index, {start, end})
   writeTask('first', 'recent', 'reviewed', new Date('2026-01-01T12:00:00Z'), index)
   writeTask('revoked', 'foreign', 'completed', new Date('2026-01-03'), index)
   const bindings = ['first', 'second', 'revoked'].map(context_id => ({
@@ -53,7 +66,15 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
       {project_id:'P3', name:'未链接场景', project_type:'scene'}
     ]})},
     native:{load:() => state},
-    searchHistory:{recent:() => ({total:1, items:[{query:'查询', client:'data-agent', total:2}]})}
+    searchHistory:{
+      recent:() => ({total:1, items:[{query:'查询', client:'data-agent', total:2}]}),
+      rows:() => [
+        {operation:'search', client:'data-agent', at:'2026-01-03T09:10:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {operation:'search', client:'data-agent', at:'2026-01-03T09:12:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'second'}},
+        {operation:'search', client:'data-agent', at:'2026-01-03T10:16:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {operation:'search', client:'web', at:'2026-01-03T09:15:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}}
+      ]
+    }
   }
   const first = homepageSummary(service)
   assert.deepEqual(first.connections, {workspaces:1, products:2, scenes:1, unclassified:0, boundProjects:1, directories:2})
@@ -74,6 +95,13 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   assert.deepEqual(first.tasks.map(row => row.id), ['recent', 'recent', 'newer-closed', 'old'])
   assert.equal(first.tasks.filter(row => row.active).length, 2)
   assert.notEqual(first.tasks[0].key, first.tasks[1].key)
+  const finished = first.tasks.find(row => row.id === 'newer-closed')
+  assert.equal(finished.directory, 'first')
+  assert.equal(finished.startedAt, start.getTime())
+  assert.equal(finished.finishedAt, end.getTime())
+  assert.equal(finished.recallCount, 1)
+  assert.equal(finished.usageCount, 2)
+  assert.equal(first.tasks.find(row => row.id === 'old').recallCount, null)
   writeTask('second', 'recent', 'completed', new Date('2026-01-02'), index)
   assert.equal(homepageSummary(service).task.status, 'reviewed')
   const second = homepageSummary(service, first.task.key)
