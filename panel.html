@@ -2816,16 +2816,21 @@ async function runOneRecall(opts) {
     // 召回结果看着就像“数据不见了”。这里优先从前一半（信息量更大的）里随机挑，
     // 既保留随机性，又不会一打开面板就抽到最瘦的那条。
     const ranked = pool.slice().sort((x, y) => String(y).length - String(x).length);
-    const head = ranked.slice(0, Math.max(1, Math.ceil(ranked.length / 2)));
-    const q = head[(Math.random() * head.length) | 0];
+    const attempts = Math.min(all ? 3 : 1, ranked.length);
+    const signal = AbortSignal.timeout(60000);
     S.pendingAt = performance.now();
-    const params = new URLSearchParams(all
-      ? { query:q, client_source:'web', homepage_sample:'true' } : { q, client_source:'preview' });
     const route = all ? '/api/project-memory/global-recall' : '/recall';
-    const resp = await fetch(route + '?' + params, { signal:AbortSignal.timeout(60000) });
-    if (!resp.ok) throw new Error(await resp.text());
-    if (all) {
+    for (let attempt = 0; attempt < attempts; attempt++) {
+      const headSize = Math.ceil(ranked.length / 2);
+      const [q] = ranked.splice(Math.floor(Math.random() * headSize), 1);
+      const params = new URLSearchParams(all
+        ? { query:q, client_source:'web', homepage_sample:'true' } : { q, client_source:'preview' });
+      const resp = await fetch(route + '?' + params, { signal });
+      if (!resp.ok) throw new Error(await resp.text());
+      if (!all) return true;
       const { hits, recall, unavailable } = await resp.json();
+      // 历史命中可能已失效。换题时保留上一轮的展示。
+      if (!hits.length) continue;
       const kinds = { personal:'个人知识', personal_knowledge:'个人知识',
         project:'业务知识', company:'业务知识', source:'资料原件' };
       const profiles = new Set(catalogGraph?.items.filter(item => item.kind === 'profile').map(item => item.id));
@@ -2839,8 +2844,10 @@ async function runOneRecall(opts) {
       onRecall({ query:q, seeds:results, results, fresh:true, latency_ms:performance.now() - S.pendingAt,
         global:{ arms:Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])),
           total:hits.length, unavailable:unavailable.length } }, false);
+      return true;
     }
-    return true;
+    S.pendingAt = 0;
+    return false;
   } catch (err) {
     S.pendingAt = 0;
     S.lastRecallError = err.message || String(err);

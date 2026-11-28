@@ -49,20 +49,24 @@ test('历史最多保留最近九十天内的一千条', t => {
   assert.equal(fs.existsSync(history.file(id(now - 1000))), false)
 })
 
-test('首页从真实历史提取去重问题，跳过试跑和被截断的记录', t => {
+test('首页只从有命中的真实检索历史提取去重问题', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-questions-'))
   t.after(() => fs.rmSync(root, { recursive:true, force:true }))
   const history = new SearchHistory(root)
-  const record = (query, options) => history.record({ query, client:'web',
-    operation:'global-recall', scope:{kind:'all'}, options, hits:[] })
+  const record = (query, overrides = {}) => history.record({ query, client:'web',
+    operation:'global-recall', scope:{kind:'all'}, hits:[{title:'召回结果'}], ...overrides })
   assert.deepEqual(history.recallQueries(), [])
-  record('内置试题', { homepage_sample:true })
+  record('内置试题', { options:{ homepage_sample:true } })
   record('长'.repeat(2001))
+  record('无命中', { hits:[] })
+  record('部分来源不可用且无命中', { hits:[], unavailable:['项目'] })
   assert.deepEqual(history.recallQueries(), [])
   record('  真实查询  ')
   record('真实查询')
-  record('同事提交的口径')
+  record('同事提交的口径', { unavailable:['资料原件'] })
   assert.deepEqual(history.recallQueries().sort(), ['同事提交的口径', '真实查询'])
+  record('真实查询', { hits:[] })
+  assert.deepEqual(history.recallQueries(), ['同事提交的口径'])
 })
 
 test('重复检索更新旧编号和快照，并按最新检索时间排序和保留', t => {
