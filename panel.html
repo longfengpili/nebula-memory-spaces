@@ -1246,8 +1246,9 @@ function taskHoverText(item, title) {
     '用时  ' + duration, '记忆召回  ' + recalls, '记忆使用  ' + uses, '业务目录  ' + (item.directory || '—')].join('\n');
 }
 
-function appendHomeBoundDirectories(target) {
-  const links = (homepage.projectLinks ?? []).filter(item => item.directory);
+function appendHomeBoundDirectories(target, limit) {
+  if (limit <= 0) return;
+  const links = (homepage.projectLinks ?? []).filter(item => item.directory).slice(0, limit);
   if (!links.length) {
     const setup = homeText('a', '查看项目接入', 'home-record-more');
     setup.href = '/memory-settings';
@@ -1274,22 +1275,19 @@ function renderHomeList(target, kind, full = false) {
   const task = homepage.task;
   let rows = [];
   let total = 0;
+  let previewCount = HOME_PREVIEW_LIMIT;
   if (kind === 'task') {
     rows = homepage.tasks ?? [];
     total = rows.length;
-    const active = rows.filter(row => row.active).length;
-    const finished = total - active;
+    const active = rows.filter(row => row.active);
+    const finished = total - active.length;
     if (total) {
-      const counts = [active && active + ' 项在途', finished && finished + ' 项已结束'].filter(Boolean);
+      const counts = [active.length && active.length + ' 项在途', finished && finished + ' 项已结束'].filter(Boolean);
       homeNote(target, counts.join(' · '));
     } else homeNote(target, '暂无任务记录');
-    const preview = rows.slice(0, HOME_PREVIEW_LIMIT);
-    const latestFinished = rows.find(row => !row.active);
-    if (latestFinished && preview.every(row => row.active)) preview[preview.length - 1] = latestFinished;
-    if (task && !preview.some(row => row.key === task.key)) {
-      const slot = task.active && preview.at(-1) === latestFinished ? preview.length - 2 : preview.length - 1;
-      preview[slot] = task;
-    }
+    // 摘要接口已经按最后修改时间降序返回在途任务。
+    const preview = active.slice(0, HOME_PREVIEW_LIMIT);
+    previewCount = preview.length;
     for (const item of full ? rows : preview) {
       const row = homeRow('button', item.project + ' · ' + item.id, taskStatuses.get(item.status) ?? item.status);
       row.type = 'button';
@@ -1300,6 +1298,7 @@ function renderHomeList(target, kind, full = false) {
       target.append(row);
       if (focusKey && focusKey === item.key) row.focus({preventScroll:true});
     }
+    if (!full) appendHomeBoundDirectories(target, HOME_PREVIEW_LIMIT - previewCount);
   } else if (kind === 'recall') {
     rows = homepage.recalls?.items ?? [];
     total = homepage.recalls?.total ?? 0;
@@ -1321,7 +1320,7 @@ function renderHomeList(target, kind, full = false) {
     if (!total) homeNote(target, '暂无记忆使用记录');
     else target.append(homeUsageTable(full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)));
   }
-  if (!full && total > HOME_PREVIEW_LIMIT) {
+  if (!full && total > previewCount) {
     const more = homeText(kind === 'recall' ? 'a' : 'button', '查看全部（' + total + '）', 'home-record-more');
     if (kind === 'recall') more.href = '/memories?history=1';
     else {
@@ -1335,7 +1334,6 @@ function renderHomeList(target, kind, full = false) {
     }
     target.append(more);
   }
-  if (!full && kind === 'task') appendHomeBoundDirectories(target);
   target.scrollTop = oldScroll;
 }
 
