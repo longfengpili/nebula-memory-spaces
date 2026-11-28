@@ -61,6 +61,12 @@
   .home-record-badge[data-kind="hit"],.home-record-badge[data-kind="miss"]{min-width:3.6em}
   .home-record-note{padding:1px 5px;color:#9fbed2}
   .home-records .home-record-more{align-self:flex-start;color:#6dddf1}
+  #home-recall-latest{position:absolute;box-sizing:border-box;transform:translateY(-50%);padding:2px 6px;
+    border:1px solid #f472b659;border-radius:999px;background:#2a1b32;color:#f9b7d7;
+    font:600 var(--recall-pill-size,11px)/1.1 system-ui,sans-serif;white-space:nowrap;
+    overflow:hidden;text-overflow:ellipsis;cursor:pointer}
+  #home-recall-latest:hover{background:#43233e;border-color:#f472b6;color:#ffe6f5}
+  #home-recall-latest:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
   #home-record-dialog{width:min(650px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
     color:#dbe7f3;background:#101923;border:1px solid #36546a;border-radius:12px;padding:16px}
   #home-record-dialog::backdrop{background:#05070cbb}
@@ -174,6 +180,7 @@
 <div id="wrap">
   <canvas id="c" tabindex="-1"></canvas>
   <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
+  <button type="button" id="home-recall-latest" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
   <div id="home-knowledge-rows" class="home-records" aria-label="选中任务的知识使用"></div>
 </div>
@@ -933,6 +940,8 @@ let latestRecallKey = '';
 let latestRecall = null;
 let readingLatestRecall = false;
 let historyRequest = null;
+const returnLatestButton = document.getElementById('home-recall-latest');
+returnLatestButton.addEventListener('click', returnToLatestRecall);
 const recallSnapshotKey = ({ id, at, sequence }) => JSON.stringify([id, at, sequence]);
 async function refreshLatestRecall() {
   if (readingLatestRecall) return;
@@ -942,11 +951,10 @@ async function refreshLatestRecall() {
     if (!response.ok) return;
     const { recall } = await response.json();
     latestRecall = recall;
-    if (!recall?.hits?.length) return;
-    const key = recallSnapshotKey(recall);
+    const key = recall?.hits?.length ? recallSnapshotKey(recall) : '';
     if (key === latestRecallKey) return;
     latestRecallKey = key;
-    if (!historyRequest && !S.anim?.historyId) showRecallSnapshot(recall, false);
+    if (key && !historyRequest && !S.anim?.historyId) showRecallSnapshot(recall, false);
     else if (S.anim?.historyId) updateRecallStatus();
   } catch {
     // 短暂断线时保留当前画面，下一次轮询继续同步。
@@ -984,7 +992,7 @@ function returnToLatestRecall() {
     S.pool = [];
     S.answer = '';
     applyHops([]);
-    document.getElementById('homepage-recall-status').textContent = '暂无有命中的召回';
+    updateRecallStatus();
   }
   renderHomeList(document.getElementById('home-recall-rows'), 'recall');
 }
@@ -1099,14 +1107,18 @@ function summaryTime(value) {
   return value ? formatNebulaTime(value) || '—' : '—';
 }
 
+function isHistoricalRecall(recall) {
+  return Boolean(recall?.historyId && recall.snapshotKey !== latestRecallKey);
+}
+
 function recallCaption(recall) {
-  const isLatest = !recall.historyId || recall.snapshotKey === latestRecallKey;
-  const source = recall.sample ? '试跑' : isLatest ? '最新命中' : '历史召回';
+  const source = recall.sample ? '试跑' : isHistoricalRecall(recall) ? '历史召回' : '最新命中';
   return [source, summaryTime(recall.at), '命中 ' + recall.global.total + ' 条', recall.query].join(' · ');
 }
 
 function updateRecallStatus() {
-  document.getElementById('homepage-recall-status').textContent = recallCaption(S.anim);
+  returnLatestButton.hidden = !latestRecallKey || !isHistoricalRecall(S.anim);
+  document.getElementById('homepage-recall-status').textContent = S.anim ? recallCaption(S.anim) : '暂无有命中的召回';
 }
 
 document.getElementById('open-engine-diagnostics').addEventListener('click', () => {
@@ -1227,12 +1239,6 @@ function renderHomeList(target, kind, full = false) {
       target.append(row);
       if (focusRecall === item.id) row.focus({preventScroll:true});
     }
-    if (S.anim?.historyId) {
-      const latest = homeText('button', '回到最新召回', 'home-record-more');
-      latest.type = 'button';
-      latest.addEventListener('click', returnToLatestRecall);
-      target.append(latest);
-    }
   } else {
     if (task) homeNote(target, task.project + ' · ' + task.id);
     rows = task?.knowledge?.items ?? [];
@@ -1295,6 +1301,13 @@ function layoutHomeRecords(scale) {
     target.style.height = (box.h - 36) * scale + 'px';
     target.style.setProperty('--record-size', fontSize + 'px');
   });
+  const recallBox = boxes[1];
+  const titleFont = F(700, 15.5 * clamp(H / 900, .85, 1.25));
+  const buttonOffset = 26 + measure('记忆召回', titleFont);
+  returnLatestButton.style.left = (cvBox.left - wrapBox.left + (recallBox.x + buttonOffset) * scale) + 'px';
+  returnLatestButton.style.top = (cvBox.top - wrapBox.top + (recallBox.y + 20) * scale) + 'px';
+  returnLatestButton.style.maxWidth = Math.max(0, (recallBox.w - buttonOffset - 10) * scale) + 'px';
+  returnLatestButton.style.setProperty('--recall-pill-size', Math.max(8, 12 * scale) + 'px');
 }
 function storage() {
   const {x, w} = RAIL;
@@ -1333,7 +1346,9 @@ function storage() {
     ctx.restore();
     const headerY = cy + 27;
     txt(zh, x + 18, headerY, F(700, 15.5 * FS), '#e9f1f9');
-    txt(en, x + w - 16, headerY, MONO(400, 9.5 * FS), hexA(col, .95), 'right');
+    if (en !== 'RECALL' || returnLatestButton.hidden) {
+      txt(en, x + w - 16, headerY, MONO(400, 9.5 * FS), hexA(col, .95), 'right');
+    }
     if (value === undefined) return;
     const my = cy + Math.round(h * .63);
     const mfont = typeof value === 'number' ? MONO(400, 18 * FS) : F(650, 14 * FS);
