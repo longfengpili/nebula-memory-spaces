@@ -85,6 +85,12 @@
     overflow:hidden;text-overflow:ellipsis;cursor:pointer}
   .home-title-action:hover{background:#43233e;border-color:#f472b6;color:#ffe6f5}
   .home-title-action:focus-visible{outline:2px solid #f9b7d7;outline-offset:2px}
+  #recall-path-tooltip{position:fixed;z-index:100;box-sizing:border-box;width:max-content;max-width:min(290px,calc(100vw - 16px));
+    padding:8px 10px;border:1px solid #496076;border-radius:7px;background:#101c2a;
+    color:#dbe7f3;font-size:13px;line-height:1.5;box-shadow:0 4px 18px #040810b3;pointer-events:none}
+  #recall-path-tooltip strong{display:block;color:#eef6fc}
+  #recall-path-tooltip .recall-path-hops{display:block;margin-top:4px;color:#cbee9a}
+  #recall-path-tooltip .recall-path-hops[hidden]{display:none}
   #home-record-dialog,#home-usage-unavailable{width:min(650px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
     color:#dbe7f3;background:#101923;border:1px solid #36546a;border-radius:12px;padding:16px}
   #home-record-dialog::backdrop,#home-usage-unavailable::backdrop{background:#05070cbb}
@@ -211,6 +217,11 @@
   <button type="button" id="home-knowledge-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
   <div id="home-knowledge-rows" class="home-records" aria-label="最近记忆使用"></div>
 </div>
+<div id="recall-path-tooltip" role="tooltip" hidden>
+  <strong></strong>
+  <span class="recall-path-rule"></span>
+  <span class="recall-path-hops" hidden></span>
+</div>
 <dialog id="home-record-dialog" aria-labelledby="home-record-title">
   <header><h2 id="home-record-title"></h2><form method="dialog"><button class="tb-btn" autofocus>关闭</button></form></header>
   <div id="home-record-full" class="home-records"></div>
@@ -296,6 +307,7 @@ function layout() {
 }
 
 function fit() {
+  hideRecallTooltip();
   const winW = Math.max(320, window.innerWidth), winH = Math.max(240, window.innerHeight);
   // 逻辑高度跟随窗口比例：不再固定 16:9，避免上下留黑边
   H = Math.round(clamp(Math.round(W * winH / winW), 820, 1320));
@@ -530,11 +542,6 @@ const S = {
 /* ---------------- 网络布局 ---------------- */
 let nodes = [], nbyId = new Map(), adj = new Map();
 
-// 点亮节点向核心收拢的比例（1 = 不动的原始半径）
-// 按 hop 分层：种子收得最多，越靠外的跳数收得越少，保证「由内向外」的层次不丢
-const SEED_PULL = 0.72;
-const HOP_PULL = [SEED_PULL, 0.84, 0.89];   // hop 0 / 1 / 2
-
 function hash(s) {
   let h = 2166136261;
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
@@ -586,8 +593,7 @@ function recallNode(id) {
 }
 
 function displayedRecallNodes() {
-  const results = S.anim?.results || [];
-  return [...new Set(results.map(result => recallNode(result.id)).filter(Boolean))];
+  return S.recallGraph?.nodes ?? [];
 }
 
 async function refreshCatalogGraph() {
@@ -612,7 +618,7 @@ async function refreshCatalogGraph() {
     if (homepage?.memoryUsage?.length) renderHomeRecords();
     catalogRevision = revision;
     VIEW.pick = nbyId.get(picked) || null;
-    if (S.anim?.seeds) applyHops(S.anim.seeds);
+    updateRecallGraph();
     SPOT.key = '';
   } catch {
     catalogUnavailable = true;
@@ -650,7 +656,7 @@ function buildGraph(g) {
     return {
       id: n.id, text: n.text || '', fact: n.fact_type || 'experience', g: grp, w: n.w || 1,
       business: n.business,
-      // bx/by/bz 是簇内基准坐标；x/y/z 是每帧实际用的坐标（种子会被往内收，见 applyHops）
+      // bx/by/bz 是簇内基准坐标；x/y/z 是每帧实际用的坐标（种子会被往内收，见 updateRecallGraph）
       bx, by, bz,
       x: bx, y: by, z: bz,
       r: 2.4, deg: 0,
@@ -661,39 +667,13 @@ function buildGraph(g) {
   });
   nbyId = new Map(nodes.map(n => [n.id, n]));
   adj = new Map(nodes.map(n => [n.id, []]));
-  const E = [];
   for (const [a, b, w] of g.edges) {
     const A = nbyId.get(a), B = nbyId.get(b);
     if (!A || !B) continue;
     adj.get(a).push([b, w]); adj.get(b).push([a, w]);
-    A.deg++; B.deg++; E.push([A, B, w]);
+    A.deg++; B.deg++;
   }
   nodes.forEach(n => { n.r = 1.8 + Math.min(3.8, Math.sqrt(n.deg) * .95); });
-  // 结构骨架：按「每个节点自己的最强几条边」取并集（而不是全局权重排序），
-  // 这样长尾节点也能连上，画面既不满也不散。
-  {
-    const PER = 6;
-    const byNode = new Map();
-    for (const e of E) {
-      for (const [u, v] of [[e[0], e[1]], [e[1], e[0]]]) {
-        if (!byNode.has(u.id)) byNode.set(u.id, []);
-        byNode.get(u.id).push([e, v]);
-      }
-    }
-    const seen = new Set(), keep = [];
-    for (const [id, list] of byNode) {
-      list.sort((p2, q2) => q2[0][2] - p2[0][2]);
-      let taken = 0;
-      for (const [e, other] of list) {
-        if (taken >= PER) break;
-        const key = e[0].id < e[1].id ? e[0].id + '|' + e[1].id : e[1].id + '|' + e[0].id;
-        if (!seen.has(key)) { seen.add(key); keep.push(e); }
-        taken++;
-      }
-    }
-    E.length = 0; keep.forEach(e => E.push(e));
-  }
-
   // 三维星云：方向按 fact_type 分三个扇区，半径按有效权重分层（权重大 → 靠近核心）
   // 用「权重的分位」而不是线性值分层：权重差异很小也能拉开内外圈
   const wSorted = nodes.map(n => n.w).sort((a, b) => a - b);
@@ -721,19 +701,10 @@ function buildGraph(g) {
     const dz = .34 * lb[2] / lbn + .66 * Math.cos(phi);
     const dn = Math.hypot(dx, dy, dz) || 1;
     n.x = dx / dn * rr0; n.y = dy / dn * rr0; n.z = dz / dn * rr0;
-    // 记下基准坐标：种子会被 applyHops 往内收，需要能反复还原
+    // 记下基准坐标：种子会被 updateRecallGraph 往内收，需要能反复还原
     n.bx = n.x; n.by = n.y; n.bz = n.z;
     n.wn = wn;
   }
-    // 每点只画最强的 4 条边，避免毛发球
-  const keep = new Set();
-  for (let i = 0; i < nodes.length; i++) {
-    const ns = adj.get(nodes[i].id) || [];
-    ns.sort((p, q) => q[1] - p[1]);
-    ns.slice(0, 3).forEach(([id]) => keep.add(i + '|' + id));
-  }
-  const position = new Map(nodes.map((node, i) => [node.id, i]));
-  nodes._edges = E.filter(([A, B, w]) => w > 0.95 || keep.has(position.get(A.id) + '|' + B.id) || keep.has(position.get(B.id) + '|' + A.id));
 }
 let rndSeed = 7;
 function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return rndSeed / 0x7fffffff; }
@@ -911,34 +882,59 @@ function connect() {
   }, 5000);
 }
 
-/* 图谱刷新后，用同一批召回种子重新计算当前目录中的跳数。 */
-function applyHops(seeds) {
-  const lit = [...new Set(seeds.map(id => recallNode(id)?.id).filter(Boolean))];
-  const hop = new Map(lit.map(id => [id, 0]));
-  // 每跳设上限、按边权从大到小取：不设上限时，图一密就会把整张图点亮，
-  // 失去「一圈亮点 + 大片休眠」的层次（旧版 种子12/1跳32/2跳16 即此比例）。
-  // 倍数与 server.js 的 hopQuota 保持一致，否则面板统计和 /state 对不上。
-  const seedN = Math.max(1, lit.length);
-  const cap = { 1: seedN * 3, 2: seedN * 2 };
-  let frontier = lit.slice();
-  for (let d = 1; d <= 2; d += 1) {
-    const cand = new Map();
-    for (const v of frontier) {
-      for (const [u, w] of (adj.get(v) || [])) {
-        if (hop.has(u)) continue;
-        const prev = cand.get(u);
-        if (prev === undefined || w > prev) cand.set(u, w);
+function verifiedRecallPath(result, target) {
+  const linked = (a, b) => adj.get(a.id)?.some(([id]) => id === b.id);
+  if (Array.isArray(result.graphPath)) {
+    const route = result.graphPath.map(recallNode);
+    return route.length >= 2 && route.length <= 3 && route.at(-1) === target &&
+      route.every(Boolean) && new Set(route).size === route.length &&
+      route.slice(1).every((node, i) => linked(route[i], node)) ? route : undefined;
+  }
+
+  // 旧记录只有起点标题和跳数。仅在目录里能唯一还原时才画出路径。
+  const origin = result.graphReason?.match(/(?:^| · )关系关联：([^\n]+?)[（(][12]\s*跳[）)](?=\s*(?:·|$))/)?.[1];
+  if (!origin || ![1, 2].includes(result.graphHops)) return;
+  const routes = [];
+  for (const seed of nodes) {
+    if (seed === target || seed.text !== origin) continue;
+    if (result.graphHops === 1) {
+      if (linked(seed, target)) routes.push([seed, target]);
+    } else {
+      for (const id of new Set(adj.get(seed.id)?.map(([id]) => id))) {
+        const via = nbyId.get(id);
+        if (via && via !== seed && via !== target && linked(via, target)) routes.push([seed, via, target]);
       }
     }
-    const sorted = [...cand.entries()].sort((a, b) => b[1] - a[1]);
-    const next = [];
-    for (const [u] of sorted) {
-      if (next.length >= cap[d]) break;
-      hop.set(u, d); next.push(u);
-    }
-    frontier = next;
-    if (!frontier.length) break;
+    if (routes.length > 1) return;
   }
+  if (routes.length === 1) return routes[0];
+}
+
+function updateRecallGraph() {
+  const visible = new Set(), seeds = new Set(), edges = new Map(), hop = new Map();
+  let unresolved = 0;
+  for (const result of S.anim?.results ?? []) {
+    const target = recallNode(result.id);
+    if (!target) continue;
+    visible.add(target);
+    const arms = [result.arm, ...(result.otherArms ?? [])];
+    if (result.arm !== 'graph' && arms.some(arm => arm !== 'graph' && arm !== 'unknown')) seeds.add(target);
+    if (!arms.includes('graph')) continue;
+    const route = verifiedRecallPath(result, target);
+    if (!route) { unresolved++; continue; }
+    seeds.add(route[0]);
+    route.forEach((node, i) => {
+      visible.add(node);
+      hop.set(node.id, Math.min(hop.get(node.id) ?? i, i));
+      if (i > 0) {
+        const parent = route[i - 1];
+        const key = JSON.stringify([parent.id, node.id].sort());
+        edges.set(key, [parent, node]);
+      }
+    });
+  }
+  for (const seed of seeds) hop.set(seed.id, 0);
+  S.recallGraph = {nodes:[...visible], seeds:[...seeds], edges:[...edges.values()], unresolved};
   // 点亮节点的最大基准半径：落点圈在 0.89·rMax，点亮节点必须留在它里面并留出间距
   let baseMaxR = 1;
   for (const n of nodes) {
@@ -1029,7 +1025,7 @@ function returnToLatestRecall() {
     S.anim = null;
     S.pool = [];
     S.answer = '';
-    applyHops([]);
+    updateRecallGraph();
     updateRecallStatus();
   }
   renderHomeList(document.getElementById('home-recall-rows'), 'recall');
@@ -1040,30 +1036,44 @@ function showRecallSnapshot(snapshot, sample, latency, historyId) {
   const kinds = { personal:'个人知识', personal_knowledge:'个人知识',
     project:'业务知识', company:'业务知识', source:'资料原件' };
   const profiles = new Set(catalogGraph?.items.filter(item => item.kind === 'profile').map(item => item.id));
-  const signals = Object.entries(recall ?? {}).map(([arm, matches]) =>
-    [arm, new Set(matches.map(hit => hit.id).filter(Boolean))]);
-  const results = hits.map(hit => ({
-    id:hit.id, text:hit.title, why:hit.reason,
-    kind:kinds[hit.level] || (profiles.has(hit.id) ? '个人画像' : '普通记忆'),
-    arm:hit.arm || signals.find(([, ids]) => ids.has(hit.id))?.[0] || 'unknown'
-  }));
+  const signals = RECALL_STAGES.map(arm => [arm,
+    new Map((recall?.[arm] ?? []).filter(hit => hit.id).map(hit => [hit.id, hit]))]);
+  const results = hits.map(hit => {
+    const matches = signals.filter(([, entries]) => entries.has(hit.id));
+    const declared = hit.source === 'hindsight' ? 'hindsight' : hit.arm === 'activation' ? 'time' : hit.arm;
+    const explained = matches.filter(([, entries]) => {
+      const reason = entries.get(hit.id).reason;
+      return reason && (hit.reason === reason || hit.reason?.startsWith(reason + ' · '));
+    });
+    // 旧快照可能只有命中路径和原因；证据不足时保留全部已知路径，用中性色表示。
+    const arm = Object.hasOwn(RECALL_PATHS, declared) ? declared :
+      explained.length === 1 ? explained[0][0] : matches.length === 1 ? matches[0][0] : 'unknown';
+    const graph = matches.find(([path]) => path === 'graph')?.[1].get(hit.id);
+    return {
+      id:hit.id, text:hit.title, why:hit.reason, source:hit.source,
+      kind:kinds[hit.level] || (profiles.has(hit.id) ? '个人画像' : '普通记忆'),
+      arm, otherArms:matches.map(([path]) => path).filter(path => path !== arm),
+      graphHops:graphRecallHops(graph, arm === 'graph' ? hit : undefined),
+      graphPath:graph?.graph_path, graphReason:graph?.reason ?? (arm === 'graph' ? hit.reason : undefined)
+    };
+  });
   if (sample) for (const zone of ['pipeline', 'dynamics', 'cards', 'ctx', 'retrieve']) poke(zone, 1);
-  onRecall({ query, at, sample, historyId, snapshotKey:recallSnapshotKey(snapshot), seeds:results, results, latency_ms:latency,
+  onRecall({ query, at, sample, historyId, snapshotKey:recallSnapshotKey(snapshot), results, latency_ms:latency,
     global:{ arms:recall ? Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])) : null,
       total, unavailable:unavailable?.length ?? 0 } }, !sample);
 }
 
 function onRecall(m, replay) {
-  const seeds = (m.seeds || []).map(s => s.id).filter(Boolean);
+  hideRecallTooltip();
   // 真实数据链：服务端已按 score 降序排好、并保留 source/arm/layer/kind 等字段。
   // 不再随机抽卡/轮换（那是旧版示意动画），最多取前 10 条真实片段。
   const results = (m.results || []).slice(0, CARD_COUNT);
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
-  S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms, at:m.at, sample:m.sample,
+  S.anim = { t0, query: m.query || '', results, latency: m.latency_ms, at:m.at, sample:m.sample,
     historyId:m.historyId, snapshotKey:m.snapshotKey, global: m.global };
   updateRecallStatus();
-  applyHops(seeds);
+  updateRecallGraph();
   // 答案：取分数最高的那条的真实文本
   const top = results[0];
   S.answer = top ? (top.text || '') : '';
@@ -1071,24 +1081,74 @@ function onRecall(m, replay) {
   if (top) S.answerSrc = S.answer;
 }
 
-/* ---------------- 召回片段：按真实数据链着色/标注 ----------------
-   每条片段带 source(local/hindsight)、arm(lexical/activation/graph/profile)、
-   why、layer、kind、score。颜色按来源+召回臂固定映射，不再随机。 */
-const ARM_META = {
-  lexical:    { label: '命中', col: 'cyan' },
-  activation: { label: '激活', col: 'violet' },
-  graph:      { label: '联想', col: 'lime' },
-  profile:    { label: '画像', col: 'pink' },
-  hindsight:  { label: 'HIND', col: 'amber' },
+// 检索层、召回片段及其连线统一使用同一套路径颜色。
+const RECALL_STAGES = ['lexical', 'time', 'graph', 'profile'];
+const RECALL_PATHS = {
+  lexical:    { label:'LEX', color:C.cyan, title:'词法匹配',
+    rule:'查询词匹配记忆的标题、别名或正文中的术语时命中。' },
+  time:       { label:'TIME', color:C.violet, title:'时效与版本',
+    rule:'查询指定适用版本时匹配版本标记，要求最近收录时按收录时间匹配。' },
+  activation: { label:'ACT', color:C.violet },
+  graph:      { label:'GRAPH', color:C.lime, title:'关系扩展',
+    rule:'从可靠命中的记忆出发，沿已有关系找到相关条目。每跨一条关系算一跳。' },
+  profile:    { label:'PROFILE', color:C.amber, title:'画像',
+    rule:'匹配当前范围内已标记为画像的稳定信息，例如项目长期适用的口径和约定。' },
+  hindsight:  { label:'HIND', color:'#a4aeb9' }
 };
-function armMeta(r) {
-  if (!r) return { label: '', col: 'amber' };
-  if (r.source === 'hindsight') return ARM_META.hindsight;
-  if (r.arm === 'time') return { label: '时效', col: 'violet' };
-  if (r.arm === 'unknown') return { label: '召回', col: 'amber' };
-  return ARM_META[r.arm] || ARM_META.activation;
+const UNKNOWN_RECALL_PATH = { label:'路径未知', color:'#a4aeb9' };
+
+function recallPath(arm) {
+  return Object.hasOwn(RECALL_PATHS, arm) ? RECALL_PATHS[arm] : UNKNOWN_RECALL_PATH;
 }
-function cardColor(r) { return C[armMeta(r).col] || C.amber; }
+
+function graphRecallHops(signal, hit) {
+  const hops = signal?.hop ?? hit?.hop;
+  if (Number.isInteger(hops) && hops > 0) return hops;
+  for (const reason of [signal?.reason, hit?.reason]) {
+    const match = reason?.match(/(?:^| · )关系关联：[^\n]*?[（(]([1-9]\d*)\s*跳[）)](?=\s*(?:·|$))/);
+    if (match) return Number(match[1]);
+  }
+}
+
+const recallTooltip = document.getElementById('recall-path-tooltip');
+const recallTooltipTitle = recallTooltip.querySelector('strong');
+const recallTooltipRule = recallTooltip.querySelector('.recall-path-rule');
+const recallTooltipHops = recallTooltip.querySelector('.recall-path-hops');
+
+function hideRecallTooltip() {
+  recallTooltip.hidden = true;
+}
+
+function updateRecallTooltip(event) {
+  if (event.buttons) { hideRecallTooltip(); return; }
+  const bounds = cv.getBoundingClientRect();
+  const x = (event.clientX - bounds.left) * W / bounds.width;
+  const y = (event.clientY - bounds.top) * H / bounds.height;
+  const find = rect => x >= rect.x && x <= rect.x + rect.w && y >= rect.y && y <= rect.y + rect.h;
+  const tag = S.recallTagRects?.find(find);
+  const target = tag ?? S.stageRects?.find(find);
+  const path = recallPath(target?.arm);
+  if (!path.title) { hideRecallTooltip(); return; }
+
+  recallTooltipTitle.textContent = path.label + ' · ' + path.title;
+  recallTooltipRule.textContent = path.rule;
+  recallTooltipHops.hidden = !tag || tag.arm !== 'graph';
+  if (!recallTooltipHops.hidden) {
+    recallTooltipHops.textContent = tag.graphHops ? '本次命中 ' + tag.graphHops + ' 跳' : '本次召回记录未提供跳数';
+  }
+  recallTooltip.style.borderColor = hexA(path.color, .6);
+  recallTooltip.hidden = false;
+  const {offsetWidth:width, offsetHeight:height} = recallTooltip;
+  const left = clamp(event.clientX + 12, 8, innerWidth - width - 8);
+  const below = event.clientY + 14;
+  const top = below + height <= innerHeight - 8 ? below : Math.max(8, event.clientY - height - 10);
+  recallTooltip.style.left = left + 'px';
+  recallTooltip.style.top = top + 'px';
+}
+cv.addEventListener('pointermove', updateRecallTooltip);
+cv.addEventListener('pointerleave', hideRecallTooltip);
+cv.addEventListener('pointerdown', hideRecallTooltip);
+addEventListener('keydown', event => { if (event.key === 'Escape') hideRecallTooltip(); });
 
 /* 显示用分数：排序已经用 RRF（score = 1/(60+rank)，量级 0.016~0.033，可读性差），
    这里展示原始相关度分 rawScore（0~1 或 Hindsight 语义分），缺少时使用 score。 */
@@ -1097,31 +1157,6 @@ function dispScore(r) {
   return Number(r.rawScore != null ? r.rawScore : r.score) || 0;
 }
 
-/* 召回卡颜色：每 3 秒换一组随机色。卡片、星云→卡片的连线、拼上下文里同序号的小卡片
-   全部读这一个色源，所以三者永远同步变化；只换颜色，不换数据。 */
-const CARD_TINTS = ['cyan', 'violet', 'lime', 'amber', 'pink', 'mint', 'rose', 'blue'];
-function cardTint(i) {
-  const now = performance.now();
-  if (!S.tints) { S.tints = []; S.tintAt = []; }
-  // 候选色：排除「别人正在用的」和「自己上一个」，避免四张卡撞色
-  const pickTint = (exclude) => {
-    const all = CARD_TINTS.map((n) => C[n]);
-    const used = S.tints.filter((c, k) => k !== i && c);
-    let cand = all.filter((c) => c !== exclude && used.indexOf(c) < 0);
-    if (!cand.length) cand = all.filter((c) => c !== exclude);
-    if (!cand.length) cand = all;
-    return cand[(Math.random() * cand.length) | 0];
-  };
-  if (!S.tints[i]) {
-    S.tints[i] = pickTint(null);
-    S.tintAt[i] = now + 800 + Math.random() * 3000;
-  } else if (now >= (S.tintAt[i] || 0)) {
-    // 每条片段各自计时、各自换色（1.2~5s 随机），四条不会同时刷
-    S.tints[i] = pickTint(S.tints[i]);
-    S.tintAt[i] = now + 2500 + Math.random() * 4500;   // 2.5~7s，四条各刷各的，明显错开
-  }
-  return S.tints[i] || C.amber;
-}
 /* ---------------- 绘制 ---------------- */
 // 顶部标题/连接状态/版本/时钟已由 DOM 状态栏(#topbar)承担，
 // canvas 不再重复绘制，避免与状态栏重叠、也把空间留给内容。
@@ -1539,29 +1574,29 @@ function pipeline(t) {
   txt(cbusy ? '压缩中…' : '🧹 压缩库', S.cbtn.x + 42, yc + 24, F(400, 11), hexA(C.lime, cbusy ? .55 : .95), 'center');
 
   // 四段 = 本地引擎四臂召回的真实命中数（无召回时显示 —）
-  const scols = [C.cyan, C.violet, C.lime, C.amber];
   const FS = clamp(H / 900, .85, 1.25);   // 字号随窗口比例放大
   const arms = all?.arms || a?.meta?.arms;
   const hind = a && a.meta ? (a.meta.hindsightCount || 0) : 0;
   // 第四槽位：本地有画像命中就显示画像，否则显示 Hindsight 命中（当前记忆多在 Hindsight 层）
-  const slot4 = (all || arms?.profile > 0)
-    ? ['PROFILE', (arms?.profile ?? '—') + ' 命中']
-    : ['HIND', a ? (hind + ' 命中') : '— 叠加'];
+  const fourPaths = all || !a?.meta;
+  const slot4 = (fourPaths || arms?.profile > 0)
+    ? ['profile', (arms?.profile ?? '—') + ' 命中']
+    : ['hindsight', a ? (hind + ' 命中') : '— 叠加'];
   const stages = [
-    ['LEX', arms ? arms.lexical + ' 命中' : '— 命中'],
-    [all ? 'TIME' : 'ACT', arms ? (all ? arms.time : arms.activation) + ' 命中' : '— 激活'],
-    ['GRAPH', arms ? arms.graph + ' 命中' : '— 联想'],
+    ['lexical', arms ? arms.lexical + ' 命中' : '— 命中'],
+    [fourPaths ? 'time' : 'activation', arms ? (fourPaths ? arms.time : arms.activation) + ' 命中' : '— 命中'],
+    ['graph', arms ? arms.graph + ' 命中' : '— 联想'],
     slot4,
   ];
   const GAPS = [10, 10, 10];
   const sy = yc + 74, ch = 52;
   const cw = (w - 32 - GAPS[0] - GAPS[1] - GAPS[2]) / 4;
   S.stageRects = [];
-  stages.forEach(([n, sub], k) => {
-    const col = scols[k];
+  stages.forEach(([arm, sub], k) => {
+    const { label:n, color:col } = recallPath(arm);
     const on = a ? clamp((el - .55 - k * .28) / .3) : 0;
     const bx = x + 16 + k * cw + (k === 1 ? GAPS[0] : k === 2 ? GAPS[0] + GAPS[1] : k === 3 ? GAPS[0] + GAPS[1] + GAPS[2] : 0);
-    S.stageRects.push({ x: bx, y: sy, w: cw, h: ch, col });
+    S.stageRects.push({ x: bx, y: sy, w: cw, h: ch, col, arm });
     rr(bx, sy, cw, ch, 8);
     ctx.fillStyle = on > 0 ? hexA(col, .10 + .10 * on) : hexA(col, .05); ctx.fill();
     ctx.strokeStyle = on > 0 ? hexA(col, .45 + .40 * on) : hexA(col, .22);
@@ -1669,6 +1704,7 @@ function cardMid(i) {
 }
 
 function cards(t) {
+  S.recallTagRects = [];
   const { x, y, w, h } = CARDS;
   const a = S.anim;
   const el = a ? (performance.now() - a.t0) / 1000 : 99;
@@ -1713,24 +1749,36 @@ function cards(t) {
     ctx.save(); ctx.globalAlpha = ap;
     rr(x + 12, cy + (1 - ap) * 8, w - 24, chh, 7);
     ctx.fillStyle = 'rgba(20,30,44,.86)'; ctx.fill();
-    const am = armMeta(r);
-    const col = cardTint(i);   // 颜色跟 3 秒随机色源走（同一序号的连线/拼上下文芯片共用）
+    const mainPath = recallPath(r.arm);
+    const col = mainPath.color;
     ctx.strokeStyle = hexA(col, .34); ctx.lineWidth = 1; ctx.stroke();
 
-    // 第一行：序号 + 臂标签 + 分层/类型 + 分数
-    const label = am.label;
-    const sub = r.source === 'hindsight'
-      ? String(r.kind || 'HIND')
-      : [r.layer, r.kind].filter(Boolean).join('/') || label;
-    const fTag = F(700, 11);
-    const tagW = measure(label, fTag) + 12;
+    // 主路径标签强调显示，其余命中路径用较小的标签列出。
     const topY = cy + Math.min(15, chh * .38);
-    txt(`${i + 1}`, x + 24, topY, MONO(400, 10), hexA(col, .95));
-    rr(x + 40, topY - 11, tagW, 15, 3);
-    ctx.fillStyle = hexA(col, .18); ctx.fill();
-    ctx.strokeStyle = hexA(col, .4); ctx.stroke();
-    txt(label, x + 46, topY, fTag, hexA(col, .95));
-    txt(fitText(sub, w - 24 - 46 - tagW - 52, MONO(400, 11)), x + 46 + tagW + 6, topY, MONO(400, 11), hexA(C.dim, .95));
+    txt(String(i + 1), x + 24, topY, MONO(400, 10), hexA(col, .95));
+    let tagX = x + 40;
+    const tagEnd = x + w - (a.global ? 24 : 66);
+    const paths = [r.arm, ...(r.otherArms ?? [])];
+    paths.forEach((arm, index) => {
+      const { label, color } = recallPath(arm);
+      const primary = index === 0;
+      const font = F(primary ? 700 : 600, primary ? 11 : 9.5);
+      const pad = primary ? 6 : 4;
+      const width = measure(label, font) + pad * 2;
+      const height = primary ? 15 : 12;
+      const tagY = topY + 4 - height;
+      rr(tagX, tagY, width, height, 3);
+      S.recallTagRects.push({x:tagX, y:tagY, w:width, h:height, arm, graphHops:r.graphHops});
+      ctx.fillStyle = hexA(color, primary ? .18 : .08); ctx.fill();
+      ctx.strokeStyle = hexA(color, primary ? .4 : .27); ctx.stroke();
+      txt(label, tagX + pad, topY, font, hexA(color, primary ? .95 : .85));
+      tagX += width + 4;
+    });
+    const sub = [r.layer, r.kind].filter(Boolean).join('/');
+    if (sub && tagEnd - tagX > 20) {
+      const font = MONO(400, 11);
+      txt(fitText(sub, tagEnd - tagX, font), tagX, topY, font, hexA(C.dim, .95));
+    }
     if (!a.global) txt(dispScore(r).toFixed(2), x + w - 24, topY, MONO(600, 12), hexA(col, .95), 'right');
 
     // 第二行：真实文本（按臂着色的细分数条）
@@ -1942,12 +1990,11 @@ function context(t) {
     const ap = clamp((el - 1.8 - i * .06) / .3);
     if (ap <= 0) continue;
     const cx2 = chipX(i);
-    const am = armMeta(res[i]);
-    const cc = cardTint(i);   // 与召回卡片同序号同色
+    const { label, color:cc } = recallPath(res[i]?.arm);
     ctx.save(); ctx.globalAlpha = ap;
     rr(cx2, chipY, cw2, chh, 5); ctx.fillStyle = hexA(cc, .10); ctx.fill();
     ctx.strokeStyle = hexA(cc, .28); ctx.lineWidth = 1; ctx.stroke();
-    txt(am.label, cx2 + 8, chipY + 15, MONO(400, 9.5), hexA(cc, .95));
+    txt(label, cx2 + 8, chipY + 15, MONO(400, 9.5), hexA(cc, .95));
     if (!all) txt(dispScore(res[i]).toFixed(2), cx2 + cw2 - 8, chipY + 15, MONO(400, 9.5), hexA(C.dim, .9), 'right');
     ctx.restore();
     // 卡 → 下一张卡（或 → OUT）：装配线上的串联段
@@ -1982,7 +2029,6 @@ function dynamics(t) {
   borderPulse(x, y, w, h, C.blue, active('dynamics', 2.8), 1.1, 'pulse');
   zoneTitle(x + 16, y + 24, '③', '动力学层', 'DYNAMICS', C.blue);
   const visibleNodes = displayedRecallNodes();
-  const visibleIds = new Set(visibleNodes.map(node => node.id));
   const displayStatus = visibleNodes.length ? '本次显示 ' + visibleNodes.length + ' 个记忆点' :
     S.recalling ? '正在召回…' : !a ? '等待召回' :
     !a.results.length ? '本次召回没有命中' : '本次召回没有可定位的记忆点';
@@ -2080,54 +2126,12 @@ function dynamics(t) {
     ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, 6.3); ctx.fill();
     txt('NEBULA', cx + 8, cy - 6, MONO(400, 9.5), hexA(C.dim, .95));
   }
-  // 关系线的两端都必须对应本次召回片段。
-  for (const [A, B] of (nodes._edges || [])) {
-    if (!visibleIds.has(A.id) || !visibleIds.has(B.id)) continue;
-    const d2 = (A.x - B.x) ** 2 + (A.y - B.y) ** 2 + (A.z - B.z) ** 2;
-    if (d2 > 240 * 240) continue;
-    const da = dA((A.z2 + B.z2) / 2);
-    const far = d2 > 170 * 170;
-    line(A.sx, A.sy, B.sx, B.sy, C.blue, 1, (far ? .022 : .042) * da);
+  // 实线只绘制核验过的扩展路径；中心只指向直接命中点或记录中的扩展起点。
+  for (const seed of S.recallGraph?.seeds ?? []) {
+    line(cx, cy, seed.sx, seed.sy, C.amber, 1, .28);
   }
-  // 召回动画沿可见节点绘制。
-  {
-    const seeds = [], h1 = [], h2 = [];
-    for (const n of visibleNodes) {
-      if (n.hop === 0) seeds.push(n);
-      else if (n.hop === 1) h1.push(n);
-      else if (n.hop === 2) h2.push(n);
-    }
-    if (seeds.length || h1.length || h2.length) {
-      ctx.save();
-      ctx.lineWidth = 1;
-      ctx.lineCap = 'round';
-      // 核心 → 种子（琥珀，最细的一点）
-      if (seeds.length) {
-        ctx.strokeStyle = hexA(C.amber, .20);
-        ctx.beginPath();
-        for (const n of seeds) { ctx.moveTo(cx, cy); ctx.lineTo(n.sx, n.sy); }
-        ctx.stroke();
-      }
-      // 种子 → 1 跳 / 1 跳 → 2 跳：各连一条最强父边
-      const linkUp = (list, col, alpha) => {
-        if (!list.length) return;
-        ctx.strokeStyle = hexA(col, alpha);
-        ctx.beginPath();
-        for (const n of list) {
-          let best = null, bw = -1;
-          for (const [id, w] of (adj.get(n.id) || [])) {
-            const m = nbyId.get(id);
-            if (!visibleIds.has(id) || !m || m.hop >= n.hop) continue;
-            if (w > bw) { bw = w; best = m; }
-          }
-          if (best) { ctx.moveTo(best.sx, best.sy); ctx.lineTo(n.sx, n.sy); }
-        }
-        ctx.stroke();
-      };
-      linkUp(h1, C.pink, .26);
-      linkUp(h2, C.violet, .20);
-      ctx.restore();
-    }
+  for (const [from, to] of S.recallGraph?.edges ?? []) {
+    line(from.sx, from.sy, to.sx, to.sy, C.lime, 1.3, .65);
   }
   // 扩散波
   if (a && el > .9 && el < 4.2) {
@@ -2256,7 +2260,9 @@ function dynamics(t) {
     ctx.save(); ctx.fillStyle = mg;
     ctx.fillRect(x + 10, foot - 15, w - 20, 20); ctx.restore();
 
-    const summary = a ? `种子 ${lit} · 1 跳 ${h1} · 2 跳 ${h2}` : '点击「试一次召回」查看命中';
+    const unresolved = S.recallGraph?.unresolved ?? 0;
+    const summary = a ? `起点 ${lit} · 1 跳 ${h1} · 2 跳 ${h2}` +
+      (unresolved ? ' · ' + unresolved + ' 条路径未定位' : '') : '点击「试一次召回」查看命中';
     txt(summary, x + 18, foot, MONO(400, 10.5), hexA(C.dim, .85));
   }
   txt('A(v) = ∏ ( w^α · γ^hop )', x + w - 18, foot, MONO(400, 10), hexA(C.violet, .95), 'right');
@@ -2681,8 +2687,9 @@ function drawBoardLinks(t) {
   const rightPlan = (() => {
     const items = [];
     (S.chainRows || []).forEach((row) => items.push({ y: row.y, kind: 'chain', col: row.col }));
-    const nR = Math.min(((S.anim && S.anim.results) || []).length, CARD_COUNT);
-    for (let i = 0; i < nR; i++) items.push({ y: cardMid(i), kind: 'recall', i, col: cardTint(i) });
+    (S.anim?.results ?? []).forEach((result, i) => {
+      items.push({ y:cardMid(i), kind:'recall', i, col:recallPath(result.arm).color });
+    });
     items.sort((p, q) => p.y - q.y);
     const n = items.length;
     const half = clamp((stepRad * Math.max(0, n - 1)) / 2, .12, 1.1);

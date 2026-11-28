@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import test from 'node:test'
 import { SearchHistory, businessSearchSnapshot } from '../lib/search-history.mjs'
+import { recallProject } from '../lib/project-recall.mjs'
 
 const snapshotFile = history => path.join(history.root, 'query.jsonl')
 const legacyFile = (history, id) => path.join(history.root, id + '.json')
@@ -34,6 +35,29 @@ test('检索快照保留实际命中和分路记录，不存记忆正文', t => 
   assert.throws(() => history.remove('../elsewhere'), /编号/)
   assert.equal(history.remove(other.id), true)
   assert.equal(history.clear(), 1)
+})
+
+test('两跳召回保存实际经过的中间节点', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-path-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const history = new SearchHistory(root)
+  const seed = { path:'native/seed', title:'直接命中' }
+  const via = { path:'native/via', title:'中间节点', source_ids:[seed.path] }
+  const target = { path:'native/target', title:'两跳结果', source_ids:[via.path] }
+  const pages = [seed, via, target]
+  const index = { search:() => [{ page:seed, quality:6, exact:true, score:1, reason:'标题精确匹配' }] }
+  const { hits } = recallProject(index, pages, pages, { query:'直接命中' })
+  const graph = hits.filter(hit => hit.signals.graph).map(hit => ({
+    path:hit.page.path, reason:hit.signals.graph, graph_path:hit.graph_path
+  }))
+  assert.ok(!graph.some(hit => hit.path === seed.path), '直接命中的起点不应被反向扩散标成两跳')
+  assert.deepEqual(graph.find(hit => hit.path === target.path).graph_path, [seed.path, via.path, target.path])
+  const scope = { workspace_id:'studio' }
+  const snapshot = businessSearchSnapshot({ hits:[seed, target], recall:{ graph } }, scope)
+  const recorded = history.record({ query:'直接命中', operation:'search', scope, ...snapshot })
+  const expected = [seed, via, target].map(page => 'business:' + JSON.stringify(['studio', page.path]))
+  assert.deepEqual(new SearchHistory(root).get(recorded.id).recall.graph.find(hit => hit.id === expected[2]).graph_path,
+    expected)
 })
 
 test('历史最多保留最近九十天内的一千条', t => {
