@@ -1253,12 +1253,12 @@ function storage() {
   const connection = homepage?.connections;
   const memory = homepage?.memory;
   const cards = [
-    ['项目接入', 'PROJECTS', C.cyan, connection?.workspaces ?? fallback, connection
-      ? `个空间 · ${connection.products} 个产品 · ${connection.scenes} 个场景` : '',
+    ['项目接入', 'PROJECTS', C.cyan, connection
+      ? `${fmt(connection.workspaces)} 个空间 · ${connection.products} 个产品 · ${connection.scenes} 个场景` : fallback,
       connection ? `已绑定 ${connection.boundProjects} 个项目 · ${connection.directories} 个业务目录` +
         (connection.unclassified ? ' · 未分类 ' + connection.unclassified : '') : 'data-agent'],
-    ['记忆沉淀', 'MEMORY', C.amber, catalogGraph?.items.length ?? '—', '个记忆点',
-      (memory ? '待确认 ' + memory.pending + ' 条' : '等待收录统计') +
+    ['记忆沉淀', 'MEMORY', C.amber, `${fmt(catalogGraph?.items.length)} 个记忆点`,
+      (memory ? `${memory.pending}个记忆待确认` : '等待收录统计') +
       (memory?.latest ? ' · 最近入库 ' + memory.latest.project + ' / ' + memory.latest.title : '')],
     ['分析与交付', 'DELIVERY', C.rose],
     ['记忆召回', 'RECALL', C.pink],
@@ -1271,7 +1271,7 @@ function storage() {
   }
   const boxes = homeCardRects();
   S.railRects = [];
-  cards.forEach(([zh, en, col, value, unit, sub], i) => {
+  cards.forEach(([zh, en, col, value, sub], i) => {
     const {y:cy,h} = boxes[i];
     S.railRects.push({x, y:cy, w, h, col});
     panel(x, cy, w, h, col, 0);
@@ -1287,12 +1287,9 @@ function storage() {
       txt(en, x + w - 16, headerY, MONO(400, 9.5 * FS), hexA(col, .95), 'right');
     }
     if (value === undefined) return;
-    const my = cy + Math.round(h * .63);
-    const mfont = typeof value === 'number' ? MONO(400, 18 * FS) : F(650, 14 * FS);
-    const main = typeof value === 'number' ? fmt(value) : fitText(value, w - 36, mfont);
-    txt(main, x + 18, my, mfont, hexA(col, .96));
-    if (unit) txt(unit, x + 22 + measure(main, mfont), my, F(400, 10.5 * FS), hexA(C.dim, .95));
-    txt(fitText(sub, w - 34, F(400, 10.5 * FS)), x + 18, cy + h - 9, F(400, 10.5 * FS), '#c4d4e2');
+    const countFont = F(400, 11);
+    txt(fitText(value, w - 36, countFont), x + 18, cy + 45, countFont, '#c4d4e2');
+    txt(fitText(sub, w - 34, countFont), x + 18, cy + h - 9, countFont, '#9fbed2');
   });
 }
 
