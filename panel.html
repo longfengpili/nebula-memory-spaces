@@ -477,6 +477,11 @@ function recallNode(id) {
   return nbyId.get(id) || (primaryNodePrefix ? nbyId.get(primaryNodePrefix + id) : undefined);
 }
 
+function displayedRecallNodes() {
+  const results = S.anim?.results || [];
+  return [...new Set(results.map(result => recallNode(result.id)).filter(Boolean))];
+}
+
 async function refreshCatalogGraph() {
   if (catalogLoading) return;
   catalogLoading = true;
@@ -688,7 +693,7 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
       return;
     }
     let best = null, bd = 16;
-    for (const n of nodes) {
+    for (const n of displayedRecallNodes()) {
       const d = Math.hypot((n.sx || 0) - mx, (n.sy || 0) - my);
       if (d < bd) { bd = d; best = n; }
     }
@@ -1658,10 +1663,12 @@ function dynamics(t) {
   panel(x, y, w, h, C.blue, .20);
   borderPulse(x, y, w, h, C.blue, active('dynamics', 2.8), 1.1, 'pulse');
   zoneTitle(x + 16, y + 24, '③', '动力学层', 'DYNAMICS', C.blue);
-  const catalogStatus = catalogGraph
-    ? catalogGraph.items.length + ' 个记忆点 · ' + catalogGraph.edges.length + ' 条已记录关系' + (catalogUnavailable ? ' · 更新未完成' : '')
-    : (catalogUnavailable ? '记忆目录暂不可用' : '正在读取记忆目录…');
-  txt(catalogStatus, x + w - 16, y + 24, MONO(400, 10), hexA(C.dim, .95), 'right');
+  const visibleNodes = displayedRecallNodes();
+  const visibleIds = new Set(visibleNodes.map(node => node.id));
+  const displayStatus = visibleNodes.length ? '本次显示 ' + visibleNodes.length + ' 个记忆点' :
+    S.recalling ? '正在召回…' : !a ? '等待召回' :
+    !a.results.length ? '本次召回没有命中' : '本次召回没有可定位的记忆点';
+  txt(displayStatus, x + w - 16, y + 24, MONO(400, 10), hexA(C.dim, .95), 'right');
 
   // 召回瞬间：一条扫描亮线自上而下扫过星云
   if (a) {
@@ -1676,11 +1683,10 @@ function dynamics(t) {
     }
   }
 
-  // 图例：色点 + 名称 + 实时数量（数量直接画进图例，避免"只有颜色没有数"看起来像缺数据）
-  // 数据来自当前图节点的 hop 字段（applyHops 写入），无召回时全部为 0。
-  const lg = [['普通', '#748da5', nodes.filter(node => !node.business).length],
+  // 图例统计本次在图内可见的记忆点。
+  const lg = [['普通', '#748da5', visibleNodes.filter(node => !node.business).length],
     ...Object.entries(businessKinds).map(([level, [label, color]]) =>
-      [label, color, nodes.filter(node => node.business?.level === level).length])];
+      [label, color, visibleNodes.filter(node => node.business?.level === level).length])];
   let lx = x + 18;
   lg.forEach(([s, col, n]) => {
     ctx.fillStyle = hexA(col, .95); ctx.beginPath(); ctx.arc(lx, y + 44, 3, 0, 6.3); ctx.fill();
@@ -1756,27 +1762,19 @@ function dynamics(t) {
     ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, 6.3); ctx.fill();
     txt('NEBULA', cx + 8, cy - 6, MONO(400, 9.5), hexA(C.dim, .95));
   }
-  // 边（结构底图，按 3D 距离过滤 + 深度淡出）
-  // 边导入后可能有上万条，全量画会叠成一片亮网（节点再暗也压不住）。
-  // 这里降透明度并对密集边做确定性抽稀：边越多，抽样比例越低，维持总亮度大致恒定。
-  const EDGES = nodes._edges || [];
-  const edgeCap = 2600;
-  const edgeStride = EDGES.length > edgeCap ? Math.ceil(EDGES.length / edgeCap) : 1;
-  for (let ei = 0; ei < EDGES.length; ei += edgeStride) {
-    const [A, B] = EDGES[ei];
+  // 关系线的两端都必须对应本次召回片段。
+  for (const [A, B] of (nodes._edges || [])) {
+    if (!visibleIds.has(A.id) || !visibleIds.has(B.id)) continue;
     const d2 = (A.x - B.x) ** 2 + (A.y - B.y) ** 2 + (A.z - B.z) ** 2;
     if (d2 > 240 * 240) continue;
     const da = dA((A.z2 + B.z2) / 2);
     const far = d2 > 170 * 170;
     line(A.sx, A.sy, B.sx, B.sy, C.blue, 1, (far ? .022 : .042) * da);
   }
-  // ---- 召回连线：星图中心 → 种子 → 1 跳 → 2 跳 ----
-  // 之前只在动画期间用被抽稀的 nodes._edges（上限 2600 条）去过滤，绝大多数真实边被丢掉，
-  // 点亮的那几十个点就看起来是散的。这里直接查真实邻接表 adj：每个点亮节点连到
-  // 「比自己浅一跳」的最强邻居，一条就够，线细、不抢节点。
+  // 召回动画沿可见节点绘制。
   {
     const seeds = [], h1 = [], h2 = [];
-    for (const n of nodes) {
+    for (const n of visibleNodes) {
       if (n.hop === 0) seeds.push(n);
       else if (n.hop === 1) h1.push(n);
       else if (n.hop === 2) h2.push(n);
@@ -1801,7 +1799,7 @@ function dynamics(t) {
           let best = null, bw = -1;
           for (const [id, w] of (adj.get(n.id) || [])) {
             const m = nbyId.get(id);
-            if (!m || m.hop >= n.hop) continue;
+            if (!visibleIds.has(id) || !m || m.hop >= n.hop) continue;
             if (w > bw) { bw = w; best = m; }
           }
           if (best) { ctx.moveTo(best.sx, best.sy); ctx.lineTo(n.sx, n.sy); }
@@ -1829,7 +1827,7 @@ function dynamics(t) {
   // 排序先看 hop：休眠点全部先画（当暗底），命中点后画 —— 否则一个近处的休眠点
   // 会盖在种子/1 跳/2 跳上，把本就偏小的彩色光点压成一片灰白（"颜色没出来"）。
   const orderKey = (n) => (n.hop > 2 ? 0 : 4 - n.hop);   // 眠 0 → 2跳 2 → 1跳 3 → 种子 4
-  const drawOrder = nodes.slice().sort((p, q) => (orderKey(p) - orderKey(q)) || (q.z2 - p.z2));
+  const drawOrder = visibleNodes.slice().sort((p, q) => (orderKey(p) - orderKey(q)) || (q.z2 - p.z2));
   for (const n of drawOrder) {
     const pop = n.seen ? 1 : clamp((performance.now() - (n.born || performance.now())) / 900);
     n.seen = 1;
@@ -1921,24 +1919,17 @@ function dynamics(t) {
   // 悬停命中：取离鼠标最近的投影点
   if (VIEW.mouse) {
     let best = null, bd = 14;
-    for (const n of nodes) {
+    for (const n of visibleNodes) {
       const d = Math.hypot((n.sx || 0) - VIEW.mouse.x, (n.sy || 0) - VIEW.mouse.y);
       if (d < bd) { bd = d; best = n; }
     }
     VIEW.hover = best;
   }
-  // 角落统计：无论是否召回过都显示种子/1跳/2跳计数（无召回时为 0），
-  // 避免"空闲"提示把三个数值一起藏起来、让人以为面板缺数据。
   const foot = y + h - 16;
   {
-    // 种子数必须报"真正被点亮的"而不是召回返回的条数：
-    // 后端可能返回 6 个种子而图里只挂上 4 个，旧写法会显示 6 让人以为缺了 2 个
-    const lit = nodes.filter(n => n.hop === 0 && n.act > 0).length;
-    const h1 = nodes.filter(n => n.hop === 1).length;
-    const h2 = nodes.filter(n => n.hop === 2).length;
-    // 命中总数必须等于「种子 + 1 跳 + 2 跳」：原来这里写 hop > 0 把种子漏掉了，
-    // 会出现 4 + 12 + 8 = 24 但显示 20 的怪现象。
-    const hopN = lit + h1 + h2;
+    const lit = visibleNodes.filter(n => n.hop === 0).length;
+    const h1 = visibleNodes.filter(n => n.hop === 1).length;
+    const h2 = visibleNodes.filter(n => n.hop === 2).length;
     // footer 遮罩：避免连线/粒子从文字上穿过
     const mg = ctx.createLinearGradient(0, foot - 15, 0, foot + 5);
     mg.addColorStop(0, 'rgba(8,12,20,0)');
@@ -1947,12 +1938,8 @@ function dynamics(t) {
     ctx.save(); ctx.fillStyle = mg;
     ctx.fillRect(x + 10, foot - 15, w - 20, 20); ctx.restore();
 
-    txt(`种子 ${lit} · 1 跳 ${h1} · 2 跳 ${h2} · 图内点亮 ${hopN}`,
-      x + 18, foot, MONO(400, 10.5), hexA(C.dim, .85));
-    if (!a) {
-      txt('（空闲 · 点右上「试一次召回」）', x + 18 + measure(`种子 ${lit} · 1 跳 ${h1} · 2 跳 ${h2} · 显示命中 ${hopN}`, MONO(400, 10.5)) + 10,
-        foot, F(400, 10), hexA(C.dim, .6));
-    }
+    const summary = a ? `种子 ${lit} · 1 跳 ${h1} · 2 跳 ${h2}` : '点击「试一次召回」查看命中';
+    txt(summary, x + 18, foot, MONO(400, 10.5), hexA(C.dim, .85));
   }
   txt('A(v) = ∏ ( w^α · γ^hop )', x + w - 18, foot, MONO(400, 10), hexA(C.violet, .95), 'right');
 }
