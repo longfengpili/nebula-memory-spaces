@@ -75,6 +75,12 @@ body:has(dialog[open]){overflow:hidden}
 #detail-meta,#detail-ref{overflow-wrap:anywhere}
 #memory-relations input,#memory-relations select{min-width:0;max-width:100%}
 #memory-relations input{width:100%;margin:.6em 0}
+.relation-reason-field{display:grid;gap:4px;margin:.6em 0;color:var(--quiet);font-size:13px}
+.relation-reason-field textarea{box-sizing:border-box;width:100%;font:inherit;color:var(--ink);background:#0e1a28;border:1px solid var(--edge);border-radius:5px;padding:6px;resize:vertical}
+.memory-dialog .relation-reason-text{margin:.35em 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.relation-established+.relation-established{margin-top:.75em}
+.relation-established summary{width:fit-content;cursor:pointer;color:var(--cyan);font-size:13px}
+.relation-established [role=status]:empty{display:none}
 .relation-row{display:flex;align-items:center;flex-wrap:wrap;gap:7px;margin:.45em 0}
 .relation-row button,.relation-candidate button{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .relation-row span{color:var(--quiet);font-size:12px;padding:2px 6px;background:#0e1a28;border-radius:5px}
