@@ -78,6 +78,32 @@ test('首页只从有命中的真实检索历史提取去重问题', t => {
   assert.deepEqual(history.recallQueries(), ['同事提交的口径'])
 })
 
+test('首页回显最近真实命中，重复查询的零命中和试跑都不覆盖', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-homepage-recall-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const history = new SearchHistory(root)
+  const record = (query, overrides = {}) => history.record({ query, client:'mcp',
+    operation:'mcp-recall', scope:{kind:'ordinary'}, hits:[{id:'one', title:'真实片段'}], ...overrides })
+  assert.equal(history.latestHit(), null)
+  record('较早的命中')
+  const hit = record('最新真实命中', { recall:{ graph:[{id:'one'}] } })
+  record('试跑', { options:{homepage_sample:true} })
+  record('其他零命中', { hits:[] })
+  record(hit.query, { hits:[] })
+  record(hit.query, { hits:[] })
+  const reopened = new SearchHistory(root)
+  assert.equal(reopened.list({query:hit.query}).total, 1)
+  assert.equal(reopened.list({query:hit.query}).items[0].status, 'miss')
+  assert.equal(reopened.list({query:hit.query}).items[0].last_hit, undefined)
+  const latest = reopened.latestHit()
+  assert.equal(latest.query, hit.query)
+  assert.equal(latest.at, hit.at)
+  assert.equal(latest.hits[0].title, '真实片段')
+  assert.equal(latest.recall.graph[0].id, 'one')
+  const newer = record('更新的命中', { client:'web' })
+  assert.equal(reopened.latestHit().id, newer.id)
+})
+
 test('重复检索更新旧编号和快照，并按最新检索时间排序和保留', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-repeat-'))
   t.after(() => fs.rmSync(root, { recursive:true, force:true }))

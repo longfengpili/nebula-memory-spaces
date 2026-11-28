@@ -41,6 +41,18 @@
   #engine-diagnostics h2{font-size:17px;margin:0}
   #engine-diagnostics dt{color:#9fd8ef;font-weight:600;margin-top:12px}
   #engine-diagnostics dd{margin:3px 0 0;color:#c4d4e2}
+  .home-records{position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:auto;scrollbar-color:#466174 transparent;
+    color:#c4d4e2;font-size:var(--record-size,11px);line-height:1.2;scrollbar-width:thin}
+  .home-records button,.home-records a,.home-record-line{box-sizing:border-box;min-width:0;display:flex;align-items:center;
+    gap:6px;padding:1px 5px;border:1px solid transparent;border-radius:4px;background:transparent;color:inherit;
+    font:inherit;text-align:left;text-decoration:none}
+  .home-records button,.home-records a{cursor:pointer;flex-shrink:0}
+  .home-records button:hover,.home-records a:hover,.home-records button[aria-pressed="true"]{
+    background:#152638;border-color:#375772;color:#eaf2fb}
+  .home-record-label{flex:1;min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+  .home-record-meta{flex:none;color:#9fbed2;white-space:nowrap}
+  .home-record-note{padding:1px 5px;color:#9fbed2}
+  .home-records .home-record-more{align-self:flex-start;color:#6dddf1}
   .cfg-wrap{position:relative}
   #ws-panel{position:absolute;top:30px;right:0;width:290px;background:rgba(10,16,25,.98);
     border:1px solid rgba(120,180,220,.22);border-radius:12px;padding:14px;display:none;z-index:200;
@@ -145,7 +157,11 @@
   <div id="loading-text">正在唤醒本地记忆 …</div>
   <div id="loading-sub">重建索引 · 连接 Hindsight</div>
 </div>
-<div id="wrap"><canvas id="c" tabindex="-1"></canvas></div>
+<div id="wrap">
+  <canvas id="c" tabindex="-1"></canvas>
+  <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
+</div>
+<div id="homepage-recall-status" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">暂无有命中的召回</div>
 <script src="/api/project-memory/katex.min.js"></script>
 <script src="/api/project-memory/markdown.js"></script>
 <!-- MEMORY_DETAIL -->
@@ -248,6 +264,7 @@ function fit() {
   // 下采样时的插值质量：低端浏览器默认可能取 nearest，务必显式打开平滑
   ctx.imageSmoothingEnabled = true;
   if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
+  layoutHomeRecalls(s);
 }
 addEventListener('resize', fit);
 
@@ -430,7 +447,6 @@ const short = (s, n) => (s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 const S = {
   layers: null,
   counts: {}, delta: {}, spark: { units: new Array(60).fill(0), links: new Array(60).fill(0), traces: new Array(60).fill(0) },
-  recall: null,
   recallCoolUntil: 0,   // 召回冷却截止（performance.now 基准）：完成后再等一会才允许下一次，防连点打爆 DB 连接池
   compacting: false,    // 压缩进行中（防重复触发）
   anim: null,          // 最近一次召回
@@ -482,6 +498,8 @@ async function refreshHomepage() {
     homepageUnavailable = false;
   } catch {
     homepageUnavailable = true;
+  } finally {
+    renderHomeRecalls();
   }
 }
 let catalogRevision = '';
@@ -697,8 +715,11 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
 function connect() {
   refreshCatalogGraph();
   setInterval(refreshCatalogGraph, 10000);
+  renderHomeRecalls();
   refreshHomepage();
   setInterval(refreshHomepage, 30000);
+  refreshLatestRecall();
+  setInterval(refreshLatestRecall, 5000);
   // 首帧先把 /state 拉一遍，避免 SSE 首包到达前左栏是 0
   fetch('/state').then(r => r.json()).then(st => {
     if (typeof st.db === 'boolean') S.db = st.db;
@@ -708,7 +729,6 @@ function connect() {
     if (st.counts) S.counts = st.counts;
     if (st.layers) S.layers = st.layers;
     if (st.layerStats) S.layerStats = st.layerStats;
-    if (st.recall && !S.anim) onRecall(st.recall, true);
     S.booted = true;   // 首帧数据已就绪，撤掉加载覆盖层
   }).catch(() => {});
   // 自更新：DSH 的 iframe 在 URL 不变时会复用缓存页面，升级插件后重启也看不到新面板。
@@ -729,11 +749,10 @@ function connect() {
         .catch(() => {});
     }, 30000);
   })();
-  // 每 30s 对齐一次最新召回：谁跑了召回（面板按钮 / 脚本 / 维护任务）都能跟上
+  // 定时补齐服务端计数。
   setInterval(() => {
     fetch('/state').then(r => r.json()).then(st => {
       if (st.counts) S.counts = st.counts;
-      if (st.recall && (!S.recall || st.recall.id !== S.recall.id)) onRecall(st.recall, true);
     }).catch(() => {});
   }, 30000);
   let es = null;
@@ -759,7 +778,6 @@ function connect() {
       S.booted = true;   // hello 帧到达 = 首帧数据就绪
       // SSE 即时驱动状态栏（不等 60s 轮询）：hello 帧带完整连接状态
       applyHindsightUI(!!(m.hindsightAvailable || m.db), m.mode, m.bank);
-      if (m.recall) onRecall(m.recall, true);
       return;
     }
     if (m.type === 'page') {
@@ -767,10 +785,7 @@ function connect() {
       try { location.reload(); } catch { }
       return;
     }
-    if (m.type === 'recall') {
-      poke('pipeline', 1); poke('dynamics', 1); poke('cards', 1); poke('ctx', 1); poke('retrieve', 1);
-      onRecall(m, false); return;
-    }
+    if (m.type === 'recall') return;
     if (m.counts) {
     // 每块自己的活动：哪个数字涨了就闪哪块边框
     const L = S.layers || {};
@@ -812,7 +827,6 @@ function connect() {
         if (st.counts) S.counts = st.counts;
         if (st.layers) S.layers = st.layers;
         if (st.layerStats) S.layerStats = st.layerStats;
-        if (st.recall && (!S.recall || st.recall.id !== S.recall.id)) onRecall(st.recall, true);
         // 只有在「服务端明明活着（/state 能拉到）、SSE 却连了 4 次还卡死」时才整页重载。
         // 服务端本来就挂着的时候绝不重载，否则页面会停在错误页、服务恢复后也不会自己回来。
         if (esStaleTries >= 4) { esStaleTries = 0; try { location.reload(); } catch { } }
@@ -883,19 +897,91 @@ function applyHops(seeds) {
 }
 
 /* ---------------- 召回事件 ---------------- */
-function onRecall(m, replay) {
-  if (!m.global) {
-    S.recall = m;
-    if (replay && S.anim?.global) return;
+let latestRecallKey = '';
+let latestRecall = null;
+let readingLatestRecall = false;
+let historyRequest = null;
+async function refreshLatestRecall() {
+  if (readingLatestRecall) return;
+  readingLatestRecall = true;
+  try {
+    const response = await fetch('/api/project-memory/homepage-recall', { cache:'no-store', signal:AbortSignal.timeout(10000) });
+    if (!response.ok) return;
+    const { recall } = await response.json();
+    latestRecall = recall;
+    if (!recall?.hits?.length) return;
+    const key = JSON.stringify([recall.id, recall.at, recall.sequence]);
+    if (key === latestRecallKey) return;
+    latestRecallKey = key;
+    if (!historyRequest && !S.anim?.historyId) showRecallSnapshot(recall, false);
+  } catch {
+    // 短暂断线时保留当前画面，下一次轮询继续同步。
+  } finally {
+    readingLatestRecall = false;
   }
-  S.pendingAt = 0;
-  const seeds = (m.seeds || []).map(s => s.id);
+}
+
+async function chooseHomeRecall(id) {
+  historyRequest?.abort();
+  const request = new AbortController();
+  historyRequest = request;
+  try {
+    const response = await fetch('/api/project-memory/search-history-entry?' + new URLSearchParams({id}), {
+      cache:'no-store', signal:AbortSignal.any([request.signal, AbortSignal.timeout(10000)])
+    });
+    if (!response.ok) throw new Error('无法读取这条检索历史');
+    const row = await response.json();
+    if (historyRequest !== request) return;
+    showRecallSnapshot(row, false, undefined, id);
+    renderHomeRecalls();
+  } catch {
+    if (historyRequest === request) alert('无法读取这条检索历史，请重试。');
+  } finally {
+    if (historyRequest === request) historyRequest = null;
+  }
+}
+
+function returnToLatestRecall() {
+  historyRequest?.abort();
+  historyRequest = null;
+  if (latestRecall) showRecallSnapshot(latestRecall, false);
+  else {
+    S.anim = null;
+    S.pool = [];
+    S.answer = '';
+    applyHops([]);
+    document.getElementById('homepage-recall-status').textContent = '暂无有命中的召回';
+  }
+  renderHomeRecalls();
+}
+
+function showRecallSnapshot({ query, at, hits = [], recall, total = hits.length, unavailable }, sample, latency, historyId) {
+  const kinds = { personal:'个人知识', personal_knowledge:'个人知识',
+    project:'业务知识', company:'业务知识', source:'资料原件' };
+  const profiles = new Set(catalogGraph?.items.filter(item => item.kind === 'profile').map(item => item.id));
+  const signals = Object.entries(recall ?? {}).map(([arm, matches]) =>
+    [arm, new Set(matches.map(hit => hit.id).filter(Boolean))]);
+  const results = hits.map(hit => ({
+    id:hit.id, text:hit.title, why:hit.reason,
+    kind:kinds[hit.level] || (profiles.has(hit.id) ? '个人画像' : '普通记忆'),
+    arm:hit.arm || signals.find(([, ids]) => ids.has(hit.id))?.[0] || 'unknown'
+  }));
+  if (sample) for (const zone of ['pipeline', 'dynamics', 'cards', 'ctx', 'retrieve']) poke(zone, 1);
+  onRecall({ query, at, sample, historyId, seeds:results, results, latency_ms:latency,
+    global:{ arms:recall ? Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])) : null,
+      total, unavailable:unavailable?.length ?? 0 } }, !sample);
+}
+
+function onRecall(m, replay) {
+  const seeds = (m.seeds || []).map(s => s.id).filter(Boolean);
   // 真实数据链：服务端已按 score 降序排好、并保留 source/arm/layer/kind 等字段。
   // 不再随机抽卡/轮换（那是旧版示意动画），最多取前 10 条真实片段。
   const results = (m.results || []).slice(0, CARD_COUNT);
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
-  S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms, fresh: m.fresh === true, meta: m.meta || null, global: m.global };
+  S.anim = { t0, query: m.query || '', seeds, results, latency: m.latency_ms, at:m.at, sample:m.sample,
+    historyId:m.historyId, global: m.global };
+  document.getElementById('homepage-recall-status').textContent = recallCaption(S.anim);
   applyHops(seeds);
   // 答案：取分数最高的那条的真实文本
   const top = results[0];
@@ -918,6 +1004,7 @@ function armMeta(r) {
   if (!r) return { label: '', col: 'amber' };
   if (r.source === 'hindsight') return ARM_META.hindsight;
   if (r.arm === 'time') return { label: '时效', col: 'violet' };
+  if (r.arm === 'unknown') return { label: '召回', col: 'amber' };
   return ARM_META[r.arm] || ARM_META.activation;
 }
 function cardColor(r) { return C[armMeta(r).col] || C.amber; }
@@ -979,6 +1066,11 @@ function summaryTime(value) {
     {month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', hour12:false}) : '—';
 }
 
+function recallCaption(recall) {
+  const source = recall.sample ? '试跑' : recall.historyId ? '历史召回' : '最近有命中的召回';
+  return [source, summaryTime(recall.at), '命中 ' + recall.global.total + ' 条', recall.query].join(' · ');
+}
+
 document.getElementById('open-engine-diagnostics').addEventListener('click', () => {
   const layers = S.layers || {};
   const {sessions, conversation, ingest, retrieval, llm} = layers;
@@ -992,6 +1084,75 @@ document.getElementById('open-engine-diagnostics').addEventListener('click', () 
   document.getElementById('engine-diagnostics').showModal();
 });
 
+function homeText(tag, text, className) {
+  const element = document.createElement(tag);
+  element.textContent = text;
+  if (className) element.className = className;
+  return element;
+}
+
+function homeNote(target, value) {
+  target.append(homeText('div', value, 'home-record-note'));
+}
+
+function homeRow(tag, title, meta) {
+  const row = homeText(tag, '', 'home-record-line');
+  row.title = title;
+  row.append(homeText('span', title, 'home-record-label'), homeText('span', meta, 'home-record-meta'));
+  return row;
+}
+
+function renderHomeRecalls() {
+  const target = document.getElementById('home-recall-rows');
+  const focusId = target.contains(document.activeElement) && document.activeElement.dataset.recallId;
+  const oldScroll = target.scrollTop;
+  const { items = [], total = 0 } = homepage?.recalls ?? {};
+  target.replaceChildren();
+  if (!items.length) homeNote(target, homepage ? '暂无检索记录' : homepageUnavailable ? '摘要暂不可用' : '正在加载…');
+  for (const item of items) {
+    const row = homeRow('button', item.query, (recallClients.get(item.client) ?? item.client) + ' · ' + item.total + ' 条');
+    row.type = 'button';
+    row.dataset.recallId = item.id;
+    row.setAttribute('aria-pressed', String(S.anim?.historyId === item.id));
+    row.addEventListener('click', () => chooseHomeRecall(item.id));
+    target.append(row);
+    if (focusId === item.id) row.focus({preventScroll:true});
+  }
+  if (S.anim?.historyId) {
+    const latest = homeText('button', '回到最新召回', 'home-record-more');
+    latest.type = 'button';
+    latest.addEventListener('click', returnToLatestRecall);
+    target.append(latest);
+  }
+  if (total > items.length) {
+    const more = homeText('a', '查看全部（' + total + '）', 'home-record-more');
+    more.href = '/memories?history=1';
+    target.append(more);
+  }
+  target.scrollTop = oldScroll;
+}
+
+function homeRailGeometry() {
+  const gap = 6;
+  const top = RAIL.y + 20;
+  const bottom = H - FOOTER_H - 46;
+  const h = Math.max(58, Math.floor((bottom - top - 4 * gap) / 5));
+  return { gap, top, h };
+}
+
+function layoutHomeRecalls(scale) {
+  const { gap, top, h } = homeRailGeometry();
+  const { x, w } = RAIL;
+  const target = document.getElementById('home-recall-rows');
+  const canvas = cv.getBoundingClientRect(), wrap = cv.parentElement.getBoundingClientRect();
+  const header = Math.round(h * .30) + 5;
+  target.style.left = (canvas.left - wrap.left + (x + 14) * scale) + 'px';
+  target.style.top = (canvas.top - wrap.top + (top + 4 * (h + gap) + header) * scale) + 'px';
+  target.style.width = (w - 28) * scale + 'px';
+  target.style.height = (h - header - 6) * scale + 'px';
+  target.style.setProperty('--record-size', Math.max(10, 12 * scale) + 'px');
+}
+
 function storage() {
   const {x, w} = RAIL;
   const FS = clamp(H / 900, .85, 1.25);
@@ -1000,7 +1161,6 @@ function storage() {
   const task = homepage?.task;
   const usage = task?.knowledge;
   const memory = homepage?.memory;
-  const recall = homepage?.recall;
   const taskLabel = task ? task.project + ' · ' + task.id : '';
   const cards = [
     ['项目接入', 'PROJECTS', C.cyan, connection?.workspaces ?? fallback, connection
@@ -1017,21 +1177,17 @@ function storage() {
     ['记忆沉淀', 'MEMORY', C.amber, catalogGraph?.items.length ?? '—', '个记忆点',
       (memory ? '待确认 ' + memory.pending + ' 条' : '等待收录统计') +
       (memory?.latest ? ' · 最近入库 ' + memory.latest.project + ' / ' + memory.latest.title : '')],
-    ['记忆召回', 'RECALL', C.pink, recall ? recall.total : homepage ? '暂无检索记录' : fallback,
-      recall ? '条命中' : '', recall ? (recallClients.get(recall.client) ?? recall.client) + ' · ' + recall.query : '检索历史']
+    ['记忆召回', 'RECALL', C.pink]
   ];
   let y = RAIL.y - 6;
   txt('业务与记忆', x + 14, y + 16, F(800, 19), '#eaf2fb');
   if (homepage?.partial || homepageUnavailable) {
     txt(homepageUnavailable ? '连接异常' : '部分记录不可读', x + w - 14, y + 14, F(400, 10), C.amber, 'right');
   }
-  y += 26;
-  const gap = 6;
-  const bottom = H - FOOTER_H - 46;
-  const h = Math.max(58, Math.floor((bottom - y - (cards.length - 1) * gap) / cards.length));
+  const { gap, top, h } = homeRailGeometry();
   S.railRects = [];
   cards.forEach(([zh, en, col, value, unit, sub], i) => {
-    const cy = y + i * (h + gap);
+    const cy = top + i * (h + gap);
     S.railRects.push({x, y:cy, w, h, col});
     panel(x, cy, w, h, col, 0);
     ctx.save();
@@ -1043,6 +1199,7 @@ function storage() {
     const headerY = cy + Math.round(h * .30);
     txt(zh, x + 18, headerY, F(700, 15.5 * FS), '#e9f1f9');
     txt(en, x + w - 16, headerY, MONO(400, 9.5 * FS), hexA(col, .95), 'right');
+    if (en === 'RECALL') return;
     const my = cy + Math.round(h * .60);
     const mfont = typeof value === 'number' ? MONO(400, clamp(h * .22, 18, 25) * FS) : F(650, 16 * FS);
     const main = typeof value === 'number' ? fmt(value) : fitText(value, w - 36, mfont);
@@ -1091,7 +1248,7 @@ function pipeline(t) {
   const hind = a && a.meta ? (a.meta.hindsightCount || 0) : 0;
   // 第四槽位：本地有画像命中就显示画像，否则显示 Hindsight 命中（当前记忆多在 Hindsight 层）
   const slot4 = (all || arms?.profile > 0)
-    ? ['PROFILE', arms.profile + ' 命中']
+    ? ['PROFILE', (arms?.profile ?? '—') + ' 命中']
     : ['HIND', a ? (hind + ' 命中') : '— 叠加'];
   const stages = [
     ['LEX', arms ? arms.lexical + ' 命中' : '— 命中'],
@@ -1167,7 +1324,7 @@ function pipeline(t) {
     if (nPick != null) parts.push(`入选 ${nPick}`);
     const resultTxt = all ? `返回 ${all.total} 条 · 展示 ${a.results.length} 条` : a
       ? ('本次召回 · ' + (parts.length ? parts.join(' · ') : '融合中'))
-      : '点右侧「试一次召回」查看本次召回结果';
+      : '暂无有命中的召回';
     txt(fitText(resultTxt, w - (ax1 - x) - 32, MONO(400, 10)),
         ax1 + 6, ry + 14, MONO(400, 10),
         hexA(totalHits > 0 ? C.cyan : C.dim, .95));
@@ -1191,15 +1348,12 @@ function pipeline(t) {
     ctx.restore();
   }
 
-  // a.latency 是单次召回的 HTTP 往返耗时，不是 p50；旧文案写 p50 是把单次值冒充分位统计。
-  // restored 状态（m.fresh!==true）下的这个数字是上一次落盘的留存值，不是本进程刚测的，必须标清楚。
   const latency = Number.isFinite(a?.latency) ? Math.round(a.latency) + 'ms · ' : '';
-  const capQ = a ? ('▸ ' + a.query + (a.fresh ? ' · 本次 ' : ' · 上次留存 ') + latency + a.results.length + ' 条片段')
-                 : (S.pendingAt ? '▸ 检索中 …' : '▸ 点右侧按钮真跑一次召回');
+  const capQ = a ? '▸ ' + recallCaption(a) : (S.pendingAt ? '▸ 试跑中 …' : '▸ 暂无有命中的召回');
   txt(fitText(capQ, w - 220, MONO(400, 10)), x + 16, y + h - 10, MONO(400, 10), hexA(C.dim, .95));
   // 底部标注真实召回口径：候选数 / 丢弃数（来自本地引擎 stats），不写死假参数
   const m2 = a && a.meta ? a.meta : null;
-  const foot = all ? (all.unavailable ? `部分来源暂不可用（${all.unavailable}）` : '全部记忆')
+  const foot = all ? (all.unavailable ? `部分来源暂不可用（${all.unavailable}）` : a.sample ? latency.replace(' · ', '') : '')
     : m2 ? `候选${m2.n_candidates} · 丢弃${m2.dropped}` : '本地四臂 + Hindsight 叠加';
   txt(foot, x + w - 16, y + h - 10, MONO(400, 10), hexA(C.dim, .95), 'right');
   return y + h;
@@ -2629,7 +2783,7 @@ cv.addEventListener('click', async ev => {
   // 点「试一次召回」按钮：从记忆总览的检索历史中抽题
   const qb = S.qbtn || { x: 1460, y: 96, w: 116, h: 42 };
   if (px > qb.x && px < qb.x + qb.w && py > qb.y && py < qb.y + qb.h) {
-    runOneRecall({ alertOnError: true, allMemories: true });
+    runOneRecall();
   }
   // 点「🧹 压缩库」按钮：POST /compact
   const cb = S.cbtn;
@@ -2638,68 +2792,47 @@ cv.addEventListener('click', async ev => {
   }
 });
 
-/* 真跑一次召回：从历史查询池里随机挑一条。
-   面板打开时会自动调用一次（见文件末尾的 autoRecallOnce），
-   所以不用担心"刚打开全是 0 和示例卡"被误认为坏了。 */
-async function runOneRecall(opts) {
+/* 手动试跑从历史查询池里抽题。 */
+async function runOneRecall() {
   if (S.recalling) return false;
   // 冷却期内直接忽略：连点会让一串召回连续打 DB 连接池（01:17 池满超时就是这么来的）
   if (performance.now() < (S.recallCoolUntil || 0)) return false;
   S.recalling = true;
   try {
-    const all = opts?.allMemories;
-    let pool = all ? null : S.queryPool;
-    if (!pool?.length) {
-      const route = all ? '/api/project-memory/recall-queries' : '/queries';
-      const response = await fetch(route, { signal:AbortSignal.timeout(10000) });
-      if (!response.ok) throw new Error('无法读取召回查询池');
-      const data = await response.json();
-      pool = data.queries;
-      if (!all) S.queryPool = pool;
-    }
+    const response = await fetch('/api/project-memory/recall-queries', { signal:AbortSignal.timeout(10000) });
+    if (!response.ok) throw new Error('无法读取召回查询池');
+    const { queries:pool } = await response.json();
     if (!pool.length) throw new Error('没有可用的历史查询');
     // 查询长短直接决定种子数量：「我叫什么」这种 4 字查询只有 4 个起点，
     // 召回结果看着就像“数据不见了”。这里优先从前一半（信息量更大的）里随机挑，
-    // 既保留随机性，又不会一打开面板就抽到最瘦的那条。
+    // 兼顾随机性和演示时能看到的线索数量。
     const ranked = pool.slice().sort((x, y) => String(y).length - String(x).length);
-    const attempts = Math.min(all ? 3 : 1, ranked.length);
+    const attempts = Math.min(3, ranked.length);
     const signal = AbortSignal.timeout(60000);
     S.pendingAt = performance.now();
-    const route = all ? '/api/project-memory/global-recall' : '/recall';
     for (let attempt = 0; attempt < attempts; attempt++) {
       const headSize = Math.ceil(ranked.length / 2);
       const [q] = ranked.splice(Math.floor(Math.random() * headSize), 1);
-      const params = new URLSearchParams(all
-        ? { query:q, client_source:'web', homepage_sample:'true' } : { q, client_source:'preview' });
-      const resp = await fetch(route + '?' + params, { signal });
+      const params = new URLSearchParams({ query:q, client_source:'web', homepage_sample:'true' });
+      const resp = await fetch('/api/project-memory/global-recall?' + params, { signal });
       if (!resp.ok) throw new Error(await resp.text());
-      if (!all) return true;
       const { hits, recall, unavailable } = await resp.json();
       // 历史命中可能已失效。换题时保留上一轮的展示。
       if (!hits.length) continue;
-      const kinds = { personal:'个人知识', personal_knowledge:'个人知识',
-        project:'业务知识', company:'业务知识', source:'资料原件' };
-      const profiles = new Set(catalogGraph?.items.filter(item => item.kind === 'profile').map(item => item.id));
-      const signals = Object.keys(recall).map(arm => [arm, new Set(recall[arm].map(hit => hit.id))]);
-      const results = hits.map(hit => ({
-        id:hit.id, text:hit.title, why:hit.reason,
-        kind:kinds[hit.level] || (profiles.has(hit.id) ? '个人画像' : '普通记忆'),
-        arm:hit.arm || signals.find(([, ids]) => ids.has(hit.id))?.[0] || 'lexical'
-      }));
-      for (const zone of ['pipeline', 'dynamics', 'cards', 'ctx', 'retrieve']) poke(zone, 1);
-      onRecall({ query:q, seeds:results, results, fresh:true, latency_ms:performance.now() - S.pendingAt,
-        global:{ arms:Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])),
-          total:hits.length, unavailable:unavailable.length } }, false);
+      historyRequest?.abort();
+      historyRequest = null;
+      showRecallSnapshot({ query:q, at:new Date().toISOString(), hits, recall, unavailable },
+        true, performance.now() - S.pendingAt);
+      renderHomeRecalls();
       return true;
     }
-    S.pendingAt = 0;
     return false;
   } catch (err) {
-    S.pendingAt = 0;
     S.lastRecallError = err.message || String(err);
-    if (opts && opts.alertOnError) alert('召回失败：' + S.lastRecallError);
+    alert('召回失败：' + S.lastRecallError);
     return false;
   } finally {
+    S.pendingAt = 0;
     S.recalling = false;
     // 无论成败都留 2s 冷却：给连接池喘息，也给按钮一个明确的「稍候」反馈
     S.recallCoolUntil = performance.now() + 2000;
@@ -2729,32 +2862,10 @@ async function runCompact() {
   }
 }
 
-/* 打开面板自动跑一次召回：只在「服务已就绪 + 当前没有召回结果」时触发，
-   失败就保持空闲（不弹窗、不重试），把错误留在 S.lastRecallError 里。 */
-function autoRecallOnce() {
-  if (S.__autoRecallTried) return;
-  if (S.anim) return;                       // 服务端已带回上次结果，不用重跑
-  if (!S.counts || !(S.counts.units > 0)) return;   // 空库没什么可召回的
-  S.__autoRecallTried = true;
-  runOneRecall({ alertOnError: false });
-}
-
 window.__S = S;
 S.lastT = performance.now();
 connect();
 requestAnimationFrame(frame);
-// 等服务把 /state 推下来之后再自动召回一次。
-// /state 有 ~8.8MB、首帧可能要 1~2s，单次定时器太脆（上次就因为没等到 counts 而没触发），
-// 这里改成每秒重试、最多 20 次，一旦真的触发或超过时限就停。
-setTimeout(() => {
-  let tries = 0;
-  const iv = setInterval(() => {
-    tries++;
-    if (S.__autoRecallTried || tries > 20) { clearInterval(iv); return; }
-    autoRecallOnce();
-  }, 1000);
-  autoRecallOnce();
-}, 1200);
 
 /* ============================================================
    新版状态指示器（整合版保留）：模式徽标 / 额度 / worker / Hindsight
