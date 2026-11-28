@@ -547,6 +547,7 @@ function hash(s) {
   for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
   return (h >>> 0);
 }
+const ordinaryMemoryColor = '#748da5';
 const businessKinds = {
   project: ['项目', '#4be5ee'],
   company: ['空间共用', '#98ed6c'],
@@ -912,11 +913,13 @@ function verifiedRecallPath(result, target) {
 
 function updateRecallGraph() {
   const visible = new Set(), seeds = new Set(), edges = new Map(), hop = new Map();
+  const paths = new Map();
   let unresolved = 0;
   for (const result of S.anim?.results ?? []) {
     const target = recallNode(result.id);
     if (!target) continue;
     visible.add(target);
+    if (!paths.has(target.id)) paths.set(target.id, result.arm);
     const arms = [result.arm, ...(result.otherArms ?? [])];
     if (result.arm !== 'graph' && arms.some(arm => arm !== 'graph' && arm !== 'unknown')) seeds.add(target);
     if (!arms.includes('graph')) continue;
@@ -934,7 +937,7 @@ function updateRecallGraph() {
     });
   }
   for (const seed of seeds) hop.set(seed.id, 0);
-  S.recallGraph = {nodes:[...visible], seeds:[...seeds], edges:[...edges.values()], unresolved};
+  S.recallGraph = {nodes:[...visible], seeds:[...seeds], edges:[...edges.values()], paths, unresolved};
   // 点亮节点的最大基准半径：落点圈在 0.89·rMax，点亮节点必须留在它里面并留出间距
   let baseMaxR = 1;
   for (const n of nodes) {
@@ -2021,6 +2024,59 @@ function context(t) {
   return y + h;
 }
 
+// 用线段与矩形的交集判断文字是否会压到真实路径。
+function centerLabelCrosses(box, [x1, y1, x2, y2]) {
+  let start = 0, end = 1;
+  for (const [origin, delta, low, high] of [
+    [x1, x2 - x1, box.x - 2, box.x + box.w + 2],
+    [y1, y2 - y1, box.y - 2, box.y + box.h + 2]
+  ]) {
+    if (delta === 0) {
+      if (origin < low || origin > high) return false;
+      continue;
+    }
+    const a = (low - origin) / delta, b = (high - origin) / delta;
+    start = Math.max(start, Math.min(a, b));
+    end = Math.min(end, Math.max(a, b));
+    if (start > end) return false;
+  }
+  return true;
+}
+
+function drawNebulaCenterLabel(cx, cy, visibleNodes, segments) {
+  const font = MONO(600, 10);
+  const w = Math.ceil(measure('NEBULA', font)) + 10, h = 16;
+  let placement = null, score = Infinity;
+  for (const gap of [10, 22]) {
+    const candidates = [
+      [gap, -h - gap], [gap, gap], [-w - gap, -h - gap], [-w - gap, gap],
+      [-w / 2, -h - gap], [-w / 2, gap], [gap, -h / 2], [-w - gap, -h / 2]
+    ];
+    for (const [dx, dy] of candidates) {
+      const box = { x:cx + dx, y:cy + dy, w, h };
+      const blocked = visibleNodes.filter(n =>
+        n.sx >= box.x - 11 && n.sx <= box.x + w + 11 &&
+        n.sy >= box.y - 11 && n.sy <= box.y + h + 11).length;
+      const crossed = segments.filter(segment => centerLabelCrosses(box, segment)).length;
+      const cost = blocked * (segments.length + 1) + crossed;
+      if (cost < score) { placement = box; score = cost; }
+      if (score === 0) break;
+    }
+    if (score === 0) break;
+  }
+  const {x, y} = placement;
+  const anchorX = clamp(cx, x, x + w), anchorY = clamp(cy, y, y + h);
+  const distance = Math.hypot(anchorX - cx, anchorY - cy);
+  line(cx + 4 * (anchorX - cx) / distance, cy + 4 * (anchorY - cy) / distance,
+    anchorX, anchorY, C.dim, .8, .7);
+  ctx.save();
+  rr(x, y, w, h, 4);
+  ctx.fillStyle = '#101d2b'; ctx.fill();
+  ctx.strokeStyle = hexA(C.dim, .3); ctx.lineWidth = .8; ctx.stroke();
+  txt('NEBULA', x + 5, y + 11.5, font, C.text);
+  ctx.restore();
+}
+
 function dynamics(t) {
   const { x, y, w, h, cx, cy } = NET;
   const a = S.anim;
@@ -2048,7 +2104,7 @@ function dynamics(t) {
   }
 
   // 图例统计本次在图内可见的记忆点。
-  const lg = [['普通', '#748da5', visibleNodes.filter(node => !node.business).length],
+  const lg = [['普通', ordinaryMemoryColor, visibleNodes.filter(node => !node.business).length],
     ...Object.entries(businessKinds).map(([level, [label, color]]) =>
       [label, color, visibleNodes.filter(node => node.business?.level === level).length])];
   let lx = x + 18;
@@ -2124,15 +2180,12 @@ function dynamics(t) {
     ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, NEB.coreRadius * 2.1, 0, 6.3); ctx.fill();
     ctx.fillStyle = hexA('#eaf6ff', .85);
     ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, 6.3); ctx.fill();
-    txt('NEBULA', cx + 8, cy - 6, MONO(400, 9.5), hexA(C.dim, .95));
   }
   // 实线只绘制核验过的扩展路径；中心只指向直接命中点或记录中的扩展起点。
-  for (const seed of S.recallGraph?.seeds ?? []) {
-    line(cx, cy, seed.sx, seed.sy, C.amber, 1, .28);
-  }
-  for (const [from, to] of S.recallGraph?.edges ?? []) {
-    line(from.sx, from.sy, to.sx, to.sy, C.lime, 1.3, .65);
-  }
+  const seedSegments = (S.recallGraph?.seeds ?? []).map(seed => [cx, cy, seed.sx, seed.sy]);
+  const graphSegments = (S.recallGraph?.edges ?? []).map(([from, to]) => [from.sx, from.sy, to.sx, to.sy]);
+  for (const segment of seedSegments) line(...segment, C.amber, 1, .28);
+  for (const segment of graphSegments) line(...segment, C.lime, 1.3, .65);
   // 扩散波
   if (a && el > .9 && el < 4.2) {
     for (let k = 0; k < 3; k++) {
@@ -2154,8 +2207,10 @@ function dynamics(t) {
     const pop = n.seen ? 1 : clamp((performance.now() - (n.born || performance.now())) / 900);
     n.seen = 1;
     const asleep = n.hop > 2;
-    const levelColor = n.business && businessKinds[n.business.level][1];
-    const col = levelColor || (asleep ? '#3f5468' : n.hop === 0 ? C.amber : n.hop === 1 ? C.pink : n.hop === 2 ? C.violet : C.mint);
+    const categoryColor = businessKinds[n.business?.level]?.[1] ?? ordinaryMemoryColor;
+    // 结果节点与对应召回片段同色；只出现在路径上的中间点用 GRAPH 色。
+    const arm = S.recallGraph.paths.get(n.id) ?? (n.hop === 1 ? 'graph' : 'unknown');
+    const col = recallPath(arm).color;
     const act = asleep ? 0 : n.act * (a ? clamp((el - .9 - n.hop * .4) / .4) : 1);
     const da = dA(n.z2);
     const rel = clamp(n.rel, .55, 1.35);
@@ -2174,8 +2229,7 @@ function dynamics(t) {
     const core = n.business ? Math.max(3.5, coreBase * 1.5) :
       coreBase * (n.hop === 0 ? 2.0 : n.hop === 1 ? 1.75 : n.hop === 2 ? 1.5 : (asleep ? 0.78 : 1));
     if (act > .10) {
-      // 命中点（种子/1 跳/2 跳）光晕加一档：小点上纯色填充很难压住背景噪声，
-      // 靠带色的外圈才能让人一眼分出「种子 琥珀 / 1 跳 粉 / 2 跳 紫」。
+      // 点芯及其内侧光晕表示召回路径。
       const boost = asleep ? 1 : (n.hop === 0 ? 1.5 : n.hop === 1 ? 1.35 : 1.2);
       const rad = (2.5 + act * 4.5 * (.6 + .5 * tw)) * 0.82 * rel * (asleep ? 1 : 1.15);
       const g2 = ctx.createRadialGradient(n.sx, n.sy, 0, n.sx, n.sy, rad);
@@ -2186,18 +2240,8 @@ function dynamics(t) {
     }
     ctx.save();
     ctx.globalAlpha = (.5 + .5 * pop) * (.55 + .45 * da);
-    if (n.business) {
-      ctx.fillStyle = hexA(col, .88);
-    } else if (act > .04) {
-      const bright = clamp((.18 + .82 * tw) * (.55 + .45 * act), .15, 1);
-      ctx.fillStyle = hexA(col, .55 + .45 * bright);
-    } else {
-      // 休眠亮度：原 .42+.50×(最高 .92) 太亮，2.8 万点叠在一起像一片白雾。
-      // 降到 .16+.30×（最高 .46），并给颜色本身降一档饱和，整体作为暗底。
-      const wb0 = .16 + .30 * (n.wn || .3);
-      const dimmed = (VIEW.hover && VIEW.hover.id !== n.id) ? .35 : 1;
-      ctx.fillStyle = hexA(col, (n.w < NEB.minWeight ? .08 : wb0) * dimmed);
-    }
+    const brightness = act > .04 ? clamp((.18 + .82 * tw) * (.55 + .45 * act), .15, 1) : .5;
+    ctx.fillStyle = hexA(col, .62 + .30 * brightness);
     ctx.beginPath(); ctx.arc(n.sx, n.sy, core, 0, 6.3); ctx.fill();
     if (act > .20) {
       // 白芯只用来点出"亮点"，命中点上收小一档，否则纯白会把臂色洗掉
@@ -2210,14 +2254,11 @@ function dynamics(t) {
       ctx.strokeStyle = hexA('#ffffff', .55); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.arc(n.sx, n.sy, core + 4.5, 0, 6.3); ctx.stroke();
     }
-    if (a && n.hop <= 2) {
-      // 种子/1 跳/2 跳都带一圈臂色外环：光点本身很小，密集暗底上纯色填充容易糊掉，
-      // 一圈同色描边才能一眼分出「琥珀 / 粉 / 紫」（种子最亮，2 跳最弱）。
-      const ringCol = n.hop === 0 ? C.amber : n.hop === 1 ? C.pink : C.violet;
-      const ringA = n.hop === 0 ? .66 : n.hop === 1 ? .54 : .44;
-      const rr2 = core + 2.4 + Math.sin(t * 3.4 + n.ph * 1.9) * (n.hop === 0 ? 2.2 : 1.2);
-      ctx.strokeStyle = hexA(ringCol, ringA * clamp((el - .9) / .4) * da);
-      ctx.lineWidth = n.hop === 0 ? 1.5 : 1.3;
+    if (a) {
+      // 外圈与上方图例共用记忆分类色，路径未知的记忆也保留分类色。
+      const rr2 = core + 2.4 + Math.sin(t * 3.4 + n.ph * 1.9) * .8;
+      ctx.strokeStyle = hexA(categoryColor, .8 * clamp((el - .9) / .4) * da);
+      ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(n.sx, n.sy, rr2, 0, 6.3); ctx.stroke();
     }
     // 轮换点亮：当前那张召回片段对应的本地节点加一圈白环 + 外晕，
@@ -2228,7 +2269,7 @@ function dynamics(t) {
       const haloR = core + 5.5 + 2.6 * ph;
       const hg = ctx.createRadialGradient(n.sx, n.sy, 0, n.sx, n.sy, haloR + 9);
       hg.addColorStop(0, hexA('#ffffff', .16 * k));
-      hg.addColorStop(.45, hexA(n.hop === 0 ? C.amber : n.hop === 1 ? C.pink : C.violet, .12 * k));
+      hg.addColorStop(.45, hexA(col, .12 * k));
       hg.addColorStop(1, 'rgba(0,0,0,0)');
       ctx.beginPath(); ctx.arc(n.sx, n.sy, haloR + 9, 0, 6.3);
       ctx.fillStyle = hg; ctx.fill();
@@ -2237,6 +2278,7 @@ function dynamics(t) {
       ctx.beginPath(); ctx.arc(n.sx, n.sy, haloR, 0, 6.3); ctx.stroke();
     }
   }
+  drawNebulaCenterLabel(cx, cy, visibleNodes, [...seedSegments, ...graphSegments]);
   ctx.restore(); // 结束裁切
   // 悬停命中：取离鼠标最近的投影点
   if (VIEW.mouse) {
