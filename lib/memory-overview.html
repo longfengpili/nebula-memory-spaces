@@ -273,7 +273,7 @@ let items = [], links = [], visible = [], visibleLinks = [], selected, focused, 
 let level = 'all', query = '', matches = new Set();
 let position = new Map(), groups = [], orbits = [], projected = [], projectedGroups = [], byKey = new Map();
 let width = 1, height = 1, frame = 0, clock = 0, motion;
-let galaxies = { systems:[], expanded:[] }, view = {kind:'overview'};
+let galaxies = { systems:[], expanded:[] }, view = {kind:'overview'}, sourceAnchors = {};
 const camera = { yaw:-.22, pitch:.23, zoom:1, target:[0,0,0] };
 const searchInput = byId('query');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -292,7 +292,7 @@ function arrange(animate = false) {
   if (query) for (const item of items) {
     if (matches.has(item.id) && item.workspace_id) preview.add(item.workspace_id);
   }
-  const scene = NebulaGalaxy.layout(items, galaxies.systems, preview, view, level, matches);
+  const scene = NebulaGalaxy.layout(items, galaxies.systems, preview, view, level, matches, sourceAnchors);
   position = scene.points;
   groups = scene.clusters;
   orbits = scene.orbits;
@@ -321,6 +321,8 @@ function renderBranches() {
     const profile = groups.find(group => group.kind === 'profile');
     if (profile) add(profile.label, () => changeView({kind:'profile'}));
     add('个人知识', () => changeView({kind:'personal'}));
+    const unassigned = groups.find(group => group.kind === 'unassigned');
+    if (unassigned) add(unassigned.label + ' · ' + unassigned.count + ' 条', () => changeView({kind:'unassigned'}));
     for (const space of galaxies.systems) {
       const id = space.workspace_id;
       const flags = [galaxies.updated === id && '最近更新', galaxies.searched === id && '最近检索'].filter(Boolean);
@@ -354,7 +356,7 @@ function changeView(next) {
   focused = undefined;
   arrange(!reducedMotion);
   if (reducedMotion) {
-    const destination = NebulaGalaxy.layout(items, galaxies.systems, new Set(galaxies.expanded), view, level, matches);
+    const destination = NebulaGalaxy.layout(items, galaxies.systems, new Set(galaxies.expanded), view, level, matches, sourceAnchors);
     camera.target = destination.target;
     camera.zoom = destination.zoom;
   }
@@ -367,6 +369,7 @@ function openCluster(group) {
   if (group.kind === 'project') changeView({kind:'project', space:group.space, project:group.project});
   if (group.kind === 'personal') changeView({kind:'personal'});
   if (group.kind === 'profile') changeView({kind:'profile'});
+  if (group.kind === 'unassigned') changeView({kind:'unassigned'});
 }
 
 function schedule() { if (!frame) frame = requestAnimationFrame(draw); }
@@ -434,7 +437,7 @@ function draw(now) {
   projectedGroups = [];
   const spatial = groups.map(group => ({ ...group, ...project(group.centre) })).sort((a,b) => a.depth - b.depth);
   for (const group of spatial) {
-    const color = { personal:'#ffc379', profile:'#75d9b4', project:'#a5a6ff' }[group.kind] || '#68e9dc';
+    const color = { personal:'#ffc379', profile:'#75d9b4', project:'#a5a6ff', unassigned:'#86bdff' }[group.kind] || '#68e9dc';
     if (group.ring || (group.kind === 'system' && group.expanded)) continue;
     const radius = Math.max(11, Math.min(140, group.size * group.unit * group.perspective));
     const halo = ctx.createRadialGradient(group.x, group.y, 0, group.x, group.y, radius);
@@ -443,7 +446,7 @@ function draw(now) {
     halo.addColorStop(1, color + '00');
     ctx.fillStyle = halo; ctx.globalAlpha = .66;
     ctx.beginPath(); ctx.arc(group.x, group.y, radius, 0, tau); ctx.fill();
-    if (!group.count || ['profile', 'system', 'project'].includes(group.kind)) {
+    if (!group.count || ['profile', 'system', 'project', 'unassigned'].includes(group.kind)) {
       ctx.fillStyle = color; ctx.globalAlpha = group.count ? .86 : .42;
       ctx.beginPath(); ctx.arc(group.x, group.y, group.kind === 'system' ? 5.5 : 3.8, 0, tau); ctx.fill();
       ctx.strokeStyle = color; ctx.globalAlpha = .40;
@@ -468,7 +471,7 @@ function draw(now) {
   ctx.globalAlpha = 1;
   ctx.textAlign = 'center';
   ctx.font = '600 13px ' + tone('sans');
-  const priorities = { profile:0, personal:1, system:2, company:3, project:4 };
+  const priorities = { profile:0, personal:1, system:2, company:3, project:4, unassigned:5 };
   const occupied = [];
   for (const group of [...spatial].sort((a,b) => priorities[a.kind] - priorities[b.kind] || b.depth - a.depth)) {
     const title = fitCaption(group.label, width < 440 ? 97 : 166);
@@ -486,7 +489,7 @@ function draw(now) {
     }
     occupied.push({ x:labelX, y, span });
     ctx.fillStyle = '#0b1329ec'; ctx.fillRect(labelX - span, y - 14, span * 2, 21);
-    ctx.fillStyle = { personal:'#ffd4a0', profile:'#a9f3d8', project:'#c1c5ff' }[group.kind] || '#a5f6ec';
+    ctx.fillStyle = { personal:'#ffd4a0', profile:'#a9f3d8', project:'#c1c5ff', unassigned:'#abd2ff' }[group.kind] || '#a5f6ec';
     ctx.fillText(title, labelX, y);
     projectedGroups.push({ group, x:group.x, y:group.y, labelX, labelY:y - 5, span });
   }
@@ -626,13 +629,22 @@ async function renderRelations(item, controller) {
     if (!live()) return;
     target.replaceChildren();
 
+    const isSource = NebulaGalaxy.matchesOverviewFilter(item, 'source');
+    if (isSource) {
+      const anchor = byKey.get(sourceAnchors[item.id]);
+      const location = document.createElement('p');
+      location.className = 'muted';
+      location.textContent = '星图位置 · ' + (anchor ? anchor.title : '未归属原件');
+      target.append(location);
+    }
     const save = async (to, type, button, status) => {
       button.disabled = true;
       status.textContent = '';
       try {
         const response = await fetch('/api/project-memory/confirm-relation', {
           method:'POST', headers:{'content-type':'application/json'},
-          body:JSON.stringify({from:item.id, to, type})
+          body:JSON.stringify(isSource && type === 'source' && !NebulaGalaxy.matchesOverviewFilter(byKey.get(to), 'source')
+            ? {from:to, to:item.id, type} : {from:item.id, to, type})
         });
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || '保存关联失败');
@@ -692,7 +704,7 @@ async function renderRelations(item, controller) {
     input.setAttribute('aria-label', '搜索关联目标');
     const result = document.createElement('select');
     result.setAttribute('aria-label', '关联目标');
-    const type = relationSelect('related');
+    const type = relationSelect(isSource ? 'source' : 'related');
     const submit = document.createElement('button');
     submit.textContent = '保存关联';
     const status = document.createElement('p');
@@ -930,6 +942,7 @@ async function loadCatalog() {
     items = catalog.items;
     links = catalog.edges;
     galaxies = data.galaxies;
+    sourceAnchors = data.sourceAnchors ?? {};
     byKey = new Map(items.map(item => [item.id, item]));
     arrange();
     renderBranches();

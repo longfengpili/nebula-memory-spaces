@@ -93,3 +93,21 @@ test('画像居中，个人知识在工作空间内侧，空画像入口不产�
   const focus = galaxy.layout([profile, ordinary], systems, new Set(), {kind:'profile'}, 'all', new Set())
   assert.deepEqual([...focus.points.keys()], ['pref'])
 })
+
+test('已关联原件贴近指定记忆，未关联原件集中展示且各自只计一次', () => {
+  const profile = { id:'profile', level:'ordinary', kind:'profile' }
+  const knowledge = { id:'wiki', level:'personal_knowledge' }
+  const archive = { id:'file', level:'source' }
+  const oldSource = { id:'old', level:'personal_knowledge', source_kind:'registered_source' }
+  const items = [profile, knowledge, archive, oldSource]
+  const scene = (anchors, view = {kind:'overview'}) => galaxy.layout(items, [], new Set(), view, 'all', new Set(), anchors)
+  const distance = (a,b) => Math.hypot(...a.map((value,i) => value - b[i]))
+  const first = scene({file:'wiki'})
+  const second = scene({file:'profile'})
+  assert.ok(distance(first.points.get('file'), first.points.get('wiki')) < .05)
+  assert.ok(distance(second.points.get('file'), second.points.get('profile')) < .05)
+  assert.ok(distance(first.points.get('file'), second.points.get('file')) > .10)
+  assert.equal(second.points.size, items.length)
+  assert.equal(second.clusters.find(group => group.kind === 'unassigned').count, 1)
+  assert.deepEqual([...scene({file:'profile'}, {kind:'unassigned'}).points.keys()], ['old'])
+})
