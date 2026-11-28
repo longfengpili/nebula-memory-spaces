@@ -15,7 +15,7 @@ window.__ModuleLoader__.load({
 
     const KEY = 'memory-nebula';
     const PORTS = Array.from({ length: 23 }, (_, i) => 8898 + i);
-    const LABEL = '记忆星云';
+    const LABEL = '记忆星域';
 
     function Mark(props) {
       const size = props && props.size ? props.size : 16;
@@ -101,7 +101,7 @@ window.__ModuleLoader__.load({
               fontFamily: 'system-ui, sans-serif', fontSize: 13, letterSpacing: '.08em',
             },
           },
-          '正在连接记忆星云…',
+          '正在连接记忆星域…',
         );
       }
 

@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="utf-8">
-<title>记忆星云 · 类脑记忆引擎</title>
+<title>记忆星域 · 类脑记忆引擎</title>
 <link rel="icon" href="/icon.svg">
 <style>
   html,body{margin:0;height:100%;background:#05070c;overflow:hidden;font-family:"Segoe UI","Microsoft YaHei",system-ui,sans-serif}
@@ -85,7 +85,7 @@
 </head>
 <body>
 <div id="topbar">
-  <span class="brand">记忆星云 <span>MEMORY NEBULA</span><em id="tb-ver" class="ver">v—</em></span>
+  <span class="brand">记忆星域 <span>NEBULA MEMORY SPACES</span><em id="tb-ver" class="ver">v—</em></span>
   <span id="tb-mode" class="badge local">local</span>
   <span id="tb-hindsight" class="badge off">Hindsight: 未接入</span>
   <span id="tb-bank"></span>
@@ -1083,7 +1083,7 @@ function storage(t) {
   let y = RAIL.y - 6;
   const tw = measure('架构分层', F(800, 19));
   txt('架构分层', x + 14, y + 16, F(800, 19), '#eaf2fb');
-  txt('DSH · MEMORY · LAYERS', x + 14 + tw + 12, y + 15, MONO(400, 10.5), hexA(C.dim, .95));
+  txt('MEMORY LAYERS', x + 14 + tw + 12, y + 15, MONO(400, 10.5), hexA(C.dim, .95));
   const live = L.conversation ? '实时' : '连接中';
   txt(live, x + w - 14, y + 14, F(400, 10), hexA(C.lime, .95), 'right');
   y += 26;
@@ -1824,14 +1824,14 @@ function dynamics(t) {
     ctx.fillStyle = hexA('#9fc2dd', .20 * da);
     ctx.fillRect(cx + x1 * sc, cy + y1 * sc, sz, sz);
   }
-  // 中心核心：DSH 本体
+  // 星图中心
   {
     const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, NEB.coreRadius * 2.1);
     cg.addColorStop(0, hexA(C.cyan, .20)); cg.addColorStop(.5, hexA(C.violet, .07)); cg.addColorStop(1, hexA(C.violet, 0));
     ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, NEB.coreRadius * 2.1, 0, 6.3); ctx.fill();
     ctx.fillStyle = hexA('#eaf6ff', .85);
     ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, 6.3); ctx.fill();
-    txt('DSH', cx + 8, cy - 6, MONO(400, 9.5), hexA(C.dim, .95));
+    txt('NEBULA', cx + 8, cy - 6, MONO(400, 9.5), hexA(C.dim, .95));
   }
   // 边（结构底图，按 3D 距离过滤 + 深度淡出）
   // 边导入后可能有上万条，全量画会叠成一片亮网（节点再暗也压不住）。
@@ -1847,7 +1847,7 @@ function dynamics(t) {
     const far = d2 > 170 * 170;
     line(A.sx, A.sy, B.sx, B.sy, C.blue, 1, (far ? .022 : .042) * da);
   }
-  // ---- 点亮子图的连线：DSH 核心 → 种子 → 1 跳 → 2 跳（细实线，不粗）----
+  // ---- 召回连线：星图中心 → 种子 → 1 跳 → 2 跳 ----
   // 之前只在动画期间用被抽稀的 nodes._edges（上限 2600 条）去过滤，绝大多数真实边被丢掉，
   // 点亮的那几十个点就看起来是散的。这里直接查真实邻接表 adj：每个点亮节点连到
   // 「比自己浅一跳」的最强邻居，一条就够，线细、不抢节点。
@@ -2058,7 +2058,7 @@ function footer(t) {
 
   const msg = S.mode === 'native'
     ? `Hindsight ${S.bank || ''} · 记忆 ${fmt(S.counts.units)} · 关系 ${fmt(S.counts.links)} · 召回 ${fmt(S.counts.traces)} · CE 2.6s · embed 46 texts/s`
-    : `memory_units ${fmt(S.counts.units)} · memory_links ${fmt(S.counts.links)} · link_bridge ${fmt(S.counts.bridges)} · recall_trace ${fmt(S.counts.traces)} · CE 2.6s · embed 46 texts/s · DSH · Hindsight 1.2.0`;
+    : `memory_units ${fmt(S.counts.units)} · memory_links ${fmt(S.counts.links)} · link_bridge ${fmt(S.counts.bridges)} · recall_trace ${fmt(S.counts.traces)} · CE 2.6s · embed 46 texts/s · Hindsight 1.2.0`;
   ctx.font = MONO(400, 10.5);
   const mw = ctx.measureText(msg).width;
   ctx.save(); ctx.beginPath(); ctx.rect(24, y, W - 48, 22); ctx.clip();
@@ -2921,7 +2921,7 @@ async function runCompact() {
   try {
     const resp = await fetch('/compact', { method: 'POST' });
     if (resp.status === 404) {
-      alert('当前运行的服务还是旧版本，没有 /compact 接口。\n插件文件已更新——重启 DSH 后即可使用（重启时也会自动清理一次）。');
+      alert('当前运行的服务还是旧版本，没有 /compact 接口。\n请更新并重启星云服务后重试。');
       return;
     }
     if (!resp.ok) throw new Error(await resp.text());

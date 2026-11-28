@@ -230,7 +230,7 @@ export class MemoryNebulaServer {
     this.recentQueries = []
     // 旧全功能面板的数据兼容层：session 扫描 + Hindsight 额外字段。
     this.legacy = new LegacyStats({
-      dshHome: process.env.DSH_HOME || path.join(os.homedir(), '.dsh'),
+      hostDataDir: DEFAULT_DSH_HOME,
       hindsightUrl: cfg.hindsightUrl,
       bank: cfg.bank,
       statsProvider: () => this.engine.hindsight?.statsCache || {},

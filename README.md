@@ -4,8 +4,6 @@
 
 基于 [Nebula Memory](https://github.com/yb-zhai/agent-memory) 增量开发。[工作空间与项目记忆使用说明](docs/project-memory-spaces.md)。
 
-# Nebula Memory
-
 > **零依赖 · 纯本地 · 可视化的 Agent 记忆系统。装完即用，不花钱，不上云。**
 
 一个自包含的记忆引擎：**本地 JSONL 四臂召回**（词法 / 激活 / 图扩散 / 画像）+ **可交互的记忆星云可视化面板**，可选叠加 **Hindsight HTTP API** 做语义增强。核心引擎永远可独立运行——**不联网、不烧钱、不依赖任何数据库或 LLM**。
@@ -15,7 +13,7 @@
 
 > **🚀 小白想直接用？看 [快速上手（保姆级教程）](docs/快速上手.md)** —— 不写代码，跟着做就能用上。
 >
-> **🖥 你在用 DeepSeek Harness（DSH）？一条命令装：`dsh plugin --profile <你的profile> add github:yb-zhai/agent-memory`**（桌面端一般填 `desktop`，见 [安装到 DSH](#安装到-dsh)）。
+> 运行 `node server.js` 可启动本地面板。插件用户可查看[接入说明](#4-作为-dsh-插件可视化面板)。
 
 ![Nebula Memory 记忆星云面板 — 实时动画](docs/demo.gif)
 
@@ -49,7 +47,7 @@
 
 | 你的情况 | 用哪种 | 入口 | 有面板？ | 有双引擎？ |
 |---|---|---|---|---|
-| **用 DSH（推荐）** | **方式 4** DSH 插件 → [跳到该节](#4-作为-dsh-插件可视化面板) | 见下方「方式 4 的三种装法」 | ✅ | ✅（可选） |
+| **使用 DSH** | **方式 4** DSH 插件 → [跳到该节](#4-作为-dsh-插件可视化面板) | 见下方「方式 4 的三种装法」 | ✅ | ✅（可选） |
 | 用 DSH，但只想要记忆工具、不要面板 | **方式 3** MCP Server → [跳到该节](#3-作为-mcp-server接入-claude--cursor--chatgpt--grok--gemini-等) | 挂 `nebula-memory-mcp` | ❌ | ❌ |
 | 用 **Claude / Cursor / ChatGPT** 等 | **方式 3** MCP Server | `npx nebula-memory-mcp` | ❌ | ❌ |
 | 写 **Node.js** 代码要嵌进去 | **方式 1** 作为库 → [跳到该节](#1-作为库nodejs任何模型可用) | `import { NebulaMemory }` | ❌ | ❌ |
