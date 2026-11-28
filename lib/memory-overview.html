@@ -337,7 +337,10 @@ function renderBranches() {
     name.textContent = current?.name ?? '';
     target.append(name);
     for (const project of current?.projects ?? []) {
-      add(project.name, () => changeView({kind:'project', space:view.space, project:project.project_id}));
+      const latest = groups.some(group => group.kind === 'project' && group.project === project.project_id && group.recentlyUpdated);
+      add(project.name, () => changeView({kind:'project', space:view.space, project:project.project_id}),
+        latest ? '最近更新 · 已展开' : '');
+      if (latest) target.lastChild.dataset.expanded = 'true';
     }
   }
   if (view.kind === 'project') {

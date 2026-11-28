@@ -22,6 +22,11 @@ test('空间与项目星团保留三维坐标，半圈旋转反转前后深度',
   assert.ok(scene({kind:'overview'}, new Set(['project-0'])).points.has('project-0'))
 
   const space = scene({kind:'workspace', space:'a'})
+  const spaceHub = space.clusters.find(group => group.centerLabel)
+  assert.equal(spaceHub?.label, '更新空间')
+  assert.deepEqual(spaceHub.centre, space.target)
+  assert.notDeepEqual(space.clusters.find(group => group.kind === 'company').centre, space.target)
+  assert.ok(!space.points.has(spaceHub.id))
   assert.equal(space.clusters.filter(group => group.kind === 'company').length, 1)
   assert.equal(space.clusters.filter(group => group.kind === 'project').length, 2)
   const point = space.points.get('shared-0')
@@ -148,4 +153,22 @@ test('项目视图只显示以本项目知识为当前定位的原件', () => {
   assert.ok(Math.hypot(...alpha.points.get('file').map((value,i) => value - alpha.points.get('alpha')[i])) < .03)
   assert.deepEqual([...scene('P1', 'beta').points.keys()], ['alpha'])
   assert.deepEqual([...scene('P2', 'beta').points.keys()], ['beta', 'file'])
+})
+
+test('工作空间默认展开公共知识和最近更新的项目', () => {
+  const scope = { workspace_id:'team' }
+  const systems = [{ ...scope, name:'工作空间', projects:[
+    { project_id:'P1', name:'较早项目' }, { project_id:'P2', name:'最新项目' }
+  ] }]
+  const items = [
+    { ...scope, id:'older', level:'project', project_id:'P1', confirmed_timestamp:'2026-11-27T01:00:00Z' },
+    { ...scope, id:'newer', level:'project', project_id:'P2', confirmed_timestamp:'2026-11-27T02:00:00Z' },
+    { ...scope, id:'shared', level:'company', project_id:'P1', confirmed_at:'2026-11-28' }
+  ]
+  const scene = matched => galaxy.layout(items, systems, new Set(), {kind:'workspace', space:'team'}, 'all', matched)
+  const initial = scene(new Set())
+  assert.deepEqual([...initial.points.keys()].sort(), ['newer', 'shared'])
+  assert.equal(initial.clusters.find(group => group.project === 'P2').recentlyUpdated, true)
+  assert.ok(initial.clusters.some(group => group.project === 'P1'))
+  assert.ok(scene(new Set(['older'])).points.has('older'))
 })
