@@ -198,9 +198,13 @@
 <div id="wrap">
   <canvas id="c" tabindex="-1"></canvas>
   <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
-  <button type="button" id="home-task-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
+  <div id="home-task-actions" class="home-title-position home-recall-actions">
+    <button type="button" id="home-task-all" class="home-title-action" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
+    <button type="button" id="home-task-clear" class="home-title-action" hidden>清除筛选</button>
+  </div>
   <div id="home-recall-actions" class="home-title-position home-recall-actions">
     <a id="home-recall-all" class="home-title-action" href="/memories?history=1" hidden>查看全部</a>
+    <button type="button" id="home-recall-task-all" class="home-title-action" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
     <button type="button" id="home-recall-latest" class="home-title-action" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
   </div>
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
@@ -547,10 +551,8 @@ let catalogGraph = null;
 let homepage = null;
 let homepageUnavailable = false;
 let homepageRequest = 0;
-const taskPreference = 'nebula-home-selected-task';
 const HOME_PREVIEW_LIMIT = 5;
 let selectedHomeTask = '';
-try { selectedHomeTask = localStorage.getItem(taskPreference) || ''; } catch { /* 仍可在当前页面切换 */ }
 
 async function refreshHomepage() {
   const request = ++homepageRequest;
@@ -563,6 +565,7 @@ async function refreshHomepage() {
     if (!response.ok) throw new Error('首页摘要暂不可用');
     const next = await response.json();
     if (request !== homepageRequest) return;
+      if (selectedHomeTask && !next.taskFilter) selectedHomeTask = '';
     const changed = homepageUnavailable || JSON.stringify(homepage) !== JSON.stringify(next);
     homepage = next;
     homepageUnavailable = false;
@@ -1135,7 +1138,7 @@ function zoneTitle(x, y, no, zh, en, accent, dz = 0) {
 }
 
 /* ① 存储层 */
-const taskStatuses = new Map([['planned','已规划'], ['running','分析中'], ['reviewed','审核阶段'],
+const taskStatuses = new Map([['planning','规划中'], ['planned','已规划'], ['running','分析中'], ['reviewed','审核阶段'],
   ['completed','已交付'], ['partial','部分交付'], ['failed','失败'], ['blocked','受阻']]);
 const recallClients = new Map([['web','星云网页'], ['data-agent','data-agent'], ['mcp','MCP'], ['cli','CLI'], ['api','本地 API']]);
 function summaryTime(value) {
@@ -1173,14 +1176,21 @@ document.getElementById('open-engine-diagnostics').addEventListener('click', () 
 const knowledgeDispositions = {adopted:'采用', partial:'部分采用', unresolved:'待核实'};
 const homeRecordDialog = document.getElementById('home-record-dialog');
 const allHomeTasksButton = document.getElementById('home-task-all');
+const clearHomeTask = document.getElementById('home-task-clear');
+const allTaskRecallsButton = document.getElementById('home-recall-task-all');
 const allHomeUsageButton = document.getElementById('home-knowledge-all');
 let homeDialogKind;
 allHomeTasksButton.addEventListener('click', () => openHomeRecordList('task'));
+clearHomeTask.addEventListener('click', () => chooseHomeTask(''));
+allTaskRecallsButton.addEventListener('click', () => openHomeRecordList('recall'));
 allHomeUsageButton.addEventListener('click', () => openHomeRecordList('knowledge'));
 
 function openHomeRecordList(kind) {
   homeDialogKind = kind;
-  document.getElementById('home-record-title').textContent = kind === 'task' ? '分析与交付' : '记忆使用';
+  document.getElementById('home-record-title').textContent = {
+    task:'分析与交付', recall:homepage?.taskFilter?.recallMode === 'task' ? '任务召回' : '目录内同期召回',
+    knowledge:'记忆使用'
+  }[kind];
   renderHomeList(document.getElementById('home-record-full'), kind, true);
   homeRecordDialog.showModal();
 }
@@ -1281,8 +1291,8 @@ function homeUsageTable(items) {
 }
 
 function chooseHomeTask(key) {
-  selectedHomeTask = key;
-  try { localStorage.setItem(taskPreference, key); } catch { /* 保留本页选择 */ }
+  selectedHomeTask = selectedHomeTask === key ? '' : key;
+  if (homeDialogKind === 'task' && homeRecordDialog.open) homeRecordDialog.close();
   refreshHomepage();
 }
 
@@ -1296,9 +1306,10 @@ function taskHoverText(item) {
     const minutes = Math.floor(seconds / 60) % 60;
     duration = hours ? hours + ' 小时 ' + minutes + ' 分' : minutes ? minutes + ' 分 ' + seconds % 60 + ' 秒' : seconds + ' 秒';
   }
-  const startNote = item.startSource === 'contract' ? '（任务建档）' : item.startSource === 'event' ? '（首条任务事件）' : '';
+  const startNote = {registration:'（任务登记）', contract:'（正式建档）', event:'（首条任务事件）'}[item.startSource] ?? '';
   const finishNote = item.finishSource === 'state' ? '（状态更新时间）' : '';
-  const recalls = item.recallCount == null ? '暂无可核对记录' : item.recallCount + ' 次（目录内留档，已去重）';
+  const recallScope = item.startSource === 'registration' ? '按任务编号留档' : '目录内留档';
+  const recalls = item.recallCount == null ? '暂无可核对记录' : item.recallCount + ' 次（' + recallScope + '，已去重）';
   const uses = item.usageCount == null ? '暂无可核对记录' : item.usageCount + ' 次（采用或部分采用）';
   return [title, '开始时间  ' + summaryTime(item.startedAt) + startNote, '结束时间  ' + summaryTime(item.finishedAt) + finishNote,
     '用时  ' + duration, '记忆召回  ' + recalls, '记忆使用  ' + uses, '业务目录  ' + (item.directory || '—')].join('\n');
@@ -1330,7 +1341,7 @@ function renderHomeList(target, kind, full = false) {
     homeNote(target, homepageUnavailable ? '摘要暂不可用' : '正在加载…');
     return;
   }
-  const task = homepage.task;
+  const filter = homepage.taskFilter;
   let rows = [];
   let total = 0;
   if (kind === 'task') {
@@ -1353,7 +1364,7 @@ function renderHomeList(target, kind, full = false) {
       row.type = 'button';
       row.dataset.taskKey = item.key;
       row.title = taskHoverText(item);
-      row.setAttribute('aria-pressed', String(task?.key === item.key));
+      row.setAttribute('aria-pressed', String(filter?.key === item.key));
       row.addEventListener('click', () => chooseHomeTask(item.key));
       target.append(row);
       if (focusKey && focusKey === item.key) row.focus({preventScroll:true});
@@ -1361,9 +1372,12 @@ function renderHomeList(target, kind, full = false) {
     if (!full) appendHomeBoundDirectories(target, HOME_PREVIEW_LIMIT - visible.length);
   } else if (kind === 'recall') {
     rows = homepage.recalls?.items ?? [];
+    const exact = filter?.recallMode === 'task';
+    if (filter && !full) homeNote(target, exact ? '任务召回' : '目录内同期召回');
     if (rows.length) appendHomeHeading(target, '检索内容', '命中', '来源');
-    else homeNote(target, '暂无检索记录');
-    for (const item of rows.slice(0, HOME_PREVIEW_LIMIT)) {
+    else if (exact) homeNote(target, filter.recallAvailable ? '此任务暂无检索记录' : '任务召回暂不可用');
+    else homeNote(target, filter ? filter.recallAvailable ? '目录内同期暂无检索记录' : '暂无可核对的同期召回' : '暂无检索记录');
+    for (const item of full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)) {
       const row = homeRow('button', item.query);
       const count = homeText('span', item.total + ' 条', 'home-record-count');
       count.dataset.hit = String(item.total > 0);
@@ -1371,23 +1385,32 @@ function renderHomeList(target, kind, full = false) {
       row.type = 'button';
       row.dataset.recallId = item.id;
       row.setAttribute('aria-pressed', String(S.anim?.historyId === item.id));
-      row.addEventListener('click', () => chooseHomeRecall(item.id));
+      row.addEventListener('click', () => {
+        if (full) homeRecordDialog.close();
+        chooseHomeRecall(item.id);
+      });
       target.append(row);
       if (focusRecall === item.id) row.focus({preventScroll:true});
     }
   } else {
     rows = homepage.memoryUsage ?? [];
     total = rows.length;
-    if (!total) homeNote(target, '暂无记忆使用记录');
+    if (filter) homeNote(target, '所选任务的记忆使用');
+    if (!total) homeNote(target, filter ? '此任务暂无记忆使用记录' : '暂无记忆使用记录');
     else target.append(homeUsageTable(full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)));
   }
   target.scrollTop = oldScroll;
 }
 
 function renderHomeRecords() {
+  const filtered = Boolean(homepage?.taskFilter);
+  const recallCount = homepage?.recalls?.total ?? 0;
+  clearHomeTask.hidden = !filtered;
+  allHomeRecallsLink.hidden = filtered || recallCount <= HOME_PREVIEW_LIMIT;
+  allTaskRecallsButton.hidden = !filtered || recallCount <= HOME_PREVIEW_LIMIT;
+  allHomeRecallsLink.title = allTaskRecallsButton.title = '查看全部（' + recallCount + '）';
   const links = [
     [allHomeTasksButton, homepage?.tasks?.length ?? 0],
-    [allHomeRecallsLink, homepage?.recalls?.total ?? 0],
     [allHomeUsageButton, homepage?.memoryUsage?.length ?? 0]
   ];
   for (const [link, count] of links) {
@@ -1429,7 +1452,7 @@ function layoutHomeRecords(scale) {
     target.style.height = (box.h - bodyTop - bodyBottom) * scale + 'px';
   });
   const titleActions = [
-    [allHomeTasksButton, homeCardBoxes[2], '分析与交付'],
+    [document.getElementById('home-task-actions'), homeCardBoxes[2], '分析与交付'],
     [homeRecallActions, homeCardBoxes[3], '记忆召回'],
     [allHomeUsageButton, homeCardBoxes[4], '记忆使用']
   ];

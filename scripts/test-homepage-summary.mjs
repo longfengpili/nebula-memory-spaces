@@ -69,10 +69,11 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
     searchHistory:{
       recent:() => ({total:1, items:[{query:'查询', client:'data-agent', total:2}]}),
       rows:() => [
-        {operation:'search', client:'data-agent', at:'2026-01-03T09:10:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
-        {operation:'search', client:'data-agent', at:'2026-01-03T09:12:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'second'}},
-        {operation:'search', client:'data-agent', at:'2026-01-03T10:16:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
-        {operation:'search', client:'web', at:'2026-01-03T09:15:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}}
+        {id:'after', operation:'search', client:'data-agent', at:'2026-01-03T10:16:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {id:'sample', options:{homepage_sample:true}, operation:'search', client:'web', at:'2026-01-03T09:18:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {id:'web', operation:'search', client:'web', total:0, at:'2026-01-03T09:15:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {id:'other-context', operation:'search', client:'data-agent', at:'2026-01-03T09:12:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'second'}},
+        {id:'agent', operation:'search', client:'data-agent', total:1, at:'2026-01-03T09:10:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}}
       ]
     }
   }
@@ -88,7 +89,8 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   assert.deepEqual(first.memoryUsage.slice(0,5).map(row => row.taskId),
     ['newer-closed', 'newer-closed', 'newer-closed', 'recent', 'recent'])
   assert.equal(first.memoryUsage[0].memoryId, 'business:' + JSON.stringify(['team','native/673b5184-44aa-47ec-87e2-d47535d098ff']))
-  assert.deepEqual(homepageSummary(service, first.tasks[1].key).memoryUsage, first.memoryUsage)
+  assert.equal(first.taskFilter, null)
+  assert.deepEqual(homepageSummary(service, '失效的任务标识').memoryUsage, first.memoryUsage)
   assert.equal(first.memory.pending, 1)
   assert.equal(first.memory.latest.title, '核验口径')
   assert.equal(first.recalls.items[0].total, 2)
@@ -102,14 +104,25 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   assert.equal(finished.recallCount, 1)
   assert.equal(finished.usageCount, 2)
   assert.equal(first.tasks.find(row => row.id === 'old').recallCount, null)
+  const scoped = homepageSummary(service, finished.key)
+  assert.deepEqual(scoped.taskFilter, {key:finished.key, id:finished.id, project:finished.project, recallAvailable:true})
+  assert.equal(scoped.recalls.total, 2)
+  assert.deepEqual(scoped.recalls.items.map(row => [row.id, row.total]), [['web',0], ['agent',1]])
+  assert.equal(scoped.memoryUsage.length, 3)
+  assert.ok(scoped.memoryUsage.every(row => row.taskKey === finished.key))
+  const missingTimeline = homepageSummary(service, first.task.key)
+  assert.equal(missingTimeline.taskFilter.recallAvailable, false)
+  assert.deepEqual(missingTimeline.recalls, {total:0, items:[]})
+  assert.deepEqual(missingTimeline.memoryUsage, [])
   writeTask('second', 'recent', 'completed', new Date('2026-01-02'), index)
   assert.equal(homepageSummary(service).task.status, 'reviewed')
   const second = homepageSummary(service, first.task.key)
   assert.equal(second.task.status, 'completed')
-  const repeatedTaskUsage = second.memoryUsage.filter(row => row.taskId === 'recent')
+  const repeatedTaskUsage = homepageSummary(service).memoryUsage.filter(row => row.taskId === 'recent')
   assert.deepEqual(new Set(repeatedTaskUsage.map(row => row.taskKey)), new Set(
     second.tasks.filter(row => row.id === 'recent').map(row => row.key)
   ))
+  assert.ok(second.memoryUsage.every(row => row.taskKey === first.task.key))
   assert.deepEqual(second.task.knowledge, {adopted:1, partial:1, unresolved:1, items:[
     {title:'业务口径.md', disposition:'adopted',
       memoryId:'business:' + JSON.stringify(['team','native/673b5184-44aa-47ec-87e2-d47535d098ff'])},
@@ -117,6 +130,28 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
     {title:'E', disposition:'unresolved'}
   ]})
   assert.ok(!JSON.stringify(second).includes('私有路径'))
+
+  const planning = path.join(root, 'first', '.data-agent', 'analysis-runs', 'T901', 'planning')
+  fs.mkdirSync(planning, {recursive:true})
+  fs.writeFileSync(path.join(planning, 'task-registration.json'),
+    JSON.stringify({task_id:'T901', started_at:'2026-01-03T08:00:00Z'}))
+  const originalRows = service.searchHistory.rows
+  service.searchHistory.rows = () => [
+    ...originalRows(),
+    {id:'planning-hit', task_id:'T901', client:'data-agent', operation:'search', total:1,
+      at:'2026-01-03T08:30:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+    {id:'another-directory', task_id:'T901', client:'data-agent', operation:'search', total:1,
+      at:'2026-01-03T08:40:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'second'}}
+  ]
+  const draft = homepageSummary(service).tasks.find(row => row.id === 'T901')
+  assert.equal(draft?.status, 'planning')
+  assert.equal(homepageSummary(service, draft.key).taskFilter.recallMode, 'task')
+  assert.deepEqual(homepageSummary(service, draft.key).recalls.items.map(row => row.id), ['planning-hit'])
+  writeTask('first', 'T901', 'completed', new Date('2026-01-04'), null, {start, end})
+  const promoted = homepageSummary(service, draft.key)
+  assert.equal(promoted.task.status, 'completed')
+  assert.equal(promoted.task.recallCount, 1)
+  assert.deepEqual(promoted.recalls.items.map(row => row.id), ['planning-hit'])
 })
 
 test('首页检索摘要显示最近五条真实记录，包括零命中并排除试跑', () => {
@@ -131,4 +166,10 @@ test('首页检索摘要显示最近五条真实记录，包括零命中并排�
   assert.equal(data.total, 6)
   assert.deepEqual(data.items.map(row => [row.query, row.total]), [['查询6',0], ['查询5',0], ['查询4',0], ['查询3',0], ['查询2',0]])
   assert.ok(data.items.every(row => history.get(row.id)?.query === row.query))
+  for (const task_id of ['T001', 'T002', 'T001']) {
+    history.record({query:'相同查询', operation:'search', client:'data-agent', task_id,
+      scope:{kind:'directory', workspace_id:'team', project_id:'P1', context_id:'first'}, hits:[]})
+  }
+  assert.deepEqual(history.rows().filter(row => row.query === '相同查询')
+    .map(row => row.task_id).sort(), ['T001', 'T002'])
 })
