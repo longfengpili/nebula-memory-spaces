@@ -25,6 +25,7 @@ import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime } from './lib/project-memory-http.mjs'
+import { includeSiteNavigation, siteNavigationMtime } from './lib/site-navigation.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
 import { webMemoryDirectory } from './lib/storage-paths.mjs'
@@ -496,7 +497,7 @@ export class MemoryNebulaServer {
     let html
     let build = '0'
     try {
-      html = includeMemoryDetail(fs.readFileSync(PANEL, 'utf8'))
+      html = includeSiteNavigation(includeMemoryDetail(fs.readFileSync(PANEL, 'utf8')), '/')
       build = this.panelBuild()
       html = html.split('__BUILD__').join(build)
     } catch (error) {
@@ -511,7 +512,7 @@ export class MemoryNebulaServer {
 
   /** 面板和共用详情组件的时间戳。页面用它判断自己是否过期。 */
   panelBuild() {
-    try { return String(Math.round(Math.max(fs.statSync(PANEL).mtimeMs, memoryDetailMtime()))) } catch { return '0' }
+    try { return String(Math.round(Math.max(fs.statSync(PANEL).mtimeMs, memoryDetailMtime(), siteNavigationMtime()))) } catch { return '0' }
   }
 
   serveIcon(res) {
@@ -864,6 +865,11 @@ export class MemoryNebulaServer {
       return
     }
     if (pathname === '/state') { sendJson(res, 200, await this.currentState()); return }
+    if (pathname === '/engine-status') {
+      const { version, mode, hindsightAvailable, bank, layers } = await this.currentState()
+      sendJson(res, 200, { version, mode, hindsightAvailable, bank, layers })
+      return
+    }
     if (pathname === '/events') { this.serveEvents(res); return }
     if (pathname === '/recall') { await this.handleRecall(url, res); return }
     if (pathname === '/queries') {

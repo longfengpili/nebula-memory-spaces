@@ -1,0 +1,58 @@
+<footer id="engine-footer" aria-label="运行状态">
+  <div id="quota-banner"></div>
+  <div id="engine-status">
+  <div class="engine-status-group">
+  <span id="tb-hindsight" class="badge off">Hindsight: 未接入</span>
+  <span id="tb-bank"></span>
+    <span class="sc-item"><span id="sc-quota-dot" class="dot"></span><span class="sc-k">额度</span><span id="sc-quota" class="sc-v">—</span></span>
+    <span class="sc-item"><span id="sc-worker-dot" class="dot"></span><span class="sc-k">worker</span><span id="sc-worker" class="sc-v">—</span></span>
+    <span class="sc-item"><span id="sc-apc-dot" class="dot"></span><span class="sc-k">Hindsight</span><span id="sc-apc" class="sc-v">—</span></span>
+  </div>
+  <div class="engine-actions">
+    <button id="open-engine-diagnostics" type="button" class="tb-btn">引擎诊断</button>
+    <div id="ws-entry" style="display:none"><button id="ws-btn" class="tb-btn">⚙ worker 调度</button>
+      <div id="ws-panel">
+        <div class="row"><label style="min-width:0;flex:1">完全停用后台 worker</label><input id="ws-disable" type="checkbox" /></div>
+        <div id="ws-schedule-body">
+          <div class="seg"><button id="ws-manual" class="active">手动</button><button id="ws-auto">自动</button></div>
+          <div class="row"><label>时段</label><input id="ws-on" type="text" value="23:00" /> — <input id="ws-off" type="text" value="08:00" /></div>
+          <div class="row"><label>积压阈值</label><input id="ws-thr" type="number" value="20" min="1" /></div>
+          <button class="save" id="ws-save">保存设置</button>
+          <div class="hint" id="ws-hint">手动：按时段开 worker。</div>
+          <div class="hint" id="ws-warn" style="display:none;color:#fbbf24">⚠ 自动档会脱离时段约束，白天也可能开 worker 消耗额度。</div>
+        </div>
+        <div class="hint" id="ws-disable-warn" style="display:none;color:#fb7185"></div>
+        <div id="conn-body" style="border-top:1px dashed rgba(120,180,220,.18);margin-top:10px;padding-top:10px">
+          <div class="row" style="font-size:11px;color:#38e1ff;font-weight:600">Hindsight 连接</div>
+          <div class="row"><label style="min-width:44px">地址</label><input id="cn-url" type="text" style="width:170px" placeholder="http://127.0.0.1:8888" /></div>
+          <div class="row"><label style="min-width:44px">API Key</label><input id="cn-key" type="password" style="width:170px" placeholder="仅用于检测，测完即清除" /></div>
+          <button class="save" id="cn-save">保存并测试连接</button>
+          <button id="cn-probe" style="margin-top:6px;width:100%;background:rgba(56,225,255,.10);border:1px solid rgba(56,225,255,.45);
+            color:#38e1ff;border-radius:8px;padding:6px 0;font-size:12px;cursor:pointer">检测 Hindsight（三步）</button>
+          <div id="cn-probe-out" style="display:none;margin-top:8px;font-size:11px;line-height:1.7"></div>
+          <button id="cn-clear" style="margin-top:6px;width:100%;background:transparent;border:1px solid rgba(251,113,133,.4);
+            color:#fb7185;border-radius:8px;padding:6px 0;font-size:12px;cursor:pointer">清除已保存的 Key</button>
+          <div class="hint" id="cn-hint">这把 key 只用于访问<b>本机 Hindsight 服务</b>（发往 127.0.0.1:8888 的 Bearer 头），
+            <b>不参与任何模型调用、不产生费用</b>。跑模型用的是 Hindsight 服务侧自己的
+            <code>HINDSIGHT_API_LLM_API_KEY</code>，与这里无关。
+            点「检测」只做只读探测，<b>不会保存 key、也不写入磁盘</b>；需要长期保存请点「保存并测试连接」（加密存本机，仅当前 Windows 用户可解密）。</div>
+        </div>
+      </div>
+    </div>
+  </div>
+  </div>
+</footer>
+<dialog id="engine-diagnostics" aria-labelledby="engine-diagnostics-title">
+  <header>
+    <h2 id="engine-diagnostics-title">引擎诊断</h2>
+    <form method="dialog"><button class="tb-btn" autofocus>关闭</button></form>
+  </header>
+  <dl>
+    <dt>DSH 会话源</dt><dd id="diagnostic-sessions"></dd>
+    <dt>DSH 最新对话</dt><dd id="diagnostic-conversation"></dd>
+    <dt>DSH 工具与任务</dt><dd id="diagnostic-tools"></dd>
+    <dt>Hindsight 抽取</dt><dd id="diagnostic-extraction"></dd>
+    <dt>引擎检索与推理</dt><dd id="diagnostic-retrieval"></dd>
+    <dt>DSH 最近活动</dt><dd id="diagnostic-activity"></dd>
+  </dl>
+</dialog>

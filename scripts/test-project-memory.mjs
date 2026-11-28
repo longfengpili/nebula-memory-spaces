@@ -135,6 +135,23 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，原 MCP 默认库和分库�
   await once(server, 'listening')
   t.after(() => { server.closeAllConnections(); server.close() })
   const url = 'http://127.0.0.1:' + server.address().port + '/api/project-memory/search?' + new URLSearchParams(args)
+  let homepageFooter
+  for (const current of ['/', '/memories', '/memory-settings']) {
+    const response = await fetch(new URL(current, url))
+    assert.equal(response.status, 200)
+    const html = await response.text()
+    const nav = html.match(/<nav class="site-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]
+    assert.ok(nav, `${current} 缺少统一导航`)
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), ['/', '/memories', '/memory-settings'])
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)" aria-current="page"/g)].map(match => match[1]), [current])
+    const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1]
+    assert.match(header, /id="tb-ver"[\s\S]*id="tb-mode"/)
+    const footer = html.match(/<footer id="engine-footer"[^>]*>([\s\S]*?)<\/footer>/)?.[1]
+    assert.match(footer, /id="quota-banner"[\s\S]*id="open-engine-diagnostics"[\s\S]*id="ws-btn"/)
+    assert.doesNotMatch(footer, /id="tb-(ver|mode)"/)
+    if (current === '/') homepageFooter = footer
+    else assert.equal(footer, homepageFooter)
+  }
   assert.deepEqual(await (await fetch(url)).json(), expected)
   const allUrl = new URL('/api/project-memory/global-recall', url)
   allUrl.searchParams.set('query', args.query)

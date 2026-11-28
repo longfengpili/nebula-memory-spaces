@@ -1,0 +1,62 @@
+.site-inner{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
+.site-inner > :is(.site-header,#engine-footer){flex:none}
+.site-inner > main{flex:1 1 auto;min-height:0;overflow:auto;align-content:start}
+#engine-footer{position:relative;z-index:100;min-width:0;background:#0d1828;border-top:1px solid #293b53}
+  #engine-status{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:6px 12px;
+    padding:4px 14px;color:#b3c4d7}
+#engine-footer,#engine-diagnostics{font:12px/1.4 "Microsoft YaHei","Segoe UI",system-ui,sans-serif}
+  .engine-status-group,.engine-actions{min-width:0;display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:5px 10px}
+  :is(#engine-footer,.site-engine-state) .badge{font-size:12px;padding:2px 9px;border-radius:20px;border:1px solid rgba(120,180,220,.18);letter-spacing:.04em}
+  :is(#engine-footer,.site-engine-state) .badge.local{color:#a3e635;border-color:rgba(163,230,53,.35)}
+  :is(#engine-footer,.site-engine-state) .badge.hybrid{color:#38e1ff;border-color:rgba(56,225,255,.35)}
+  :is(#engine-footer,.site-engine-state) .badge.off{color:#b3c4d7}
+  #tb-bank{color:#b3c4d7;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:180px}
+  #tb-bank:empty{display:none}
+  .sc-item{display:flex;align-items:center;gap:5px;white-space:nowrap}
+  .sc-k{color:#b3c4d7}.sc-v{color:#dbe7f3;font-weight:600}
+  #engine-footer .dot{width:8px;height:8px;border-radius:50%;background:#3a4d60;flex:none}
+  #engine-footer .dot.green{background:#a3e635;animation:engine-status-blink 1.4s ease-in-out infinite}
+#engine-footer .dot.steady{animation:none}
+  #engine-footer .dot.amber{background:#fbbf24;animation:engine-status-blink 1.4s ease-in-out infinite}
+  #engine-footer .dot.pink{background:#f472b6;animation:engine-status-blink 1.4s ease-in-out infinite}
+  #engine-footer .dot.red{background:#fb7185;animation:engine-status-blink 1.4s ease-in-out infinite}
+  #engine-footer .dot.red.steady{animation:none}
+  #engine-footer .dot.gray{background:#3a4d60}
+  @keyframes engine-status-blink{0%,100%{opacity:1}50%{opacity:.25}}
+  .engine-actions .tb-btn{min-height:28px;font-size:12px}
+  @media(max-width:620px){.engine-actions .tb-btn{min-height:36px}}
+  .tb-btn{background:rgba(13,21,32,.9);border:1px solid rgba(120,180,220,.18);color:#dbe7f3;
+    border-radius:8px;padding:4px 11px;font-family:inherit;font-size:11px;cursor:pointer}
+  #engine-diagnostics{width:min(560px,calc(100vw - 40px));max-height:calc(100dvh - 40px);overflow:auto;
+    color:#dbe7f3;background:#101923;border:1px solid #36546a;border-radius:12px;padding:18px}
+  #engine-diagnostics::backdrop{background:#05070cbb}
+  #engine-diagnostics header{display:flex;align-items:center;justify-content:space-between;gap:12px}
+  #engine-diagnostics h2{font-size:17px;margin:0}
+  #engine-diagnostics dt{color:#9fd8ef;font-weight:600;margin-top:12px}
+  #engine-diagnostics dd{margin:3px 0 0;color:#c4d4e2}
+  #ws-panel{position:absolute;bottom:calc(100% + 4px);right:12px;box-sizing:border-box;
+    width:min(320px,calc(100% - 24px));max-height:min(520px,calc(100dvh - 180px));overflow:auto;background:rgba(10,16,25,.98);
+    border:1px solid rgba(120,180,220,.22);border-radius:12px;padding:14px;display:none;z-index:200;
+    box-shadow:0 8px 30px rgba(0,0,0,.6)}
+  #ws-panel.open{display:block}
+  #ws-panel .row{display:flex;align-items:center;gap:8px;margin:8px 0;font-size:12px}
+  #ws-panel label{color:#7d93a8;min-width:52px}
+  #ws-panel input[type=text],#ws-panel input[type=number]{background:rgba(3,8,13,.7);border:1px solid rgba(120,180,220,.18);
+    color:#dbe7f3;border-radius:6px;padding:4px 8px;font-size:12px}
+  #ws-panel input[type=text]{width:56px}#ws-panel input[type=number]{width:48px}
+  #ws-panel .seg{display:flex;border:1px solid rgba(120,180,220,.18);border-radius:8px;overflow:hidden}
+  #ws-panel .seg button{flex:1;background:transparent;border:0;color:#7d93a8;padding:6px 0;font-size:12px;cursor:pointer}
+  #ws-panel .seg button.active{background:#38e1ff;color:#03131a;font-weight:600}
+  #ws-panel .save{margin-top:10px;width:100%;background:#38e1ff;color:#03131a;border:0;border-radius:8px;
+    padding:7px 0;font-size:13px;font-weight:600;cursor:pointer}
+  #ws-panel .hint{font-size:10px;color:#7d93a8;margin-top:8px;line-height:1.5}
+  #ws-panel input[type=checkbox]{width:16px;height:16px;cursor:pointer;accent-color:#38e1ff}
+  #ws-schedule-body{border-top:1px dashed rgba(120,180,220,.18);margin-top:10px;padding-top:10px}
+  /* 额度告警占用页脚自身的空间。 */
+#quota-banner{font-size:12px;overflow-wrap:anywhere;
+    padding:6px 14px;display:none;border-top:1px solid transparent;line-height:1.5}
+#quota-banner.kind-trip{background:rgba(251,191,36,.14);border-top-color:rgba(251,191,36,.45);color:#fbbf24}
+#quota-banner.kind-quota{background:rgba(251,113,133,.16);border-top-color:rgba(251,113,133,.45);color:#fb7185}
+.site-engine-state{display:flex;align-items:center;gap:7px;margin-left:4px;padding-left:10px;
+  border-left:1px solid #2b405b;font-weight:400}
+#tb-ver{font:12px 'Cascadia Mono',Consolas,monospace;color:#b3c4d7}

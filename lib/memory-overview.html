@@ -19,13 +19,7 @@ body{margin:0;color:var(--ink);background:
   linear-gradient(#17243936 1px,transparent 1px),
   linear-gradient(90deg,#17243936 1px,transparent 1px),var(--ground);background-size:32px 32px}
 main{min-width:0;padding:12px clamp(12px,1.4vw,24px) 24px}
-.topbar{min-height:38px;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:3px 14px;
-  background:rgba(6,10,16,.92);border-bottom:1px solid var(--edge);box-shadow:0 2px 12px rgba(0,0,0,.4);
-  font:11px/1.4 "Segoe UI","Microsoft YaHei",system-ui,sans-serif}
-.topbar .heading{display:flex;align-items:center;min-width:0;gap:8px}
-.topbar .brand{font-size:14px;font-weight:700;white-space:nowrap}
-.topbar .brand-note{font:12px var(--mono);color:var(--faint);white-space:nowrap}
-.topbar nav{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:6px}
+/* SITE_NAVIGATION_STYLE */
 a{color:var(--cyan);text-underline-offset:4px}
 h1,h2,p{margin:0}
 main>h1{font-size:21px;margin-bottom:8px}
@@ -33,14 +27,12 @@ h2{font-size:16px}
 main>form{display:flex;gap:8px;align-items:end;margin-bottom:10px;padding:10px 13px;
   border:1px solid #3b365c;background:var(--panel);border-radius:10px}
 label{display:grid;flex:1;max-width:620px;gap:4px;color:var(--quiet)}
-input,select,button,.nav-button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px}
+input,select,button{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);border-radius:8px}
 input{min-width:0;padding:7px 10px;background:rgba(3,8,13,.7)}
 button{padding:5px 10px;cursor:pointer}
-.nav-button{display:inline-flex;align-items:center;min-height:44px;padding:4px 12px;
-  text-decoration:none;white-space:nowrap;font-size:14px}
 #search-form :is(input:not([type=checkbox]),select,button),.filters button,.tools button,#galaxy-branches button{min-height:44px}
 .tools button{min-width:44px}
-button:hover,.nav-button:hover,button[aria-pressed="true"]{border-color:rgba(56,225,255,.52)}
+button:hover,button[aria-pressed="true"]{border-color:rgba(56,225,255,.52)}
 button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,225,255,.08);border-color:rgba(56,225,255,.34)}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .layout{display:grid;grid-template-columns:clamp(150px,13vw,196px) minmax(0,1fr) clamp(260px,23vw,330px);
@@ -200,8 +192,6 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   #levels button,#source-filter button{width:auto}
 }
 @media(max-width:760px){
-  .topbar{padding:4px 10px}
-  .topbar .brand-note{display:none}
   .layout{grid-template-columns:minmax(0,1fr)}
   #query-control{flex-basis:100%}
   #levels{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
@@ -215,11 +205,8 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 <script src="/api/project-memory/markdown.js"></script>
 <script src="/api/project-memory/galaxy.js"></script>
 </head>
-<body>
-<header class="topbar">
-  <div class="heading"><img src="/icon.svg" width="22" height="22" alt=""><span class="brand">记忆星域</span><span class="brand-note">NEBULA MEMORY SPACES</span></div>
-  <nav aria-label="页面导航"><a class="nav-button" href="/">星云首页</a><a class="nav-button" href="/memory-settings">设置</a></nav>
-</header>
+<body class="site-inner">
+<!-- SITE_NAVIGATION -->
 <main>
 <h1>记忆总览</h1>
 <form id="search-form">
@@ -1067,5 +1054,6 @@ loadCatalog().then(() => {
   if (byKey.has(id)) openItem(byKey.get(id));
 });
 </script>
+<!-- ENGINE_STATUS -->
 </body>
 </html>
