@@ -55,3 +55,11 @@ test('代码、金额、普通括号和无效公式保留原文', () => {
   assert.ok(rendered.textContent.includes(String.raw`$$\notamathcommand$$`))
   assert.ok(render('$x$', 'text').textContent.includes('$x$'))
 })
+
+test('字段名中的下划线保留，独立的下划线仍可标记强调', () => {
+  const text = '使用 user_id、register_time、level_pass_1、raw__count，并核对 _说明_ 和 __加粗__。'
+  const rendered = render(text)
+  assert.equal(rendered.textContent, '使用 user_id、register_time、level_pass_1、raw__count，并核对 说明 和 加粗。')
+  const emphasis = descendants(rendered).filter(element => ['em', 'strong'].includes(element.tag))
+  assert.deepEqual(emphasis.map(element => [element.tag, element.textContent]), [['em', '说明'], ['strong', '加粗']])
+})
