@@ -2,8 +2,14 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import test from 'node:test'
 import { SearchHistory, businessSearchSnapshot } from '../lib/search-history.mjs'
+
+const snapshotFile = history => path.join(history.root, 'query.jsonl')
+const legacyFile = (history, id) => path.join(history.root, id + '.json')
+const snapshotRows = history => fs.readFileSync(snapshotFile(history), 'utf8').trim().split('\n').filter(Boolean).map(JSON.parse)
 
 test('检索快照保留实际命中和分路记录，不存记忆正文', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-'))
@@ -24,6 +30,7 @@ test('检索快照保留实际命中和分路记录，不存记忆正文', t => 
   assert.equal(reopened.recall.profile[0].title, '背景知识')
   assert.equal(reopened.hits[0].title, '分母口径')
   assert.ok(!JSON.stringify(reopened).includes('不应落盘的正文'))
+  assert.equal(snapshotRows(history).length, 2)
   assert.throws(() => history.remove('../elsewhere'), /编号/)
   assert.equal(history.remove(other.id), true)
   assert.equal(history.clear(), 1)
@@ -39,14 +46,16 @@ test('历史最多保留最近九十天内的一千条', t => {
   const expired = id(now - 91 * 24 * 60 * 60 * 1000)
   for (let offset = 0; offset < 1001; offset++) {
     const key = id(now - offset)
-    fs.writeFileSync(history.file(key), JSON.stringify({ id:key, query:'记录', scope:{kind:'all'} }))
+    fs.writeFileSync(legacyFile(history, key), JSON.stringify({ id:key, query:'记录 ' + offset, scope:{kind:'all'} }))
   }
-  fs.writeFileSync(history.file(expired), '{}')
-  const remaining = history.prune(now).map(row => row.id)
+  fs.writeFileSync(legacyFile(history, expired), '{}')
+  const latest = history.record({ query:'最新查询', operation:'search', scope:{kind:'all'}, hits:[] })
+  const remaining = snapshotRows(history).map(row => row.id)
   assert.equal(remaining.length, 1000)
-  assert.equal(remaining[0], id(now))
-  assert.equal(fs.existsSync(history.file(expired)), false)
-  assert.equal(fs.existsSync(history.file(id(now - 1000))), false)
+  assert.equal(remaining[0], latest.id)
+  assert.ok(!remaining.includes(expired))
+  assert.ok(!remaining.includes(id(now - 1000)))
+  assert.ok(fs.existsSync(legacyFile(history, expired)))
 })
 
 test('首页只从有命中的真实检索历史提取去重问题', t => {
@@ -83,9 +92,9 @@ test('重复检索更新旧编号和快照，并按最新检索时间排序和�
     at:new Date(legacyTime).toISOString()
   }
   fs.mkdirSync(history.root)
-  fs.writeFileSync(history.file(legacy.id), JSON.stringify(legacy))
+  fs.writeFileSync(legacyFile(history, legacy.id), JSON.stringify(legacy))
   const otherId = (now - 1000) + '-00000000-0000-0000-0000-000000000000'
-  fs.writeFileSync(history.file(otherId), JSON.stringify({
+  fs.writeFileSync(legacyFile(history, otherId), JSON.stringify({
     ...entry, id:otherId, at:new Date(now - 1000).toISOString(), query:'别的查询'
   }))
 
@@ -102,7 +111,7 @@ test('重复检索更新旧编号和快照，并按最新检索时间排序和�
   assert.deepEqual(reopened.get(legacy.id).recall.lexical, [])
   assert.equal(reopened.get(legacy.id).scope.workspace, '新名称')
   assert.equal(reopened.get(legacy.id).client, 'cli')
-  assert.ok(reopened.prune(now + 40 * 24 * 60 * 60 * 1000).some(row => row.id === legacy.id))
+  assert.ok(reopened.rows(now + 40 * 24 * 60 * 60 * 1000).some(row => row.id === legacy.id))
 
   const project = reopened.record({...entry, scope:{kind:'project', workspace_id:'studio', project_id:'P1'}})
   const version = reopened.record({...entry, options:{...entry.options, version:'1.2'}})
@@ -110,4 +119,53 @@ test('重复检索更新旧编号和快照，并按最新检索时间排序和�
   assert.equal(new Set([legacy.id, project.id, version.id, directory.id]).size, 4)
   assert.equal(reopened.record({...entry, options:{top_k:5, version:'1.2', mode:'hybrid'}}).id, version.id)
   assert.equal(reopened.list().total, 5)
+  assert.equal(snapshotRows(reopened).length, 5)
+  assert.equal(reopened.clear(), 5)
+  assert.deepEqual(snapshotRows(reopened), [])
+  assert.equal(new SearchHistory(root).list().total, 0)
+  assert.deepEqual(JSON.parse(fs.readFileSync(legacyFile(history, legacy.id), 'utf8')), legacy)
+})
+
+test('多个进程写入同一个历史文件，独立查询不丢失，共用查询保持一条', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-lock-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const worker = `
+    import { SearchHistory } from ${JSON.stringify(new URL('../lib/search-history.mjs', import.meta.url).href)}
+    import { once } from 'node:events'
+    const [root, label] = process.argv.slice(1)
+    await once(process.stdin, 'data')
+    const history = new SearchHistory(root)
+    for (let index = 0; index < 12; index++) {
+      const entry = { client:'cli', operation:'search', scope:{kind:'all'}, hits:[] }
+      history.record({...entry, query:label + '-' + index })
+      history.record({...entry, query:'共用查询' })
+    }
+  `
+  const children = Array.from({ length:4 }, (_, label) =>
+    spawn(process.execPath, ['--input-type=module', '-e', worker, root, String(label)], {
+      stdio:['pipe', 'ignore', 'pipe']
+    }))
+  const failures = []
+  for (const child of children) child.stderr.on('data', chunk => failures.push(chunk.toString()))
+  const exits = children.map(child => once(child, 'close'))
+  for (const child of children) child.stdin.end('start')
+  assert.deepEqual((await Promise.all(exits)).map(([code]) => code), [0, 0, 0, 0])
+  assert.equal(failures.join(''), '')
+  const rows = snapshotRows(new SearchHistory(root))
+  assert.equal(rows.length, 49)
+  assert.equal(rows.filter(row => row.query === '共用查询').length, 1)
+})
+
+test('进程退出后遗留的写锁可恢复', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-abandoned-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const child = spawn(process.execPath, ['-e', 'process.exit(0)'])
+  assert.deepEqual(await once(child, 'exit'), [0, null])
+  const history = new SearchHistory(root)
+  const lock = path.join(history.root, '.query.jsonl.lock')
+  fs.mkdirSync(lock, { recursive:true })
+  fs.writeFileSync(path.join(lock, 'owner-' + child.pid + '-00000000-0000-0000-0000-000000000000'), '')
+  history.record({ query:'恢复后查询', operation:'search', scope:{kind:'all'}, hits:[] })
+  assert.equal(snapshotRows(history)[0].query, '恢复后查询')
+  assert.equal(fs.existsSync(lock), false)
 })
