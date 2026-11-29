@@ -155,7 +155,15 @@ data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/n
 
 ## 空间共用候选的直接导入
 
-没有业务目录绑定的跨项目资料，可通过本机 `POST /api/project-memory/import-workspace-candidate` 提交。请求使用 JSON，包含 `workspace_id`、`import_key`、`concept_key`、`title`、`scope`、`definition`、`proposer`、非空 `targets`（同空间已登记项目 ID 数组）和 `original`（含 `filename`、`base64`、`sha256`）。原件支持 Markdown 和 Excel。相同批次重复提交返回原候选；修改固定稿需重新送审。
+个人资料可通过本机 `POST /api/project-memory/mcp-remember` 写入。传入 `scope: "personal_knowledge"`、`title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。
+
+没有业务目录绑定的跨项目资料，可通过本机 `POST /api/project-memory/import-workspace-candidate` 提交。请求使用 JSON，包含 `workspace_id`、`import_key`、`concept_key`、`title`、`scope`、`definition`、`proposer` 和 `original`（含 `filename`、`base64`、`sha256`）。原件支持 Markdown、Excel、PDF 和 Word（.docx）。PDF 和 Word 原件可以下载，候选正文使用提炼后的内容。相同批次重复提交返回原候选。修改待审核或待发布的固定稿时，用新批次和同一概念标识，并传入旧稿的 `supersedes_id`。旧稿及审核记录保留，新稿单独送审。
+
+适用范围由 `target_scope` 指定：
+
+- `all_projects` 覆盖空间内当前及以后新增的产品和场景。该模式省略 `targets`。
+- `all_products` 按项目类型实时判断，覆盖当前和以后新增的产品。该模式省略 `targets`。
+- `selected_projects` 传入非空 `targets`，只接受本空间登记的项目 ID。省略 `target_scope` 时默认使用此模式。
 
 - `GET /api/project-memory/workspace-candidates?workspace_id=…` 查看待审核及待发布候选。原件可从收件箱下载，也可通过 `workspace-candidate-source` 查询，参数为 `workspace_id` 和候选 `id`。
 - 独立审核人通过 `POST /api/project-memory/review-workspace-candidate` 登记 `workspace_id`、`id`、`reviewer`、`decision`（`PASS` 或 `FAIL`）及 `evidence_ref`。审核人与编纂人须不同。

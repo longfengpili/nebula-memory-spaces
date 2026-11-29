@@ -433,3 +433,131 @@ test('workspace candidate archives evidence and requires independent review befo
   assert.equal(source.files[0].sha256, input.original.sha256)
   service.assertArchiveVisible(archive_id)
 })
+
+test('a workspace candidate revision supersedes the old pending draft without inheriting review', t => {
+  const { service, scope:{ workspace_id } } = setup(t)
+  const project = name => service.management.createProject({ workspace_id, name, project_type:'product' }).project_id
+  const first = project('First product')
+  const second = project('Second product')
+  const input = {
+    workspace_id, import_key:'ad-monitoring-v1', concept_key:'ad-monitoring', title:'广告监控试跑',
+    scope:'一个产品试跑', definition:'广告监控规则', proposer:'Author', targets:[first],
+    original:{ filename:'original.md', base64:'YWJj', sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' }
+  }
+  const original = service.importWorkspaceCandidate(input)
+  const review = { workspace_id, id:original.id, reviewer:'Reviewer', decision:'PASS', evidence_ref:'review/v1' }
+  service.workspaceCandidateDecision('review', review)
+  const revision = { ...input, import_key:'ad-monitoring-v2', scope:'两个产品', targets:[first, second], supersedes_id:original.id }
+  assert.throws(() => service.importWorkspaceCandidate({ ...revision, concept_key:'different-topic' }), /同一概念/)
+  assert.equal(service.workspaceCandidates({ workspace_id }).items[0].id, original.id)
+  const updated = service.importWorkspaceCandidate(revision)
+  assert.equal(service.importWorkspaceCandidate(revision).id, updated.id)
+  const { items } = service.workspaceCandidates({ workspace_id })
+  assert.equal(items.length, 1)
+  assert.equal(items[0].id, updated.id)
+  assert.deepEqual(items[0].targets, [first, second])
+  assert.deepEqual(items[0].reviews, [])
+  const publish = { workspace_id, id:original.id, confirm:true, confirmation_ref:'User approval' }
+  assert.throws(() => service.workspaceCandidateDecision('promote', publish), /待发布/)
+  assert.throws(() => service.workspaceCandidateDecision('review', review), /待发布/)
+  assert.throws(() => service.workspaceCandidateDecision('promote', { ...publish, id:updated.id }), /缺少独立审核/)
+  assert.throws(() => service.importWorkspaceCandidate({ ...revision, import_key:'ad-monitoring-v3' }), /待审核或待发布/)
+  const old = service.native.load(workspace_id).items.find(row => row.id === original.id)
+  assert.equal(old.superseded_by, updated.id)
+  assert.equal(old.reviews[0].evidence_ref, 'review/v1')
+  assert.equal(service.workspaceCandidateSource({ workspace_id, id:original.id }).archive_id, original.archive_id)
+})
+
+test('workspace memory follows newly registered projects within its dynamic scope', async t => {
+  for (const target_scope of ['all_products', 'all_projects']) {
+    await t.test(target_scope, t => {
+      const { service, scope:{ workspace_id } } = setup(t)
+      const project = (name, project_type) => service.management.createProject({ workspace_id, name, project_type }).project_id
+      const product = project('Current product', 'product')
+      const scene = project('Current scene', 'scene')
+      const input = {
+        workspace_id, import_key:'all-products-monitoring-v1', concept_key:'all-products-monitoring',
+        title:'所有产品广告预警口径', scope:'当前和未来的产品', definition:'所有产品广告预警口径', proposer:'Author',
+        target_scope,
+        original:{ filename:'original.md', base64:'YWJj', sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' }
+      }
+      assert.throws(() => service.importWorkspaceCandidate({ ...input, targets:[product] }), /无需指定项目/)
+      assert.throws(() => service.importWorkspaceCandidate({ ...input, target_scope:'everything' }), /适用范围/)
+      const { id } = service.importWorkspaceCandidate(input)
+      assert.equal(service.importWorkspaceCandidate(input).id, id)
+      const pending = service.workspaceCandidates({ workspace_id }).items.find(row => row.id === id)
+      const includeScenes = target_scope === 'all_projects'
+      assert.equal(pending.target_scope, target_scope)
+      assert.deepEqual(pending.targets, includeScenes ? [product, scene].sort() : [product])
+      assert.equal(service.overviewSearch({ workspace_id, project_id:product, query:input.title }).hits.length, 0)
+      service.workspaceCandidateDecision('review', { workspace_id, id, reviewer:'Reviewer', decision:'PASS', evidence_ref:'review/v1' })
+      service.workspaceCandidateDecision('promote', { workspace_id, id, confirm:true, confirmation_ref:'User approval' })
+      const nextProduct = project('Future product', 'product')
+      const nextScene = project('Future scene', 'scene')
+      const row = service.native.load(workspace_id).items.find(row => row.id === id)
+      assert.equal(row.target_scope, target_scope)
+      assert.equal(Object.hasOwn(row, 'targets'), false)
+      const recalled = project_id => service.overviewSearch({ workspace_id, project_id, query:input.title })
+        .hits.some(item => item.path === 'native/' + id)
+      assert.equal(recalled(product), true)
+      assert.equal(recalled(nextProduct), true)
+      assert.equal(recalled(scene), includeScenes)
+      assert.equal(recalled(nextScene), includeScenes)
+      assert.equal(recalled(undefined), true)
+      const shared = project_id => service.native.sharedPages({ workspace_id, project_id, context_id:'C001' }, false, [])
+        .pages.some(item => item.path === 'native/' + id)
+      assert.equal(shared(nextProduct), true)
+      assert.equal(shared(nextScene), includeScenes)
+    })
+  }
+})
+
+test('project and workspace imports preserve PDF originals and reject a mislabeled file', t => {
+  const { service, scope:{ workspace_id } } = setup(t)
+  const { project_id } = service.management.createProject({ workspace_id, name:'PDF archive', project_type:'scene' })
+  const bytes = Buffer.from('%PDF-1.4\n%%EOF\n')
+  const original = raw => ({ filename:'architecture.pdf', base64:raw.toString('base64'),
+    sha256:createHash('sha256').update(raw).digest('hex') })
+  const input = { workspace_id, import_key:'pdf-architecture', concept_key:'pdf-architecture', title:'Architecture',
+    scope:'Imported reference only', definition:'A concise architecture summary', proposer:'Author',
+    target_scope:'all_projects', original:original(bytes) }
+  assert.throws(() => service.importWorkspaceCandidate({ ...input, original:original(Buffer.from('not a PDF')) }), /PDF 格式/)
+  const candidate = service.importWorkspaceCandidate(input)
+  const source = service.workspaceCandidateSource({ workspace_id, id:candidate.id })
+  assert.equal(source.archive_id, candidate.archive_id)
+  assert.equal(source.files[0].name, 'architecture.pdf')
+  assert.deepEqual(fs.readFileSync(service.sourceArchive.file(candidate.archive_id, '0').path), bytes)
+  const { archive_id } = service.importProjectKnowledge({ workspace_id, project_id, import_key:'project-pdf',
+    confirm:true, confirmation_ref:'User approval', notes:[{ ...input }], original:original(bytes) })
+  assert.deepEqual(fs.readFileSync(service.sourceArchive.file(archive_id, '0').path), bytes)
+})
+
+test('workspace candidate import preserves a Word original and rejects an unrelated ZIP package', t => {
+  const { service, scope:{ workspace_id } } = setup(t)
+  // Minimal Word package with content types, a root relationship, and an empty document.
+  const bytes = Buffer.from([
+    'UEsDBBQAAAAIALWLfV10JJxTuwAAAD4BAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbJWQuQ7CMAyGX6XKiqgRAwNquwArMPAC',
+    'Vuq2EbkUuxxvT8o1sDHa//FZrk73SFzcnPVcq0EkrgFYD+SQyxDJZ6ULyaHkMfUQUZ+xJ1guFivQwQt5mcvUoZpqSx2OVord',
+    'La/ZBF+rRJZVsXkZJ1atMEZrNErW4eLbH8r8TShz8unhwUSeZYOCpjpcKCXTUnHEJHt0uQ6uIbXQBj26jCgn41+80HVG0zc/',
+    'tcUUNDEb3ztbfhWHxn/ugOfbmgdQSwMEFAAAAAgAtYt9XWF7L0OJAAAA8gAAAAsAAABfcmVscy8ucmVsc43POw4CIRAG4KsQ',
+    'DrCzWlgYoLLZ1ngBAsMjLo8MGPX2UlisxsJy5p98f0accdU9ltxCrI090pqb5KH3egRoJmDSbSoV80hcoaT7GMlD1eaqPcJ+',
+    'ng9AW4MrsTXZYiWnxe44uzwr/mMX56LBUzG3hLn/qPi6GLImj13yeyEL9r2eBstBCfh4Ub0AUEsDBBQAAAAIALWLfV05qW7i',
+    'YAAAAHcAAAARAAAAd29yZC9kb2N1bWVudC54bWxFjTEOgCAMAL9ifIA1Dg4E+QsCooltCcWgv1cH43S53HC6Ks/uwEClOXEn',
+    'UXVq11KSAhC3BrTScQr0tIUz2vJojlA5+5TZBZGNIu4w9P0IaDdqja5qZn+9TGA0fAr/ytxQSwECFAAUAAAACAC1i31ddCSc',
+    'U7sAAAA+AQAAEwAAAAAAAAAAAAAAgAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUABQAAAAIALWLfV1hey9DiQAAAPIA',
+    'AAALAAAAAAAAAAAAAACAAewAAABfcmVscy8ucmVsc1BLAQIUABQAAAAIALWLfV05qW7iYAAAAHcAAAARAAAAAAAAAAAAAACA',
+    'AZ4BAAB3b3JkL2RvY3VtZW50LnhtbFBLBQYAAAAAAwADALkAAAAtAgAAAAA='
+  ].join(''), 'base64')
+  const unrelatedZip = Buffer.from(bytes.toString('latin1').replaceAll('word/document.xml', 'misc/document.xml'), 'latin1')
+  const original = raw => ({ filename:'验证报告.docx', base64:raw.toString('base64'),
+    sha256:createHash('sha256').update(raw).digest('hex') })
+  const input = { workspace_id, import_key:'docx-checklist', concept_key:'docx-checklist', title:'验证报告',
+    scope:'历史参考', definition:'待验证假设', proposer:'Author', target_scope:'all_projects' }
+  const candidate = service.importWorkspaceCandidate({ ...input, original:original(bytes) })
+  const source = service.workspaceCandidateSource({ workspace_id, id:candidate.id })
+  assert.equal(source.archive_id, candidate.archive_id)
+  assert.equal(source.files[0].name, '验证报告.docx')
+  assert.deepEqual(fs.readFileSync(service.sourceArchive.file(candidate.archive_id, '0').path), bytes)
+  assert.throws(() => service.importWorkspaceCandidate({ ...input, import_key:'unrelated-zip',
+    original:original(unrelatedZip) }), /DOCX 格式/)
+})

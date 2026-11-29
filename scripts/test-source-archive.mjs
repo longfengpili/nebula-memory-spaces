@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -68,4 +69,27 @@ test('旧知识库发布条目归个人知识，未归类的来源只保留为�
   assert.equal(archive.recall('参考原件', 5, 'personal_knowledge').hits.length, 0)
   assert.ok(archive.recall('参考原件', 5).hits.some(item => item.level === 'source' && item.title === '参考原件'))
   assert.equal(archive.recall('其他附件', 5, 'personal_knowledge').hits.length, 0)
+})
+
+test('个人知识保留可检索的正文和可下载的 PDF 原件，重复导入复用归档', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-personal-pdf-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const archive = new SourceArchive(root)
+  const pdf = Buffer.from('%PDF-1.4\n%%EOF\n')
+  const sha256 = createHash('sha256').update(pdf).digest('hex')
+  const input = { title:'历史技能报告', text:'# 选择指南\n\n按任务交付目标选择技能。',
+    original:{ filename:'技能盘点.pdf', base64:pdf.toString('base64'), sha256 } }
+  const legacy = archive.savePersonalKnowledge({ title:input.title, text:input.text })
+  const { id } = archive.savePersonalKnowledge(input)
+  assert.notEqual(id, legacy.id)
+  assert.equal(archive.savePersonalKnowledge(input).id, id)
+  const document = archive.document(id)
+  assert.equal(document.text, input.text)
+  assert.equal(document.files[1].name, input.original.filename)
+  assert.deepEqual(fs.readFileSync(archive.file(id, '1').path), pdf)
+  assert.ok(archive.recall('选择技能', 5, 'personal_knowledge').hits.some(hit => hit.id === id))
+  assert.throws(() => archive.savePersonalKnowledge({
+    ...input, original:{ ...input.original, sha256:'f'.repeat(64) },
+  }), /校验值无效/)
+  assert.equal(archive.entries().length, 2)
 })
