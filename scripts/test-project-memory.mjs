@@ -128,12 +128,14 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const panel = Object.create(MemoryNebulaServer.prototype)
   const server = http.createServer((req, res) => {
     if (req.url === '/') panel.servePanel(res)
-    else handleProjectMemory(req, res, new URL(req.url, 'http://127.0.0.1'))
+    else handleProjectMemory(req, res, new URL(req.url, 'http://127.0.0.1')).then(handled => {
+      if (!handled) { res.writeHead(404); res.end() }
+    })
   })
   server.listen(0, '127.0.0.1')
   await once(server, 'listening')
   t.after(() => { server.closeAllConnections(); server.close() })
-  const url = 'http://127.0.0.1:' + server.address().port + '/api/project-memory/search?' + new URLSearchParams(args)
+  const url = 'http://127.0.0.1:' + server.address().port + '/api/memories/search?' + new URLSearchParams({ ...args, scope:'context' })
   let homepageFooter
   for (const current of ['/', '/memories', '/memory-settings']) {
     const response = await fetch(new URL(current, url))
@@ -151,12 +153,19 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     if (current === '/') homepageFooter = footer
     else assert.equal(footer, homepageFooter)
   }
+  assert.equal((await fetch(url)).status, 200)
   assert.deepEqual(await (await fetch(url)).json(), expected)
-  const allUrl = new URL('/api/project-memory/global-recall', url)
+  const allUrl = new URL('/api/memories/search', url)
   allUrl.searchParams.set('query', args.query)
+  allUrl.searchParams.set('scope', 'global')
+  assert.equal((await fetch(new URL('/api/project-memory/search', url))).status, 404)
+  assert.equal((await fetch(new URL('/api/v1/memories/search', url))).status, 404)
+  const invalidScope = new URL(allUrl)
+  invalidScope.searchParams.set('project_id', args.project_id)
+  assert.equal((await fetch(invalidScope)).status, 400)
   const mismatched = await fetch(allUrl, { headers:{ 'x-nebula-memory-root':'another-root' } })
   assert.equal(mismatched.status, 403)
-  const historyUrl = new URL('/api/project-memory/search-history', url)
+  const historyUrl = new URL('/api/search-history', url)
   const historyTotal = async () => (await (await fetch(historyUrl)).json()).total
   const beforeRecall = await historyTotal()
   const global = await (await fetch(allUrl)).json()
@@ -165,10 +174,14 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(await historyTotal(), beforeRecall + 1)
   const globalHistory = (await (await fetch(historyUrl)).json()).items[0]
   const personalUrl = new URL(allUrl)
-  personalUrl.searchParams.set('scope', 'personal_knowledge')
+  personalUrl.searchParams.set('scope', 'personal')
   assert.equal((await fetch(personalUrl)).status, 200)
   assert.equal(await historyTotal(), beforeRecall + 2)
-  const rerunUrl = new URL('/api/project-memory/search-history-rerun', url)
+  const ledger = path.join(service.root, 'search-history', 'query.jsonl')
+  const legacy = fs.readFileSync(ledger, 'utf8').trimEnd().split('\n').map(JSON.parse)
+  legacy.find(row => row.id === globalHistory.id).operation = 'global-recall'
+  fs.writeFileSync(ledger, legacy.map(row => JSON.stringify(row) + '\n').join(''))
+  const rerunUrl = new URL('/api/search-history/rerun', url)
   const replayed = await fetch(rerunUrl, { method:'POST', headers:{'content-type':'application/json'},
     body:JSON.stringify({id:globalHistory.id}) })
   assert.deepEqual(await replayed.json(), global)
@@ -176,7 +189,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(historyAfterReplay.total, beforeRecall + 2)
   assert.equal(historyAfterReplay.items[0].id, globalHistory.id)
   assert.equal(historyAfterReplay.items[0].client, 'web')
-  const entryUrl = new URL('/api/project-memory/search-history-entry', url)
+  assert.equal(historyAfterReplay.items[0].operation, 'memory-search')
+  const entryUrl = new URL('/api/search-history/entry', url)
   entryUrl.searchParams.set('id', globalHistory.id)
   const beforePreview = await (await fetch(entryUrl)).json()
   allUrl.searchParams.set('client_source', 'web')
@@ -189,7 +203,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
       scope:{kind:'all'}, hits:[{title:'记忆 ' + i}] })
   }
   service.searchHistory.record({ query:'最新但无命中', operation:'global-recall', scope:{kind:'all'}, hits:[] })
-  const recent = await fetch(new URL('/api/project-memory/recent-hit-queries', url))
+  const recent = await fetch(new URL('/api/search-history/recent-hits', url))
   assert.equal(recent.status, 200)
   assert.deepEqual((await recent.json()).queries, [6, 5, 4, 3, 2].map(i => '有命中的历史 ' + i))
   assert.equal((await fetch(url, { headers: { Origin: 'https://example.test' } })).status, 403)
@@ -214,15 +228,67 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.ok(detailMarkup.test(homepage), '首页应包含记忆总览的详情弹窗')
   assert.equal(homepage.match(detailMarkup)[0], overview.match(detailMarkup)[0])
   for (const html of [homepage, overview]) {
-    assert.match(html, /src="\/api\/project-memory\/katex\.min\.js"[\s\S]*src="\/api\/project-memory\/markdown\.js"/)
+    assert.match(html, /src="\/assets\/katex\.min\.js"[\s\S]*src="\/assets\/markdown\.js"/)
   }
-  const mathScript = await fetch(new URL('/api/project-memory/katex.min.js', url))
+  const mathScript = await fetch(new URL('/assets/katex.min.js', url))
   assert.equal(mathScript.status, 200)
   assert.match(mathScript.headers.get('content-type'), /^text\/javascript/)
   assert.ok((await mathScript.text()).length > 0)
-  const sharedController = await fetch(new URL('/api/project-memory/memory-detail.js', url))
+  const sharedController = await fetch(new URL('/assets/memory-detail.js', url))
   assert.equal(sharedController.status, 200)
   assert.match(await sharedController.text(), /function createMemoryDetail/)
+
+
+  const post = (endpoint, body) => fetch(new URL(endpoint, url), { method:'POST',
+    headers:{'content-type':'application/json'}, body:JSON.stringify(body) })
+  assert.equal((await post('/api/personal/memories', {
+    title:'错范围', text:'应拒绝写入', scope:'business_knowledge'
+  })).status, 400)
+  const personal = await post('/api/personal/memories', { title:'接口手册', text:'提交验证用个人手册' })
+  assert.equal(personal.status, 200)
+  const { id:personalId } = await personal.json()
+  const original = Buffer.from('# 归档依据\n')
+  const upload = { filename:'evidence.md', base64:original.toString('base64'),
+    sha256:createHash('sha256').update(original).digest('hex') }
+  service.createWorkspace({ workspace_id:'native', name:'测试空间', storage:'native' })
+  const { project_id:projectId } = service.management.createProject({
+    workspace_id:'native', name:'测试项目', project_type:'product'
+  })
+  const projectUrl = '/api/workspaces/native/projects/' + projectId
+  const unboundCapture = await post(projectUrl + '/captures', { context_id:'C001' })
+  assert.equal(unboundCapture.status, 400)
+  assert.match((await unboundCapture.json()).error, /未登记此项目上下文/)
+  const imported = await post(projectUrl + '/imports', {
+    import_key:'project-scope', confirm:true, confirmation_ref:'已确认',
+    notes:[{ title:'项目接口手册', concept_key:'project-api', definition:'项目验证口径', scope:'测试项目' }], original:upload
+  })
+  assert.equal(imported.status, 200, await imported.clone().text())
+  const projectSearch = await fetch(new URL('/api/memories/search?' + new URLSearchParams({
+    scope:'project', workspace_id:'native', project_id:projectId, query:'项目接口手册'
+  }), url))
+  assert.equal(projectSearch.status, 200)
+  assert.ok((await projectSearch.json()).hits.some(hit => hit.title === '项目接口手册'))
+  const candidateUrl = '/api/workspaces/native/memory-candidates'
+  const draft = { import_key:'workspace-api', concept_key:'workspace-api', title:'跨项目接口手册',
+    scope:'全空间', definition:'候选正文', proposer:'Author', target_scope:'all_projects', original:upload }
+  assert.equal((await post(candidateUrl, { ...draft, workspace_id:'alpha' })).status, 400)
+  const submitted = await post(candidateUrl, draft)
+  assert.equal(submitted.status, 200, await submitted.clone().text())
+  const { id:candidateId } = await submitted.json()
+  const candidate = candidateUrl + '/' + candidateId
+  assert.equal((await fetch(new URL(candidate + '/source', url))).status, 200)
+  const download = await fetch(new URL('/api/sources/files?' + new URLSearchParams({
+    workspace_id:'native', candidate_id:candidateId, file:'0'
+  }), url))
+  assert.deepEqual(Buffer.from(await download.arrayBuffer()), original)
+  const approval = { confirm:true, confirmation_ref:'用户确认' }
+  assert.equal((await post(candidate + '/publish', approval)).status, 400)
+  assert.equal((await post(candidate + '/reviews', {
+    reviewer:'Reviewer', decision:'PASS', evidence_ref:'已核对原件和范围'
+  })).status, 200)
+  assert.equal((await post(candidate + '/publish', approval)).status, 200)
+  const personalSource = await fetch(new URL('/api/memories/source?' + new URLSearchParams({id:personalId}), url))
+  assert.equal((await personalSource.json()).text, '提交验证用个人手册')
 
   env.MEMORY_NEBULA_PORT = String(server.address().port)
   const child = spawn(process.execPath, ['mcp-server.mjs'], { env, stdio: ['pipe', 'pipe', 'inherit'] })

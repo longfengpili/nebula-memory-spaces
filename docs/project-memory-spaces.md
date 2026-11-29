@@ -77,7 +77,7 @@ MCP 可用 `workspace_id` 限定检索范围，旧 `namespace` 已停用。
 个人画像使用 `ordinary/personal-profile`。MCP 与网页共用统一记忆，`ordinary/mcp` 仅保留旧数据核对用途。
 旧网页默认库 `ordinary/default` 已停用。升级时运行 `node scripts/migrate-personal-profile.mjs`
 复制其中的画像并保留记忆 ID。验证画像、关联和召回后，可将旧目录移到数据根之外作备份。
-新网页服务的 `POST /remember` 接受明确标记 `scope: "personal_profile"` 的画像写入。
+新网页服务的 `POST /api/personal/profile` 接受明确标记 `scope: "personal_profile"` 的画像写入。
 两个入口各自维护 JSONL，总览可一起检索。业务记忆、个人经验、绑定和设置也在同一根目录下。
 如需改位置，请在 HTTP、MCP 和 CLI 进程中设置同一个 `NEBULA_SPACES_DIR`。
 `MEMORY_NEBULA_DATA_DIR` 可覆盖网页普通库。MCP 的旧 `NEBULA_DATA_DIR` 只用于检查是否还有待迁移记录。
@@ -144,7 +144,7 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 - MCP 客户端以 `node <工程目录>/mcp-server.mjs` 启动本地源码。调用 `project_profile_get` 或
   `project_memory_search`，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
   经固定空间的客户端可配置 `NEBULA_WORKSPACE_ID`。默认未配置该变量时，普通工具使用原来的默认库。
-- HTTP 通过同源本地 `/api/project-memory/` 提供空间、项目、画像、搜索、关系及原文查询。
+- HTTP 通过同源本地 `/api` 提供空间、项目、画像、搜索、关系及原文查询。
   JSON 接口只接收登记过的逻辑 ID。支持 `mode=lexical`、`version` 和 `recent=true`。
   四路结果的 `profile` 为独立画像，`version_unverified` 为适用版本待核对的参考。
   `recall` 按路列出已返回的条目和原因，四路明细与 data-agent 共用该响应。
@@ -153,11 +153,25 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/nebula_memory.py profile` 或 `search`。打开命中的原文核对适用范围和实际数据来源。
 共享 Wiki、未确认草稿和编纂材料仍走 data-agent 原来的入口。
 
-## 空间共用候选的直接导入
+## HTTP 接口
 
-个人资料可通过本机 `POST /api/project-memory/mcp-remember` 写入。传入 `scope: "personal_knowledge"`、`title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。
+检索统一使用 `GET /api/memories/search?scope=...&query=...`。不同范围要求以下逻辑 ID。
 
-没有业务目录绑定的跨项目资料，可通过本机 `POST /api/project-memory/import-workspace-candidate` 提交。请求使用 JSON，包含 `workspace_id`、`import_key`、`concept_key`、`title`、`scope`、`definition`、`proposer` 和 `original`（含 `filename`、`base64`、`sha256`）。原件支持 Markdown、Excel、PDF 和 Word（.docx）。PDF 和 Word 原件可以下载，候选正文使用提炼后的内容。相同批次重复提交返回原候选。修改待审核或待发布的固定稿时，用新批次和同一概念标识，并传入旧稿的 `supersedes_id`。旧稿及审核记录保留，新稿单独送审。
+| scope | 逻辑 ID |
+| --- | --- |
+| `global` | 无 |
+| `personal` | 无 |
+| `workspace` | `workspace_id` |
+| `project` | `workspace_id`、`project_id` |
+| `context` | `workspace_id`、`project_id`、`context_id` |
+
+读取正文使用 `GET /api/memories/source?id=...`，下载原件使用 `GET /api/sources/files?id=...&file=0`。导入已确认的项目资料使用 `POST /api/workspaces/{workspace_id}/projects/{project_id}/imports`，分析交付自动记忆使用同一项目资源下的 `POST .../captures`。
+
+## 个人知识与空间共用候选的直接导入
+
+个人资料可通过本机 `POST /api/personal/memories` 写入。传入 `title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。
+
+没有业务目录绑定的跨项目资料，可通过本机 `POST /api/workspaces/{workspace_id}/memory-candidates` 提交。请求使用 JSON，包含 `import_key`、`concept_key`、`title`、`scope`、`definition`、`proposer` 和 `original`（含 `filename`、`base64`、`sha256`）。原件支持 Markdown、Excel、PDF 和 Word（.docx）。PDF 和 Word 原件可以下载，候选正文使用提炼后的内容。相同批次重复提交返回原候选。修改待审核或待发布的固定稿时，用新批次和同一概念标识，并传入旧稿的 `supersedes_id`。旧稿及审核记录保留，新稿单独送审。
 
 适用范围由 `target_scope` 指定：
 
@@ -165,9 +179,9 @@ data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/n
 - `all_products` 按项目类型实时判断，覆盖当前和以后新增的产品。该模式省略 `targets`。
 - `selected_projects` 传入非空 `targets`，只接受本空间登记的项目 ID。省略 `target_scope` 时默认使用此模式。
 
-- `GET /api/project-memory/workspace-candidates?workspace_id=…` 查看待审核及待发布候选。原件可从收件箱下载，也可通过 `workspace-candidate-source` 查询，参数为 `workspace_id` 和候选 `id`。
-- 独立审核人通过 `POST /api/project-memory/review-workspace-candidate` 登记 `workspace_id`、`id`、`reviewer`、`decision`（`PASS` 或 `FAIL`）及 `evidence_ref`。审核人与编纂人须不同。
-- 最近一次审核通过后，用户在记忆总览确认发布，或通过 `POST /api/project-memory/publish-workspace-candidate` 提交 `workspace_id`、`id`、`confirm: true` 和 `confirmation_ref`。正式条目和原件随后进入星图及适用范围的检索。
+- `GET /api/workspaces/{workspace_id}/memory-candidates` 查看待审核及待发布候选。原件可从收件箱下载，也可通过候选资源的 `GET .../{id}/source` 查询。
+- 独立审核人通过 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews` 登记 `reviewer`、`decision`（`PASS` 或 `FAIL`）及 `evidence_ref`。审核人与编纂人须不同。
+- 最近一次审核通过后，用户在记忆总览确认发布，或通过 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` 提交 `confirm: true` 和 `confirmation_ref`。正式条目和原件随后进入星图及适用范围的检索。
 
 ## 空间共用与个人经验
 

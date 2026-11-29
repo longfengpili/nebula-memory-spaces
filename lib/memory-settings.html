@@ -230,7 +230,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <button class="primary" type="submit">确认解绑</button></div>
   </form>
 </dialog>
-<script src="/api/project-memory/galaxy.js"></script>
+<script src="/assets/galaxy.js"></script>
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
@@ -258,7 +258,7 @@ function text(tag, value, css = '') {
   return node;
 }
 async function api(operation, {query, body} = {}) {
-  const url = '/api/project-memory/' + operation + (query ? '?' + new URLSearchParams(query) : '');
+  const url = nebulaMemoryRequest(operation, body ?? query, Boolean(body));
   const response = await fetch(url, body ? {
     method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), cache:'no-store'
   } : {cache:'no-store'});

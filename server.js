@@ -833,7 +833,7 @@ export class MemoryNebulaServer {
     if (await handleProjectMemory(req, res, url, this.cfg, query =>
       this.engine.local.recallFragments(query, { topK: 5, trackAccess: false, recordTrace: false }),
       (query, options) => {
-        const again = new URL('/recall', url)
+        const again = new URL('/api/engine/recall', url)
         again.searchParams.set('q', query)
         return this.handleRecall(again, res, options)
       })) return
@@ -865,7 +865,7 @@ export class MemoryNebulaServer {
       return
     }
     if (pathname === '/events') { this.serveEvents(res); return }
-    if (pathname === '/recall') { await this.handleRecall(url, res); return }
+    if (pathname === '/api/engine/recall') { await this.handleRecall(url, res); return }
     if (pathname === '/queries') {
       const queries = this.recentQueries.length ? this.recentQueries : fallbackRecallQueries
       sendJson(res, 200, { queries, history: this.recentQueries.length })
@@ -897,7 +897,7 @@ export class MemoryNebulaServer {
       sendJson(res, 200, await this.readQuotaStatus())
       return
     }
-    if (pathname === '/remember' && req.method === 'POST') {
+    if (pathname === '/api/personal/profile' && req.method === 'POST') {
       let body = ''
       for await (const chunk of req) body += chunk
       try {
@@ -1142,7 +1142,7 @@ export class MemoryNebulaServer {
     }
     if (pathname === '/observe' && req.method === 'POST') {
       if (this.cfg.personalProfileStore) {
-        sendJson(res, 410, { error:'网页默认库已停用，个人画像请通过 /remember 明确写入' })
+        sendJson(res, 410, { error:'网页默认库已停用，个人画像请通过 /api/personal/profile 明确写入' })
         return
       }
       let body = ''

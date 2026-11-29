@@ -1,3 +1,4 @@
+import { memoryRequest } from './lib/memory-http-routes.mjs'
 // 星云 MCP stdio 兼容入口。默认连接本机 MEMORY_NEBULA_PORT（8898）。
 // 项目工具沿用已登记的绑定，统一召回和分类写入由同一个本机星云服务处理。
 
@@ -155,11 +156,13 @@ const TOOLS = [
 async function callTool(name, args) {
   const input = scopedArgs(args)
   if (name === 'project_memory_search' || name === 'project_profile_get') {
-    const result = name === 'project_memory_search' ? projectMemory.search(input, 'mcp') : projectMemory.profile(input)
+    const { scope } = projectMemory.resolve(input)
+    const { work_directory, ...parameters } = input
+    const operation = name === 'project_memory_search' ? 'search' : 'profile'
+    const result = await nebula(memoryRequest(operation, { ...parameters, ...scope, client_source:'mcp' }))
     return reply(result)
   }
   if (args.namespace != null && String(args.namespace).trim()) throw new Error('旧 MCP 命名空间已停用')
-  const base = '/api/project-memory/'
   if (name === 'remember') {
     if (!writeScopes.includes(input.scope)) throw new Error('请明确指定记忆分类 scope')
     if (typeof input.text !== 'string' || !input.text.trim() || Buffer.byteLength(input.text) > 64 * 1024) {
@@ -169,16 +172,16 @@ async function callTool(name, args) {
     if (input.scope === 'business_knowledge') {
       if (!input.workspace_id) throw new Error('业务知识须指定已绑定的工作空间和业务目录')
       const { scope } = projectMemory.resolve(input)
-      return reply(await nebula(base + 'mcp-remember', { body:{ ...input, ...scope } }))
+      return reply(await nebula(memoryRequest('submit-project-note', scope, true), { body:{ ...input, ...scope } }))
     }
     if (args.workspace_id && args.workspace_id !== 'default' || args.project_id || args.context_id || args.work_directory) {
       throw new Error('个人记忆请直接选择个人分类，清除项目范围')
     }
     if (input.scope === 'personal_profile') {
-      return reply(await nebula('/remember', { body:{ text:input.text, scope:input.scope,
+      return reply(await nebula('/api/personal/profile', { body:{ text:input.text, scope:input.scope,
         importance:input.importance, tags:input.tags } }))
     }
-    return reply(await nebula(base + 'mcp-remember', { body:input }))
+    return reply(await nebula(memoryRequest('save-personal-memory', {}, true), { body:input }))
   }
   if (name === 'recall') {
     if (typeof input.query !== 'string' || !input.query.trim() || input.query.length > 2000) {
@@ -198,10 +201,10 @@ async function callTool(name, args) {
     } else if (input.project_id) {
       throw new Error('项目检索须指定已绑定的工作空间')
     }
-    const { hits } = await nebula(base + operation, { query })
+    const { hits } = await nebula(memoryRequest(operation, query))
     const lines = await Promise.all(hits.map(async (hit, i) => {
       const text = operation === 'global-recall'
-        ? (await nebula(base + 'catalog-source', { query:{ id:hit.id } })).text
+        ? (await nebula(memoryRequest('catalog-source', { id:hit.id }))).text
         : hit.definition
       return `${i + 1}. [${hit.level}] ${text || hit.title} (score ${hit.score ?? 0})`
     }))
@@ -209,7 +212,7 @@ async function callTool(name, args) {
   }
   if (name === 'stats') {
     assertLegacyMcpReady()
-    const { items, edges } = await nebula(base + 'catalog')
+    const { items, edges } = await nebula(memoryRequest('catalog'))
     if (input.workspace_id) projectMemory.workspace(input.workspace_id)
     const selected = input.workspace_id ? items.filter(item => item.workspace_id === input.workspace_id) : items
     const ids = new Set(selected.map(item => item.id))

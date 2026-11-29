@@ -201,9 +201,9 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   .card{padding:11px}
 }
 </style>
-<script src="/api/project-memory/katex.min.js"></script>
-<script src="/api/project-memory/markdown.js"></script>
-<script src="/api/project-memory/galaxy.js"></script>
+<script src="/assets/katex.min.js"></script>
+<script src="/assets/markdown.js"></script>
+<script src="/assets/galaxy.js"></script>
 </head>
 <body class="site-inner">
 <!-- SITE_NAVIGATION -->
@@ -302,7 +302,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
     </div>
   </div>
 </dialog>
-<script defer src="/api/project-memory/search-history.js"></script>
+<script defer src="/assets/search-history.js"></script>
 </main>
 <div id="node-tip" role="tooltip" hidden><strong id="tip-title"></strong><span id="tip-meta"></span></div>
 <!-- MEMORY_DETAIL -->
@@ -337,7 +337,7 @@ let paused = reducedMotion, gesture;
 const pointers = new Map();
 
 async function api(operation, args = {}, signal) {
-  const response = await fetch('/api/project-memory/' + operation + '?' + new URLSearchParams(args), { cache:'no-store', signal });
+  const response = await fetch(nebulaMemoryRequest(operation, args), { cache:'no-store', signal });
   const body = await response.json();
   if (!response.ok) throw new Error(body.error || '记忆暂不可用');
   return body;

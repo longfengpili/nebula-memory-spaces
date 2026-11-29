@@ -69,11 +69,11 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
     searchHistory:{
       recent:() => ({total:1, items:[{query:'查询', client:'data-agent', total:2}]}),
       rows:() => [
-        {id:'after', operation:'search', client:'data-agent', at:'2026-01-03T10:16:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
-        {id:'sample', options:{homepage_sample:true}, operation:'search', client:'web', at:'2026-01-03T09:18:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
-        {id:'web', operation:'search', client:'web', total:0, at:'2026-01-03T09:15:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
-        {id:'other-context', operation:'search', client:'data-agent', at:'2026-01-03T09:12:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'second'}},
-        {id:'agent', operation:'search', client:'data-agent', total:1, at:'2026-01-03T09:10:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}}
+        {id:'after', operation:'memory-search', client:'data-agent', at:'2026-01-03T10:16:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {id:'sample', options:{homepage_sample:true}, operation:'memory-search', client:'web', at:'2026-01-03T09:18:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {id:'web', operation:'memory-search', client:'web', total:0, at:'2026-01-03T09:15:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
+        {id:'other-context', operation:'memory-search', client:'data-agent', at:'2026-01-03T09:12:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'second'}},
+        {id:'agent', operation:'memory-search', client:'data-agent', total:1, at:'2026-01-03T09:10:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}}
       ]
     }
   }
@@ -138,9 +138,9 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   const originalRows = service.searchHistory.rows
   service.searchHistory.rows = () => [
     ...originalRows(),
-    {id:'planning-hit', task_id:'T901', client:'data-agent', operation:'search', total:1,
+    {id:'planning-hit', task_id:'T901', client:'data-agent', operation:'memory-search', total:1,
       at:'2026-01-03T08:30:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'first'}},
-    {id:'another-directory', task_id:'T901', client:'data-agent', operation:'search', total:1,
+    {id:'another-directory', task_id:'T901', client:'data-agent', operation:'memory-search', total:1,
       at:'2026-01-03T08:40:00Z', scope:{workspace_id:'team', project_id:'P1', context_id:'second'}}
   ]
   const draft = homepageSummary(service).tasks.find(row => row.id === 'T901')
@@ -167,7 +167,7 @@ test('首页检索摘要显示最近五条真实记录，包括零命中并排�
   assert.deepEqual(data.items.map(row => [row.query, row.total]), [['查询6',0], ['查询5',0], ['查询4',0], ['查询3',0], ['查询2',0]])
   assert.ok(data.items.every(row => history.get(row.id)?.query === row.query))
   for (const task_id of ['T001', 'T002', 'T001']) {
-    history.record({query:'相同查询', operation:'search', client:'data-agent', task_id,
+    history.record({query:'相同查询', operation:'memory-search', client:'data-agent', task_id,
       scope:{kind:'directory', workspace_id:'team', project_id:'P1', context_id:'first'}, hits:[]})
   }
   assert.deepEqual(history.rows().filter(row => row.query === '相同查询')

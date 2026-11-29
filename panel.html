@@ -126,10 +126,10 @@
 </dialog>
 
 <div id="homepage-recall-status" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">暂无有命中的召回</div>
-<script src="/api/project-memory/katex.min.js"></script>
-<script src="/api/project-memory/markdown.js"></script>
+<script src="/assets/katex.min.js"></script>
+<script src="/assets/markdown.js"></script>
 <!-- MEMORY_DETAIL -->
-<script src="/api/project-memory/galaxy.js"></script>
+<script src="/assets/galaxy.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -443,7 +443,7 @@ async function refreshHomepage() {
   try {
     const params = new URLSearchParams();
     if (selectedHomeTask) params.set('task', selectedHomeTask);
-    const response = await fetch('/api/project-memory/homepage-summary?' + params, {
+    const response = await fetch('/api/home/summary?' + params, {
       cache:'no-store', signal:AbortSignal.timeout(10000)
     });
     if (!response.ok) throw new Error('首页摘要暂不可用');
@@ -477,7 +477,7 @@ async function refreshCatalogGraph() {
   if (catalogLoading) return;
   catalogLoading = true;
   try {
-    const response = await fetch('/api/project-memory/catalog', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
+    const response = await fetch('/api/memories', { cache: 'no-store', signal: AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error('记忆目录暂不可用');
     const data = await response.json();
     catalogUnavailable = data.unavailable.length > 0;
@@ -865,7 +865,7 @@ async function refreshLatestRecall() {
   if (readingLatestRecall) return;
   readingLatestRecall = true;
   try {
-    const response = await fetch('/api/project-memory/homepage-recall', { cache:'no-store', signal:AbortSignal.timeout(10000) });
+    const response = await fetch('/api/home/latest-search', { cache:'no-store', signal:AbortSignal.timeout(10000) });
     if (!response.ok) return;
     const { recall } = await response.json();
     latestRecall = recall;
@@ -886,7 +886,7 @@ async function chooseHomeRecall(id) {
   const request = new AbortController();
   historyRequest = request;
   try {
-    const response = await fetch('/api/project-memory/search-history-entry?' + new URLSearchParams({id}), {
+    const response = await fetch('/api/search-history/entry?' + new URLSearchParams({id}), {
       cache:'no-store', signal:AbortSignal.any([request.signal, AbortSignal.timeout(10000)])
     });
     if (!response.ok) throw new Error('无法读取这条检索历史');
@@ -2928,7 +2928,7 @@ async function runOneRecall() {
   if (performance.now() < (S.recallCoolUntil || 0)) return false;
   S.recalling = true;
   try {
-    const response = await fetch('/api/project-memory/recall-queries', { signal:AbortSignal.timeout(10000) });
+    const response = await fetch('/api/search-history/suggestions', { signal:AbortSignal.timeout(10000) });
     if (!response.ok) throw new Error('无法读取召回查询池');
     const { queries:pool } = await response.json();
     if (!pool.length) throw new Error('没有可用的历史查询');
@@ -2943,7 +2943,7 @@ async function runOneRecall() {
       const headSize = Math.ceil(ranked.length / 2);
       const [q] = ranked.splice(Math.floor(Math.random() * headSize), 1);
       const params = new URLSearchParams({ query:q, client_source:'web', homepage_sample:'true' });
-      const resp = await fetch('/api/project-memory/global-recall?' + params, { signal });
+      const resp = await fetch('/api/memories/search?scope=global&' + params, { signal });
       if (!resp.ok) throw new Error(await resp.text());
       const { hits, recall, unavailable } = await resp.json();
       // 历史命中可能已失效。换题时保留上一轮的展示。

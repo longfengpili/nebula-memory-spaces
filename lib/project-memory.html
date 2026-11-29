@@ -55,7 +55,7 @@ const report = message => { byId('business-status').textContent = message }
 const scope = () => ({ workspace_id:workspace.value, project_id:project.value })
 async function api(operation, args = {}) {
   if (['global-recall','ordinary-recall','search','overview-search'].includes(operation)) args = { ...args, client_source:'web' }
-  const reply = await fetch('/api/project-memory/' + operation + '?' + new URLSearchParams(args), { cache: 'no-store' })
+  const reply = await fetch(nebulaMemoryRequest(operation, args), { cache: 'no-store' })
   const data = await reply.json()
   if (!reply.ok) throw new Error(data.error)
   return data
@@ -67,7 +67,7 @@ function text(tag, value, className) {
   return node
 }
 async function write(operation, data) {
-  const reply = await fetch('/api/project-memory/' + operation, {
+  const reply = await fetch(nebulaMemoryRequest(operation, data, true), {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data)
   })
   const response = await reply.json()
@@ -113,7 +113,7 @@ async function loadInbox() {
         card.append(text('p', ['空间记忆候选', progress, latest?.evidence_ref].filter(Boolean).join(' · '), 'muted'))
         if (item.submission_source === 'workspace_import') {
           const original = text('a', '下载候选原件')
-          original.href = '/api/project-memory/archive-file?' + new URLSearchParams({
+          original.href = '/api/sources/files?' + new URLSearchParams({
             workspace_id:current.workspace_id, candidate_id:item.id, file:'0'
           })
           card.append(original)

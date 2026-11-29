@@ -200,9 +200,9 @@
         <text x="374" y="384" fill="#dbe7f3" font-size="11.5" font-weight="700" text-anchor="middle">HTTP API（回环）</text>
         <g fill="#a9c0e0" font-size="9.5" font-family="Consolas,monospace">
           <text x="296" y="402">GET /healthz /version /state</text>
-          <text x="296" y="417">GET /events(SSE) /recall?q=</text>
+          <text x="296" y="417">GET /events(SSE) /api/engine/recall?q=</text>
           <text x="296" y="432">GET /quota-status /worker-settings</text>
-          <text x="296" y="447">POST /remember /observe /consolidate</text>
+          <text x="296" y="447">POST /api/personal/profile /observe /consolidate</text>
         </g>
         <!-- key vault -->
         <rect x="478" y="364" width="176" height="92" rx="8" fill="#0e1730" stroke="#31456f"/>
@@ -396,7 +396,7 @@
         <!-- query -->
         <rect x="20" y="404" width="112" height="64" rx="9" fill="#0e1730" stroke="#31456f"/>
         <text x="76" y="430" fill="#dbe7f3" font-size="12" font-weight="600" text-anchor="middle">问句</text>
-        <text x="76" y="449" fill="#8ea3c8" font-size="9.5" text-anchor="middle">/recall?q=…</text>
+        <text x="76" y="449" fill="#8ea3c8" font-size="9.5" text-anchor="middle">/api/engine/recall?q=…</text>
         <text x="76" y="463" fill="#5f7398" font-size="9" text-anchor="middle">topK 8 · 1400 字</text>
 
         <!-- route A group -->
@@ -526,7 +526,7 @@
         <tr><td class="k">API 接入方式<i>API</i></td>
           <td class="v"><span class="lead">三层接入。</span>
             <span class="tag l">DSH 插件</span> cordis.patch.yml insert <span class="mono">id: memory-nebula</span> + client 注入 <span class="mono">dsh-client-ui-layout / ui-sidebar</span>；Host <span class="mono">index.js</span> spawn sidecar（<span class="mono">ELECTRON_RUN_AS_NODE=1</span>）+ 20s 看门狗探测 <span class="mono">/healthz</span>（service 校验，端口 8898–8910）。
-            <span class="tag l">面板 REST/SSE</span> <span class="mono">GET /healthz /version /state /events(SSE) /recall?q= /queries /quota-status /worker-settings /connection-settings</span>；<span class="mono">POST /remember /observe /consolidate /connection-settings /worker-settings</span>。
+            <span class="tag l">面板 REST/SSE</span> <span class="mono">GET /healthz /version /state /events(SSE) /api/engine/recall?q= /queries /quota-status /worker-settings /connection-settings</span>；<span class="mono">POST /api/personal/profile /observe /consolidate /connection-settings /worker-settings</span>。
             <span class="tag h">Hindsight</span> <span class="mono">GET /health · /v1/default/banks · …/stats · …/graph · /entities · /documents · /llm-requests(+stats)</span>，<span class="mono">POST …/memories/recall</span>；鉴权 <span class="mono">Authorization: Bearer</span>，key 由 DPAPI 保管、GET 只回掩码。</td></tr>
 
         <tr><td class="k">运行方式<i>RUN</i></td>
