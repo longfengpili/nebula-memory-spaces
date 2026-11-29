@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="540" viewBox="0 0 1080 540" role="img" aria-labelledby="title desc">
+  <title id="title">记忆星域的记忆架构</title>
+  <desc id="desc">星域分为个人、空间和项目。个人包含个人画像与个人知识。空间包含空间画像、空间记忆和项目。产品与场景同为项目，项目包含项目画像与项目记忆。各类记忆可关联资料原件。</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#86a8c9"/>
+    </marker>
+  </defs>
+  <rect width="1080" height="540" rx="22" fill="#0b1626"/>
+  <g fill="none" stroke="#86a8c9" stroke-width="2.5" stroke-linejoin="round">
+    <path d="M540 98V126H205V164" marker-end="url(#arrow)"/>
+    <path d="M540 98V164" marker-end="url(#arrow)"/>
+    <path d="M678 184H736" marker-end="url(#arrow)"/>
+  </g>
+  <g fill="none" stroke="#6787a3" stroke-width="2" stroke-dasharray="6 6">
+    <path d="M205 390V420H540V444"/>
+    <path d="M540 390V444"/>
+    <path d="M875 390V420H540"/>
+  </g>
+  <g font-family="Microsoft YaHei, PingFang SC, Noto Sans CJK SC, sans-serif">
+    <rect x="397" y="31" width="286" height="67" rx="14" fill="#183452" stroke="#76bddc"/>
+    <text x="540" y="73" text-anchor="middle" font-size="27" font-weight="700" fill="#f3f8ff">记忆星域</text>
+
+    <rect x="67" y="164" width="276" height="226" rx="16" fill="#13263b" stroke="#486c8e"/>
+    <text x="88" y="199" font-size="23" font-weight="700" fill="#aee0ff">个人</text>
+    <rect x="87" y="220" width="236" height="67" rx="10" fill="#1d3450"/>
+    <text x="103" y="248" font-size="20" font-weight="700" fill="#f3f8ff">个人画像</text>
+    <text x="103" y="272" font-size="15" fill="#b9cde2">长期偏好与协作习惯</text>
+    <rect x="87" y="303" width="236" height="67" rx="10" fill="#1d3450"/>
+    <text x="103" y="331" font-size="20" font-weight="700" fill="#f3f8ff">个人知识</text>
+    <text x="103" y="355" font-size="15" fill="#b9cde2">可跨空间复用的知识与方法</text>
+
+    <rect x="402" y="164" width="276" height="226" rx="16" fill="#122a32" stroke="#4a7d78"/>
+    <text x="423" y="199" font-size="23" font-weight="700" fill="#a8eed9">空间</text>
+    <rect x="422" y="220" width="236" height="67" rx="10" fill="#1b3d42"/>
+    <text x="438" y="248" font-size="20" font-weight="700" fill="#f3f8ff">空间画像</text>
+    <text x="438" y="272" font-size="15" fill="#b9d8d8">适用项目的长期背景</text>
+    <rect x="422" y="303" width="236" height="67" rx="10" fill="#1b3d42"/>
+    <text x="438" y="331" font-size="20" font-weight="700" fill="#f3f8ff">空间记忆</text>
+    <text x="438" y="355" font-size="15" fill="#b9d8d8">空间内已发布的规则和口径</text>
+
+    <rect x="737" y="164" width="276" height="226" rx="16" fill="#222741" stroke="#737cae"/>
+    <text x="758" y="199" font-size="23" font-weight="700" fill="#dad1ff">项目</text>
+    <text x="989" y="198" text-anchor="end" font-size="15" fill="#c4c9e8">产品 / 场景</text>
+    <rect x="757" y="220" width="236" height="67" rx="10" fill="#323957"/>
+    <text x="773" y="248" font-size="20" font-weight="700" fill="#f3f8ff">项目画像</text>
+    <text x="773" y="272" font-size="15" fill="#c4c9e8">长期适用的项目约束</text>
+    <rect x="757" y="303" width="236" height="67" rx="10" fill="#323957"/>
+    <text x="773" y="331" font-size="20" font-weight="700" fill="#f3f8ff">项目记忆</text>
+    <text x="773" y="355" font-size="15" fill="#c4c9e8">项目口径、规范与分析结论</text>
+
+    <rect x="256" y="444" width="568" height="65" rx="12" fill="#192b3d" stroke="#5e7b92" stroke-dasharray="5 4"/>
+    <text x="540" y="473" text-anchor="middle" font-size="19" font-weight="700" fill="#eaf4ff">资料原件</text>
+    <text x="540" y="494" text-anchor="middle" font-size="14" fill="#b9cde2">通过记忆关联，可回查报告、文档和其他来源</text>
+  </g>
+</svg>
