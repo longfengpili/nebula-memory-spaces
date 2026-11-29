@@ -40,6 +40,8 @@ flowchart TB
 
 在四路模式下，检索响应包含词法、时间、关系、画像的明细。命中的记忆可以带 `profile_kind` 标记。正式分析的画像背景通过独立接口获取，搜索的 `top_k` 只限制关键词命中数量。
 
+SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式更新时间，候选仍按四路规则排序。全库、个人、空间和项目的更新时间浏览用 `GET /api/memories/updates`，按更新时间倒序返回 `hits`。参数为范围 ID、可选 `updated_after` 和 `limit`，默认 10 条。分类字段 `owner_level` 与 `entry_type` 分别表达归属和条目类型。上图是重构前的接口快照。
+
 | 读取内容 | 接口与范围 |
 | --- | --- |
 | 个人画像 | `GET /api/personal/profile`。默认返回「用于正式分析」且有效的条目。传 `manage=true` 可查看可管理条目 |

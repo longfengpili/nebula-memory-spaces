@@ -21,17 +21,18 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
-import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime } from './lib/project-memory-http.mjs'
+import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime, activateSqliteProjectMemory, sqliteProfileFragments } from './lib/project-memory-http.mjs'
 import { includeSiteNavigation, siteNavigationMtime } from './lib/site-navigation.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
-import { assertPersonalProfileReady, isPersonalProfileDirectory, memoryRootFingerprint, webMemoryDirectory } from './lib/storage-paths.mjs'
+import { MemoryDatabase, memoryDatabaseFile } from './lib/memory-database.mjs'
+import { assertPersonalProfileReady, isPersonalProfileDirectory, memoryDataRoot, memoryRootFingerprint, webMemoryDirectory } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 import { readHindsightSettings, runtimeHome, saveHindsightSettings } from './lib/hindsight-settings.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
-const searchHistory = new SearchHistory()
+let searchHistory = new SearchHistory()
 const PANEL = path.join(__dirname, 'panel.html')
 const ICON = path.join(__dirname, 'icon.svg')
 
@@ -133,7 +134,9 @@ const CORS = {
 }
 
 export function loadConfig(overrides = {}) {
-  const home = webMemoryDirectory(overrides.dataDir)
+  const root = memoryDataRoot()
+  const sqlite = fs.existsSync(memoryDatabaseFile(root))
+  const home = sqlite ? path.join(runtimeHome,'engine',memoryRootFingerprint(root)) : webMemoryDirectory(overrides.dataDir)
   const env = (k) => process.env[`${PREFIX}${k}`]
   const hindsight = readHindsightSettings()
   const connectionUrl = String(hindsight.url || 'http://127.0.0.1:8888').replace(/\/+$/, '')
@@ -144,7 +147,8 @@ export function loadConfig(overrides = {}) {
     host: '127.0.0.1',
     hostProfile: DSH_HOME ? process.env.DSH_PROFILE || '' : '',
     dataDir: home,
-    personalProfileStore: isPersonalProfileDirectory(home),
+    sqliteMemory:sqlite,
+    personalProfileStore: sqlite || isPersonalProfileDirectory(home),
     connectionUrl,
     hindsightUrl: connectionUrl,
     hindsightDir: expandHindsightDirectory(hindsight.directory),
@@ -535,6 +539,8 @@ export class MemoryNebulaServer {
     const topK = previous?.top_k ?? this.cfg.recallTopK
     const budgetChars = previous?.budget_chars ?? this.cfg.budgetChars
     const result = await this.recall(query, { topK, budgetChars })
+    const formalFragments = this.cfg.sqliteMemory ? sqliteProfileFragments(query,topK) : null
+    if (formalFragments) result.fragments = formalFragments
     const latency = Date.now() - started
 
     // 按真实数据链归一化：每条片段保留来源、召回臂、分层、类型与真实分数，
@@ -662,13 +668,13 @@ export class MemoryNebulaServer {
     this.recentQueries = [query, ...this.recentQueries.filter((q) => q !== query)].slice(0, 60)
     this.broadcast(this.lastRecall)
     const configuredDir = this.cfg.dataDir
-    const prefix = ordinaryNodePrefix(fs.existsSync(configuredDir) ? fs.realpathSync(configuredDir) : configuredDir)
+    const prefix = this.cfg.sqliteMemory ? '' : ordinaryNodePrefix(fs.existsSync(configuredDir) ? fs.realpathSync(configuredDir) : configuredDir)
     const hits = results.map(item => ({ id:item.source === 'local' && item.id ? prefix + item.id : undefined,
-      title:item.text.replace(/\s+/g, ' ').slice(0, 64), level:item.source === 'local' ? 'ordinary' : 'hindsight',
+      title:item.text.replace(/\s+/g, ' ').slice(0, 64), level:item.source === 'local' ? (this.cfg.sqliteMemory ? 'personal_profile' : 'ordinary') : 'hindsight',
       arm:item.arm === 'activation' ? 'time' : item.arm, reason:item.why }))
     if (url.searchParams.get('client_source') !== 'preview') searchHistory.record({
       client:previous || url.searchParams.get('client_source') === 'web' ? 'web' : 'api',
-      operation:'panel-recall', query, scope:{kind:'ordinary', workspace:this.cfg.personalProfileStore ? '个人画像' : '本地普通库'},
+      operation:'panel-recall', query, scope:{kind:this.cfg.sqliteMemory ? 'personal' : 'ordinary', workspace:this.cfg.personalProfileStore ? '个人画像' : '本地普通库'},
       options:{mode:this.engine.mode, top_k:topK, budget_chars:budgetChars}, hits,
       recall:Object.fromEntries(searchArms.map(arm => [arm, hits.filter(item => item.arm === arm)]))
     })
@@ -1186,6 +1192,11 @@ function req_on_close(res, fn) {
 }
 
 export async function start(overrides = {}) {
+  const root = memoryDataRoot()
+  if (fs.existsSync(memoryDatabaseFile(root)) || (!overrides.dataDir && !process.env.MEMORY_NEBULA_DATA_DIR)) {
+    MemoryDatabase.prepare(root).close()
+    searchHistory = activateSqliteProjectMemory().searchHistory
+  }
   const cfg = loadConfig(overrides)
   const firstPort = cfg.port
 
@@ -1207,7 +1218,7 @@ export async function start(overrides = {}) {
     return { port: firstPort, mode: existing.mode, reused: true, stop() {} }
   }
 
-  assertPersonalProfileReady(cfg.dataDir)
+  if (!fs.existsSync(memoryDatabaseFile(root))) assertPersonalProfileReady(cfg.dataDir)
   const instance = new MemoryNebulaServer({ ...cfg, port: firstPort })
   try {
     await instance.listen()

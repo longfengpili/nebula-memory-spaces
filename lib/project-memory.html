@@ -44,6 +44,7 @@ let initialProject
 const results = byId('results')
 const queryBox = byId('query')
 const searchForm = byId('search-form')
+const updatedWindow = byId('updated-window')
 const connectionList = byId('connection-list')
 const refreshConnections = byId('refresh-connections')
 refreshConnections.addEventListener('click', () => workspace.dispatchEvent(new Event('change')))
@@ -319,7 +320,7 @@ function renderRecall(data, selected) {
 function markMatches(ids = [], query = '') {
   document.dispatchEvent(new CustomEvent('overview-search-matches', {detail:{ids, query}}))
 }
-function resetResults(message = '输入关键词查找记忆。') {
+function resetResults(message = '输入关键词查找记忆，留空搜索可按更新时间浏览。') {
   byId('recall-count').hidden = true
   byId('results-query').hidden = true
   results.replaceChildren(text('p', message, 'muted'))
@@ -354,6 +355,7 @@ async function loadWorkspaceProjects() {
   report('')
   refreshConnections.disabled = !projectScope()
   connectionList.replaceChildren(text('p', projectScope() ? '正在读取接入状态…' : '请选择工作空间。', 'muted'))
+  refreshScopedResults()
   if (!projectScope()) return
   try {
     const args = { workspace_id:workspace.value }
@@ -452,52 +454,106 @@ project.addEventListener('change', () => {
   }
   byId('scope-options').hidden = !selected.project_id
   loadProfiles(before, selected)
+  refreshScopedResults()
 })
 const resultLevels = { project:'项目记忆', linked_scene:'项目记忆 · 关联场景', company:'空间记忆',
   personal:'个人记忆 · 个人方法', ordinary:'个人记忆', source:'资料原件', personal_knowledge:'个人记忆 · 知识条目' }
-function recallRow(item, selected) {
+const updateDate = new Intl.DateTimeFormat('zh-CN', { dateStyle:'medium', timeStyle:'short' })
+const ownerNames = { personal:'个人', workspace:'空间', project:'项目' }
+function recallRow(item, selected, showUpdated = false) {
   const button = text('button', '', 'recall-row')
   button.type = 'button'
   const usage = item.usage === 'method_reference' ? '方法参考' : ''
-  const category = item.source_kind === 'registered_source' ? '资料原件'
+  const owner = ownerNames[item.owner_level]
+  const category = owner && item.entry_type === 'profile' ? owner + '画像'
+    : item.entry_type === 'source' || item.source_kind === 'registered_source' ? '资料原件'
+    : owner === '个人' && ['memory','knowledge'].includes(item.entry_type) ? '个人知识'
+    : owner && item.entry_type === 'memory' && item.level !== 'linked_scene' ? owner + '记忆'
     : item.kind === 'profile' ? '个人画像' : resultLevels[item.level]
   const profile = {workspace:'空间画像', project:'项目画像', personal:'个人画像'}[item.profile_kind]
   const origin = [...new Set([category, profile, usage, item.workspace, item.project_name].filter(Boolean))].join(' · ')
   button.append(text('strong', item.title))
   if (origin) button.append(text('span', origin, 'muted'))
+  const updated = showUpdated ? Date.parse(item.updated_at) : NaN
+  if (Number.isFinite(updated)) {
+    const time = text('time', updateDate.format(updated), 'muted')
+    time.dateTime = item.updated_at
+    button.append(time)
+  }
   if (item.reason) button.append(text('span', item.reason, 'recall-reason'))
   button.addEventListener('click', () => item.path ? openBusinessSource(item, selected) : openOverviewSource(item))
   return button
 }
+function updateScope() {
+  if (!projectScope()) return { scope:personalKnowledge() ? 'personal' : 'global' }
+  return project.value
+    ? { scope:'project', ...scope() }
+    : { scope:'workspace', workspace_id:workspace.value }
+}
+function updatedSince() {
+  return updatedWindow.value ? new Date(Date.now() - Number(updatedWindow.value) * 86400000).toISOString() : undefined
+}
+let updateSequence = 0
+async function loadRecentUpdates() {
+  const sequence = ++updateSequence
+  const target = byId('recent-updates')
+  target.replaceChildren(text('p', '正在读取最近更新…', 'muted'))
+  try {
+    const { hits } = await api('memory-updates', { ...updateScope(), limit:10 })
+    if (sequence !== updateSequence) return
+    target.replaceChildren(...(hits.length
+      ? hits.slice(0, 10).map(item => recallRow(item, scope(), true))
+      : [text('p', '当前范围暂无已更新的记忆。', 'muted')]))
+  } catch (error) {
+    if (sequence === updateSequence) target.replaceChildren(text('p', error.message, 'warning'))
+  }
+}
 let searchSequence = 0
+let browsing = false
+function refreshScopedResults() {
+  loadRecentUpdates()
+  if (browsing && !queryBox.value.trim()) searchForm.requestSubmit()
+}
+document.addEventListener('business-memory-published', loadRecentUpdates)
+updatedWindow.addEventListener('change', () => searchForm.requestSubmit())
 queryBox.addEventListener('input', () => {
   if (queryBox.value.trim()) return
   ++searchSequence
+  browsing = false
   resetResults()
 })
 searchForm.addEventListener('submit', async event => {
   event.preventDefault()
   const query = queryBox.value.trim()
-  if (!query) return
   const before = generation
   const sequence = ++searchSequence
   const selected = scope()
-  resetResults('正在检索…')
+  const updated_after = updatedSince()
+  browsing = !query
+  resetResults(query ? '正在检索…' : '正在读取更新记录…')
   try {
-    const data = projectScope() ? await api('overview-search', {
-      ...selected, query, recent:byId('recent').checked,
-      include_personal:byId('personal').checked, compare_directories:true
-    }) : await api('global-recall', {query, ...(personalKnowledge() ? {scope:'personal_knowledge'} : {})})
+    const data = !query ? await api('memory-updates', { ...updateScope(), updated_after, limit:30 })
+      : projectScope() ? await api('overview-search', {
+        ...selected, query, updated_after,
+        include_personal:byId('personal').checked, compare_directories:true
+      }) : await api('global-recall', {query, updated_after, ...(personalKnowledge() ? {scope:'personal_knowledge'} : {})})
     if (before !== generation || sequence !== searchSequence) return
-    const scopeLabel = [workspace.selectedOptions[0]?.text, projectScope() && project.selectedOptions[0]?.text]
-      .filter(Boolean).join(' · ')
+    const scopeLabel = [workspace.selectedOptions[0]?.text, project.value && project.selectedOptions[0]?.text,
+      updatedWindow.value && updatedWindow.selectedOptions[0]?.text].filter(Boolean).join(' · ')
     const caption = byId('results-query')
-    caption.textContent = '已查询「' + query + '」 · ' + scopeLabel
+    caption.textContent = (query ? '已查询「' + query + '」' : '按更新时间浏览') + ' · ' + scopeLabel
     caption.hidden = false
     const count = byId('recall-count')
-    count.textContent = data.hits.length + ' 条命中'
+    count.textContent = data.hits.length + (query ? ' 条命中' : ' 条记录')
     count.hidden = false
     results.replaceChildren()
+    if (!query) {
+      markMatches(data.hits.map(item => item.id))
+      results.append(...(data.hits.length
+        ? data.hits.map(item => recallRow(item, selected, true))
+        : [text('p', '所选时间内暂无更新。', 'muted')]))
+      return
+    }
     const analysis = data.query_analysis
     if (analysis) {
       const kind = { definition:'业务口径', method:'方法或说明', source:'原件或证据' }[analysis.intent]
@@ -551,9 +607,13 @@ api('workspaces').then(list => {
   if ([...workspace.options].some(option => option.value === initialWorkspace && initialWorkspace)) {
     workspace.value = initialWorkspace
     initialProject = initialScope.get('project') ?? ''
-    if (!personalKnowledge()) loadWorkspaceProjects()
+    if (projectScope()) return loadWorkspaceProjects()
   }
-}).catch(error => report(error.message)).finally(() => { byId('search-submit').disabled = false })
+  loadRecentUpdates()
+}).catch(error => {
+  report(error.message)
+  loadRecentUpdates()
+}).finally(() => { byId('search-submit').disabled = false })
 })()
 </script>
 </div>

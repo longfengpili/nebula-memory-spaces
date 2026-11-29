@@ -1,0 +1,48 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { ProjectMemory } from '../lib/project-memory.mjs'
+
+test('SQLite 写入、画像选择、项目全文检索及更新时间浏览共用正式库', t=>{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-sqlite-'))
+  MemoryDatabase.prepare(root).close()
+  const service = new ProjectMemory(root)
+  t.after(()=>service.database.close())
+  const { workspace_id } = service.management.createWorkspace({ name:'测试空间' })
+  const { project_id } = service.management.createProject({ workspace_id, name:'测试项目', project_type:'product' })
+  const published = service.importProjectKnowledge({
+    workspace_id,project_id,import_key:'release-01',confirm:true,confirmation_ref:'测试确认',
+    original:{ filename:'original.xlsx',base64:'YWJj',sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+    notes:[{ title:'麻将关卡漏斗',concept_key:'level-funnel',scope:'已确认适用范围',definition:'关卡漏斗使用 coin_num 字段核验' }],
+  })
+  assert.equal(published.added,1)
+  const selected = service.savePersonalProfile({ scope:'personal_profile', text:'先给结论',tags:['交付'],importance:.7 })
+  assert.equal(service.database.memory(selected.id).importance,.7)
+  service.setPersonalProfile({ id:selected.id,enabled:true })
+  assert.equal(service.personalProfile().items[0].id,selected.id)
+  service.setPersonalProfile({ id:selected.id,enabled:false })
+  assert.equal(service.personalProfile().items.length,0)
+  assert.equal(service.catalogUpdates({ scope:'personal' }).hits[0].entry_type,'profile')
+  const results = service.overviewSearch({ workspace_id,project_id,query:'coin_num' })
+  assert.equal(results.hits[0].title,'麻将关卡漏斗')
+  assert.equal(results.hits[0].owner_level,'project')
+  const updated = service.catalogUpdates({ scope:'project',workspace_id,project_id }).hits[0]
+  assert(updated.updated_at)
+  assert.match(service.catalogSource({},updated.id).text,/coin_num/)
+  assert.equal(service.overviewSearch({ workspace_id,project_id,query:'coin_num',updated_after:'2100-01-01T00:00:00.000Z' }).hits.length,0)
+  assert.equal(fs.existsSync(path.join(root,'business-memory')),false)
+  assert.equal(fs.existsSync(path.join(root,'ordinary')),false)
+})
+
+test('准备正式运行时拒绝旧库和未完成迁移', t=>{
+  const old = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-legacy-'))
+  fs.mkdirSync(path.join(old,'ordinary'))
+  assert.throws(()=>MemoryDatabase.prepare(old),/迁移/)
+  assert.equal(fs.existsSync(path.join(old,'nebula.sqlite3')),false)
+  const pending = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-pending-'))
+  MemoryDatabase.open(pending,{ migration:true }).close()
+  assert.throws(()=>MemoryDatabase.prepare(pending),/尚未完成/)
+})

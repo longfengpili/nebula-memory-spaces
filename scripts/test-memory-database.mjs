@@ -1,0 +1,66 @@
+import { DatabaseSync } from 'node:sqlite'
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { importLegacyRecords } from './lib/import-legacy-records.mjs'
+
+test('正式正文独立存储，分范围读取最近更新记录', () => {
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  database.registerWorkspace('studio')
+  database.putMemory({ id:'a', owner_level:'personal', entry_type:'profile', title:'报告习惯', body:'先给结论', status:'published', updated_at:'2026-11-15T00:00:00.000Z' })
+  database.putMemory({ id:'b', owner_level:'project', entry_type:'memory', workspace_id:'studio', project_id:'P001', title:'漏斗', body:'正文', status:'published', updated_at:'2026-11-28T00:00:00.000Z' })
+  database.putMemory({ id:'pending', owner_level:'project', entry_type:'memory', workspace_id:'studio', project_id:'P001', title:'候选', body:'超新', status:'pending', updated_at:'2026-11-29T00:00:00.000Z' })
+  assert.equal(database.memory('b').body, '正文')
+  assert.deepEqual(database.latest({ workspace_id:'studio', project_id:'P001' }).map(row=>row.id), ['b'])
+  assert.deepEqual(database.latest({ updated_after:'2026-11-27T00:00:00.000Z' }).map(row=>row.id), ['b'])
+  assert.deepEqual(database.latest().map(row=>row.id), ['b','a'])
+  assert.equal(Object.hasOwn(database.latest()[0], 'body'), false)
+  assert.equal(database.latest({ owner_level:'personal' })[0].entry_type, 'profile')
+  assert.throws(()=>database.putMemory({ id:'bad', owner_level:'project', entry_type:'memory', title:'无归属', status:'published' }), /CHECK/)
+})
+
+test('正式写入发生异常时回滚记忆和设置，可重试', () => {
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  assert.throws(()=>database.transaction(()=>{
+    database.putMemory({ id:'a',owner_level:'personal',entry_type:'memory',title:'说明',body:'正文',status:'published' })
+    database.writeRecord('settings','','behavior',{ auto_forget:false })
+    throw new Error('stop')
+  }), /stop/)
+  assert.equal(database.memory('a'), undefined)
+  assert.equal(database.readRecord('settings','','behavior'), undefined)
+  database.transaction(()=>database.writeRecord('settings','','behavior',{ auto_forget:false }))
+  assert.deepEqual(database.readRecord('settings','','behavior'), { auto_forget:false })
+})
+
+
+test('原生候选、确认版本及范围分别落库，状态更新可往返', () => {
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  database.registerWorkspace('studio')
+  const row = { id:'project-entry', level:'project', status:'confirmed', project_id:'P001',
+    context_id:'C001', title:'漏斗', definition:'保留正文', confirmed_at:'2026-11-20T08:00:00.000Z' }
+  database.saveBusiness('studio',{ projects:{ P001:{ name:'测试' } }, types:{}, policies:{}, links:[], items:[row] })
+  assert.deepEqual(database.business('studio').items,[row])
+  assert.equal(database.latest()[0].updated_at,row.confirmed_at)
+  database.saveBusiness('studio',{ ...database.business('studio'), items:[{ ...row, superseded_by:'next' }] })
+  assert.deepEqual(database.latest(), [])
+  assert.equal(database.business('studio').items[0].superseded_by,'next')
+})
+
+
+test('迁移保留正式正文、有效候选和画像选用，并重写旧画像引用', () => {
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  const legacy = {
+    records:[{path:'workspaces/studio.json',value:{workspace_id:'studio',name:'示例',storage:'native'}},
+      {path:'metadata/profiles/personal/old.json', value:{id:'ordinary:old:1',enabled:true}},
+      {path:'memory-relations.json',value:{schema_version:1,edges:[{from:'ordinary:old:1',to:'other',type:'reference'}]}}],
+    profiles:[{id:'1',legacyId:'ordinary:old:1',kind:'profile',text:'分析时先给结论'}],
+    sources:[],
+  }
+  const result = importLegacyRecords(database,legacy)
+  const [profile] = database.personalEntries('profile')
+  assert.equal(profile.body,'分析时先给结论')
+  assert.doesNotMatch(profile.id,/ordinary/)
+  assert.equal(database.records('profile_selections','personal')[0][1].id,profile.id)
+  assert.equal(database.readRecord('relations','','edges')[0].from,profile.id)
+  assert.equal(result.profiles,1)
+})

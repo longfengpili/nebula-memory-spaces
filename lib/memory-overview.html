@@ -43,19 +43,19 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 .map{--section-tone:var(--blue)}
 .cards{--section-tone:var(--amber)}
 .cards .card{border-color:#5d4927}
-:is(#levels-title,#map-title,#results-title,#recall-title){display:flex;align-items:center;gap:9px}
-:is(#levels-title,#map-title,#results-title,#recall-title)::before{content:"";width:7px;height:7px;
+:is(#levels-title,#map-title,#results-title,#recall-title,#recent-updates-title){display:flex;align-items:center;gap:9px}
+:is(#levels-title,#map-title,#results-title,#recall-title,#recent-updates-title)::before{content:"";width:7px;height:7px;
   border-radius:50%;flex:none;background:var(--section-tone);box-shadow:0 0 10px var(--section-tone)}
 .recall-header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .recall-count{color:var(--cyan);font:12px var(--mono);white-space:nowrap}
 #results-query{margin:0 0 8px;overflow-wrap:anywhere}
 .card h2{margin-bottom:8px}
-#levels,#level-details,#results{display:grid;gap:6px}
+#levels,#level-details,#results,#recent-updates{display:grid;gap:6px}
 #level-details,#source-filter{margin-top:8px}
 #level-details{padding-left:10px;border-left:1px solid rgba(120,180,220,.26)}
 #level-details:empty,#source-filter:empty{display:none}
 #level-details button[aria-pressed='true']{border-color:var(--cyan)}
-#levels button,#level-details button,#source-filter button,#results button{display:flex;align-items:center;gap:7px;text-align:left;overflow-wrap:anywhere;width:100%}
+#levels button,#level-details button,#source-filter button,#results button,#recent-updates button{display:flex;align-items:center;gap:7px;text-align:left;overflow-wrap:anywhere;width:100%}
 .number{margin-left:auto;color:var(--quiet);font:12px var(--mono);font-variant-numeric:tabular-nums}
 .dot{width:7px;height:7px;border-radius:50%;flex:none;background:var(--tone,var(--cyan))}
 .map{position:relative;min-width:0;border:1px solid #344c67;border-radius:10px;overflow:hidden;background:var(--panel)}
@@ -72,8 +72,8 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #status{margin-bottom:8px;color:var(--quiet);overflow-wrap:anywhere}
 #status:empty,#business-status:empty{display:none}
 #results p{margin-bottom:4px}
-#results .recall-row{display:grid;gap:3px;padding:7px 9px;align-items:start;background:#111d2b}
-#results .recall-row:hover{border-color:rgba(56,225,255,.53)}
+:is(#results,#recent-updates) .recall-row{display:grid;gap:3px;padding:7px 9px;align-items:start;background:#111d2b}
+:is(#results,#recent-updates) .recall-row:hover{border-color:rgba(56,225,255,.53)}
 .recall-row strong{font-weight:600;overflow-wrap:anywhere}
 .recall-row .recall-reason{color:var(--cyan);font-size:12px}
 .recall-row .muted{line-height:1.35}
@@ -212,7 +212,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 <form id="search-form">
   <div id="query-control">
     <label>搜索记忆<input id="query" type="search" placeholder="例如：关卡漏斗" maxlength="2000"
-      autocomplete="off" aria-controls="recent-queries" required></label>
+      autocomplete="off" aria-controls="recent-queries"></label>
     <section id="recent-queries" aria-labelledby="recent-queries-title" hidden>
       <p id="recent-queries-title">最近有命中的搜索</p>
       <div id="recent-query-list"></div>
@@ -220,10 +220,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   </div>
   <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人记忆 · 知识条目</option></select></label>
   <label id="project-setting" hidden>项目<select id="project" disabled><option value="">选择项目</option></select></label>
+  <label>更新时间<select id="updated-window"><option value="">全部时间</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option></select></label>
   <button type="submit" id="search-submit" disabled>搜索</button>
   <button type="button" id="open-search-history">检索历史</button>
   <div id="scope-options" hidden>
-    <label><span><input id="recent" type="checkbox"> 优先最近收录</span></label>
     <label><span><input id="personal" type="checkbox" checked> 包含个人知识和方法</span></label>
   </div>
 </form>
@@ -250,7 +250,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   <section class="card" aria-labelledby="results-title">
     <div class="recall-header"><h2 id="results-title">召回结果</h2><span id="recall-count" class="recall-count" hidden></span></div>
     <p id="results-query" class="muted" hidden></p>
-    <div id="results" aria-live="polite"><p class="muted">输入关键词查找记忆。</p></div>
+    <div id="results" aria-live="polite"><p class="muted">输入关键词查找记忆，留空搜索可按更新时间浏览。</p></div>
   </section>
   <section class="card" id="recall-section" aria-labelledby="recall-title" hidden>
     <h2 id="recall-title">四路召回明细</h2>
@@ -259,6 +259,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
       <p class="muted">选择目录可核对 data-agent 的返回顺序。</p>
     </div>
     <div id="recall-detail" aria-live="polite"></div>
+  </section>
+  <section class="card" aria-labelledby="recent-updates-title">
+    <h2 id="recent-updates-title">最近更新</h2>
+    <div id="recent-updates" aria-live="polite"><p class="muted">正在读取最近更新…</p></div>
   </section>
   <!-- BUSINESS_MEMORY -->
 </aside>
@@ -1024,14 +1028,20 @@ document.addEventListener('galaxy-space-search', event => {
 });
 document.addEventListener('overview-open-memory', event => {
   const item = event.detail;
-  openItem(byKey.get(item.id) ?? item);
+  openItem(byKey.get(item.id) ?? overviewCatalogItem(item));
 });
 
 new ResizeObserver(resize).observe(field);
+function overviewCatalogItem(item) {
+  if (item.owner_level === 'personal' && item.entry_type === 'profile') {
+    return { ...item, level:'ordinary', kind:'profile' };
+  }
+  return item;
+}
 async function loadCatalog() {
   try {
     const data = await api('catalog');
-    const catalog = NebulaGalaxy.catalogGraph(data);
+    const catalog = NebulaGalaxy.catalogGraph({ ...data, items:data.items.map(overviewCatalogItem) });
     items = catalog.items;
     links = catalog.edges;
     galaxies = data.galaxies;
