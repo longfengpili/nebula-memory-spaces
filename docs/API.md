@@ -2,6 +2,10 @@
 
 星域通过本机 HTTP 服务统一提供记忆检索、画像读取、资料入库和来源回查。默认地址为 `http://127.0.0.1:8898`，业务路由统一使用 `/api`。
 
+![记忆星域 API 架构总览](api-architecture.png)
+
+[交互式 API 图解](api-architecture.html)逐项说明 HTTP 接口与 MCP 工具。下载 HTML 后可在浏览器中离线按分组和关键词查找。
+
 ```mermaid
 flowchart TB
     Web["星域网页 · 总览、设置和审核"] --> HTTP
