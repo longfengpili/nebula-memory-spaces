@@ -136,7 +136,7 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
     targets: [scope.project_id], proposer: 'maintainer'
   }
   const inSecondContext = (action, args) => service.workflow(action, { ...secondContext, ...args })
-  assert.deepEqual(reopened.search({ ...query, ...secondContext, include_personal: false }).hits.map(hit => hit.level), ['company'])
+  assert.deepEqual(reopened.search({ ...query, ...secondContext, include_personal: false }).hits.map(hit => hit.level), ['project', 'company'])
   inSecondContext('capture', { items: [{ ...item, context_id: secondContext.context_id }] })
   const [secondCandidate] = inSecondContext('history', {}).items
   draftFromSecondContext.sources.push(secondCandidate.id)
@@ -167,7 +167,7 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   reopened.registerDataAgent({ data_agent_root: platform, work_directory: projects[2].work_directory })
   assert.equal(reopened.management.projects('alpha').items[0].contexts, 1)
   const after = reopened.search({ ...query, ...secondContext, include_personal: false })
-  assert.deepEqual(after.hits.map(hit => hit.level), ['project'])
+  assert.deepEqual(after.hits.map(hit => hit.level), ['project', 'project'])
   assert.equal(after.review_required[0].path, 'native/' + company.id)
   assert.equal(fs.existsSync(path.join(platform, 'knowledge')), false)
   const submit = (action, input) => reopened.workflow(action, { ...secondContext, ...input })

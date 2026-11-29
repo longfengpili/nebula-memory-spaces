@@ -66,8 +66,9 @@ test('原生业务默认按批准关系扩散至两跳，且不途经不可见�
   assert.deepEqual(result.recall.graph, [])
   assert.deepEqual(result.recall.profile.map(hit => hit.path), ['native/profile'])
   const expanded = service.search({ ...scope, query:'匹配专用词' }).hits
-  assert.deepEqual(expanded.map(hit => hit.path), ['native/funnel', 'native/denominator', 'native/observation'])
-  assert.match(expanded[2].reason, /关系.*2 跳/)
+  assert.deepEqual(expanded.map(hit => hit.path), ['native/funnel', 'native/denominator', 'native/hidden', 'native/behind-hidden', 'native/observation'])
+  assert.match(expanded.find(hit => hit.path === 'native/observation').reason, /关系.*2 跳/)
+  assert.ok(expanded.every(hit => !['native/pending', 'native/third'].includes(hit.path)))
   const project = { workspace_id:scope.workspace_id, project_id:scope.project_id }
   const aggregated = service.overviewSearch({ ...project, query:'隔离目录内容' })
   assert.equal(aggregated.hits[0].path, 'native/hidden')
@@ -81,13 +82,13 @@ test('原生业务默认按批准关系扩散至两跳，且不途经不可见�
     assert.equal(directory, result.scope.context_id)
     assert.deepEqual(result, service.search({ ...result.scope, layered:true, query:'匹配专用词' }))
   }
-  assert.ok(!service.search({ ...scope, query:'隔离目录内容' }).hits.some(hit => hit.path === 'native/hidden'))
+  assert.equal(service.search({ ...scope, query:'隔离目录内容' }).hits[0].source_context_id, 'C002')
   const lexical = service.search({ ...scope, query:'匹配专用词', mode:'lexical' })
   assert.deepEqual(lexical.hits.map(hit => hit.path), ['native/funnel'])
   assert.deepEqual(fs.readFileSync(file, 'utf8'), bytes)
 })
 
-test('分析问句提取主题后召回当前目录的已确认漏斗口径', t => {
+test('分析问句提取主题后召回同项目的已确认漏斗口径', t => {
   const { service, scope, file } = setup(t)
   const state = JSON.parse(fs.readFileSync(file, 'utf8'))
   const funnel = { ...state.items[0], title:'registration-level-funnel', scope:'注册同期群关卡漏斗' }
@@ -95,7 +96,7 @@ test('分析问句提取主题后召回当前目录的已确认漏斗口径', t 
   fs.writeFileSync(file, JSON.stringify(state))
 
   const result = service.search({ ...scope, query:'如何进行漏斗分析' })
-  assert.deepEqual(result.hits.map(hit => hit.path), ['native/funnel'])
+  assert.deepEqual(result.hits.map(hit => hit.path), ['native/funnel', 'native/other-directory'])
   assert.match(result.hits[0].reason, /提取主题：漏斗/)
   assert.deepEqual(service.search({ ...scope, query:'如何进行留存分析' }).hits, [])
 })
@@ -212,10 +213,10 @@ test('项目默认检索个人方法并保留业务范围，支持跨层关联�
   service.relations.confirm(records, { from:project, to:archive, type:'reference' })
   service.relations.confirm(records, { from:archive, to:hidden, type:'related' })
 
-  const definition = service.search({ ...scope, query:'关卡到达人数' })
+  const definition = service.search({ ...scope, query:'关卡到达人数', top_k:10 })
   assert.equal(definition.hits[0].path, 'native/funnel')
   assert.ok(definition.recall.graph.some(hit => hit.path === archive))
-  assert.ok(!definition.hits.some(hit => hit.path === 'native/hidden'))
+  assert.ok(definition.hits.some(hit => hit.path === 'native/hidden' && hit.source_context_id === 'C002'))
   const method = service.search({ ...scope, query:'事件缺失推断方法' })
   assert.equal(method.hits[0].path, archive)
   assert.equal(method.hits[0].level, 'personal_knowledge')
@@ -226,4 +227,62 @@ test('项目默认检索个人方法并保留业务范围，支持跨层关联�
     .hits.some(hit => hit.path === archive))
   assert.ok(service.search({ ...scope, query:'事件缺失推断方法', mode:'lexical' })
     .hits.some(hit => hit.path === archive))
+})
+
+test('旧目录离线后同项目新绑定仍能检索已确认记忆和原文', t => {
+  const { service, scope, file } = setup(t)
+  const prior = service.bindings(scope.workspace_id).find(row => row.context_id === scope.context_id)
+  const working = { ...scope, context_id:'C002' }
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+  state.items.find(row => row.id === 'funnel').task_id = 'offline-delivery'
+  state.items.push({
+    ...state.items[0], id:'isolated-project', project_id:'P002', title:'跨项目专用口径'
+  })
+  fs.writeFileSync(file, JSON.stringify(state))
+  fs.unlinkSync(path.join(prior.work_directory, '.data-agent', 'memory-binding.json'))
+  assert.throws(() => service.search({ ...scope, query:'关卡到达人数' }), /绑定|登记/)
+
+  const result = service.search({ ...working, query:'关卡到达人数' })
+  assert.equal(result.hits[0].path, 'native/funnel')
+  assert.equal(result.hits[0].source_context_id, 'C001')
+  const original = service.source({ ...working, path:'native/funnel' })
+  assert.match(original.text, /关卡到达人数/)
+  assert.equal(original.source_context_id, 'C001')
+  assert.equal(original.evidence_status, 'origin_unavailable')
+  assert.equal(original.archive_id, undefined)
+
+  const overview = service.overviewSearch({
+    workspace_id:scope.workspace_id, project_id:scope.project_id, query:'关卡到达人数'
+  })
+  assert.equal(overview.hits[0].source_context_id, 'C001')
+  assert.equal(overview.hits[0].access_context_id, 'C002')
+  assert.throws(() => service.source({ ...working, path:'native/isolated-project' }), /可用记忆/)
+  assert.throws(() => service.source({ ...working, path:'native/pending' }), /可用记忆/)
+})
+
+test('换机时经确认可替换无有效绑定的平台安装路径', t => {
+  const { service, scope } = setup(t)
+  const platform = path.join(path.dirname(service.root), 'new-platform')
+  const work = path.join(platform, 'new-work')
+  const record = path.join(work, '.data-agent')
+  fs.mkdirSync(record, { recursive:true })
+  const project_id = scope.project_id
+  const context_id = 'C003'
+  const connection = { workspace_id:scope.workspace_id, port:8898 }
+  fs.writeFileSync(path.join(record, 'memory-binding.json'), JSON.stringify({
+    schema_version:1, project_id, context_id, nebula:connection
+  }))
+  fs.writeFileSync(path.join(platform, 'project-index.json'), JSON.stringify({
+    schema_version:1, projects:[{ work_directory:work, project_path:record }]
+  }))
+  const input = { data_agent_root:platform, work_directory:work, storage:'native' }
+  assert.throws(() => service.registerDataAgent(input), /已有其他/)
+  assert.throws(() => service.registerDataAgent({ ...input, reattach_platform:true }), /有效绑定/)
+  for (const old of service.bindings(scope.workspace_id)) {
+    fs.unlinkSync(path.join(old.work_directory, '.data-agent', 'memory-binding.json'))
+  }
+  const registration = service.registerDataAgent({ ...input, reattach_platform:true })
+  assert.deepEqual(registration, { workspace_id:scope.workspace_id, project_id, context_id })
+  assert.equal(service.workspace(scope.workspace_id).data_agent_root, platform)
+  assert.equal(service.search({ ...registration, query:'关卡到达人数' }).hits[0].source_context_id, 'C001')
 })

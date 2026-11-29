@@ -218,11 +218,17 @@ async function openBusinessSource(entry, selected) {
     }
     const data = await api('source', {
       ...selected, project_id:entry.source_project_id ?? selected.project_id,
-      context_id:entry.source_context_id ?? selected.context_id, path:entry.path, layered:true,
+      context_id:selected.context_id ?? entry.access_context_id ?? entry.source_context_id,
+      path:entry.path, layered:true,
       include_personal:entry.level === 'personal'
     })
     if (before !== generation) return
-    const status = publicationDetails(entry)
+    const status = [
+      publicationDetails(entry),
+      data.source_context_id && '来源上下文 ' + data.source_context_id,
+      data.evidence_status === 'origin_unavailable' && '来源目录当前不可访问',
+      data.evidence_status === 'origin_requires_authorization' && '查看原交付证据须核对来源授权'
+    ].filter(Boolean).join(' · ')
     byId('source-title').textContent = entry.title || '记忆原文'
     byId('source-review').textContent = status
     byId('source-review').hidden = !status
