@@ -216,6 +216,11 @@ async function openBusinessSource(entry, selected) {
       openOverviewSource(entry)
       return
     }
+    if (entry.publication_mode === 'confirmed_import') {
+      const id = 'business:' + JSON.stringify([selected.workspace_id, entry.path])
+      openOverviewSource({ ...entry, id })
+      return
+    }
     const data = await api('source', {
       ...selected, project_id:entry.source_project_id ?? selected.project_id,
       context_id:selected.context_id ?? entry.access_context_id ?? entry.source_context_id,
@@ -343,16 +348,17 @@ async function loadWorkspaceProjects() {
     connectionList.replaceChildren()
     for (const { project_id, name } of items.values()) {
       const count = contextsByProject.get(project_id)?.length ?? 0
-      const option = new Option(count ? name : name + '（未接入）', project_id)
-      option.disabled = !count
+      const option = new Option(count ? name : name + '（未绑定目录）', project_id)
+      option.disabled = !count && !nativeWorkspaces.has(workspace.value)
       project.add(option)
       const card = document.createElement('article')
       card.append(text('h3', name), text('p', count ? '已接入' : '暂无可检索的接入', 'muted'))
       connectionList.append(card)
     }
-    project.disabled = !contextsByProject.size
-    if (contextsByProject.has(previous) || contextsByProject.size === 1) {
-      project.value = contextsByProject.has(previous) ? previous : contextsByProject.keys().next().value
+    const canSelectPrevious = [...project.options].some(option => option.value === previous && !option.disabled && previous)
+    project.disabled = ![...project.options].some(option => option.value && !option.disabled)
+    if (canSelectPrevious || contextsByProject.size === 1) {
+      project.value = canSelectPrevious ? previous : contextsByProject.keys().next().value
       project.dispatchEvent(new Event('change'))
     }
     if (!items.size) connectionList.append(text('p', '此空间暂无项目。', 'muted'))

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
@@ -319,4 +320,61 @@ test('目录绑定区分本机、其他电脑和未登记设备', t => {
   service.registerDataAgent({ data_agent_root, work_directory:legacy.work_directory, claim_device:true })
   assert.equal(service.management.boundDirectories(scope).find(row => row.context_id === 'C002').status, 'local_valid')
   assert.equal(other.management.boundDirectories(scope).find(row => row.context_id === 'C003').status, 'local_invalid')
+})
+
+test('confirmed import recalls a project without a directory and preserves its original', t => {
+  const { service, scope } = setup(t)
+  const { workspace_id } = scope
+  const { project_id } = service.management.createProject({ workspace_id, name:'Unbound', project_type:'product' })
+  const input = {
+    workspace_id, project_id, import_key:'rules-v1', confirm:true, confirmation_ref:'Approved import',
+    original:{ filename:'original.xlsx', base64:'YWJj', sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' },
+    notes:[{ title:'Test telemetry rules', concept_key:'rules', scope:'Test product', definition:'### level_reward\n\nEvent fields' }]
+  }
+  assert.throws(() => service.importProjectKnowledge({ ...input, confirm:false }))
+  assert.throws(() => service.importProjectKnowledge({ ...input, original:{ ...input.original, base64:'YWJk' } }))
+  assert.equal(service.native.projectPages({ workspace_id, project_id }, { projectWide:true }).length, 0)
+  const imported = service.importProjectKnowledge(input)
+  assert.equal(imported.added, 1)
+  assert.equal(service.importProjectKnowledge(input).added, 0)
+  assert.throws(() => service.importProjectKnowledge({ ...input, import_key:'rules-v2',
+    notes:[{ ...input.notes[0], definition:'Changed definition' }] }))
+  const hits = service.overviewSearch({ workspace_id, project_id, query:'level_reward' }).hits
+  assert.equal(hits[0].title, input.notes[0].title)
+  assert.equal(service.overviewSearch({ workspace_id, project_id:scope.project_id, query:'level_reward' }).hits
+    .some(item => item.path === hits[0].path), false)
+  assert.equal(service.overviewSearch({ workspace_id, query:'level_reward' }).hits[0].source_project_id, project_id)
+  const id = 'business:' + JSON.stringify([workspace_id, hits[0].path])
+  const source = service.catalogSource({}, id)
+  assert.match(source.text, /### level_reward/)
+  assert.equal(source.archive_id, imported.archive_id)
+  service.assertArchiveVisible(source.archive_id)
+  assert.equal(source.files[0].sha256, input.original.sha256)
+  assert.equal(fs.readFileSync(service.sourceArchive.file(source.archive_id, '0').path, 'utf8'), 'abc')
+  assert.equal(service.management.projects(workspace_id).items.find(item => item.project_id === project_id).contexts, 0)
+})
+
+test('confirmed project import preserves Markdown and requires summaries for chat transcripts', t => {
+  const { service, scope:{ workspace_id } } = setup(t)
+  const { project_id } = service.management.createProject({ workspace_id, name:'Markdown', project_type:'product' })
+  const file = (filename, text) => ({
+    filename, base64:Buffer.from(text).toString('base64'),
+    sha256:createHash('sha256').update(text).digest('hex')
+  })
+  const input = {
+    workspace_id, project_id, import_key:'markdown-rules', confirm:true, confirmation_ref:'Approved import',
+    notes:[{ title:'Tracking rules', concept_key:'markdown', scope:'Test product', definition:'Approved rule summary' }]
+  }
+  assert.throws(() => service.importProjectKnowledge({
+    ...input, original:file('chat.md', '## 用户 · 2026-11-29T01:00:00\n\nHello\n\n## 助手 · 2026-11-29T01:00:01\n\nHi')
+  }), /聊天总结/)
+  assert.throws(() => service.importProjectKnowledge({
+    ...input, original:file('unsafe.html', '<html>Test</html>')
+  }), /原件名称/)
+  const text = '# Tracking rules\n\n- New event name\n'
+  const { ids, archive_id } = service.importProjectKnowledge({ ...input, original:file('rules.md', text) })
+  const id = 'business:' + JSON.stringify([workspace_id, 'native/' + ids[0]])
+  assert.equal(service.catalogSource({}, id).files[0].name, 'rules.md')
+  assert.equal(service.catalogSource({}, archive_id).text, text)
+  assert.equal(fs.readFileSync(service.sourceArchive.file(archive_id, '0').path, 'utf8'), text)
 })
