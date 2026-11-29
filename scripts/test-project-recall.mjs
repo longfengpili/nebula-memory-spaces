@@ -589,7 +589,7 @@ test('正式分析加载全部适用画像，独立于关键词名额，冲突�
   const state = JSON.parse(fs.readFileSync(file, 'utf8'))
   state.projects = { P001:{ name:'适用产品' }, P002:{ name:'其他项目' } }
   state.types.P001 = 'product'
-  state.items.push(...Array.from({length:5}, (_, index) => ({
+  state.items.push(...Array.from({length:6}, (_, index) => ({
     ...state.items[0], id:'workspace-' + index, title:'空间规则 ' + index, level:'company',
     project_id:null, context_id:null, concept_key:index === 4 ? 'funnel' : 'workspace-' + index,
     definition:'空间规则 ' + index, sources:[], submission_source:'workspace_import',
@@ -599,17 +599,24 @@ test('正式分析加载全部适用画像，独立于关键词名额，冲突�
   for (const id of ['funnel', 'profile', 'observation', 'denominator', 'third']) {
     service.setProjectProfile({ ...scope, path:'native/' + id, enabled:true, confirmation_ref:'用户确认' })
   }
-  for (let index = 0; index < 5; index++) {
+  for (let index = 0; index < 6; index++) {
     service.setWorkspaceProfile({ workspace_id:scope.workspace_id, id:'native/workspace-' + index,
       enabled:true, confirmation_ref:'用户确认' })
   }
   const loaded = service.analysisProfile(scope)
   assert.deepEqual(loaded.scope, {workspace_id:'studio',project_id:'P001',context_id:'C001'})
   assert.equal(loaded.project.length, 4)
-  assert.equal(loaded.workspace.length, 3)
+  assert.equal(loaded.workspace.length, 4)
   assert.equal(loaded.personal.length, 0)
   assert.deepEqual(loaded.conflicts.map(row => row.concept_key), ['funnel'])
-  assert.ok(loaded.workspace.every(item => item.source.id && item.source.revision))
+  assert.ok(loaded.workspace.every(item => item.source.id && item.source.revision &&
+    item.applicability.policy==='all_products' && item.applicability.project_id==='P001'))
+  assert.ok(loaded.project.every(item=>item.applicability.context_id==='C001' &&
+    item.applicability.policy==='project_context' && item.source.selection.confirmation_ref==='用户确认'))
+  const conflict=loaded.conflicts[0]
+  assert.equal(conflict.reason,'同一概念存在不同的有效定义')
+  assert.deepEqual(conflict.variants.map(item=>item.profile_kind).sort(),['project','workspace'])
+  assert.ok(conflict.variants.every(item=>item.source.path && item.source.revision && Array.isArray(item.source.versions)))
   assert.equal(service.profile(scope).items.length, 5)
   const result = service.search({ ...scope, query:'匹配专用词', top_k:1 })
   assert.equal(result.hits.length, 1)
@@ -617,7 +624,7 @@ test('正式分析加载全部适用画像，独立于关键词名额，冲突�
   const changed = JSON.parse(fs.readFileSync(file, 'utf8'))
   changed.items.find(item => item.id === 'workspace-0').definition = '修改后的正文'
   fs.writeFileSync(file, JSON.stringify(changed))
-  assert.equal(service.analysisProfile(scope).workspace.length, 2)
+  assert.equal(service.analysisProfile(scope).workspace.length, 3)
   const managed = service.workspaceProfile({ workspace_id:'studio', manage:'true' })
   assert.equal(managed.entries.find(item => item.path === 'native/workspace-0').state, 'stale')
 })

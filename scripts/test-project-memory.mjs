@@ -360,19 +360,26 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   fs.mkdirSync(personalDir, {recursive:true})
   fs.writeFileSync(path.join(personalDir, 'nodes.jsonl'), [
     {id:'selected-personal',kind:'profile',text:'正式分析先给结论',ts:Date.now()},
-    {id:'other-personal',kind:'profile',text:'日常聊天偏好',ts:Date.now()}
+    {id:'other-personal',kind:'profile',text:'日常聊天偏好',ts:Date.now()},
+    ...['证据清单','统一术语','原文查证'].map((text,index)=>({id:'profile-' + index,kind:'profile',text,ts:Date.now()}))
   ].map(row => JSON.stringify(row) + '\n').join(''))
   const profileManager = await fetch(new URL('/api/personal/profile?manage=true', url))
   assert.equal(profileManager.status, 200)
   const { entries } = await profileManager.json()
-  assert.equal(entries.length, 2)
+  assert.equal(entries.length, 5)
   const selectedPersonal = entries.find(row => row.id.endsWith(':selected-personal'))
   assert.equal((await post('/api/personal/profile/analysis', {id:selectedPersonal.id,enabled:true})).status, 200)
+  const otherSelected = entries.filter(row=>/:profile-d$/.test(row.id))
+  for (const item of otherSelected) {
+    assert.equal((await post('/api/personal/profile/analysis',{id:item.id,enabled:true})).status,200)
+  }
   const profileQuery = '?' + new URLSearchParams(a.scope)
   const initialAnalysis = await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery, url))
   assert.equal(initialAnalysis.status, 200)
   const initialProfiles = await initialAnalysis.json()
-  assert.deepEqual(initialProfiles.personal.map(item => item.id), [selectedPersonal.id])
+  assert.deepEqual(new Set(initialProfiles.personal.map(item=>item.id)), new Set([selectedPersonal.id,...otherSelected.map(item=>item.id)]))
+  assert.equal(initialProfiles.personal[0].applicability.policy,'personal_default')
+  assert.ok(initialProfiles.personal[0].source.revision)
   assert.equal(initialProfiles.project.length, 0)
   assert.equal((await post('/api/project-contexts/profile', {
     ...a.scope, path:'knowledge/memory/P001/alpha-only.md', enabled:true, confirmation_ref:'用户确认'
@@ -380,11 +387,13 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const analysis = await (await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery,url))).json()
   assert.equal(analysis.project.length, 1)
   assert.equal(analysis.project[0].source.path, 'knowledge/memory/P001/alpha-only.md')
+  assert.equal(analysis.project[0].applicability.context_id,a.scope.context_id)
+  assert.equal(analysis.project[0].source.selection.confirmation_ref,'用户确认')
   assert.deepEqual(analysis.workspace, [])
   fs.appendFileSync(path.join(personalDir, 'nodes.jsonl'),
     JSON.stringify({id:'selected-personal',kind:'profile',text:'正式分析先给结论',ts:Date.now(),archived:true}) + '\n')
   const afterArchive = await (await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery,url))).json()
-  assert.deepEqual(afterArchive.personal, [])
+  assert.deepEqual(new Set(afterArchive.personal.map(item=>item.id)),new Set(otherSelected.map(item=>item.id)))
   const published = await (await fetch(new URL('/api/workspaces/native/profile?manage=true',url))).json()
   assert.equal(published.entries.length, 1)
   assert.equal((await post('/api/workspaces/native/profile', {

@@ -210,7 +210,7 @@ data-agent 在正式任务首次带任务编号检索前，按项目绑定读取
 | `POST /api/workspaces/{workspace_id}/profile` | JSON 传入已发布空间记忆 `id`、布尔值 `enabled` 和 `confirmation_ref` |
 | `GET /api/project-contexts/profile` | 查询参数传 `workspace_id`、`project_id`、`context_id`，返回当前上下文的全部适用项目画像 |
 | `POST /api/project-contexts/profile` | JSON 传入上述三个范围 ID、已确认项目记忆的 `path`、布尔值 `enabled` 和 `confirmation_ref` |
-| `GET /api/project-contexts/analysis-profile` | 查询参数传上述三个范围 ID，响应包含 `scope`、`personal`、`workspace`、`project`、`conflicts` |
+| `GET /api/project-contexts/analysis-profile` | 查询参数传上述三个范围 ID。一次返回三层全部适用画像，画像数量独立于关键词 `top_k`。`applicability` 说明适用规则，`source` 说明来源修订、适用版本和已登记的确认依据。冲突在 `conflicts` 中列出差异定义和各自来源。 |
 
 分析画像为空时返回空分组，来源冲突单独返回。data-agent 单独记录画像读取故障，关键词检索仍可继续。画像响应附来源，可按条目打开原文或下载原件。普通关键词检索会给实际命中的画像原条目标记 `profile_kind`，相关性排序规则沿用原有检索。
 
