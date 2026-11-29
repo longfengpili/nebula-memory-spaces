@@ -61,3 +61,25 @@ test('业务日期检索含边界日，历史口径仍可查，缺依据的结�
   assert.deepEqual(lookup({version:'v1'}).hits.map(hit=>hit.path),['old'])
   assert.throws(()=>lookup({as_of:'2026-02-30'}),/业务日期/)
 })
+
+test('关系扩散按意图和边类型选择最强路径，保持两跳与范围边界',()=>{
+  const pages=[note('seed','专用统计口径',''),
+    ...['generic','update','middle','second','outside','third'].map(path=>note(path,path,'归档文档'))]
+  const candidates=pages.filter(page=>page.path!=='outside')
+  const edges=[
+    ['seed','generic','related'], ['seed','update','update'], ['seed','middle','source'],
+    ['seed','second','related'], ['middle','second','reference'], ['second','third','related'],
+    ['seed','outside','update'], ['outside','third','source']
+  ]
+  const index=buildLexicalIndex(pages)
+  const lookup=query=>recallProject(index,candidates,pages,{query},edges).hits
+  const standard=lookup('专用统计口径')
+  assert(standard.findIndex(hit=>hit.page.path==='middle')<standard.findIndex(hit=>hit.page.path==='update'))
+  const comparison=lookup('专用统计口径版本差异')
+  assert(comparison.findIndex(hit=>hit.page.path==='update')<comparison.findIndex(hit=>hit.page.path==='middle'))
+  const second=standard.find(hit=>hit.page.path==='second')
+  assert.deepEqual(second.graph_path,['seed','middle','second'])
+  assert.deepEqual(second.graph_edges,['source','reference'])
+  assert(!standard.some(hit=>hit.page.path==='outside'))
+  assert.deepEqual(standard.find(hit=>hit.page.path==='third').graph_path,['seed','second','third'])
+})

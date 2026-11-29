@@ -81,9 +81,16 @@ test('原生业务默认按批准关系扩散至两跳，且不途经不可见�
   assert.deepEqual(result.recall.time, [])
   assert.deepEqual(result.recall.graph, [])
   assert.deepEqual(result.recall.profile.map(hit => hit.path), ['native/profile'])
-  const expanded = service.search({ ...scope, query:'匹配专用词' }).hits
+  const detailed = service.search({ ...scope, query:'匹配专用词' })
+  const expanded = detailed.hits
   assert.deepEqual(expanded.map(hit => hit.path), ['native/funnel', 'native/denominator', 'native/hidden', 'native/behind-hidden', 'native/observation'])
   assert.match(expanded.find(hit => hit.path === 'native/observation').reason, /关系.*2 跳/)
+  const path = detailed.recall.graph.find(item=>item.path==='native/observation')
+  assert.deepEqual(path.graph_path,['native/funnel','native/denominator','native/observation'])
+  assert.deepEqual(path.graph_edges,['source','source'])
+  const summary = service.searchHistory.list({}).items.find(item=>item.options.top_k===5)
+  const history = service.searchHistory.get(summary.id)
+  assert.deepEqual(history.recall.graph.find(item=>item.path==='native/observation').graph_edges,path.graph_edges)
   assert.ok(expanded.every(hit => !['native/pending', 'native/third'].includes(hit.path)))
   const project = { workspace_id:scope.workspace_id, project_id:scope.project_id }
   const aggregated = service.overviewSearch({ ...project, query:'隔离目录内容' })
