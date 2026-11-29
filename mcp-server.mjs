@@ -97,6 +97,7 @@ const TOOLS = [
       type: 'object',
       properties: {
         ...projectScopeFields, query: { type: 'string' }, version: { type: 'string' },
+        as_of: { type: 'string', description: '在指定 YYYY-MM-DD 业务时点有效的口径' },
         recent: { type: 'boolean', description: '在同一业务层级内优先最近收录的相关记忆' },
         updated_after: { type: 'string', description: '只检索该 ISO 8601 时间起正式更新的条目' },
         mode: { type: 'string', enum: ['hybrid', 'lexical'], description: '四路召回或原有词法检索' },

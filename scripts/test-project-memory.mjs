@@ -320,6 +320,21 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     assert.ok(names.includes(name))
   }
   assert.deepEqual(JSON.parse(await call('search_project_memories', args)), expected)
+  const datedArgs = { ...args, mode:'hybrid', as_of:'2026-10-01' }
+  const datedUrl = new URL(url)
+  datedUrl.searchParams.set('as_of', datedArgs.as_of)
+  datedUrl.searchParams.set('mode', datedArgs.mode)
+  const dated = await (await fetch(datedUrl)).json()
+  assert.equal(dated.as_of,datedArgs.as_of)
+  assert.equal(dated.hits.length,0)
+  assert(dated.validity_unverified.length>0)
+  assert.deepEqual(JSON.parse(await call('search_project_memories',datedArgs)),dated)
+  const datedHistory = (await (await fetch(historyUrl)).json()).items.find(item=>item.options.as_of===datedArgs.as_of)
+  assert(datedHistory)
+  const datedReplay = await fetch(rerunUrl,{ method:'POST', headers:{'content-type':'application/json'},
+    body:JSON.stringify({id:datedHistory.id}) })
+  assert.equal(datedReplay.status,200)
+  assert.deepEqual(await datedReplay.json(),dated)
   assert.deepEqual(JSON.parse(await call('get_project_profile', a.scope)), service.profile(a.scope))
   assert.match(await call('search_memories', { query: args.query }), /注册漏斗/)
   assert.match(await call('search_memories', args), /观察窗口/)

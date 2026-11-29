@@ -247,3 +247,11 @@ node --test scripts/test-project-memory.mjs
 node scripts/self-test.mjs
 npm.cmd run check:encoding:all
 ```
+
+### 按业务时点检索
+
+项目、空间及已绑定上下文支持四路检索参数 `as_of=YYYY-MM-DD`。问句也可写「截至 2026 年 10 月 1 日」。`version` 仍筛选明确的适用版本，`updated_after` 仍筛选记录更新时间，这些条件可以同时使用。最近收录依据正式收录时间。
+
+初版从已绑定项目的正式记忆登记生效区间，登记需提供业务证据。生效日包含在区间内，失效日为区间结束边界。没有有效区间证据的匹配项在 `validity_unverified` 返回。历史重查使用当时的业务时点条件和当前可见数据。
+
+使用项目记忆 CLI 的 `annotate --valid-from 2026-10-01 --validity-ref "<依据>"` 登记证据，可带 `--valid-to` 或使用 `--clear-validity` 清除登记。查询使用 `search --mode hybrid --as-of 2026-10-01`。已绑定上下文的 MCP 工具 `search_project_memories` 也接收 `as_of`。

@@ -56,6 +56,21 @@ function setup(t) {
   return { service, scope, file }
 }
 
+test('生效日期登记跟随记忆修订，支持更新与清除', t=>{
+  const { service, scope } = setup(t)
+  const path = 'native/metric-old'
+  const validity = { from:'2026-09-01', to:'2026-10-01', evidence:'审批记录 A' }
+  service.annotate({ ...scope,path,validity })
+  service.annotate({ ...scope,path,aliases:['历史留存'] })
+  const query = '截至 2026 年 9 月 1 日 留存统计'
+  assert.deepEqual(service.overviewSearch({workspace_id:scope.workspace_id,project_id:scope.project_id,query})
+    .hits.map(hit=>hit.path),[path])
+  assert.deepEqual(service.search({ ...scope,query,updated_after:'2026-01-01' }).hits,[])
+  service.annotate({ ...scope,path,validity:null })
+  assert.equal(service.search({ ...scope,query }).hits.length,0)
+  assert.throws(()=>service.annotate({ ...scope,path,validity:{ from:'2026-09-01' } }),/依据/)
+})
+
 test('原生业务默认按批准关系扩散至两跳，且不途经不可见节点', t => {
   const { service, scope, file } = setup(t)
   const bytes = fs.readFileSync(file, 'utf8')

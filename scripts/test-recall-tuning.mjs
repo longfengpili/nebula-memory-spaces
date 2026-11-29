@@ -2,6 +2,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
 import { buildLexicalIndex } from '../lib/project-lexical.mjs'
+import { ProjectMemory } from '../lib/project-memory.mjs'
 import { recallProject } from '../lib/project-recall.mjs'
 
 const note = (path,title,definition,extra={})=>({ path,title,definition,scope:'',aliases:[],versions:[],
@@ -38,4 +39,25 @@ test('弱命中补查只在合格范围内召回样本量方法',()=>{
   const exact=recallProject(index,[permitted],[permitted],{query:'S000031/v002'},[],[],{weakRetry:true})
   assert.equal(exact.hits.length,0)
   assert.equal(exact.analysis,undefined)
+})
+
+test('业务日期检索含边界日，历史口径仍可查，缺依据的结果单列',()=>{
+  const service = new ProjectMemory()
+  const old=note('old','漏斗口径','上一版定义', { superseded_by:'new', versions:['v1'],
+    validity:{ from:'2026-08-01', to:'2026-10-01', evidence:'会议记录 A' } })
+  const current=note('new','漏斗口径','现行定义', { versions:['v2'],
+    validity:{ from:'2026-10-01', to:null, evidence:'会议记录 B' } })
+  const unknown=note('unknown','漏斗口径','尚未登记生效时间')
+  const invalid=note('invalid','漏斗口径','缺少依据', { validity:{from:'2026-09-01'} })
+  const pages=[old,current,unknown,invalid]
+  const lookup=input=>service.searchPages({query:'漏斗口径',...input},
+    {scope:{},pages,native:true,relationEdges:[]},{pages,review:[]})
+  assert.deepEqual(lookup({as_of:'2026-09-30'}).hits.map(hit=>hit.path),['old'])
+  const boundary=lookup({query:'2026年10月1日生效的漏斗口径'})
+  assert.deepEqual(boundary.hits.map(hit=>hit.path),['new'])
+  assert.match(boundary.recall.time[0].reason,/2026-10-01.*会议记录 B/)
+  assert.deepEqual(boundary.validity_unverified.map(hit=>hit.path).sort(),['invalid','unknown'])
+  assert.deepEqual(lookup({as_of:'2026-10-02',version:'v1'}).hits,[])
+  assert.deepEqual(lookup({version:'v1'}).hits.map(hit=>hit.path),['old'])
+  assert.throws(()=>lookup({as_of:'2026-02-30'}),/业务日期/)
 })
