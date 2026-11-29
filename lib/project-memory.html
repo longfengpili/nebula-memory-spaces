@@ -335,7 +335,7 @@ async function loadWorkspaceProjects() {
     const items = new Map(connections.map(item => [item.project_id, item]))
     for (const item of settings?.items ?? []) items.set(item.project_id, item)
     for (const { project_id, context_id, connection } of connections) {
-      if (connection === 'needs_review') continue
+      if (!['data-agent', 'legacy'].includes(connection)) continue
       const contexts = contextsByProject.get(project_id) ?? []
       contexts.push(context_id)
       contextsByProject.set(project_id, contexts)

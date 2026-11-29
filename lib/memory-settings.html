@@ -389,13 +389,21 @@ async function loadDirectories(notice = '') {
     if (sequence !== directorySequence) return;
     for (const item of items) {
       const row = text('li', '', 'project-row');
-      const duplicate = items.some(other => other !== item && other.name === item.name);
-      const label = duplicate ? item.name + ' · ' + item.context_id : item.name;
-      const button = text('button', '解绑');
-      button.type = 'button';
-      button.setAttribute('aria-label', '解绑 ' + label);
-      button.addEventListener('click', () => openDisconnect(selection, item.context_id, label));
-      row.append(text('span', label), button);
+      const labels = {
+        local_valid:'本机 · 有效', local_invalid:'本机 · 需重新接入',
+        other_device:'其他电脑', unknown_device:'设备未登记'
+      };
+      const label = [item.device_name, item.context_id, labels[item.status]].filter(Boolean).join(' · ');
+      const details = text('div', '');
+      details.append(text('strong', label), text('p', item.work_directory, 'muted'));
+      row.append(details);
+      if (item.status === 'local_valid') {
+        const button = text('button', '解绑');
+        button.type = 'button';
+        button.setAttribute('aria-label', '解绑 ' + item.name);
+        button.addEventListener('click', () => openDisconnect(selection, item.context_id, item.name));
+        row.append(button);
+      }
       list.append(row);
     }
     report('directories-status', items.length ? notice : (notice ? notice + ' ' : '') + '此项目暂无已绑定目录。');

@@ -148,9 +148,8 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   fs.writeFileSync(revokedFile, JSON.stringify(revoked))
   assert.throws(() => inSecondContext('promote', { id: future.id, confirmation_ref: '批准' }), /来源/)
   assert.throws(() => inSecondContext('propose', draftFromSecondContext), /来源/)
-  assert.deepEqual(reopened.management.boundDirectories(scope), [{
-    context_id: secondContext.context_id, name: path.basename(projects[2].work_directory)
-  }])
+  assert.deepEqual(reopened.management.boundDirectories(scope).map(item => [item.context_id, item.status]),
+    [['C001','local_invalid'], ['C002','local_valid']])
   assert.throws(() => reopened.search(query), /撤回/)
   assert.throws(() => execute('capture', { items: [item] }), /撤回/)
   const retained = reopened.catalogOverview(config).items.find(entry => entry.title === item.concept_key)
@@ -159,7 +158,7 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   const originalSecond = JSON.parse(fs.readFileSync(finalBinding))
   const { nebula: _connection, ...identity } = originalSecond
   fs.writeFileSync(finalBinding, JSON.stringify(identity))
-  assert.deepEqual(reopened.management.boundDirectories(scope), [])
+  assert.ok(reopened.management.boundDirectories(scope).every(item => item.status === 'local_invalid'))
   assert.equal(reopened.management.projects('alpha').items[0].contexts, 0)
   assert.ok(reopened.catalogOverview(config).items.some(entry => entry.id === retained.id))
   assert.throws(() => reopened.search({ ...query, ...secondContext }), /撤回/)

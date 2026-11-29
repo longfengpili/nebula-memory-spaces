@@ -283,6 +283,40 @@ test('换机时经确认可替换无有效绑定的平台安装路径', t => {
   }
   const registration = service.registerDataAgent({ ...input, reattach_platform:true })
   assert.deepEqual(registration, { workspace_id:scope.workspace_id, project_id, context_id })
-  assert.equal(service.workspace(scope.workspace_id).data_agent_root, platform)
+  assert.equal(service.bindings(scope.workspace_id).find(row => row.context_id === context_id).data_agent_root, platform)
   assert.equal(service.search({ ...registration, query:'关卡到达人数' }).hits[0].source_context_id, 'C001')
+})
+
+test('目录绑定区分本机、其他电脑和未登记设备', t => {
+  const { service, scope } = setup(t)
+  const first = service.bindings(scope.workspace_id).find(row => row.context_id === 'C001')
+  const second = service.bindings(scope.workspace_id).find(row => row.context_id === 'C002')
+  assert.ok(first.device_id && first.device_name && first.data_agent_root)
+  const other = new ProjectMemory(service.root, { deviceFile:path.join(service.root, '..', 'other-device.json') })
+  const platform = path.join(path.dirname(service.root), 'other-platform')
+  const work = path.join(platform, 'work')
+  const record = path.join(work, '.data-agent')
+  fs.mkdirSync(record, { recursive:true })
+  fs.writeFileSync(path.join(platform, 'project-index.json'), JSON.stringify({
+    schema_version:1, projects:[{ work_directory:work, project_path:record }]
+  }))
+  fs.writeFileSync(path.join(record, 'memory-binding.json'), JSON.stringify({
+    schema_version:1, project_id:scope.project_id, context_id:'C003',
+    nebula:{ workspace_id:scope.workspace_id, port:8898 }
+  }))
+  other.registerDataAgent({ data_agent_root:platform, work_directory:work, storage:'native' })
+  assert.notEqual(other.bindings(scope.workspace_id).find(row => row.context_id === 'C003').device_id, first.device_id)
+  assert.equal(other.search({ ...scope, context_id:'C003', query:'关卡到达人数' }).hits[0].source_context_id, 'C001')
+  fs.unlinkSync(path.join(record, 'memory-binding.json'))
+  assert.throws(() => service.search({ ...scope, context_id:'C003', query:'关卡到达人数' }), /其他电脑/)
+
+  const bindingPath = path.join(service.root, 'bindings', scope.workspace_id, scope.project_id + '_C002.json')
+  const { device_id, device_name, data_agent_root, ...legacy } = second
+  fs.writeFileSync(bindingPath, JSON.stringify(legacy))
+  assert.deepEqual(service.management.boundDirectories(scope).map(row => [row.context_id, row.status]),
+    [['C001','local_valid'], ['C002','unknown_device'], ['C003','other_device']])
+  assert.throws(() => service.search({ ...scope, context_id:'C002', query:'关卡到达人数' }), /设备未登记/)
+  service.registerDataAgent({ data_agent_root, work_directory:legacy.work_directory, claim_device:true })
+  assert.equal(service.management.boundDirectories(scope).find(row => row.context_id === 'C002').status, 'local_valid')
+  assert.equal(other.management.boundDirectories(scope).find(row => row.context_id === 'C003').status, 'local_invalid')
 })
