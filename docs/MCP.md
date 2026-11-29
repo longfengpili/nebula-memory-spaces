@@ -1,6 +1,6 @@
 # MCP 接入星云记忆
 
-MCP 保留 stdio 接入。启动本机星云后，MCP 的 `recall` 和记忆总览共享检索与权限规则。指定工作空间、项目或已绑定的业务目录时，使用对应范围。
+MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和记忆总览共享检索与权限规则。指定工作空间、项目或已绑定的业务目录时，使用对应范围。
 
 ## 连接
 
@@ -24,12 +24,12 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `recall` 和记忆总�
 
 | 工具 | 行为 |
 |---|---|
-| `recall` | 默认搜索当前可见记忆。传入 `workspace_id` 可限定工作空间，另传 `project_id` 可限定项目。有目录绑定时也可传 `work_directory`，或同时传 `project_id`、`context_id`。 |
-| `remember` | 要求提供 `scope` 与 `text`，按下表归档。 |
+| `search_memories` | 默认搜索当前可见记忆。传入 `workspace_id` 可限定工作空间，另传 `project_id` 可限定项目。有目录绑定时也可传 `work_directory`，或同时传 `project_id`、`context_id`。 |
+| `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
 | `stats` | 统计星云可见目录的条目和关系。 |
-| `project_memory_search` / `project_profile_get` | 按原有绑定读取项目记忆和项目画像。 |
+| `search_project_memories` / `get_project_profile` | 按已绑定范围返回结构化项目检索结果或项目画像。项目检索结果含四路召回明细（四路模式）。 |
 
-| `remember.scope` | 补充字段 | 保存位置 |
+| `submit_memory.scope` | 补充字段 | 保存位置 |
 |---|---|---|
 | `personal_profile` | 可选 `tags`、`importance` | 个人画像 |
 | `personal_knowledge` | `title` | 个人知识 |

@@ -251,13 +251,13 @@ async function main() {
     const arr = []
     for (let i = 0; i < 20; i++) {
       const t = now()
-      const resp = await call({ jsonrpc: '2.0', id: 100 + i, method: 'tools/call', params: { name: 'recall', arguments: { query: '记忆星云连线', limit: 6 } } })
+      const resp = await call({ jsonrpc: '2.0', id: 100 + i, method: 'tools/call', params: { name: 'search_memories', arguments: { query: '记忆星云连线', limit: 6 } } })
       if (resp.error) throw new Error('mcp recall error: ' + JSON.stringify(resp.error))
       arr.push(ms(t))
       await sleep(20)
     }
     child.kill()
-    R.phases.mcpStdio = { note: 'tools/call recall 往返，含 JSON-RPC 序列化与引擎调用（压缩后副本）', ...stats(arr) }
+    R.phases.mcpStdio = { note: 'tools/call search_memories 往返，含 JSON-RPC 序列化与引擎调用（压缩后副本）', ...stats(arr) }
     console.log(`[mcp] p50=${R.phases.mcpStdio.p50}ms p90=${R.phases.mcpStdio.p90}ms mean=${R.phases.mcpStdio.mean}ms`)
   }
 

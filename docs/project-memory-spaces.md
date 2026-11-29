@@ -141,8 +141,8 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 - CLI 运行 `node scripts/project-memory.mjs search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。
   Python 入口为 `python -X utf8 scripts/knowledge_memory_search.py`，后续参数相同。需要主动重建索引时添加 `--rebuild`；
   日常查询会根据当前 Markdown 文件变化自动刷新。
-- MCP 客户端以 `node <工程目录>/mcp-server.mjs` 启动本地源码。调用 `project_profile_get` 或
-  `project_memory_search`，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
+- MCP 客户端以 `node <工程目录>/mcp-server.mjs` 启动本地源码。调用 `get_project_profile` 或
+  `search_project_memories`，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
   经固定空间的客户端可配置 `NEBULA_WORKSPACE_ID`。默认未配置该变量时，普通工具使用原来的默认库。
 - HTTP 通过同源本地 `/api` 提供空间、项目、画像、搜索、关系及原文查询。
   JSON 接口只接收登记过的逻辑 ID。支持 `mode=lexical`、`version` 和 `recent=true`。

@@ -91,7 +91,7 @@ function err(id, code, message) { send({ jsonrpc: '2.0', id, error: { code, mess
 // ── MCP 工具定义 ─────────────────────────────────────────────────────────
 const TOOLS = [
   {
-    name: 'project_memory_search',
+    name: 'search_project_memories',
     description: '在已绑定的项目上下文中只读检索正式业务记忆。',
     inputSchema: {
       type: 'object',
@@ -107,12 +107,12 @@ const TOOLS = [
     }
   },
   {
-    name: 'project_profile_get',
+    name: 'get_project_profile',
     description: '读取已绑定项目上下文中明确标记并已确认的项目画像。',
     inputSchema: { type: 'object', properties: projectScopeFields }
   },
   {
-    name:'remember',
+    name:'submit_memory',
     description:'写入明确分类的记忆。业务知识需要项目授权，提交后等待确认。',
     inputSchema:{
       type:'object',
@@ -131,7 +131,7 @@ const TOOLS = [
     }
   },
   {
-    name:'recall',
+    name:'search_memories',
     description:'通过星云统一检索可见记忆。指定工作空间或绑定时按相应范围检索。',
     inputSchema:{
       type:'object',
@@ -155,15 +155,15 @@ const TOOLS = [
 
 async function callTool(name, args) {
   const input = scopedArgs(args)
-  if (name === 'project_memory_search' || name === 'project_profile_get') {
+  if (name === 'search_project_memories' || name === 'get_project_profile') {
     const { scope } = projectMemory.resolve(input)
     const { work_directory, ...parameters } = input
-    const operation = name === 'project_memory_search' ? 'search' : 'profile'
+    const operation = name === 'search_project_memories' ? 'search' : 'profile'
     const result = await nebula(memoryRequest(operation, { ...parameters, ...scope, client_source:'mcp' }))
     return reply(result)
   }
   if (args.namespace != null && String(args.namespace).trim()) throw new Error('旧 MCP 命名空间已停用')
-  if (name === 'remember') {
+  if (name === 'submit_memory') {
     if (!writeScopes.includes(input.scope)) throw new Error('请明确指定记忆分类 scope')
     if (typeof input.text !== 'string' || !input.text.trim() || Buffer.byteLength(input.text) > 64 * 1024) {
       throw new Error('记忆正文无效或超出长度限制')
@@ -183,7 +183,7 @@ async function callTool(name, args) {
     }
     return reply(await nebula(memoryRequest('save-personal-memory', {}, true), { body:input }))
   }
-  if (name === 'recall') {
+  if (name === 'search_memories') {
     if (typeof input.query !== 'string' || !input.query.trim() || input.query.length > 2000) {
       throw new Error('查询须为 1 至 2000 字')
     }

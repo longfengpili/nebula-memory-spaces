@@ -1183,11 +1183,11 @@ git config core.hooksPath .githooks
 定位不同，**不是竞品**：
 
 - **Obsidian = 给人用的知识库**：你手动记笔记、双链整理，方便**你自己**搜索、阅读、梳理思路；
-- **Nebula Memory = 给 AI 用的记忆层**：AI 通过 MCP 工具自动记（`remember`）、自动召回（`recall`），让它在跨会话时「记得你」，毫秒级响应、零依赖、不用先建笔记库。
+- **Nebula Memory = 给 AI 用的记忆层**：AI 通过 MCP 工具自动记（`submit_memory`）、自动召回（`search_memories`），让它在跨会话时「记得你」，毫秒级响应、零依赖、不用先建笔记库。
 
 关键在于「human retrieval vs agent retrieval」：笔记库是为你搜、你读、你综合设计的；记忆层是为 AI 自动判断什么相关、自动注入上下文设计的。「我写下来了」和「我的 AI 知道了」是两件事。
 
-**能被 AI 调用吗？能，但出发点不同**。Obsidian 也能接进 AI——装个 MCP server（如 `obsidian-api-mcp-server` + 官方 Local REST API 插件）就能让 AI 读写你的 Vault。但那是「把人类笔记库接给 AI」（要装 Obsidian、配插件、笔记是给人看的格式）；Nebula Memory 是「天生为 AI 读写设计」。两者可互补：Obsidian 沉淀你的系统知识，Nebula Memory 存 AI 的工作记忆；需要时把 Obsidian 的重点笔记 `remember` 进记忆层做快速召回。
+**能被 AI 调用吗？能，但出发点不同**。Obsidian 也能接进 AI——装个 MCP server（如 `obsidian-api-mcp-server` + 官方 Local REST API 插件）就能让 AI 读写你的 Vault。但那是「把人类笔记库接给 AI」（要装 Obsidian、配插件、笔记是给人看的格式）；Nebula Memory 是「天生为 AI 读写设计」。两者可互补：Obsidian 沉淀你的系统知识，Nebula Memory 存 AI 的工作记忆；需要时把 Obsidian 的重点笔记通过 `submit_memory` 写入记忆层做快速召回。
 
 ### Q：「上次那个铸件的客户」能找到「某铸造厂」吗？（bigram 的天花板）
 

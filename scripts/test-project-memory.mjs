@@ -312,21 +312,25 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const call = async (name, arguments_) => (await request('tools/call', { name, arguments: arguments_ })).content[0].text
   assert.equal((await request('initialize')).serverInfo.name, 'agent-memory')
   const names = (await request('tools/list')).tools.map(tool => tool.name)
-  for (const name of ['remember', 'recall', 'stats', 'forget', 'compact', 'project_memory_search', 'project_profile_get']) {
+  for (const name of ['submit_memory', 'search_memories', 'stats', 'forget', 'compact', 'search_project_memories', 'get_project_profile']) {
     assert.ok(names.includes(name))
   }
-  assert.deepEqual(JSON.parse(await call('project_memory_search', args)), expected)
-  assert.deepEqual(JSON.parse(await call('project_profile_get', a.scope)), service.profile(a.scope))
-  assert.match(await call('recall', { query: args.query }), /注册漏斗/)
-  assert.match(await call('recall', args), /观察窗口/)
-  await assert.rejects(call('recall', { ...args, context_id:'C999' }), /绑定/)
-  await assert.rejects(call('recall', { query:args.query, namespace:'notes' }), /命名空间/)
-  await assert.rejects(call('remember', { text:'缺少分类' }), /分类/)
-  await assert.rejects(call('remember', { scope:'business_knowledge', text:'缺少绑定' }), /绑定/)
+  assert.deepEqual(JSON.parse(await call('search_project_memories', args)), expected)
+  assert.deepEqual(JSON.parse(await call('get_project_profile', a.scope)), service.profile(a.scope))
+  assert.match(await call('search_memories', { query: args.query }), /注册漏斗/)
+  assert.match(await call('search_memories', args), /观察窗口/)
+  await assert.rejects(call('search_memories', { ...args, context_id:'C999' }), /绑定/)
+  await assert.rejects(call('search_memories', { query:args.query, namespace:'notes' }), /命名空间/)
+  await assert.rejects(call('submit_memory', { text:'缺少分类' }), /分类/)
+  await assert.rejects(call('submit_memory', { scope:'business_knowledge', text:'缺少绑定' }), /绑定/)
+  for (const retired of ['recall', 'remember', 'project_memory_search', 'project_profile_get']) {
+    assert.ok(!names.includes(retired))
+    await assert.rejects(call(retired, {}), /未知 MCP 工具/)
+  }
   const knowledge = { scope:'personal_knowledge', title:'MCP 测试笔记', text:'本地索引校验 unifiedfixture' }
-  const saved = JSON.parse(await call('remember', knowledge))
-  assert.equal(JSON.parse(await call('remember', knowledge)).id, saved.id)
-  assert.match(await call('recall', { query:'unifiedfixture' }), /本地索引校验 unifiedfixture/)
+  const saved = JSON.parse(await call('submit_memory', knowledge))
+  assert.equal(JSON.parse(await call('submit_memory', knowledge)).id, saved.id)
+  assert.match(await call('search_memories', { query:'unifiedfixture' }), /本地索引校验 unifiedfixture/)
   assert.equal(fs.readFileSync(legacyLedger, 'utf8'), '')
   assert.equal(fs.readdirSync(env.NEBULA_DATA_DIR).length, 1)
 })
