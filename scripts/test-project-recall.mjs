@@ -561,3 +561,74 @@ test('workspace candidate import preserves a Word original and rejects an unrela
   assert.throws(() => service.importWorkspaceCandidate({ ...input, import_key:'unrelated-zip',
     original:original(unrelatedZip) }), /DOCX 格式/)
 })
+
+test('正式分析加载全部适用画像，独立于关键词名额，冲突不进入背景', t => {
+  const { service, scope, file } = setup(t)
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+  state.projects = { P001:{ name:'适用产品' }, P002:{ name:'其他项目' } }
+  state.types.P001 = 'product'
+  state.items.push(...Array.from({length:5}, (_, index) => ({
+    ...state.items[0], id:'workspace-' + index, title:'空间规则 ' + index, level:'company',
+    project_id:null, context_id:null, concept_key:index === 4 ? 'funnel' : 'workspace-' + index,
+    definition:'空间规则 ' + index, sources:[], submission_source:'workspace_import',
+    ...(index === 3 ? { targets:['P002'] } : { target_scope:'all_products' })
+  })))
+  fs.writeFileSync(file, JSON.stringify(state))
+  for (const id of ['funnel', 'profile', 'observation', 'denominator', 'third']) {
+    service.setProjectProfile({ ...scope, path:'native/' + id, enabled:true, confirmation_ref:'用户确认' })
+  }
+  for (let index = 0; index < 5; index++) {
+    service.setWorkspaceProfile({ workspace_id:scope.workspace_id, id:'native/workspace-' + index,
+      enabled:true, confirmation_ref:'用户确认' })
+  }
+  const loaded = service.analysisProfile(scope)
+  assert.deepEqual(loaded.scope, {workspace_id:'studio',project_id:'P001',context_id:'C001'})
+  assert.equal(loaded.project.length, 4)
+  assert.equal(loaded.workspace.length, 3)
+  assert.equal(loaded.personal.length, 0)
+  assert.deepEqual(loaded.conflicts.map(row => row.concept_key), ['funnel'])
+  assert.ok(loaded.workspace.every(item => item.source.id && item.source.revision))
+  assert.equal(service.profile(scope).items.length, 5)
+  const result = service.search({ ...scope, query:'匹配专用词', top_k:1 })
+  assert.equal(result.hits.length, 1)
+  assert.equal(result.hits[0].profile_kind, 'project')
+  const changed = JSON.parse(fs.readFileSync(file, 'utf8'))
+  changed.items.find(item => item.id === 'workspace-0').definition = '修改后的正文'
+  fs.writeFileSync(file, JSON.stringify(changed))
+  assert.equal(service.analysisProfile(scope).workspace.length, 2)
+  const managed = service.workspaceProfile({ workspace_id:'studio', manage:'true' })
+  assert.equal(managed.entries.find(item => item.path === 'native/workspace-0').state, 'stale')
+})
+
+test('专用画像按上下文核对适用性和冲突，版本限定不阻断长期规则', t => {
+  const { service, scope, file } = setup(t)
+  const state = JSON.parse(fs.readFileSync(file, 'utf8'))
+  state.projects = { P001:{ name:'产品' }, P002:{ name:'其他产品' } }
+  state.types.P001 = 'product'
+  const baseline = state.items.find(item => item.id === 'funnel')
+  state.items.push({ ...baseline, id:'strict-version', definition:'仅用于新版' })
+  for (const [id, target, definition] of [
+    ['workspace-first','P001','空间默认口径'],
+    ['workspace-conflict','P001','另一种空间口径'],
+    ['workspace-other','P002','其他项目口径']
+  ]) {
+    state.items.push({ ...baseline, id, title:id, definition, level:'company',
+      concept_key:'shared-conflict', project_id:null, context_id:null,
+      submission_source:'workspace_import', targets:[target], sources:[] })
+  }
+  fs.writeFileSync(file, JSON.stringify(state))
+  for (const id of ['workspace-first','workspace-conflict','workspace-other']) {
+    service.setWorkspaceProfile({workspace_id:'studio',id:'native/' + id,enabled:true,confirmation_ref:'用户确认'})
+  }
+  service.annotate({...scope,path:'native/strict-version',versions:['1.1']})
+  service.setProjectProfile({...scope,path:'native/funnel',enabled:true,confirmation_ref:'用户确认'})
+  service.setProjectProfile({...scope,context_id:'C002',path:'native/hidden',enabled:true,confirmation_ref:'用户确认'})
+  assert.ok(service.profile(scope).items.some(item => item.path === 'native/funnel'))
+  assert.equal(service.workspaceProfile({workspace_id:'studio'}).items.length, 3)
+  const selected = service.workspaceProfile({workspace_id:'studio',project_id:'P001'})
+  assert.equal(selected.items.length,0)
+  assert.equal(selected.conflicts[0].variants.length,2)
+  const overview = service.overviewSearch({workspace_id:'studio',project_id:'P001',query:'隔离目录内容'})
+  assert.equal(overview.hits.find(item => item.path === 'native/hidden').profile_kind, 'project')
+  assert.ok(!service.analysisProfile(scope).project.some(item => item.path === 'native/hidden'))
+})

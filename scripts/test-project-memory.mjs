@@ -9,6 +9,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import { ProjectMemory } from '../lib/project-memory.mjs'
+import { personalProfileDirectory } from '../lib/storage-paths.mjs'
 
 const writeJson = (file, value) => fs.writeFileSync(file, JSON.stringify(value))
 function setup(t) {
@@ -126,8 +127,11 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     else process.env.NEBULA_SPACES_DIR = oldRoot
   })
   const panel = Object.create(MemoryNebulaServer.prototype)
+  panel.cfg = { personalProfileStore:true }
+  panel.remember = async input => ({ received:input.kind })
   const server = http.createServer((req, res) => {
     if (req.url === '/') panel.servePanel(res)
+    else if (req.url === '/api/personal/profile' && req.method === 'POST') panel.handle(req, res)
     else handleProjectMemory(req, res, new URL(req.url, 'http://127.0.0.1')).then(handled => {
       if (!handled) { res.writeHead(404); res.end() }
     })
@@ -312,7 +316,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const call = async (name, arguments_) => (await request('tools/call', { name, arguments: arguments_ })).content[0].text
   assert.equal((await request('initialize')).serverInfo.name, 'agent-memory')
   const names = (await request('tools/list')).tools.map(tool => tool.name)
-  for (const name of ['submit_memory', 'search_memories', 'stats', 'forget', 'compact', 'search_project_memories', 'get_project_profile']) {
+  for (const name of ['submit_memory', 'search_memories', 'stats', 'forget', 'compact', 'search_project_memories', 'get_project_profile', 'get_workspace_profile']) {
     assert.ok(names.includes(name))
   }
   assert.deepEqual(JSON.parse(await call('search_project_memories', args)), expected)
@@ -333,6 +337,50 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.match(await call('search_memories', { query:'unifiedfixture' }), /本地索引校验 unifiedfixture/)
   assert.equal(fs.readFileSync(legacyLedger, 'utf8'), '')
   assert.equal(fs.readdirSync(env.NEBULA_DATA_DIR).length, 1)
+
+  const legacyWrite = await post('/api/personal/profile', { scope:'personal_profile', text:'个人画像原有写入' })
+  assert.equal(legacyWrite.status, 200)
+  assert.deepEqual(await legacyWrite.json(), {received:'profile'})
+  const personalDir = personalProfileDirectory(service.root)
+  fs.mkdirSync(personalDir, {recursive:true})
+  fs.writeFileSync(path.join(personalDir, 'nodes.jsonl'), [
+    {id:'selected-personal',kind:'profile',text:'正式分析先给结论',ts:Date.now()},
+    {id:'other-personal',kind:'profile',text:'日常聊天偏好',ts:Date.now()}
+  ].map(row => JSON.stringify(row) + '\n').join(''))
+  const profileManager = await fetch(new URL('/api/personal/profile?manage=true', url))
+  assert.equal(profileManager.status, 200)
+  const { entries } = await profileManager.json()
+  assert.equal(entries.length, 2)
+  const selectedPersonal = entries.find(row => row.id.endsWith(':selected-personal'))
+  assert.equal((await post('/api/personal/profile/analysis', {id:selectedPersonal.id,enabled:true})).status, 200)
+  const profileQuery = '?' + new URLSearchParams(a.scope)
+  const initialAnalysis = await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery, url))
+  assert.equal(initialAnalysis.status, 200)
+  const initialProfiles = await initialAnalysis.json()
+  assert.deepEqual(initialProfiles.personal.map(item => item.id), [selectedPersonal.id])
+  assert.equal(initialProfiles.project.length, 0)
+  assert.equal((await post('/api/project-contexts/profile', {
+    ...a.scope, path:'knowledge/memory/P001/alpha-only.md', enabled:true, confirmation_ref:'用户确认'
+  })).status, 200)
+  const analysis = await (await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery,url))).json()
+  assert.equal(analysis.project.length, 1)
+  assert.equal(analysis.project[0].source.path, 'knowledge/memory/P001/alpha-only.md')
+  assert.deepEqual(analysis.workspace, [])
+  fs.appendFileSync(path.join(personalDir, 'nodes.jsonl'),
+    JSON.stringify({id:'selected-personal',kind:'profile',text:'正式分析先给结论',ts:Date.now(),archived:true}) + '\n')
+  const afterArchive = await (await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery,url))).json()
+  assert.deepEqual(afterArchive.personal, [])
+  const published = await (await fetch(new URL('/api/workspaces/native/profile?manage=true',url))).json()
+  assert.equal(published.entries.length, 1)
+  assert.equal((await post('/api/workspaces/native/profile', {
+    id:published.entries[0].id, enabled:true, confirmation_ref:'用户确认'
+  })).status, 200)
+  const readWorkspace = JSON.parse(await call('get_workspace_profile', {
+    workspace_id:'native', project_id:projectId
+  }))
+  assert.equal(readWorkspace.items.length, 1)
+  assert.equal(readWorkspace.items[0].id, published.entries[0].id)
+  assert.equal(readWorkspace.entries, undefined)
 })
 test('画像标记与原文分开保存，原文修订后须重新指定画像', (t) => {
   const { service, addCompany } = setup(t)

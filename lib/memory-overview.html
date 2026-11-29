@@ -819,7 +819,8 @@ function showTip(event) {
   if (hovered !== item.id) {
     hovered = item.id;
     byId('tip-title').textContent = item.title;
-    byId('tip-meta').textContent = describeMemoryItem(item);
+    const mark = {workspace:'空间画像', project:'项目画像'}[item.profile_kind];
+    byId('tip-meta').textContent = [describeMemoryItem(item), mark].filter(Boolean).join(' · ');
     nodeTip.hidden = false;
     schedule();
   }
@@ -1048,7 +1049,22 @@ async function loadCatalog() {
 }
 document.addEventListener('business-memory-published', loadCatalog);
 loadCatalog().then(() => {
-  const id = new URLSearchParams(location.search).get('memory');
+  const params = new URLSearchParams(location.search);
+  const spaceId = params.get('workspace');
+  const projectId = params.get('project');
+  const category = params.get('category');
+  const system = galaxies.systems.find(space => space.workspace_id === spaceId);
+  if (system) {
+    const inProject = system.projects.some(project => project.project_id === projectId);
+    changeView(inProject ? {kind:'project', space:spaceId, project:projectId} : {kind:'workspace', space:spaceId});
+  }
+  if (['personal_knowledge', 'company', 'project'].includes(category)) {
+    level = category;
+    arrange();
+    filter();
+    renderBranches();
+  }
+  const id = params.get('memory');
   if (byKey.has(id)) openItem(byKey.get(id));
 });
 </script>

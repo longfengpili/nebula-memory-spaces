@@ -99,7 +99,7 @@ const TOOLS = [
         ...projectScopeFields, query: { type: 'string' }, version: { type: 'string' },
         recent: { type: 'boolean', description: '在同一业务层级内优先最近收录的相关记忆' },
         mode: { type: 'string', enum: ['hybrid', 'lexical'], description: '四路召回或原有词法检索' },
-        layered: { type: 'boolean', description: '检索当前项目、关联场景和公司共用记忆' },
+        layered: { type: 'boolean', description: '检索当前项目、关联场景和空间记忆' },
         include_personal: { type: 'boolean', description: '分层检索时同时查看个人方法' },
         top_k: { type: 'integer', minimum: 1, maximum: 30 }
       },
@@ -110,6 +110,13 @@ const TOOLS = [
     name: 'get_project_profile',
     description: '读取已绑定项目上下文中明确标记并已确认的项目画像。',
     inputSchema: { type: 'object', properties: projectScopeFields }
+  },
+  {
+    name:'get_workspace_profile',
+    description:'按空间读取已发布且有效的空间画像，传项目 ID 时按适用范围筛选。',
+    inputSchema:{ type:'object', properties:{
+      workspace_id:workspaceField, project_id:projectScopeFields.project_id
+    } }
   },
   {
     name:'submit_memory',
@@ -161,6 +168,11 @@ async function callTool(name, args) {
     const operation = name === 'search_project_memories' ? 'search' : 'profile'
     const result = await nebula(memoryRequest(operation, { ...parameters, ...scope, client_source:'mcp' }))
     return reply(result)
+  }
+  if (name === 'get_workspace_profile') {
+    return reply(await nebula(memoryRequest('workspace-profile', {
+      workspace_id:input.workspace_id, project_id:input.project_id
+    })))
   }
   if (args.namespace != null && String(args.namespace).trim()) throw new Error('旧 MCP 命名空间已停用')
   if (name === 'submit_memory') {

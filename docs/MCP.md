@@ -27,7 +27,9 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `search_memories` | 默认搜索当前可见记忆。传入 `workspace_id` 可限定工作空间，另传 `project_id` 可限定项目。有目录绑定时也可传 `work_directory`，或同时传 `project_id`、`context_id`。 |
 | `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
 | `stats` | 统计星云可见目录的条目和关系。 |
-| `search_project_memories` / `get_project_profile` | 按已绑定范围返回结构化项目检索结果或项目画像。项目检索结果含四路召回明细（四路模式）。 |
+| `search_project_memories` | 按已绑定上下文返回结构化项目检索结果，四路模式下包含四路召回明细，命中条目可能附 `profile_kind`。 |
+| `get_project_profile` | 读取已绑定上下文中全部适用且有效的项目画像。传 `workspace_id` 和 `work_directory`，或同时传 `workspace_id`、`project_id` 和 `context_id`。 |
+| `get_workspace_profile` | 按 `workspace_id` 读取空间画像。可传 `project_id`，只查看适用于该项目的画像。 |
 
 | `submit_memory.scope` | 补充字段 | 保存位置 |
 |---|---|---|
@@ -35,7 +37,9 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `personal_knowledge` | `title` | 个人知识 |
 | `business_knowledge` | `title`、`concept_key`、`applicability` 和已绑定的项目范围 | 项目待确认列表，确认后可召回 |
 
-业务知识提交要有项目收录授权。工作空间公共知识仍走现有审核与发布流程。
+业务知识提交要有项目收录授权。空间记忆候选经独立审核和用户确认后发布。
+
+画像读取无需关键词，返回适用背景、可核对来源和冲突。普通搜索按问题召回，画像身份只作标记。data-agent 的正式任务会从分析画像 HTTP 接口读取个人、空间和项目三个分组，单独保存快照。个人画像、个人知识与业务知识的写入字段见上表。[画像、检索和接口说明](project-memory-spaces.md#三级画像检索和来源)
 
 ## 切换旧库
 

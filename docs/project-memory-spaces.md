@@ -3,13 +3,34 @@
 记忆星域以 [Nebula Memory](https://github.com/yb-zhai/agent-memory) 的提交
 [`25adc44`](https://github.com/yb-zhai/agent-memory/commit/25adc44cb9926f1931822b3c7d868072d3c0bf60) 为基线。
 原星云面板、普通记忆四臂、MCP 工具、HTTP、Node.js 库、DSH 插件和可选 Hindsight 可照常使用。
-首页星图和「记忆总览」使用同一份记忆目录，分为个人画像、个人记忆、空间记忆、项目记忆和资料原件。个人记忆包含知识条目、个人方法和未标记为画像的本地记录。空间记忆是同一空间内可按授权共用的知识，项目记忆归属具体项目。
+首页星图和「记忆总览」使用同一份记忆目录。个人层提供个人画像与个人知识。空间层提供空间画像与空间记忆。产品和场景都是空间下的项目，项目层提供项目画像与项目记忆。「个人记忆」是总览中的展示名称，包含个人知识、个人方法和普通本地记录。可关联的文件和报告显示在「资料原件」。
 点击节点查看正文；业务节点还显示归属和确认依据。 资料原件靠近最近确认的关联记忆，其他关联仍可查看。未关联原件集中到「独立资料」，可从原件详情添加关联。待确认候选留在收件箱，项目检索仍按项目绑定和可见范围执行。
 
-「记忆总览」位于 `/memories`。个人画像固定居中，个人知识沿内圈运行，各工作空间沿不同的外圈轨道缓慢移动。进入空间后以空间名称为中心，公共知识和项目沿各自的轨道运行，并默认展开公共知识和最近更新的项目记忆。进入项目后以项目名称为中心，项目知识沿轨道移动，已关联的资料原件跟随对应记忆点。空画像保留导航入口。拖动调整镜头角度，搜索、拖动或打开详情时暂停轨道。
+「记忆总览」位于 `/memories`。个人画像固定居中，个人知识沿内圈运行，各工作空间沿不同的外圈轨道缓慢移动。进入空间后以空间名称为中心，空间记忆和项目沿各自的轨道运行，并默认展开空间记忆和最近更新的项目记忆。进入项目后以项目名称为中心，项目知识沿轨道移动，已关联的资料原件跟随对应记忆点。空画像保留导航入口。拖动调整镜头角度，搜索、拖动或打开详情时暂停轨道。
 此处展示本机普通库及已确认业务记忆，每条一个点。悬停可见标题和归属，点击打开正文弹窗。
-「浏览分类」为五类分别提供入口。个人画像只展示明确标记为画像的记录。已有记忆归入对应类别，尚无记忆分类的原始材料归入「资料原件」。旧库已发布的知识条目归入个人记忆，旧库登记的原始材料归入资料原件。关键词搜索仍使用「检索范围」。
+「浏览分类」可筛选个人画像、个人记忆、空间记忆、项目记忆和资料原件。选定空间或项目后，可查看对应的画像、适用范围和原文来源。关键词搜索仍使用「检索范围」。
 正式业务可使用星云原生存储。旧 data-agent Markdown 接入方式继续兼容历史空间。
+
+~~~mermaid
+flowchart TB
+  U["个人"] --> UP["个人画像"]
+  U --> UM["个人知识"]
+  W["空间"] --> WP["空间画像"]
+  W --> WM["空间记忆"]
+  W --> P["项目：产品或场景"]
+  P --> PP["项目画像"]
+  P --> PM["项目记忆"]
+  WP -.-> WM
+  PP -.-> PM
+  UP --> AL["正式分析加载适用画像"]
+  WP --> AL
+  PP --> AL
+  WM --> S["统一关键词检索"]
+  PM --> S
+  UM --> S
+~~~
+
+虚线表示画像引用正式记忆。各组画像按适用范围加载，原件仍从对应的记忆条目查看。
 
 ## 从空库使用星云原生业务记忆
 
@@ -30,7 +51,7 @@ node scripts/project-memory.mjs create --native --workspace studio-a --name "公
 ```
 
 data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文并完成接入。
-连接只使用 data-agent 的项目索引和绑定；候选、正文、授权、公司审核及升级记录由星云保存在
+连接只使用 data-agent 的项目索引和绑定；候选、正文、授权、空间审核及升级记录由星云保存在
 `NEBULA_SPACES_DIR/business-memory`。获准跨公司保留的个人方法另存 `NEBULA_SPACES_DIR/native-personal`，
 只含提炼后的可携带内容。新空间从空库启用。正式业务记忆不会参与普通记忆的自动强化或遗忘。
 
@@ -39,14 +60,14 @@ data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文
 使用 `tools/knowledge_memory_capture.py delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
 条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选可在记忆总览的「业务记忆」处理。
 
-空间共用候选由 data-agent 通过 `tools/nebula_memory.py workflow` 提出并记录独立审核，
+空间记忆候选由 data-agent 通过 `tools/nebula_memory.py workflow` 提出并记录独立审核，
 审核通过后由用户在记忆总览的「业务记忆」确认发布。个人升级仍通过 data-agent 工作流提交确认依据。
 普通记忆的自动强化和自动遗忘在「全局行为」标签页保存，独立于项目正式记忆。
 
 每个原生存储目录使用一个星云服务进程负责写入。本机接口依赖本机账号和操作者的信任边界。
 交付证据由 data-agent 收尾工具核对，审核记录由实际独立 Reviewer 提交。
 
-原生工作空间仍支持下文的项目画像、版本和别名标记。项目、场景和公司共享检索受当前绑定约束，
+原生工作空间支持画像配置、版本和别名标记。项目、场景和空间记忆检索遵守当前绑定与适用范围，
 项目检索默认纳入个人知识和获准跨公司保留的个人方法，并标记为方法参考。
 
 ## 创建历史兼容空间并从 data-agent 接入
@@ -102,10 +123,19 @@ node scripts/source-archive.mjs --source-id "<来源编号>" --version "<版本>
 星云在详情、检索和内容关联中使用总结，逐字对话和截图保存在原件下载区。
 正式业务搜索仍按项目范围读取口径，原文弹窗可打开与该次交付关联的原件。
 
-## 项目画像、检索和来源
+## 三级画像、检索和来源
 
-data-agent 负责交付证据核对和发起空间共用候选。明确确认某条长期背景及其适用范围后，
-可在记忆星域中将其标为画像，正式 Markdown 原文继续由 data-agent 管理。
+在「设置 → 记忆管理」选择画像与对应的记忆入口。空间和项目画像引用原记忆的条目 ID、正文和原件。在画像中停用条目后，原记忆仍在原来的检索范围内可查。
+
+| 层级 | 如何配置 | 正式分析加载条件 |
+| --- | --- | --- |
+| 个人画像 | 对现有个人画像条目开启「用于正式分析」 | 条目有效且已开启。用于协作、核对与交付偏好 |
+| 空间画像 | 从已发布的空间记忆中选入 | 条目有效且符合当前项目的适用范围，包括全部项目、全部产品和指定项目 |
+| 项目画像 | 从已确认的项目记忆中选入。项目有多个有效绑定时，按目录上下文管理 | 条目仍适用于当前绑定上下文，且未限定到单独版本 |
+
+正式分析开始时，data-agent 读取以上三组全部合格画像，保存到本次任务快照。个人偏好用于决定协作和交付方式，采用的业务口径来自适用的空间或项目规则。冲突与双方来源单独返回，提交给当前任务的口径确认。失效或待复核的画像会在管理入口显示状态。
+
+data-agent 负责交付证据核对和发起空间记忆候选。项目画像也可以用现有 CLI 标记：
 
 ```powershell
 node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "<业务目录>" --page "knowledge/memory/P000001/时区.md" --profile
@@ -122,7 +152,7 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 相关但未标版本的内容可以单独显示为待核对参考。用「最近收录」或 `--recent` 按收录时间优先查看相关口径。
 收录日期不代表业务生效日期。查询未要求最近收录时，不按记忆年龄降分。
 关系召回按已登记的来源、升级和已开放场景内的同概念关系扩散，最多两跳，路径上的所有条目须在当前查询范围内。
-画像仅从当前项目上下文的未限定版本条目中选取，最多三条，不消耗检索名额。
+画像读取不使用关键词，返回全部适用条目。普通搜索继续按问题和范围排序，命中原记忆时可显示画像标记，同一条记忆只显示一次。正式分析加载的画像单列，不占用关键词结果的 `top_k`。
 项目结果返回原文相对路径、确认依据、范围和命中原因。相同概念存在不同定义时提示核对。
 空间或项目检索成功执行时，为星图单独登记所属空间的最近检索时间，零命中也登记。
 全库搜索、个人知识搜索、打开详情、未执行的查询不会更新时间。业务检索不会强化关系、自动遗忘或归档。
@@ -136,21 +166,22 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 升级时同时重启网页、MCP 等可能记录检索的旧进程。新版首次写历史时自动合并旧 JSON 文件，旧文件原地保留作备份。之后查询、删除和清空只使用 `query.jsonl`。
 
 - 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/memories`，默认「全部记忆」搜索当前可见的个人画像、个人知识、业务知识和资料原件。选择空间和项目可切换到项目检索。项目搜索涵盖当前已绑定的目录，data-agent 仍按各自目录检索。两个范围都返回四路召回结果，且各自遵循适用范围。原 `/projects` 链接跳转到此处。
-- 立体星图以个人为中心，空间内部以公共知识为中心。总览默认就地展开最近更新和最近检索的空间，
+- 立体星图以个人为中心，空间内部以空间记忆为中心。总览默认就地展开最近更新和最近检索的空间，
   重合时只展开一个。点空间或项目可以进入，拖动旋转，滚轮或双指缩放。
 - CLI 运行 `node scripts/project-memory.mjs search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。
   Python 入口为 `python -X utf8 scripts/knowledge_memory_search.py`，后续参数相同。需要主动重建索引时添加 `--rebuild`；
   日常查询会根据当前 Markdown 文件变化自动刷新。
 - MCP 客户端以 `node <工程目录>/mcp-server.mjs` 启动本地源码。调用 `get_project_profile` 或
   `search_project_memories`，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
+  调用 `get_workspace_profile` 时传 `workspace_id`，可附 `project_id` 检查该项目适用的空间画像。
   经固定空间的客户端可配置 `NEBULA_WORKSPACE_ID`。默认未配置该变量时，普通工具使用原来的默认库。
 - HTTP 通过同源本地 `/api` 提供空间、项目、画像、搜索、关系及原文查询。
   JSON 接口只接收登记过的逻辑 ID。支持 `mode=lexical`、`version` 和 `recent=true`。
-  四路结果的 `profile` 为独立画像，`version_unverified` 为适用版本待核对的参考。
+  搜索响应的 `profile` 与 `recall.profile` 说明该次召回中的画像分路，`version_unverified` 为适用版本待核对的参考。
   `recall` 按路列出已返回的条目和原因，四路明细与 data-agent 共用该响应。
   多目录项目的总览保留项目汇总，并可切换到某个已绑定目录核对 data-agent 对同一查询的返回顺序。
 
-data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/nebula_memory.py profile` 或 `search`。打开命中的原文核对适用范围和实际数据来源。
+data-agent 在正式任务首次带任务编号检索前，按项目绑定读取分析画像，保存到 `planning/memory-profile.json`。搜索继续沿用同一任务编号和范围。需要单独查看项目画像时，可运行 `tools/nebula_memory.py profile`。打开采用条目的原文核对适用范围和实际数据来源。
 共享 Wiki、未确认草稿和编纂材料仍走 data-agent 原来的入口。
 
 ## HTTP 接口
@@ -167,7 +198,21 @@ data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/n
 
 读取正文使用 `GET /api/memories/source?id=...`，下载原件使用 `GET /api/sources/files?id=...&file=0`。导入已确认的项目资料使用 `POST /api/workspaces/{workspace_id}/projects/{project_id}/imports`，分析交付自动记忆使用同一项目资源下的 `POST .../captures`。
 
-## 个人知识与空间共用候选的直接导入
+### 画像接口
+
+| 方法和路径 | 参数与返回 |
+| --- | --- |
+| `GET /api/personal/profile` | 查看个人画像及「用于正式分析」状态 |
+| `POST /api/personal/profile/analysis` | JSON 传入个人画像 `id` 与布尔值 `enabled` |
+| `GET /api/workspaces/{workspace_id}/profile` | 查看空间画像。可传 `project_id` 预览该项目适用的全部条目 |
+| `POST /api/workspaces/{workspace_id}/profile` | JSON 传入已发布空间记忆 `id`、布尔值 `enabled` 和 `confirmation_ref` |
+| `GET /api/project-contexts/profile` | 查询参数传 `workspace_id`、`project_id`、`context_id`，返回当前上下文的全部适用项目画像 |
+| `POST /api/project-contexts/profile` | JSON 传入上述三个范围 ID、已确认项目记忆的 `path`、布尔值 `enabled` 和 `confirmation_ref` |
+| `GET /api/project-contexts/analysis-profile` | 查询参数传上述三个范围 ID，响应包含 `scope`、`personal`、`workspace`、`project`、`conflicts` |
+
+分析画像为空时返回空分组，来源冲突单独返回。data-agent 单独记录画像读取故障，关键词检索仍可继续。画像响应附来源，可按条目打开原文或下载原件。普通关键词检索会给实际命中的画像原条目标记 `profile_kind`，相关性排序规则沿用原有检索。
+
+## 个人知识与空间记忆候选的直接导入
 
 个人资料可通过本机 `POST /api/personal/memories` 写入。传入 `title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。
 
@@ -183,15 +228,15 @@ data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/n
 - 独立审核人通过 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews` 登记 `reviewer`、`decision`（`PASS` 或 `FAIL`）及 `evidence_ref`。审核人与编纂人须不同。
 - 最近一次审核通过后，用户在记忆总览确认发布，或通过 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` 提交 `confirm: true` 和 `confirmation_ref`。正式条目和原件随后进入星图及适用范围的检索。
 
-## 空间共用与个人经验
+## 空间记忆与个人经验
 
 产品和场景是同级项目，由 data-agent 管理类型、关系、审批和升级。被批准的关联场景页可供当前产品上下文检索。
-空间共用知识只对登记空间中指定的项目可见。项目搜索默认包含个人知识和获准跨公司保留的个人经验，可取消勾选。口径问题优先采用当前项目及适用的空间口径，方法问题可优先返回高度相关的个人知识。已确认的跨层关系只在本次检索允许的范围内参与关系扩散。
+空间记忆在同一空间内按登记的项目适用范围提供。项目搜索默认包含个人知识和获准跨公司保留的个人经验，可取消勾选。口径问题优先采用当前项目及适用的空间口径，方法问题可优先返回高度相关的个人知识。已确认的跨层关系只在本次检索允许的范围内参与关系扩散。
 业务检索结果标明每条记忆的层级与待复核状态。
 
-CLI 可加 `--layered` 纳入适用的场景及空间共用记忆。
+CLI 可加 `--layered` 纳入适用的场景及空间记忆。
 MCP 与 HTTP 可传 `layered: true` 和 `include_personal: true`。
-旧客户端省略这些选项时沿用项目内检索范围。公司资料升级应由 data-agent 的现有审核流程发起。
+旧客户端省略这些选项时沿用项目内检索范围。空间记忆提炼应由 data-agent 的现有审核流程发起。
 
 ## 验证
 
