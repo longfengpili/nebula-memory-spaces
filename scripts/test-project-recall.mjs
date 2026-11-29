@@ -378,3 +378,58 @@ test('confirmed project import preserves Markdown and requires summaries for cha
   assert.equal(service.catalogSource({}, archive_id).text, text)
   assert.equal(fs.readFileSync(service.sourceArchive.file(archive_id, '0').path, 'utf8'), text)
 })
+
+test('workspace candidate archives evidence and requires independent review before publication', t => {
+  const { service, scope:{ workspace_id, project_id:boundProject } } = setup(t)
+  const project = name => service.management.createProject({ workspace_id, name, project_type:'product' }).project_id
+  const state = service.native.load(workspace_id)
+  state.projects = { [boundProject]:{ name:'Applicable bound project' } }
+  fs.writeFileSync(service.native.file(workspace_id), JSON.stringify(state))
+  const target = project('Applicable unbound project')
+  const other = project('Different project')
+  const markdown = '# Cross-product evidence\n'
+  const input = {
+    workspace_id, import_key:'workspace-telemetry-v1', concept_key:'workspace-telemetry',
+    title:'跨产品队列触发口径', scope:'指定的产品', definition:'跨产品队列触发口径', proposer:'Author',
+    targets:[boundProject, target],
+    original:{ filename:'original.md', base64:Buffer.from(markdown).toString('base64'),
+      sha256:createHash('sha256').update(markdown).digest('hex') }
+  }
+  assert.throws(() => service.importWorkspaceCandidate({ ...input, targets:[other, 'P999999'] }), /登记/)
+  const { id, archive_id, status } = service.importWorkspaceCandidate(input)
+  assert.equal(status, 'pending')
+  assert.equal(service.importWorkspaceCandidate(input).id, id)
+  assert.throws(() => service.importWorkspaceCandidate({ ...input, definition:'改稿' }), /已登记/)
+  assert.equal(service.workspaceCandidates({ workspace_id }).items[0].id, id)
+  assert.equal(service.workspaceCandidateSource({ workspace_id, id }).text, markdown)
+  assert.throws(() => service.assertArchiveVisible(archive_id), /待确认/)
+  const options = { workspace_id, project_id:target, query:input.title }
+  const page = 'native/' + id
+  const recalled = args => service.overviewSearch({ ...options, ...args }).hits.some(hit => hit.path === page)
+  assert.equal(recalled({}), false)
+  assert.equal(service.native.overviewPages(workspace_id).some(item => item.path === page), false)
+  const publish = { workspace_id, id, confirm:true, confirmation_ref:'User approval' }
+  assert.throws(() => service.workspaceCandidateDecision('promote', publish), /审核/)
+  const review = { workspace_id, id, reviewer:'Reviewer', decision:'PASS', evidence_ref:'review/001' }
+  assert.throws(() => service.workspaceCandidateDecision('review', { ...review, reviewer:'author' }), /独立/)
+  service.workspaceCandidateDecision('review', { ...review, decision:'FAIL' })
+  assert.throws(() => service.workspaceCandidateDecision('promote', publish), /审核/)
+  const archived = service.sourceArchive.file(archive_id, '0').path
+  fs.writeFileSync(archived, markdown.replace('Cross', 'False'))
+  assert.throws(() => service.workspaceCandidateDecision('review', review), /校验/)
+  fs.writeFileSync(archived, markdown)
+  service.workspaceCandidateDecision('review', review)
+  assert.throws(() => service.workspaceCandidateDecision('promote', { ...publish, confirm:false }), /确认/)
+  assert.equal(service.workspaceCandidateDecision('promote', publish).status, 'confirmed')
+  assert.equal(service.workspaceCandidateDecision('promote', publish).id, id)
+  assert.equal(service.workspaceCandidates({ workspace_id }).items.length, 0)
+  assert.equal(recalled({}), true)
+  assert.equal(recalled({ project_id:other }), false)
+  assert.equal(recalled({ project_id:undefined }), true)
+  assert.equal(service.search({ workspace_id, project_id:boundProject, context_id:'C001',
+    layered:true, query:input.title }).hits.some(hit => hit.path === page), true)
+  const source = service.catalogSource({}, 'business:' + JSON.stringify([workspace_id, page]))
+  assert.equal(source.archive_id, archive_id)
+  assert.equal(source.files[0].sha256, input.original.sha256)
+  service.assertArchiveVisible(archive_id)
+})

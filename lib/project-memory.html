@@ -88,16 +88,20 @@ async function loadInbox() {
   const contexts = contextsByProject.get(current.project_id) ?? []
   inbox.replaceChildren(text('p', '正在读取候选…', 'muted'))
   try {
-    const batches = await Promise.all(contexts.map(async context_id => {
+    const workspaceBatch = api('workspace-candidates', { workspace_id:current.workspace_id }).then(({ items }) =>
+      items.filter(item => !current.project_id || item.targets.includes(current.project_id))
+        .map(item => ({ item, selected:{ workspace_id:current.workspace_id } })))
+    const projectBatches = contexts.map(async context_id => {
       const selected = { ...current, context_id }
       const { result } = await api('candidates', selected)
       return result.items.filter(item => item.level === 'project' || item.level === 'company')
         .map(item => ({ item, selected }))
-    }))
+    })
+    const batches = await Promise.all([workspaceBatch, ...projectBatches])
     if (before !== generation || sequence !== inboxSequence) return
     inbox.replaceChildren()
     const pending = batches.flat()
-    if (!pending.length) inbox.append(text('p', '当前项目没有待确认的记忆。', 'muted'))
+    if (!pending.length) inbox.append(text('p', '当前范围没有待确认的记忆。', 'muted'))
     for (const { item, selected } of pending) {
       const company = item.level === 'company'
       const latest = item.reviews?.at(-1)
@@ -107,6 +111,13 @@ async function loadInbox() {
       if (company) {
         const progress = latest ? latest.decision === 'PASS' ? '独立审核通过' : '独立审核未通过' : '等待独立审核'
         card.append(text('p', ['空间记忆候选', progress, latest?.evidence_ref].filter(Boolean).join(' · '), 'muted'))
+        if (item.submission_source === 'workspace_import') {
+          const original = text('a', '下载候选原件')
+          original.href = '/api/project-memory/archive-file?' + new URLSearchParams({
+            workspace_id:current.workspace_id, candidate_id:item.id, file:'0'
+          })
+          card.append(original)
+        }
       } else {
         const state = item.submission_source === 'mcp' ? ['MCP 提交', '待确认']
           : ['任务：' + item.task_id, reviewLabels[item.review_status]].filter(Boolean)
@@ -176,9 +187,10 @@ byId('confirm-form').addEventListener('submit', async event => {
   const submit = byId('confirm-submit')
   submit.disabled = true
   try {
-    const operation = conflict ? 'resolve-conflict' : company ? 'promote' : 'confirm'
+    const workspaceImport = item.submission_source === 'workspace_import'
+    const operation = workspaceImport ? 'publish-workspace-candidate' : conflict ? 'resolve-conflict' : company ? 'promote' : 'confirm'
     const confirmation_ref = '用户在星云记忆总览中' + (conflict ? '确认冲突处理' : company ? '确认发布空间共用记忆' : '确认长期收录')
-    await write(operation, { ...selected, id, confirmation_ref,
+    await write(operation, { ...selected, id, confirmation_ref, ...(workspaceImport ? { confirm:true } : {}),
       ...(!company ? { title:byId('candidate-title').value } : {}),
       ...(conflict ? { decision, expected_conflict_ids:item.conflicts.map(prior => prior.id) } : {})
     })
@@ -216,7 +228,7 @@ async function openBusinessSource(entry, selected) {
       openOverviewSource(entry)
       return
     }
-    if (entry.publication_mode === 'confirmed_import') {
+    if (['confirmed_import', 'confirmed_workspace_import'].includes(entry.publication_mode)) {
       const id = 'business:' + JSON.stringify([selected.workspace_id, entry.path])
       openOverviewSource({ ...entry, id })
       return
@@ -361,6 +373,10 @@ async function loadWorkspaceProjects() {
       project.value = canSelectPrevious ? previous : contextsByProject.keys().next().value
       project.dispatchEvent(new Event('change'))
     }
+    if (!project.value && nativeWorkspaces.has(workspace.value)) {
+      byId('inbox-section').hidden = false
+      loadInbox()
+    }
     if (!items.size) connectionList.append(text('p', '此空间暂无项目。', 'muted'))
   } catch (error) {
     if (before !== generation) return
@@ -372,13 +388,13 @@ project.addEventListener('change', async () => {
   const before = ++generation
   resetView()
   report('')
-  if (!project.value) return
   const selected = scope()
-  byId('scope-options').hidden = false
   if (nativeWorkspaces.has(selected.workspace_id)) {
     byId('inbox-section').hidden = false
     loadInbox()
   }
+  if (!selected.project_id) return
+  byId('scope-options').hidden = false
   try {
     const data = await api('overview-profile', selected)
     if (before !== generation) return

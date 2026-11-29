@@ -153,6 +153,14 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 data-agent 在分析范围确认后，按项目侧绑定调用自己的 `tools/nebula_memory.py profile` 或 `search`。打开命中的原文核对适用范围和实际数据来源。
 共享 Wiki、未确认草稿和编纂材料仍走 data-agent 原来的入口。
 
+## 空间共用候选的直接导入
+
+没有业务目录绑定的跨项目资料，可通过本机 `POST /api/project-memory/import-workspace-candidate` 提交。请求使用 JSON，包含 `workspace_id`、`import_key`、`concept_key`、`title`、`scope`、`definition`、`proposer`、非空 `targets`（同空间已登记项目 ID 数组）和 `original`（含 `filename`、`base64`、`sha256`）。原件支持 Markdown 和 Excel。相同批次重复提交返回原候选；修改固定稿需重新送审。
+
+- `GET /api/project-memory/workspace-candidates?workspace_id=…` 查看待审核及待发布候选。原件可从收件箱下载，也可通过 `workspace-candidate-source` 查询，参数为 `workspace_id` 和候选 `id`。
+- 独立审核人通过 `POST /api/project-memory/review-workspace-candidate` 登记 `workspace_id`、`id`、`reviewer`、`decision`（`PASS` 或 `FAIL`）及 `evidence_ref`。审核人与编纂人须不同。
+- 最近一次审核通过后，用户在记忆总览确认发布，或通过 `POST /api/project-memory/publish-workspace-candidate` 提交 `workspace_id`、`id`、`confirm: true` 和 `confirmation_ref`。正式条目和原件随后进入星图及适用范围的检索。
+
 ## 空间共用与个人经验
 
 产品和场景是同级项目，由 data-agent 管理类型、关系、审批和升级。被批准的关联场景页可供当前产品上下文检索。
