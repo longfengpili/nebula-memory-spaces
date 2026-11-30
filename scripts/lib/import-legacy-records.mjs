@@ -39,7 +39,7 @@ function importRecord(database, path, value) {
   if ((match = /^bindings\/([^/]+)\/([^/]+)\.json$/.exec(path))) return database.writeRecord('bindings',match[1],match[2],value)
   if ((match = /^(workspaces|names|attachments|workspace-search-activity|settings)\/([^/]+)\.json$/.exec(path))) {
     if (match[1] === 'workspaces') database.registerWorkspace(match[2])
-    return database.writeRecord(match[1], '', match[2],value)
+    return database.writeRecord(match[1], '', match[2],value,match[1] !== 'attachments')
   }
   if ((match = /^search-history\/([^/]+)\.json$/.exec(path))) return database.writeRecord('search_history','', match[1],{ ...value,id:match[1] })
   throw new Error('未识别记录类型：' + path)
@@ -50,7 +50,13 @@ export function importLegacyRecords(database, inventory) {
     .map(profile=>[profile.legacyId,createHash('sha256').update('nebula-profile\0' + profile.id).digest('hex')]))
   const profileIds = new Map(inventory.profiles.map(profile=>[profile.id,replacements.get(profile.legacyId)]))
   return database.transaction(()=>{
-    for (const { path, value } of inventory.records) importRecord(database, path, remap(value,replacements))
+    // Space configuration precedes overlays and records that reference the space.
+    const priority = file=>file.startsWith('workspaces/') ? 0 : file.startsWith('business-memory/') ? 1 : 2
+    const ordered = [...inventory.records].sort((a,b)=>priority(a.path)-priority(b.path))
+    for (const { path, value } of ordered) {
+      if (/^(?:bindings|metadata)\/default\//.test(path)) database.registerWorkspace('default')
+      importRecord(database, path, remap(value,replacements))
+    }
     let profiles = 0
     for (const profile of inventory.profiles) {
       const id = replacements.get(profile.legacyId)

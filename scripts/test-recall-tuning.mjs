@@ -1,5 +1,7 @@
-
 import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { buildLexicalIndex } from '../lib/project-lexical.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
@@ -58,7 +60,8 @@ test('补查第二个词能提升原命中，拒绝无均值条件和范围外�
 })
 
 test('业务日期检索含边界日，历史口径仍可查，缺依据的结果单列',()=>{
-  const service = new ProjectMemory()
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-recall-tuning-'))
+  const service = new ProjectMemory(root)
   const old=note('old','漏斗口径','上一版定义', { superseded_by:'new', versions:['v1'],
     validity:{ from:'2026-08-01', to:'2026-10-01', evidence:'会议记录 A' } })
   const current=note('new','漏斗口径','现行定义', { versions:['v2'],

@@ -95,8 +95,8 @@ try {
   const projects = Array.from({length:10},(_,i)=>'project-'+i)
   for (const workspace of spaces) storage.registerWorkspace(workspace)
   const add = db.prepare(`
-    INSERT INTO memory_entries (id,owner_level,entry_type,workspace_id,project_id,context_id,title,body,status,updated_at,attributes)
-    VALUES (?, 'project', 'memory', ?, ?, NULL, ?, ?, 'published', ?, '{}')
+    INSERT INTO memory_entries (entry_id,record_id,owner_level,entry_type,workspace_id,project_id,context_id,title,body,status,updated_at,attributes)
+    VALUES (?, ?, 'project', 'memory', ?, ?, NULL, ?, ?, 'published', ?, '{}')
   `)
   const addFts = db.prepare('INSERT INTO benchmark_fts(rowid,title,body) VALUES (?,?,?)')
   const date = Date.UTC(2026,0,1)
@@ -112,7 +112,8 @@ try {
         for (let n=left; n<Math.min(left+1000,scale); n++) {
           const s = templates[n%templates.length]
           const place = n % 100
-          const inserted = add.run('memory-'+n, spaces[Math.floor(place/10)], projects[place%10], s.title, s.body, dates[n%dates.length])
+          const id = 'memory-'+n
+          const inserted = add.run(id, id, spaces[Math.floor(place/10)], projects[place%10], s.title, s.body, dates[n%dates.length])
           addFts.run(inserted.lastInsertRowid,s.titleTokens,s.bodyTokens)
         }
       })

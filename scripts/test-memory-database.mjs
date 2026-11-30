@@ -50,7 +50,10 @@ test('原生候选、确认版本及范围分别落库，状态更新可往返',
 test('迁移保留正式正文、有效候选和画像选用，并重写旧画像引用', () => {
   const database = new MemoryDatabase(new DatabaseSync(':memory:'))
   const legacy = {
-    records:[{path:'workspaces/studio.json',value:{workspace_id:'studio',name:'示例',storage:'native'}},
+    records:[{path:'attachments/studio.json',value:{data_agent_root:'platform'}},
+      {path:'bindings/studio/P001_C001.json',value:{project_id:'P001',context_id:'C001',work_directory:'work'}},
+      {path:'names/studio.json',value:{name:'新名称'}},
+      {path:'workspaces/studio.json',value:{schema_version:1,workspace_id:'studio',name:'示例',storage:'native'}},
       {path:'metadata/profiles/personal/old.json', value:{id:'ordinary:old:1',enabled:true}},
       {path:'memory-relations.json',value:{schema_version:1,edges:[{from:'ordinary:old:1',to:'other',type:'reference'}]}}],
     profiles:[{id:'1',legacyId:'ordinary:old:1',kind:'profile',text:'分析时先给结论'}],
@@ -62,5 +65,30 @@ test('迁移保留正式正文、有效候选和画像选用，并重写旧画�
   assert.doesNotMatch(profile.id,/ordinary/)
   assert.equal(database.records('profile_selections','personal')[0][1].id,profile.id)
   assert.equal(database.readRecord('relations','','edges')[0].from,profile.id)
+  assert.equal(database.readRecord('workspaces','','studio').name,'新名称')
+  assert.equal(database.readRecord('workspaces','','studio').data_agent_root,'platform')
+  assert.equal(database.readRecord('bindings','studio','P001_C001').work_directory,'work')
   assert.equal(result.profiles,1)
+})
+
+
+test('SQLite 用明确主键和独立表保留记忆与检索的引用', () => {
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  database.writeRecord('workspaces','','studio',{ schema_version:1, workspace_id:'studio', name:'旧名' },false)
+  database.writeRecord('names','','studio',{ name:'新名' })
+  database.writeRecord('attachments','','studio',{ data_agent_root:'platform' },false)
+  database.saveBusiness('studio',{ items:[{ id:'note', level:'workspace', status:'confirmed',
+    title:'样本', definition:'迁移样本正文' }] })
+  database.writeRecord('search_history','','query-test',{ id:'query-test',
+    at:'2026-11-28T00:00:00.000Z', scope:{ kind:'workspace', workspace_id:'studio' }, status:'hit' })
+  assert.deepEqual({ ...database.db.prepare('SELECT workspace_id,name,data_agent_root FROM workspaces').get() },
+    { workspace_id:'studio', name:'新名', data_agent_root:'platform' })
+  assert.deepEqual({ ...database.db.prepare('SELECT entry_id,workspace_id,record_id FROM memory_entries').get() },
+    { entry_id:'["studio","note"]', workspace_id:'studio', record_id:'note' })
+  assert.equal(database.memory('["studio","note"]').id, '["studio","note"]')
+  assert.deepEqual({ ...database.db.prepare('SELECT id,workspace_id,status FROM search_history').get() },
+    { id:'query-test', workspace_id:'studio', status:'hit' })
+  assert.equal(database.db.prepare("SELECT name FROM sqlite_schema WHERE name='configuration_records'").get(), undefined)
+  assert.deepEqual(database.db.prepare('PRAGMA foreign_key_check').all(), [])
+  database.close()
 })

@@ -5,6 +5,8 @@ import path from 'node:path'
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import test from 'node:test'
+import { DatabaseSync } from 'node:sqlite'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { SearchHistory, businessSearchSnapshot } from '../lib/search-history.mjs'
 import { recallProject } from '../lib/project-recall.mjs'
 
@@ -218,4 +220,24 @@ test('进程退出后遗留的写锁可恢复', async t => {
   history.record({ query:'恢复后查询', operation:'search', scope:{kind:'all'}, hits:[] })
   assert.equal(snapshotRows(history)[0].query, '恢复后查询')
   assert.equal(fs.existsSync(lock), false)
+})
+
+
+test('SQLite 只更新本次检索，保留其他历史原行', t=>{
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  const history = new SearchHistory(undefined,database)
+  const search = query=>history.record({ query,client:'web',operation:'global-recall',scope:{ kind:'all' },hits:[] })
+  const first = search('回归样本甲')
+  const second = search('回归样本乙')
+  database.db.exec(`
+    CREATE TABLE history_updates (id TEXT);
+    CREATE TRIGGER track_history_updates AFTER UPDATE ON search_history
+    BEGIN INSERT INTO history_updates VALUES (NEW.id); END;
+  `)
+  assert.equal(search('回归样本甲').id,first.id)
+  assert.deepEqual(database.db.prepare('SELECT id FROM history_updates').all().map(row=>row.id),[first.id])
+  assert.equal(history.get(second.id).query,'回归样本乙')
+  assert.equal(history.remove(second.id),true)
+  assert.equal(history.clear(),1)
 })
