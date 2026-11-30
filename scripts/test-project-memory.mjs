@@ -378,6 +378,21 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.deepEqual(globalWithSettings.recall.graph,[])
   assert.deepEqual(globalWithSettings.recall.profile,[])
   assert.match(globalWithSettings.hits[0].reason,/BM25F/)
+  const weakQuery = '两组均值差异检验需要哪些参数'
+  const weakUrl = new URL(allUrl)
+  weakUrl.searchParams.set('query',weakQuery)
+  weakUrl.searchParams.set('homepage_sample','true')
+  weakUrl.searchParams.set('top_k','1')
+  const weakBefore = (await (await fetch(weakUrl)).json()).recall_run.lexical.retry
+  assert.deepEqual(weakBefore,{query:'样本量估算',reason:'弱命中补查：两组均值比较 · 样本量估算',returned:0})
+  for (const text of ['均值比较用于验证输入甲。','均值比较用于验证输入乙。']) {
+    assert.equal((await post('/api/personal/memories',{title:'样本量估算',text})).status,200)
+  }
+  const weakAfter = await (await fetch(weakUrl)).json()
+  assert.deepEqual(weakAfter.recall_run.lexical.retry,{...weakBefore,returned:2})
+  assert.deepEqual(weakAfter.query_analysis.weak_retry,weakAfter.recall_run.lexical.retry)
+  assert.equal(weakAfter.hits.length,1)
+  assert.equal(weakAfter.hits[0].title,'样本量估算')
   await post(recallSettings,defaultConfig)
   const legacyWrite = await post('/api/personal/profile', { scope:'personal_profile', text:'个人画像原有写入' })
   assert.equal(legacyWrite.status, 200)
