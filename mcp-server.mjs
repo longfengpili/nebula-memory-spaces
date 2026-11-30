@@ -109,6 +109,11 @@ const TOOLS = [
     }
   },
   {
+    name:'get_project_applicable_profiles',
+    description:'读取已绑定项目适用的个人、空间、项目画像及冲突。',
+    inputSchema:{ type:'object',properties:projectScopeFields }
+  },
+  {
     name: 'get_project_profile',
     description: '读取已绑定项目上下文中明确标记并已确认的项目画像。',
     inputSchema: { type: 'object', properties: projectScopeFields }
@@ -170,6 +175,10 @@ async function callTool(name, args) {
     const operation = name === 'search_project_memories' ? 'search' : 'profile'
     const result = await nebula(memoryRequest(operation, { ...parameters, ...scope, client_source:'mcp' }))
     return reply(result)
+  }
+  if (name === 'get_project_applicable_profiles') {
+    const { scope } = projectMemory.resolve(input)
+    return reply(await nebula(memoryRequest('analysis-profile',scope)))
   }
   if (name === 'get_workspace_profile') {
     return reply(await nebula(memoryRequest('workspace-profile', {

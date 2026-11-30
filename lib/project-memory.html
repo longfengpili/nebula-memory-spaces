@@ -57,6 +57,20 @@ let pendingConfirmation
 let inboxSequence = 0
 const report = message => { byId('business-status').textContent = message }
 const scope = () => ({ workspace_id:workspace.value, project_id:project.value })
+const applicableProfilesPanel = byId('overview-applicable-profiles')
+let applicableProfileResults = []
+function updateApplicableProfiles() {
+  applicableProfilesPanel.hidden = !project.value && !applicableProfileResults.length
+}
+byId('overview-open-applicable-profiles').addEventListener('click',()=>{
+  const selected = scope()
+  const context = byId('recall-context')
+  const chosen = context.selectedOptions[0]
+  if (project.value) {
+    NebulaApplicableProfiles.open({ scope:{ ...selected,project:project.selectedOptions[0]?.text,
+      context_id:chosen?.dataset.contextId } })
+  } else NebulaApplicableProfiles.open({ profile_access:applicableProfileResults })
+})
 async function api(operation, args = {}) {
   if (['global-recall','ordinary-recall','search','overview-search'].includes(operation)) args = { ...args, client_source:'web' }
   const reply = await fetch(nebulaMemoryRequest(operation, args), { cache: 'no-store' })
@@ -296,7 +310,9 @@ function renderRecall(data, selected) {
   for (const [index, { directory, result }] of directories.entries()) {
     const duplicate = directories.some(other => other.directory === directory && other.result !== result)
     const label = duplicate ? directory + ' (' + result.scope.context_id + ')' : directory
-    selector.add(new Option(label, String(index)))
+    const option = new Option(label,String(index))
+    option.dataset.contextId = result.scope.context_id
+    selector.add(option)
   }
   const render = () => {
     const directoryResult = showComparison && selector.value !== '' ? directories[Number(selector.value)].result : null
@@ -353,6 +369,8 @@ function resetResults(message = '输入关键词查找记忆，留空搜索可�
   byId('recall-detail').replaceChildren()
   byId('recall-context').onchange = null
   onRecallSelection = highlightRecall
+  applicableProfileResults = []
+  updateApplicableProfiles()
 }
 function resetView() {
   resetResults()
@@ -374,6 +392,7 @@ async function loadWorkspaceProjects() {
   const previous = requested ?? project.value
   project.replaceChildren(new Option('全部项目', ''))
   project.disabled = true
+  updateApplicableProfiles()
   byId('search-time-options').hidden = !projectScope()
   byId('search-version').value = ''
   byId('search-as-of').value = ''
@@ -584,6 +603,8 @@ searchForm.addEventListener('submit', async event => {
         : [text('p', '所选时间内暂无更新。', 'muted')]))
       return
     }
+    applicableProfileResults = NebulaApplicableProfiles.choicesFrom(data)
+    updateApplicableProfiles()
     const analysis = data.query_analysis
     if (analysis) {
       const kind = { definition:'业务口径', method:'方法或说明', source:'原件或证据' }[analysis.intent]

@@ -645,6 +645,22 @@ test('正式分析加载全部适用画像，独立于关键词名额，冲突�
   assert.equal(managed.entries.find(item => item.path === 'native/workspace-0').state, 'stale')
 })
 
+test('全库命中多个项目时只有唯一有效上下文会固定画像', t=>{
+  const {service,scope} = setup(t)
+  const workspace = scope.workspace_id
+  const accesses = service.profileAccess({},[
+    { workspace_id:workspace,project_id:scope.project_id },
+    { workspace_id:workspace,project_id:scope.project_id },
+    { workspace_id:workspace,project_id:'P002' },
+  ])
+  assert.deepEqual(accesses.map(item=>item.project_id),[scope.project_id,'P002'])
+  assert.deepEqual(accesses[0].contexts.map(item=>item.context_id).sort(),['C001','C002'])
+  assert.deepEqual(service.captureApplicableProfiles(accesses),[])
+  const exact = service.profileAccess(scope,[])
+  assert.equal(exact[0].context_id,'C001')
+  assert.deepEqual(exact[0].contexts.map(item=>item.context_id),['C001'])
+})
+
 test('专用画像按上下文核对适用性和冲突，版本限定不阻断长期规则', t => {
   const { service, scope, file } = setup(t)
   const state = JSON.parse(fs.readFileSync(file, 'utf8'))

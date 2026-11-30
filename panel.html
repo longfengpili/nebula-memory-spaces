@@ -115,6 +115,7 @@
   <details id="home-recall-inspect" hidden>
     <summary><span id="home-recall-arm-counts"></span> · 本次参数</summary>
     <div id="home-recall-parameters"></div>
+    <button id="home-applicable-profiles" type="button" class="home-title-action" hidden>查看项目适用画像</button>
   </details>
   <button type="button" id="home-knowledge-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
   <div id="home-knowledge-rows" class="home-records" aria-label="最近记忆使用"></div>
@@ -141,6 +142,7 @@
 <!-- MEMORY_DETAIL -->
 <script src="/assets/galaxy.js"></script>
 <script src="/assets/recall-details.js"></script>
+<script src="/assets/applicable-profiles.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -868,6 +870,14 @@ let latestRecall = null;
 let readingLatestRecall = false;
 let historyRequest = null;
 const returnLatestButton = document.getElementById('home-recall-latest');
+const applicableProfilesButton = document.getElementById('home-applicable-profiles');
+applicableProfilesButton.addEventListener('click',()=>{
+  if (S.anim?.profileRow) NebulaApplicableProfiles.open(S.anim.profileRow);
+});
+document.addEventListener('applicable-profile-source',event=>{
+  const item = catalogGraph?.items.find(entry=>entry.id===event.detail.id) ?? event.detail;
+  memoryDetail.open(item);
+});
 const homeRecallActions = document.getElementById('home-recall-actions');
 const allHomeRecallsLink = document.getElementById('home-recall-all');
 returnLatestButton.addEventListener('click', returnToLatestRecall);
@@ -952,7 +962,7 @@ function showRecallSnapshot(snapshot, sample, latency, historyId) {
   });
   if (sample) for (const zone of ['pipeline', 'dynamics', 'cards', 'ctx', 'retrieve']) poke(zone, 1);
   onRecall({ query, at, sample, historyId, snapshotKey:recallSnapshotKey(snapshot), results, latency_ms:latency,
-    recall_run, global:{ arms:recall ? Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])) : null,
+    recall_run, profileRow:snapshot, global:{ arms:recall ? Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])) : null,
       total, unavailable:unavailable?.length ?? 0 } }, !sample);
 }
 
@@ -964,7 +974,7 @@ function onRecall(m, replay) {
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
   S.anim = { t0, query: m.query || '', results, latency: m.latency_ms, at:m.at, sample:m.sample,
-    historyId:m.historyId, snapshotKey:m.snapshotKey, global:m.global, recall_run:m.recall_run };
+    historyId:m.historyId, snapshotKey:m.snapshotKey, global:m.global, recall_run:m.recall_run, profileRow:m.profileRow };
   updateRecallStatus();
   updateRecallGraph();
   // 答案：取分数最高的那条的真实文本
@@ -1139,6 +1149,7 @@ function updateRecallStatus() {
   if (!inspection.hidden) {
     document.getElementById('home-recall-arm-counts').textContent = NebulaRecallDetails.summary(S.anim.global.arms);
     NebulaRecallDetails.render(document.getElementById('home-recall-parameters'),S.anim.recall_run);
+    applicableProfilesButton.hidden = !NebulaApplicableProfiles.choicesFrom(S.anim.profileRow ?? {}).length;
   }
 }
 
@@ -2962,12 +2973,12 @@ async function runOneRecall() {
       const params = new URLSearchParams({ query:q, client_source:'web', homepage_sample:'true' });
       const resp = await fetch('/api/memories/search?scope=global&' + params, { signal });
       if (!resp.ok) throw new Error(await resp.text());
-      const { hits, recall, recall_run, unavailable } = await resp.json();
+      const { hits, recall, recall_run, profile_access, unavailable } = await resp.json();
       // 历史命中可能已失效。换题时保留上一轮的展示。
       if (!hits.length) continue;
       historyRequest?.abort();
       historyRequest = null;
-      showRecallSnapshot({ query:q, at:new Date().toISOString(), hits, recall, recall_run, unavailable },
+      showRecallSnapshot({ query:q, at:new Date().toISOString(), hits, recall, recall_run, profile_access, unavailable },
         true, performance.now() - S.pendingAt);
       renderHomeList(document.getElementById('home-recall-rows'), 'recall');
       return true;

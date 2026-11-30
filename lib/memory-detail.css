@@ -1,3 +1,14 @@
+.applicable-profiles{width:min(680px,calc(100% - 24px));max-height:85vh;overflow:auto}
+.applicable-profiles>header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px}
+.applicable-profiles h2{margin:0;font-size:1.15rem}
+.applicable-profiles-body{padding:0 16px 16px}
+.applicable-profiles-body details{margin-block:8px;padding:7px 9px;border:1px solid #294254;border-radius:6px}
+.applicable-profiles-body details details{margin-inline-start:6px}
+.applicable-profiles summary{cursor:pointer;color:#a3e2ef;padding-block:3px}
+.applicable-profiles label{display:block;margin-block:8px}
+.applicable-profiles select{max-width:100%;margin:4px;background:#112235;color:#e1eef9;padding:6px}
+.applicable-profiles-body p{overflow-wrap:anywhere}
+.applicable-profile-content{white-space:pre-wrap}
 .memory-dialog{color-scheme:dark;--ink:#dbe7f3;--quiet:#b8cdde;--cyan:#38e1ff;
   --edge:rgba(120,180,220,.18);--surface:rgba(13,21,32,.9);
   font:14px/1.55 "Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif}

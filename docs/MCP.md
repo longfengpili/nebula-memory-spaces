@@ -28,6 +28,7 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
 | `stats` | 统计星云可见目录的条目和关系。 |
 | `search_project_memories` | 按已绑定上下文返回结构化项目检索结果，四路模式下包含四路召回明细，命中条目可能附 `profile_kind`。 |
+| `get_project_applicable_profiles` | 按绑定上下文查看适用的个人、空间和项目画像、来源与冲突。与 data-agent 共用星域画像接口。 |
 | `get_project_profile` | 读取已绑定上下文中全部适用且有效的项目画像，每条含适用规则与来源修订。传 `workspace_id` 和 `work_directory`，或同时传 `workspace_id`、`project_id` 和 `context_id`。 |
 | `get_workspace_profile` | 按 `workspace_id` 读取空间画像。可传 `project_id`，查看适用于该项目的画像和适用规则。 |
 

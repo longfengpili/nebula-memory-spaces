@@ -264,6 +264,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
     <p id="results-query" class="muted" hidden></p>
     <div id="results" aria-live="polite"><p class="muted">输入关键词查找记忆，留空搜索可按更新时间浏览。</p></div>
   </section>
+  <section class="card" id="overview-applicable-profiles" hidden>
+    <h2>项目适用画像</h2>
+    <button id="overview-open-applicable-profiles" type="button">查看项目适用画像</button>
+  </section>
   <section class="card" id="recall-section" aria-labelledby="recall-title" hidden>
     <h2 id="recall-title">四路召回明细</h2>
     <details id="overview-recall-inspect" open>
@@ -322,6 +326,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
     </div>
   </div>
 </dialog>
+<script defer src="/assets/applicable-profiles.js"></script>
 <script defer src="/assets/search-history.js"></script>
 </main>
 <div id="node-tip" role="tooltip" hidden><strong id="tip-title"></strong><span id="tip-meta"></span></div>
@@ -1043,6 +1048,7 @@ document.addEventListener('galaxy-space-search', event => {
   renderBranches();
   filter();
 });
+document.addEventListener('applicable-profile-source',event=>openItem(byKey.get(event.detail.id) ?? overviewCatalogItem(event.detail)));
 document.addEventListener('overview-open-memory', event => {
   const item = event.detail;
   openItem(byKey.get(item.id) ?? overviewCatalogItem(item));

@@ -411,10 +411,21 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(analysis.project[0].applicability.context_id,a.scope.context_id)
   assert.equal(analysis.project[0].source.selection.confirmation_ref,'用户确认')
   assert.deepEqual(analysis.workspace, [])
+  assert.deepEqual(JSON.parse(await call('get_project_applicable_profiles',a.scope)),analysis)
+  const available = await (await fetch(new URL('/api/project-contexts/applicable-profile-scopes' + profileQuery,url))).json()
+  assert.equal(available.items[0].context_id,a.scope.context_id)
+  await fetch(url)
+  const profHistory = (await (await fetch(historyUrl)).json()).items.find(row=>row.query===args.query && row.scope.context_id===a.scope.context_id)
+  const frozenUrl = new URL('/api/search-history/entry?id='+profHistory.id,url)
+  const frozen = (await (await fetch(frozenUrl)).json()).applicable_profiles[0]
+  assert.deepEqual(frozen.profile,analysis)
   fs.appendFileSync(path.join(personalDir, 'nodes.jsonl'),
     JSON.stringify({id:'selected-personal',kind:'profile',text:'正式分析先给结论',ts:Date.now(),archived:true}) + '\n')
   const afterArchive = await (await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery,url))).json()
   assert.deepEqual(new Set(afterArchive.personal.map(item=>item.id)),new Set(otherSelected.map(item=>item.id)))
+  await fetch(url)
+  const historical = await (await fetch(frozenUrl)).json()
+  assert.deepEqual(historical.applicable_profiles[0].profile,analysis)
   const published = await (await fetch(new URL('/api/workspaces/native/profile?manage=true',url))).json()
   assert.equal(published.entries.length, 1)
   assert.equal((await post('/api/workspaces/native/profile', {
