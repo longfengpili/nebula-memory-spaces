@@ -28,9 +28,7 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
 | `stats` | 统计星云可见目录的条目和关系。 |
 | `search_project_memories` | 按已绑定上下文返回结构化项目检索结果，四路模式下包含四路召回明细，命中条目可能附 `profile_kind`。 |
-| `get_project_applicable_profiles` | 按绑定上下文查看适用的个人、空间和项目画像、来源与冲突。与 data-agent 共用星域画像接口。 |
-| `get_project_profile` | 读取已绑定上下文中全部适用且有效的项目画像，每条含适用规则与来源修订。传 `workspace_id` 和 `work_directory`，或同时传 `workspace_id`、`project_id` 和 `context_id`。 |
-| `get_workspace_profile` | 按 `workspace_id` 读取空间画像。可传 `project_id`，查看适用于该项目的画像和适用规则。 |
+| `get_profiles` | 统一读取个人、空间及项目适用画像。见下方范围与参数。 |
 
 | `submit_memory.scope` | 补充字段 | 保存位置 |
 |---|---|---|
@@ -40,8 +38,18 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 
 业务知识提交要有项目收录授权。空间记忆候选经独立审核和用户确认后发布。
 
-画像读取无需关键词，返回适用背景、可核对来源和冲突。普通搜索按问题召回，画像身份只作标记。data-agent 的正式任务会从分析画像 HTTP 接口读取个人、空间和项目三个分组，单独保存快照。个人画像、个人知识与业务知识的写入字段见上表。[画像、检索和接口说明](project-memory-spaces.md#三级画像检索和来源)
+### 查询画像
+
+`get_profiles` 必须传 `scope`。返回 `scope`、所请求的画像层及 `conflicts`。
+
+| `scope` | 必要参数 | 默认返回 |
+|---|---|---|
+| `personal` | 无绑定参数 | `personal` |
+| `workspace` | `workspace_id`，可选 `project_id` 筛选空间画像的适用项目 | `personal`、`workspace` |
+| `project` | `workspace_id` 和 `work_directory`，或 `workspace_id`、`project_id`、`context_id` | `personal`、`workspace`、`project` |
+
+可用 `layer` 仅返回范围内的一层。比如 `{"scope":"workspace","workspace_id":"studio-a","layer":"workspace"}` 只读取空间层。项目范围复用 data-agent 的适用画像接口。画像读取无需关键词，返回适用背景、可核对来源和冲突。普通搜索按问题召回，画像身份只作标记。data-agent 的正式任务会从分析画像 HTTP 接口读取个人、空间和项目三个分组，单独保存快照。个人画像、个人知识与业务知识的写入字段见上表。[画像、检索和接口说明](project-memory-spaces.md#三级画像检索和来源)
 
 ## 切换旧库
 
-升级时先盘点默认的 `ordinary/mcp`、`NEBULA_DATA_DIR` 指向的旧目录和其中的命名空间。空库可以直接停用并备份。有记录时，MCP 会提示先完成迁移。逐条核对归属和原文，再通过对应的星云入口迁移和验证。感兴趣的旧关系、已归档内容及原始历史需一并核对。独立目录迁移后保留原件备份，再撤去旧目录配置。旧库的 `namespace`、`forget`、`restore`、`compact` 停用。
+升级时先盘点默认的 `ordinary/mcp`、`NEBULA_DATA_DIR` 指向的旧目录和其中的命名空间。空库可以直接停用并备份。有记录时，MCP 会提示先完成迁移。逐条核对归属和原文，再通过对应的星云入口迁移和验证。感兴趣的旧关系、已归档内容及原始历史需一并核对。独立目录迁移后保留原件备份，再撤去旧目录配置。旧库的 `namespace` 参数已停用。`forget`、`restore`、`compact` 已从 MCP 工具列表移除，记忆维护可在星域进行。

@@ -13,12 +13,17 @@ const projectScopeFields = {
   project_id:{ type:'string', description:'当前项目 ID' },
   context_id:{ type:'string', description:'当前上下文 ID' }
 }
+const profileLayers = {
+  personal:['personal'],
+  workspace:['personal','workspace'],
+  project:['personal','workspace','project']
+}
 const retiredNamespace = { type:'string', description:'旧库参数已停用，请使用记忆分类或项目范围' }
 const writeScopes = ['personal_profile', 'personal_knowledge', 'business_knowledge']
 
 const SERVER_INFO = {
   name: 'agent-memory',
-  version: '1.2.0',
+  version: '2.0.0',
 }
 
 // MCP 协议版本（当前规范）
@@ -109,21 +114,17 @@ const TOOLS = [
     }
   },
   {
-    name:'get_project_applicable_profiles',
-    description:'读取已绑定项目适用的个人、空间、项目画像及冲突。',
-    inputSchema:{ type:'object',properties:projectScopeFields }
-  },
-  {
-    name: 'get_project_profile',
-    description: '读取已绑定项目上下文中明确标记并已确认的项目画像。',
-    inputSchema: { type: 'object', properties: projectScopeFields }
-  },
-  {
-    name:'get_workspace_profile',
-    description:'按空间读取已发布且有效的空间画像，传项目 ID 时按适用范围筛选。',
-    inputSchema:{ type:'object', properties:{
-      workspace_id:workspaceField, project_id:projectScopeFields.project_id
-    } }
+    name:'get_profiles',
+    description:'按个人、空间或已绑定项目读取适用画像，默认分别返回一层、两层或三层。',
+    inputSchema:{
+      type:'object',
+      properties:{
+        ...projectScopeFields,
+        scope:{ type:'string',enum:Object.keys(profileLayers),description:'画像查询范围' },
+        layer:{ type:'string',enum:profileLayers.project,description:'可选，仅展示所选范围内的一层画像' }
+      },
+      required:['scope']
+    }
   },
   {
     name:'submit_memory',
@@ -158,33 +159,51 @@ const TOOLS = [
     name:'stats',
     description:'统计星云当前可见目录的条目和关系。',
     inputSchema:{ type:'object', properties:{ workspace_id:workspaceField, namespace:retiredNamespace } }
-  },
-  ...['forget', 'restore', 'compact'].map(name => ({
-    name,
-    description:'旧普通库维护工具已停用，请在星云中按具体记忆类型维护。',
-    inputSchema:{ type:'object', properties:{ id:{ type:'string' }, workspace_id:workspaceField,
-      namespace:retiredNamespace } }
-  }))
+  }
 ]
+
+function filterProfileLayer(profile, layer) {
+  if (!layer) return profile
+  return { scope:profile.scope, [layer]:profile[layer],
+    conflicts:profile.conflicts.filter(conflict=>conflict.variants.some(item=>item.profile_kind===layer)) }
+}
+
+async function getProfiles(args, input) {
+  const { scope,layer } = args
+  if (typeof scope !== 'string' || !Object.hasOwn(profileLayers,scope)) throw new Error('请选择画像查询范围')
+  if (layer !== undefined && !profileLayers[scope].includes(layer)) throw new Error('所选画像层级超出查询范围')
+  if (scope === 'personal') {
+    if ([args.workspace_id,args.project_id,args.context_id,args.work_directory].some(value=>value != null)) {
+      throw new Error('个人画像查询无需项目或空间范围')
+    }
+    const personal = await nebula(memoryRequest('personal-profile'))
+    return { scope:{ kind:'personal' },personal:personal.items,conflicts:personal.conflicts }
+  }
+  if (scope === 'workspace') {
+    if (!input.workspace_id || args.context_id != null || args.work_directory != null) {
+      throw new Error('空间画像范围须指定空间，可选项目，不能指定绑定目录或上下文')
+    }
+    const [workspace,personal] = await Promise.all([
+      nebula(memoryRequest('workspace-profile',{ workspace_id:input.workspace_id,project_id:input.project_id })),
+      layer === 'workspace' ? null : nebula(memoryRequest('personal-profile'))
+    ])
+    const result = { scope:workspace.scope,workspace:workspace.items,conflicts:workspace.conflicts }
+    if (personal) result.personal = personal.items
+    return filterProfileLayer(result,layer)
+  }
+  const binding = projectMemory.resolve(input).scope
+  const profiles = await nebula(memoryRequest('analysis-profile',binding))
+  return filterProfileLayer(profiles,layer)
+}
 
 async function callTool(name, args) {
   const input = scopedArgs(args)
-  if (name === 'search_project_memories' || name === 'get_project_profile') {
+  if (name === 'search_project_memories') {
     const { scope } = projectMemory.resolve(input)
     const { work_directory, ...parameters } = input
-    const operation = name === 'search_project_memories' ? 'search' : 'profile'
-    const result = await nebula(memoryRequest(operation, { ...parameters, ...scope, client_source:'mcp' }))
-    return reply(result)
+    return reply(await nebula(memoryRequest('search', { ...parameters, ...scope, client_source:'mcp' })))
   }
-  if (name === 'get_project_applicable_profiles') {
-    const { scope } = projectMemory.resolve(input)
-    return reply(await nebula(memoryRequest('analysis-profile',scope)))
-  }
-  if (name === 'get_workspace_profile') {
-    return reply(await nebula(memoryRequest('workspace-profile', {
-      workspace_id:input.workspace_id, project_id:input.project_id
-    })))
-  }
+  if (name === 'get_profiles') return reply(await getProfiles(args,input))
   if (args.namespace != null && String(args.namespace).trim()) throw new Error('旧 MCP 命名空间已停用')
   if (name === 'submit_memory') {
     if (!writeScopes.includes(input.scope)) throw new Error('请明确指定记忆分类 scope')

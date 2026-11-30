@@ -316,8 +316,11 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const call = async (name, arguments_) => (await request('tools/call', { name, arguments: arguments_ })).content[0].text
   assert.equal((await request('initialize')).serverInfo.name, 'agent-memory')
   const names = (await request('tools/list')).tools.map(tool => tool.name)
-  for (const name of ['submit_memory', 'search_memories', 'stats', 'forget', 'compact', 'search_project_memories', 'get_project_profile', 'get_workspace_profile']) {
-    assert.ok(names.includes(name))
+  assert.deepEqual(names.sort(), [
+    'get_profiles', 'search_memories', 'search_project_memories', 'stats', 'submit_memory'
+  ])
+  for (const retired of ['forget','restore','compact']) {
+    await assert.rejects(call(retired,{}),/已停用/)
   }
   assert.deepEqual(JSON.parse(await call('search_project_memories', args)), expected)
   const datedArgs = { ...args, mode:'hybrid', as_of:'2026-10-01' }
@@ -340,7 +343,9 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     hits:[{ id:'fixture',title:'注册漏斗' }] })
   const suggestions = await (await fetch(new URL('/api/search-history/suggestions',url))).json()
   assert(!suggestions.queries.includes(scopedQuery))
-  assert.deepEqual(JSON.parse(await call('get_project_profile', a.scope)), service.profile(a.scope))
+  for (const retired of ['get_project_applicable_profiles','get_project_profile','get_workspace_profile']) {
+    await assert.rejects(call(retired,{}),/未知 MCP 工具/)
+  }
   assert.match(await call('search_memories', { query: args.query }), /注册漏斗/)
   assert.match(await call('search_memories', args), /观察窗口/)
   await assert.rejects(call('search_memories', { ...args, context_id:'C999' }), /绑定/)
@@ -390,7 +395,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(entries.length, 5)
   const selectedPersonal = entries.find(row => row.id.endsWith(':selected-personal'))
   assert.equal((await post('/api/personal/profile/analysis', {id:selectedPersonal.id,enabled:true})).status, 200)
-  const otherSelected = entries.filter(row=>/:profile-d$/.test(row.id))
+  const otherSelected = entries.filter(row=>/:profile-[0-9]$/.test(row.id))
   for (const item of otherSelected) {
     assert.equal((await post('/api/personal/profile/analysis',{id:item.id,enabled:true})).status,200)
   }
@@ -411,7 +416,19 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(analysis.project[0].applicability.context_id,a.scope.context_id)
   assert.equal(analysis.project[0].source.selection.confirmation_ref,'用户确认')
   assert.deepEqual(analysis.workspace, [])
-  assert.deepEqual(JSON.parse(await call('get_project_applicable_profiles',a.scope)),analysis)
+  assert.deepEqual(JSON.parse(await call('get_profiles',{scope:'project',...a.scope})),analysis)
+  const personalProfiles = JSON.parse(await call('get_profiles',{ scope:'personal' }))
+  assert.deepEqual(personalProfiles.personal,analysis.personal)
+  assert.equal(personalProfiles.workspace,undefined)
+  assert.equal(personalProfiles.project,undefined)
+  const projectOnly = JSON.parse(await call('get_profiles',{scope:'project',layer:'project',...a.scope}))
+  assert.deepEqual(projectOnly.project,analysis.project)
+  assert.equal(projectOnly.personal,undefined)
+  assert.equal(projectOnly.workspace,undefined)
+  await assert.rejects(call('get_profiles',{scope:'personal',workspace_id:a.scope.workspace_id}),/范围/)
+  await assert.rejects(call('get_profiles',{scope:'workspace',layer:'project',workspace_id:a.scope.workspace_id}),/层/)
+  await assert.rejects(call('get_profiles',{scope:'workspace',workspace_id:a.scope.workspace_id,context_id:a.scope.context_id}),/范围/)
+  await assert.rejects(call('get_profiles',{}),/范围/)
   const available = await (await fetch(new URL('/api/project-contexts/applicable-profile-scopes' + profileQuery,url))).json()
   assert.equal(available.items[0].context_id,a.scope.context_id)
   await fetch(url)
@@ -431,12 +448,15 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal((await post('/api/workspaces/native/profile', {
     id:published.entries[0].id, enabled:true, confirmation_ref:'用户确认'
   })).status, 200)
-  const readWorkspace = JSON.parse(await call('get_workspace_profile', {
-    workspace_id:'native', project_id:projectId
-  }))
-  assert.equal(readWorkspace.items.length, 1)
-  assert.equal(readWorkspace.items[0].id, published.entries[0].id)
-  assert.equal(readWorkspace.entries, undefined)
+  const workspaceScope = { scope:'workspace',workspace_id:'native',project_id:projectId }
+  const readWorkspace = JSON.parse(await call('get_profiles',workspaceScope))
+  assert.equal(readWorkspace.workspace.length,1)
+  assert.equal(readWorkspace.workspace[0].id,published.entries[0].id)
+  assert.deepEqual(readWorkspace.personal,afterArchive.personal)
+  assert.equal(readWorkspace.project,undefined)
+  const spaceOnly = JSON.parse(await call('get_profiles',{...workspaceScope,layer:'workspace'}))
+  assert.deepEqual(spaceOnly.workspace,readWorkspace.workspace)
+  assert.equal(spaceOnly.personal,undefined)
 })
 test('画像标记与原文分开保存，原文修订后须重新指定画像', (t) => {
   const { service, addCompany } = setup(t)

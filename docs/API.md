@@ -85,7 +85,7 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 ## 调用方的区别
 
 - **网页**直接调用 HTTP。普通关键词检索默认按全局、空间或项目范围，设置页另有画像配置和目录管理。
-- **MCP**通过 stdio 接入。`search_memories` 返回便于助手阅读的结果，`search_project_memories` 返回已绑定上下文的结构化结果。`get_workspace_profile` 和 `get_project_profile` 分别读取空间和项目画像，`submit_memory` 提交记忆，`stats` 返回目录统计。详见 [MCP 接入说明](MCP.md)。
+- **MCP**通过 stdio 接入。`search_memories` 返回便于助手阅读的结果，`search_project_memories` 返回已绑定上下文的结构化结果。`get_profiles` 按个人、空间或项目范围读取适用画像，`submit_memory` 提交记忆，`stats` 返回目录统计。详见 [MCP 接入说明](MCP.md)。
 - **data-agent**读写通过本机 HTTP。首次绑定由 data-agent 调用星域 CLI `scripts/project-memory.mjs register`。正式任务首次检索前自动加载三类画像并保存快照。普通业务检索使用绑定文件确定 `context` 范围。
 - **导入脚本**直接指定归属空间和项目，或写入个人知识，可按任务需要使用资料导入接口。
 
