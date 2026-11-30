@@ -69,9 +69,31 @@ test('已提交的入库变更形成可复核候选，重复保存不重复，�
   assert.equal(approved.status,'confirmed')
   assert.deepEqual(db.relationMaintenance.queue({ ...scope,kind:'candidates' }),[])
   assert.deepEqual(approved.decisions.map(item=>item.decision),['defer','confirm'])
+  assert.equal(approved.decisions[1].reason,choices(candidate.id).reason)
   assert.equal(relations.stored()[0].type,'difference')
   assert.equal(db.relationMaintenance.review({ ...choices(candidate.id),decision:'confirm' }).status,'confirmed')
   assert.equal(relations.stored().length,1)
+})
+
+test('处理依据选填，空白暂缓可重试，审核回执可省略理由', t=>{
+  const { db,state,relations } = setup(t)
+  db.saveBusiness(workspace_id,{ ...state,items:[
+    row('old','分母取首关闯关人数'),row('new','分母取同组全部新增人数')
+  ] })
+  const [candidate] = db.relationMaintenance.list(scope)
+  const input = { ...scope,id:candidate.id,reviewer:'网页手动审核' }
+  assert.throws(()=>db.relationMaintenance.review({ ...input,decision:'defer',reason:{text:'invalid'} }),/确认依据无效/)
+  assert.throws(()=>db.relationMaintenance.review({ ...input,decision:'defer',reason:'字'.repeat(1001) }),/确认依据无效/)
+  const deferred = db.relationMaintenance.review({ ...input,decision:'defer' })
+  assert.equal(deferred.status,'deferred')
+  assert.equal(Object.hasOwn(deferred.decisions[0],'reason'),false)
+  const retried = db.relationMaintenance.review({ ...input,decision:'defer',reason:'   ' })
+  assert.deepEqual(retried.decisions,deferred.decisions)
+  const confirmed = db.relationMaintenance.review({ ...input,decision:'confirm',reason:'' })
+  assert.equal(confirmed.status,'confirmed')
+  assert.equal(confirmed.decisions.length,2)
+  assert.equal(Object.hasOwn(confirmed.decisions[1],'reason'),false)
+  assert.equal(Object.hasOwn(relations.stored()[0],'reason'),false)
 })
 
 test('事务回滚不登记候选，条目修订后旧候选无法确认，候选范围不能外扩', t=>{
@@ -138,9 +160,11 @@ test('已有关系改变会让候选失效，覆盖关系必须显式确认', t=
   assert(next && next.existing.type==='related')
   assert.throws(()=>db.relationMaintenance.review({ ...choices(next.id),decision:'confirm' }),/明确确认替换/)
   assert.equal(relations.stored()[0].type,'related')
-  const result=db.relationMaintenance.review({ ...choices(next.id),decision:'confirm',replace_existing:true })
+  const result=db.relationMaintenance.review({ ...scope,id:next.id,reviewer:'网页手动审核',
+    decision:'confirm',replace_existing:true })
   assert.equal(result.status,'confirmed')
   assert.equal(relations.stored()[0].type,'difference')
+  assert.equal(Object.hasOwn(relations.stored()[0],'reason'),false)
 })
 
 test('保存确认回执失败时，正式关系与审核状态同时回滚', t=>{
