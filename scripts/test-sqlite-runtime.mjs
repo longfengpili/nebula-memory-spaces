@@ -37,6 +37,29 @@ test('SQLite 写入、画像选择、项目全文检索及更新时间浏览共�
   assert.equal(fs.existsSync(path.join(root,'ordinary')),false)
 })
 
+test('个人画像保留原修订和快照，更新时沿用选用状态',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-profile-crud-'))
+  MemoryDatabase.prepare(root).close()
+  const service=new ProjectMemory(root)
+  t.after(()=>service.database.close())
+  const {id}=service.savePersonalProfile({scope:'personal_profile',text:'旧版画像',enable_for_analysis:true})
+  const current=service.personalProfile().items[0]
+  assert.equal(current.id,id)
+  const scope={workspace_id:'demo',project_id:'P001',context_id:'C001'}
+  const profile={scope,personal:[current],workspace:[],project:[],conflicts:[]}
+  const history=service.searchHistory.record({query:'画像修订前',scope:{kind:'directory',...scope},hits:[],
+    profiles:[{name:'项目',profile}]})
+  const updated=service.revisePersonalProfile({profile_id:id,text:'新版画像',expected_revision:current.source.revision})
+  assert.equal(updated.id,id)
+  assert.equal(service.personalProfile().items[0].definition,'新版画像')
+  assert.deepEqual(service.personalProfileRevisions(id).revisions.map(item=>item.text),['新版画像','旧版画像'])
+  assert.throws(()=>service.revisePersonalProfile({profile_id:id,text:'旧窗口修改',expected_revision:current.source.revision}),/已更新/)
+  service.setPersonalProfile({id,enabled:false})
+  assert.deepEqual(service.personalProfile().items,[])
+  assert.equal(service.database.memory(id).body,'新版画像')
+  assert.equal(service.searchHistory.loadProfiles(history)[0].profile.personal[0].definition,'旧版画像')
+})
+
 test('准备正式运行时拒绝旧库和未完成迁移', t=>{
   const old = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-legacy-'))
   fs.mkdirSync(path.join(old,'ordinary'))

@@ -35,7 +35,7 @@ p{overflow-wrap:anywhere}
 .actions,.inline{display:flex;flex-wrap:wrap;gap:7px;align-items:end}
 .inline label{flex:1 1 145px}
 label{display:grid;gap:4px;min-width:0;color:var(--muted)}
-input,select,button{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--edge);
+input,select,button,textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--edge);
   border-radius:7px;padding:6px 9px;min-width:0}
 input,select{width:100%}
 button{cursor:pointer}
@@ -77,6 +77,10 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .memory-entry:hover{border-color:var(--cyan)}
 .profile-entry .actions{align-items:center}
 .profile-entry .actions a{color:var(--cyan)}
+.profile-tools{margin:10px 0}
+.profile-tools button[aria-pressed="true"]{color:var(--cyan);border-color:#257386}
+.profile-revision-text,#personal-profile-text{white-space:pre-wrap;overflow-wrap:anywhere}
+#personal-profile-text{width:100%;resize:vertical}
 @media(max-width:630px){
   main{grid-template-columns:minmax(0,1fr)}
   .tabs{flex-direction:row;flex-wrap:wrap}
@@ -282,10 +286,36 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <p id="profile-manager-hint" class="muted"></p>
       <label id="profile-context-label" hidden>目录上下文<select id="profile-context"></select></label>
       <label id="profile-preview-label" hidden>按项目预览<select id="profile-preview"></select></label>
+      <div class="actions profile-tools">
+        <button id="profile-selected-view" type="button" aria-pressed="true">已选用</button>
+        <button id="profile-candidate-view" type="button" aria-pressed="false">未选用</button>
+        <button id="profile-add" type="button">新增画像</button>
+        <button id="profile-cancel-replacement" type="button" hidden>取消更换</button>
+      </div>
+      <p id="profile-replacement-label" class="muted" hidden></p>
+      <label>搜索画像<input id="profile-search" type="search" placeholder="按标题或正文筛选"></label>
       <ul class="project-list" id="profile-entry-list" aria-label="画像条目"></ul>
       <p class="status" id="profile-manager-status" role="status"></p>
     </div>
     <div class="actions settings-dialog-actions"><button type="submit">关闭</button></div>
+  </form>
+</dialog>
+<dialog id="personal-profile-editor" class="dialog settings-dialog" aria-labelledby="personal-profile-editor-title">
+  <form id="personal-profile-form">
+    <header><h2 id="personal-profile-editor-title">新增个人画像</h2></header>
+    <div class="settings-dialog-body">
+      <label>画像正文<textarea id="personal-profile-text" rows="6" maxlength="20000" required></textarea></label>
+      <details id="personal-profile-revisions" hidden>
+        <summary>修订记录</summary>
+        <div id="personal-profile-revision-list"></div>
+      </details>
+      <p id="personal-profile-error" class="status error" role="alert"></p>
+    </div>
+    <div class="actions settings-dialog-actions">
+      <button type="button" id="personal-profile-cancel">取消</button>
+      <button type="submit" value="save" id="personal-profile-save">仅保存</button>
+      <button type="submit" value="select" id="personal-profile-save-select" class="primary">保存并选用</button>
+    </div>
   </form>
 </dialog>
 <script src="/assets/galaxy.js"></script>
@@ -647,6 +677,10 @@ const profileList = byId('profile-entry-list');
 const profileNames = {personal:'个人画像', workspace:'空间画像', project:'项目画像'};
 let profileSelection;
 let profileSequence = 0;
+let profileView = 'selected';
+let replacingProfile;
+let profileData;
+const profileSearch = byId('profile-search');
 
 async function profileRequest(url, values, body) {
   const query = values && Object.keys(values).length ? '?' + new URLSearchParams(values) : '';
@@ -689,6 +723,22 @@ function profileEntry(item, selectedForTask, request, sequence, preview) {
     source.href = memoryUrl({memory:id});
     actions.append(source);
   }
+  const action = (caption, handler) => {
+    const button = text('button',caption);
+    button.type = 'button';
+    button.setAttribute('aria-label',caption + ' ' + (item.title || '记忆条目'));
+    button.addEventListener('click',handler);
+    actions.append(button);
+  };
+  if (request.canRevise && item.source?.revision && item.state !== 'stale') {
+    action('编辑',()=>openPersonalProfileEditor(item));
+  }
+  if (request.canReplace && checked) action('更换来源',()=>{
+    replacingProfile = item;
+    profileSearch.value = '';
+    setProfileView('candidate');
+    profileSearch.focus();
+  });
   function addToggle(enabled, caption) {
     const toggle = text('button', caption);
     toggle.type = 'button';
@@ -697,19 +747,33 @@ function profileEntry(item, selectedForTask, request, sequence, preview) {
       const payload = {enabled};
       if (request.kind === 'project') payload.path = item.path;
       else payload.id = item.id ?? item.source?.id;
-      if (request.kind !== 'personal') payload.confirmation_ref = '用户在设置中' + (enabled ? '确认设为画像' : '取消画像标记');
+      if (request.kind !== 'personal') {
+        payload.confirmation_ref = '用户在设置中' + (enabled ? '确认设为画像' : '取消画像标记');
+        if (enabled) payload.expected_revision = item.source?.revision;
+        if (enabled && replacingProfile) {
+          if (request.kind === 'project') payload.replace_path = replacingProfile.path;
+          else payload.replace_id = replacingProfile.id;
+        }
+      }
       profileList.inert = true;
       try {
         await profileRequest(request.write, {}, {...request.scope, ...payload});
-        if (sequence === profileSequence && profileManager.open) await loadProfileEntries();
+        if (sequence === profileSequence && profileManager.open) {
+          replacingProfile = undefined;
+          if (enabled) {
+            profileSearch.value = '';
+            profileView = 'selected';
+          }
+          await loadProfileEntries();
+        }
       } catch (error) {
         if (sequence === profileSequence && profileManager.open) report('profile-manager-status', error.message, true);
       } finally { profileList.inert = false; }
     });
     actions.append(toggle);
   }
-  if (checked) addToggle(false, '取消标记');
-  if (!checked && eligible) addToggle(true, request.kind === 'personal' ? '用于正式分析' : '设为画像');
+  if (checked) addToggle(false, '取消选用');
+  if (!checked && eligible) addToggle(true, replacingProfile ? '确认更换来源' : '选用画像');
   if (checked && item.state === 'stale' && item.source?.revision && !item.superseded_by) {
     addToggle(true, '重新确认');
   }
@@ -717,10 +781,113 @@ function profileEntry(item, selectedForTask, request, sequence, preview) {
   return row;
 }
 
+function setProfileView(view) {
+  profileView = view;
+  if (view === 'selected') replacingProfile = undefined;
+  renderProfileEntries();
+}
+
+function renderProfileEntries() {
+  byId('profile-selected-view').setAttribute('aria-pressed',String(profileView==='selected'));
+  byId('profile-candidate-view').setAttribute('aria-pressed',String(profileView==='candidate'));
+  byId('profile-cancel-replacement').hidden = !replacingProfile;
+  const replacementLabel = byId('profile-replacement-label');
+  replacementLabel.hidden = !replacingProfile;
+  replacementLabel.textContent = replacingProfile ? '为「' + replacingProfile.title + '」选择新来源' : '';
+  if (!profileData) return;
+  const {entries,selected,request,sequence,preview}=profileData;
+  const query=profileSearch.value.trim().toLocaleLowerCase();
+  const visible=entries.filter(item=>Boolean(item.selected)===(profileView==='selected') &&
+    (!replacingProfile || item.state==='eligible') &&
+    (!query || [item.title,item.definition].some(value=>value?.toLocaleLowerCase().includes(query))));
+  profileList.replaceChildren(...visible.map(item=>profileEntry(item,selected.has(item.id ?? item.path ?? item.source?.id),
+    request,sequence,preview)));
+  if (!visible.length) profileList.append(text('li',query ? '没有匹配的画像条目。' :
+    profileView==='selected' ? '暂无已选用画像。' : '暂无可选用的画像条目。','muted'));
+}
+
+const personalEditor=byId('personal-profile-editor');
+const personalForm=byId('personal-profile-form');
+let editingPersonal;
+let editorSequence=0;
+const revisionUrl=id=>'/api/personal/profile/' + encodeURIComponent(id) + '/revisions';
+
+function openPersonalProfileEditor(item) {
+  editingPersonal=item;
+  editorSequence++;
+  byId('personal-profile-editor-title').textContent=item ? '编辑个人画像' : '新增个人画像';
+  byId('personal-profile-text').value=item?.definition ?? '';
+  byId('personal-profile-save').textContent=item ? '保存修改' : '仅保存';
+  byId('personal-profile-save-select').hidden=Boolean(item);
+  byId('personal-profile-revisions').hidden=!item;
+  byId('personal-profile-revisions').open=false;
+  byId('personal-profile-revision-list').replaceChildren();
+  report('personal-profile-error','');
+  personalEditor.showModal();
+}
+
+byId('personal-profile-revisions').addEventListener('toggle',async event=>{
+  if (!event.currentTarget.open || !editingPersonal) return;
+  const id=editingPersonal.id;
+  const sequence=editorSequence;
+  const list=byId('personal-profile-revision-list');
+  list.replaceChildren(text('p','正在读取修订…','muted'));
+  try {
+    const {revisions}=await profileRequest(revisionUrl(id));
+    if (sequence!==editorSequence || !personalEditor.open) return;
+    list.replaceChildren(...revisions.map(item=>{
+      const row=document.createElement('section');
+      row.append(text('p',(item.current ? '当前版本' : '历史版本') +
+        (item.at ? ' · '+new Date(item.at).toLocaleString() : ''),'muted'));
+      row.append(text('p',item.text,'profile-revision-text'));
+      return row;
+    }));
+  } catch (error) {
+    if (sequence===editorSequence && personalEditor.open) list.replaceChildren(text('p',error.message,'error'));
+  }
+});
+byId('personal-profile-cancel').addEventListener('click',()=>personalEditor.close());
+personalForm.addEventListener('submit',async event=>{
+  event.preventDefault();
+  const source=editingPersonal;
+  const body=byId('personal-profile-text').value.trim();
+  if (!body) { report('personal-profile-error','请输入画像正文。',true); return; }
+  const select=event.submitter?.value==='select';
+  for (const control of personalForm.elements) control.disabled=true;
+  try {
+    if (source) await profileRequest(revisionUrl(source.id),{},{
+      text:body,expected_revision:source.source.revision
+    });
+    else await profileRequest('/api/personal/profile/entries',{},{scope:'personal_profile',text:body,enable_for_analysis:select});
+    personalEditor.close();
+    profileSearch.value='';
+    if (!source) profileView=select ? 'selected' : 'candidate';
+    await loadProfileEntries();
+  } catch (error) {
+    report('personal-profile-error',error.message,true);
+  } finally {
+    for (const control of personalForm.elements) control.disabled=false;
+  }
+});
+byId('profile-selected-view').addEventListener('click',()=>setProfileView('selected'));
+byId('profile-candidate-view').addEventListener('click',()=>setProfileView('candidate'));
+byId('profile-cancel-replacement').addEventListener('click',()=>setProfileView('selected'));
+byId('profile-add').addEventListener('click',()=>{
+  if (profileSelection.kind==='personal') openPersonalProfileEditor();
+  else {
+    replacingProfile=undefined;
+    setProfileView('candidate');
+    profileSearch.focus();
+  }
+});
+profileSearch.addEventListener('input',renderProfileEntries);
+
 async function loadProfileEntries() {
   const sequence = ++profileSequence;
   const {kind, workspace_id, project_id} = profileSelection;
+  profileData=undefined;
   profileList.replaceChildren();
+  renderProfileEntries();
   report('profile-manager-status', '正在读取画像条目…');
   const scope = {};
   let read = '/api/personal/profile';
@@ -740,9 +907,11 @@ async function loadProfileEntries() {
     if (sequence !== profileSequence || !profileManager.open) return;
     const identity = item => item.id ?? item.path ?? item.source?.id;
     const selected = new Set((data.items ?? []).map(identity));
-    const entries = (data.entries ?? data.items ?? []).map(item =>
-      profileEntry(item, selected.has(identity(item)), {kind, write, scope}, sequence, preview));
-    profileList.replaceChildren(...entries);
+    const entries = data.entries ?? data.items ?? [];
+    byId('profile-add').hidden=kind==='personal' && data.can_revise!==true;
+    profileData={entries,selected,request:{kind,write,scope,canRevise:data.can_revise===true,
+      canReplace:data.can_replace===true},sequence,preview};
+    renderProfileEntries();
     const counts = preview ? '当前项目适用 ' + selected.size + ' 条。' : '';
     const issues = data.conflicts?.length ? '有 ' + data.conflicts.length + ' 项口径冲突，请核对来源。' : '';
     report('profile-manager-status', entries.length ? counts + issues : '暂无可管理的画像条目。');
@@ -756,6 +925,13 @@ async function openProfileManager(kind) {
   const project_id = bindProject.value;
   if ((kind !== 'personal' && !workspace_id) || (kind === 'project' && !project_id)) return;
   profileSelection = {kind, workspace_id, project_id};
+  profileView='selected';
+  profileData=undefined;
+  replacingProfile=undefined;
+  profileSearch.value='';
+  byId('profile-add').textContent=kind==='personal' ? '新增画像' : '从记忆选用';
+  byId('profile-add').hidden=kind==='personal';
+  renderProfileEntries();
   byId('profile-manager-title').textContent = profileNames[kind];
   byId('profile-manager-hint').textContent = {
     personal:'标记用于正式分析的个人画像。',
@@ -789,7 +965,12 @@ async function openProfileManager(kind) {
 }
 
 profileManager.addEventListener('close', () => { ++profileSequence; });
-profileContext.addEventListener('change', loadProfileEntries);
+profileContext.addEventListener('change',()=>{
+  replacingProfile=undefined;
+  profileSearch.value='';
+  profileView='selected';
+  void loadProfileEntries();
+});
 profilePreview.addEventListener('change', loadProfileEntries);
 for (const kind of Object.keys(profileNames)) {
   byId('manage-' + kind + '-profile').addEventListener('click', () => openProfileManager(kind));
