@@ -35,10 +35,26 @@ test('弱命中补查只在合格范围内召回样本量方法',()=>{
   const result=recallProject(index,[permitted],[permitted,excluded],{query},[],[],{weakRetry:true})
   assert.deepEqual(result.hits.map(hit=>hit.page.path),['permitted'])
   assert.match(result.hits[0].reason,/弱命中补查.*样本量/)
-  assert(result.analysis.weak_retry)
+  assert.deepEqual(result.analysis.weak_retry.queries,['样本量估算'])
+  assert.equal(result.analysis.weak_retry.added,1)
   const exact=recallProject(index,[permitted],[permitted],{query:'S000031/v002'},[],[],{weakRetry:true})
   assert.equal(exact.hits.length,0)
   assert.equal(exact.analysis,undefined)
+})
+
+test('补查第二个词能提升原命中，拒绝无均值条件和范围外的候选',()=>{
+  const query='两组均值差异检验需要哪些参数'
+  const target=note('target','连续型指标两组均值实验的样本量输入','均值差异可用于检验，样本量参数包括标准差和效应量')
+  const proportion=note('proportion','两组比例实验的样本量输入','二项分布')
+  const outside=note('outside','均值试验样本量输入','另一项目')
+  const index=buildLexicalIndex([target,proportion,outside])
+  assert.equal(index.search(query,new Set([target]))[0]?.quality,2)
+  const result=recallProject(index,[target,proportion],[target,proportion,outside],{query},[],undefined,{weakRetry:true})
+  assert.deepEqual(result.analysis.weak_retry, {
+    query:'样本量输入',queries:['样本量估算','样本量输入'],
+    reason:'弱命中补查：两组均值比较 · 样本量输入', returned:1,added:0
+  })
+  assert.deepEqual(result.hits.map(hit=>[hit.page.path,hit.quality]),[['target',4]])
 })
 
 test('业务日期检索含边界日，历史口径仍可查，缺依据的结果单列',()=>{
