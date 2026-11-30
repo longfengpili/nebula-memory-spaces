@@ -102,6 +102,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   <h1>设置</h1>
   <div class="tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
     <button id="management-tab" type="button" role="tab" aria-selected="true" aria-controls="management-panel">记忆管理</button>
+    <button id="memory-maintenance-tab" type="button" role="tab" aria-selected="false" aria-controls="memory-maintenance-panel" tabindex="-1">记忆维护</button>
     <button id="galaxy-tab" type="button" role="tab" aria-selected="false" aria-controls="galaxy-panel" tabindex="-1">星图设置</button>
     <button id="recall-tab" type="button" role="tab" aria-selected="false" aria-controls="recall-panel" tabindex="-1">四路召回</button>
     <button id="behavior-tab" type="button" role="tab" aria-selected="false" aria-controls="behavior-panel" tabindex="-1">全局行为</button>
@@ -146,6 +147,8 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <ul id="directory-list" class="project-list" aria-label="已绑定的业务目录"></ul>
       <p id="directories-status" class="status" role="status"></p>
     </section>
+  </section>
+  <section id="memory-maintenance-panel" role="tabpanel" aria-labelledby="memory-maintenance-tab" hidden>
     <section class="card" aria-labelledby="relation-maintenance-title">
       <h2 id="relation-maintenance-title">记忆关系维护</h2>
       <label class="toggle">
@@ -154,6 +157,12 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
         <span><strong id="relation-maintenance-label">自动维护</strong>
           <small id="relation-maintenance-help">开启后检查新入库的变更，每周只读巡检全部记忆。错过的巡检在启动时补跑，候选关系需人工确认。</small></span>
       </label>
+      <div class="picker">
+        <div class="inline">
+          <label>巡检空间<select id="relation-maintenance-workspace" disabled><option value="">全局</option></select></label>
+          <label>巡检项目<select id="relation-maintenance-project" disabled><option value="">空间内全部项目</option></select></label>
+        </div>
+      </div>
       <div class="actions">
         <button id="relation-maintenance-audit" type="button" aria-describedby="relation-maintenance-scope" disabled>立即巡检</button>
         <p id="relation-maintenance-scope" class="muted">正在读取巡检范围…</p>
@@ -385,6 +394,8 @@ async function api(operation, {query, body} = {}) {
   return data.result ?? data;
 }
 
+const relationMaintenanceWorkspace = byId('relation-maintenance-workspace');
+const relationMaintenanceProject = byId('relation-maintenance-project');
 const relationMaintenanceToggle = byId('relation-maintenance-enabled');
 const relationMaintenanceAudit = byId('relation-maintenance-audit');
 const relationMaintenanceIssues = byId('relation-maintenance-issues');
@@ -392,14 +403,46 @@ const relationMaintenanceIssueList = byId('relation-maintenance-issue-list');
 const relationMaintenanceStatus = 'relation-maintenance-status';
 const relationMaintenanceDate = new Intl.DateTimeFormat('zh-CN', {dateStyle:'medium', timeStyle:'short'});
 let relationMaintenanceSequence = 0, relationMaintenanceBusy = false, relationMaintenanceEnabled;
+let relationProjectSequence = 0;
+
+function refreshRelationMaintenanceWorkspaces() {
+  const selected = relationMaintenanceWorkspace.value;
+  relationMaintenanceWorkspace.replaceChildren(new Option('全局', ''),
+    ...spaces.map(item => new Option(item.name, item.workspace_id)));
+  if (spaces.some(item => item.workspace_id === selected)) relationMaintenanceWorkspace.value = selected;
+  relationMaintenanceWorkspace.disabled = !spaces.length;
+}
+
+function setRelationMaintenanceProjects(items, placeholder = '空间内全部项目') {
+  const selected = relationMaintenanceProject.value;
+  relationMaintenanceProject.replaceChildren(new Option(placeholder, ''),
+    ...items.map(item => new Option(item.name, item.project_id)));
+  if (items.some(item => item.project_id === selected)) relationMaintenanceProject.value = selected;
+  relationMaintenanceProject.disabled = !items.length;
+}
+
+relationMaintenanceWorkspace.addEventListener('change', async () => {
+  const sequence = ++relationProjectSequence;
+  const workspaceId = relationMaintenanceWorkspace.value;
+  setRelationMaintenanceProjects([], workspaceId ? '正在加载项目…' : '空间内全部项目');
+  loadRelationMaintenance();
+  if (!workspaceId) return;
+  try {
+    const {items} = await api('settings-projects', {query:{workspace_id:workspaceId}});
+    if (sequence === relationProjectSequence) setRelationMaintenanceProjects(items);
+  } catch {
+    if (sequence === relationProjectSequence) setRelationMaintenanceProjects([], '项目加载失败');
+  }
+});
+relationMaintenanceProject.addEventListener('change', () => loadRelationMaintenance());
 
 function relationMaintenanceScope() {
-  const space = spaces.find(item => item.workspace_id === workspace.value);
+  const space = spaces.find(item => item.workspace_id === relationMaintenanceWorkspace.value);
   if (!space) return {query:{}, label:'全局'};
-  const project = projects.find(item => item.project_id === bindProject.value);
+  const project = relationMaintenanceProject.selectedOptions[0];
   const query = {workspace_id:space.workspace_id};
-  if (!project) return {query, label:space.name};
-  return {query:{...query, project_id:project.project_id}, label:space.name + ' / ' + project.name};
+  if (!project?.value) return {query, label:space.name};
+  return {query:{...query, project_id:project.value}, label:space.name + ' / ' + project.text};
 }
 function updateRelationMaintenanceControls() {
   relationMaintenanceToggle.disabled = relationMaintenanceBusy || relationMaintenanceEnabled === undefined;
@@ -529,21 +572,33 @@ function selectTab(active) {
     tab.setAttribute('aria-selected', String(selected));
     byId(tab.getAttribute('aria-controls')).hidden = !selected;
   }
+  if (active.id === 'memory-maintenance-tab') loadRelationMaintenance();
+}
+const maintenanceHashes = ['#memory-maintenance', '#relation-maintenance-title'];
+function openSettingsTab(tab) {
+  selectTab(tab);
+  const url = new URL(location.href);
+  if (tab.id === 'memory-maintenance-tab') url.hash = 'memory-maintenance';
+  else if (maintenanceHashes.includes(url.hash)) url.hash = '';
+  if (url.hash !== location.hash) history.replaceState(null, '', url);
 }
 tabs.forEach((tab, index) => {
-  tab.addEventListener('click', () => selectTab(tab));
+  tab.addEventListener('click', () => openSettingsTab(tab));
   tab.addEventListener('keydown', event => {
     const [previous, following] = compactSettings.matches ? ['ArrowLeft','ArrowRight'] : ['ArrowUp','ArrowDown'];
     if (![previous, following, 'Home', 'End'].includes(event.key)) return;
     event.preventDefault();
     const next = tabs[event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
       (index + (event.key === previous ? -1 : 1) + tabs.length) % tabs.length];
-    selectTab(next);
+    openSettingsTab(next);
     next.focus();
   });
 });
 function selectSettingsFromHash() {
   if (location.hash === '#hindsight') selectTab(byId('hindsight-tab'));
+  if (maintenanceHashes.includes(location.hash)) {
+    selectTab(byId('memory-maintenance-tab'));
+  }
 }
 selectSettingsFromHash();
 addEventListener('hashchange', selectSettingsFromHash);
@@ -581,7 +636,6 @@ async function loadProjects(selected = bindProject.value, directoryNotice = '') 
   const space = workspace.value;
   projects = [];
   renderProjects();
-  loadRelationMaintenance();
   loadDirectories();
   report('projects-status', space ? '正在加载项目…' : '请选择或新建空间。');
   if (!space) return;
@@ -590,7 +644,7 @@ async function loadProjects(selected = bindProject.value, directoryNotice = '') 
     if (sequence !== projectSequence) return;
     projects = data.items;
     renderProjects(selected);
-    if (bindProject.value) loadRelationMaintenance();
+    if (relationMaintenanceWorkspace.value === space) setRelationMaintenanceProjects(projects);
     report('projects-status', projects.length ? '' : '此空间还没有项目。');
     await loadDirectories(directoryNotice);
   } catch (error) {
@@ -599,6 +653,7 @@ async function loadProjects(selected = bindProject.value, directoryNotice = '') 
 }
 async function loadWorkspaces(preferred) {
   spaces = (await api('workspaces')).filter(item => item.storage === 'native');
+  refreshRelationMaintenanceWorkspaces();
   const existing = preferred || workspace.value || sessionStorage.getItem('nebula-settings-workspace');
   workspace.replaceChildren(new Option(spaces.length ? '选择空间' : '还没有空间', ''));
   for (const item of spaces) workspace.add(new Option(item.name, item.workspace_id));
@@ -649,7 +704,6 @@ workspace.addEventListener('change', () => {
 });
 bindProject.addEventListener('change', () => {
   updateControls();
-  loadRelationMaintenance();
   loadDirectories();
 });
 
@@ -1117,10 +1171,7 @@ for (const kind of Object.keys(profileNames)) {
   byId('manage-' + kind + '-profile').addEventListener('click', () => openProfileManager(kind));
 }
 
-loadWorkspaces().catch(error => {
-  report('workspace-status', error.message, true);
-  loadRelationMaintenance();
-});
+loadWorkspaces().catch(error => report('workspace-status', error.message, true));
 loadBehavior();
 const recallForm = byId('recall-settings-form');
 const recallControls = byId('recall-controls');
