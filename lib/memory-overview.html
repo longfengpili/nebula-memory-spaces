@@ -37,9 +37,17 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .layout{display:grid;grid-template-columns:clamp(150px,13vw,196px) minmax(0,1fr) clamp(260px,23vw,330px);
   gap:12px;align-items:start}
-.cards{min-width:0;display:grid;gap:10px}
+.browse-column,.cards{min-width:0;display:grid;gap:10px;align-content:start}
 .card{background:var(--panel);border:1px solid rgba(56,225,255,.22);border-radius:10px;padding:13px;min-width:0}
 .filters{--section-tone:var(--mint);border-color:#2b5957}
+.updates{--section-tone:var(--blue);border-color:#344c67}
+.updates>summary{display:flex;align-items:center;justify-content:space-between;gap:4px;cursor:pointer;list-style:none}
+.updates>summary::-webkit-details-marker{display:none}
+.updates>summary h2{margin:0}
+.updates>summary::after{content:"";width:7px;height:7px;margin-right:3px;flex:none;
+  border:solid var(--quiet);border-width:0 1px 1px 0;transform:rotate(45deg)}
+.updates[open]>summary{margin-bottom:8px}
+.updates[open]>summary::after{transform:rotate(225deg)}
 .map{--section-tone:var(--blue)}
 .cards{--section-tone:var(--amber)}
 .cards .card{border-color:#5d4927}
@@ -77,6 +85,8 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 .recall-row strong{font-weight:600;overflow-wrap:anywhere}
 .recall-row .recall-reason{color:var(--cyan);font-size:12px}
 .recall-row .muted{line-height:1.35}
+#recent-updates .recall-row strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+#recent-updates .recall-row span.muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #results .warning{color:#ffce95}
 #results ul{padding-left:18px;margin:0}
 #recall-scope select{width:100%;min-width:0;padding:5px 7px}
@@ -182,7 +192,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   main>h1,main>form,#status{flex:none}
   .layout{flex:1;min-height:0;align-items:stretch;grid-template-rows:minmax(0,1fr);
     grid-template-columns:clamp(154px,14vw,196px) minmax(0,1fr) clamp(226px,22vw,320px)}
-  .filters,.cards{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
+  .browse-column,.cards{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
   .cards{align-content:start;gap:0;border:1px solid #5d4927;border-radius:10px;background:var(--panel)}
   .cards>.card{border:0;border-radius:0;background:none}
   .cards>.card+.card{border-top:1px solid var(--edge)}
@@ -193,7 +203,8 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 }
 @media(max-width:899px){
   .layout{grid-template-columns:minmax(0,1fr) minmax(222px,35%)}
-  .filters{grid-column:1/-1}
+  .browse-column{grid-column:1/-1}
+  #recent-updates{max-height:min(24rem,48vh);overflow:auto;scrollbar-width:thin}
   #levels,#source-filter{display:flex;flex-wrap:wrap;gap:6px}
   #levels button,#source-filter button{width:auto}
 }
@@ -241,12 +252,18 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 </form>
 <p id="status" role="status"></p>
 <div class="layout">
+<div class="browse-column">
 <section class="card filters" aria-labelledby="levels-title">
   <h2 id="levels-title">浏览分类</h2>
   <div id="levels"></div>
   <div id="level-details" role="group" aria-label="组内筛选"></div>
   <div id="source-filter" role="group" aria-label="资料筛选"></div>
 </section>
+<details class="card updates" id="recent-updates-panel">
+  <summary><h2 id="recent-updates-title">最近更新</h2></summary>
+  <div id="recent-updates" aria-live="polite"><p class="muted">正在读取最近更新…</p></div>
+</details>
+</div>
 <section class="map" aria-labelledby="map-title">
   <div class="map-head"><div><h2 id="map-title">记忆星图</h2><p id="count" class="muted" aria-live="polite">正在加载记忆…</p></div>
     <div class="tools"><button type="button" id="rotate" aria-pressed="false">暂停轨道</button><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
@@ -279,10 +296,6 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
       <p class="muted">选择目录可核对 data-agent 的返回顺序。</p>
     </div>
     <div id="recall-detail" aria-live="polite"></div>
-  </section>
-  <section class="card" aria-labelledby="recent-updates-title">
-    <h2 id="recent-updates-title">最近更新</h2>
-    <div id="recent-updates" aria-live="polite"><p class="muted">正在读取最近更新…</p></div>
   </section>
   <!-- BUSINESS_MEMORY -->
 </aside>
@@ -334,6 +347,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
+const recentUpdates = byId('recent-updates-panel');
+const wideOverview = matchMedia('(min-width:900px)');
+recentUpdates.open = wideOverview.matches;
+wideOverview.addEventListener('change', event => { recentUpdates.open = event.matches; });
 if (location.hash === '#business-memory') {
   history.replaceState(null, '', '#search-form');
   requestAnimationFrame(() => byId('search-form').scrollIntoView());
