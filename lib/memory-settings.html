@@ -7,7 +7,7 @@
 <link rel="icon" href="/icon.svg">
 <style>
 :root{color-scheme:dark;--background:#05070c;--panel:#0d1520;--field:#070d16;--edge:#26384c;
-  --ink:#dbe7f3;--muted:#a5bbcf;--cyan:#38e1ff;--green:#98ed6c;--warm:#ffd09a;
+  --ink:#dbe7f3;--muted:#a5bbcf;--cyan:#38e1ff;--warm:#ffd09a;
   font:14px/1.55 "Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif}
 *{box-sizing:border-box}
 body{margin:0;background:var(--background);color:var(--ink)}
@@ -38,6 +38,16 @@ label{display:grid;gap:4px;min-width:0;color:var(--muted)}
 input,select,button,textarea{font:inherit;color:var(--ink);background:var(--field);border:1px solid var(--edge);
   border-radius:7px;padding:6px 9px;min-width:0}
 input,select{width:100%}
+@supports (appearance:base-select) and selector(::picker(select)){
+  #bind-project,#bind-project::picker(select){appearance:base-select}
+  #bind-project::picker(select){background:var(--field);color:var(--ink);border:1px solid var(--edge);border-radius:7px}
+  #bind-project>button{min-width:0;padding:0;border:0;background:none;text-align:left}
+  #bind-project :is(option,selectedcontent){display:flex;align-items:center;gap:7px;min-width:0}
+  #bind-project option{padding:6px 9px}
+  .project-option-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .project-binding-tag{flex:none;padding:0 7px;border:1px solid var(--edge);border-radius:999px;
+    color:var(--muted);background:var(--panel);font-size:12px;white-space:nowrap}
+}
 button{cursor:pointer}
 button:hover:not(:disabled){border-color:var(--cyan)}
 button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
@@ -51,9 +61,6 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   padding:9px 0;border-bottom:1px solid var(--edge)}
 .project-name{font-weight:600;overflow-wrap:anywhere}
 .project-meta{font-size:12px;color:var(--muted);margin-top:2px}
-.badge{width:max-content;max-width:100%;border:1px solid var(--edge);border-radius:20px;padding:1px 7px;
-  color:var(--muted);font-size:12px}
-.badge.bound{color:var(--green);border-color:#496938}
 .toggle{display:flex;align-items:flex-start;gap:8px;padding:8px 0}
 .toggle input{width:17px;height:17px;accent-color:var(--cyan);margin:2px 0 0;flex:none}
 .toggle strong,.toggle small{display:block}
@@ -136,7 +143,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     <section class="card" aria-labelledby="projects-title">
       <h2 id="projects-title">项目</h2>
       <div class="picker">
-        <label>选择项目<select id="bind-project" disabled><option value="">选择项目</option></select></label>
+        <label>选择项目<select id="bind-project" disabled><button type="button"><selectedcontent></selectedcontent></button><option value="">选择项目</option></select></label>
         <div class="actions scope-actions" role="group" aria-label="项目操作">
           <button id="new-project" type="button" aria-label="新建项目" disabled>新建</button>
           <button id="edit-project" type="button" disabled>项目设置</button>
@@ -144,7 +151,6 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
           <a id="browse-project-memories" class="memory-entry" href="/memories#search-form" hidden>项目记忆</a>
         </div>
       </div>
-      <ul id="projects" class="project-list" aria-label="空间项目"></ul>
       <p id="projects-status" class="status" role="status"></p>
     </section>
     <section class="card" id="project-directories" aria-labelledby="directories-title" hidden>
@@ -377,7 +383,7 @@ let spaces = [], projects = [];
 let projectSequence = 0, directorySequence = 0;
 let workspaceEdit, projectEdit, disconnectSelection;
 
-const typeName = type => ({product:'产品',scene:'场景'})[type] ?? '未分类';
+const projectTagsSupported = typeof HTMLSelectedContentElement === 'function';
 const submit = form => form.querySelector('button[type=submit]');
 function report(id, message, error = false) {
   const target = byId(id);
@@ -651,17 +657,16 @@ function updateControls() {
   bindProject.disabled = !projects.length;
 }
 function renderProjects(selected = bindProject.value) {
-  const list = byId('projects');
-  list.replaceChildren();
-  bindProject.replaceChildren(new Option('选择项目', ''));
+  bindProject.options.length = 0;
+  bindProject.add(new Option('选择项目', ''));
   for (const item of projects) {
-    const row = text('li', '', 'project-row');
-    const name = document.createElement('div');
-    name.append(text('p', item.name, 'project-name'), text('p', typeName(item.project_type), 'project-meta'));
-    const count = item.contexts ? '已绑定 ' + item.contexts + ' 个目录' : '未绑定';
-    row.append(name, text('span', count, item.contexts ? 'badge bound' : 'badge'));
-    list.append(row);
-    bindProject.add(new Option(item.name + ' · ' + typeName(item.project_type), item.project_id));
+    const count = item.contexts > 0 ? '绑定' + item.contexts + '个业务目录' : '';
+    const option = new Option(count ? item.name + '[' + count + ']' : item.name, item.project_id);
+    if (projectTagsSupported) {
+      option.replaceChildren(text('span', item.name, 'project-option-name'));
+      if (count) option.append(text('span', count, 'project-binding-tag'));
+    }
+    bindProject.add(option);
   }
   if (projects.some(project => project.project_id === selected)) bindProject.value = selected;
   else if (projects.length === 1) bindProject.value = projects[0].project_id;
