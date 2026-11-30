@@ -75,6 +75,9 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .memory-entry{display:inline-flex;align-items:center;min-height:35px;padding:6px 9px;
   color:var(--ink);border:1px solid var(--edge);border-radius:7px;background:var(--field);text-decoration:none}
 .memory-entry:hover{border-color:var(--cyan)}
+.scope-actions{align-items:center}
+.scope-actions>:is(button,a){min-height:35px;white-space:nowrap}
+.scope-actions>[hidden]{display:none}
 .profile-entry .actions{align-items:center}
 .profile-entry .actions a{color:var(--cyan)}
 .profile-tools{margin:10px 0}
@@ -121,11 +124,11 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <h2 id="workspace-title">空间</h2>
       <div class="picker">
         <label>选择空间<select id="workspace" disabled><option value="">正在加载…</option></select></label>
-        <div class="actions"><button id="new-workspace" type="button" aria-label="新建空间">新建</button>
-          <button id="rename-workspace" type="button" disabled>修改空间名称</button></div>
-        <div class="actions" id="workspace-memory-entries" hidden>
-          <button id="manage-workspace-profile" type="button">空间画像</button>
-          <a id="browse-workspace-memories" class="memory-entry" href="/memories#search-form">空间记忆</a>
+        <div class="actions scope-actions" role="group" aria-label="空间操作">
+          <button id="new-workspace" type="button" aria-label="新建空间">新建</button>
+          <button id="rename-workspace" type="button" disabled>空间设置</button>
+          <button id="manage-workspace-profile" type="button" hidden>空间画像</button>
+          <a id="browse-workspace-memories" class="memory-entry" href="/memories#search-form" hidden>空间记忆</a>
         </div>
       </div>
       <p id="workspace-status" class="status" role="status"></p>
@@ -134,11 +137,11 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <h2 id="projects-title">项目</h2>
       <div class="picker">
         <label>选择项目<select id="bind-project" disabled><option value="">选择项目</option></select></label>
-        <div class="actions"><button id="new-project" type="button" aria-label="新建项目" disabled>新建</button>
-          <button id="edit-project" type="button" disabled>项目设置</button></div>
-        <div class="actions" id="project-memory-entries" hidden>
-          <button id="manage-project-profile" type="button">项目画像</button>
-          <a id="browse-project-memories" class="memory-entry" href="/memories#search-form">项目记忆</a>
+        <div class="actions scope-actions" role="group" aria-label="项目操作">
+          <button id="new-project" type="button" aria-label="新建项目" disabled>新建</button>
+          <button id="edit-project" type="button" disabled>项目设置</button>
+          <button id="manage-project-profile" type="button" hidden>项目画像</button>
+          <a id="browse-project-memories" class="memory-entry" href="/memories#search-form" hidden>项目记忆</a>
         </div>
       </div>
       <ul id="projects" class="project-list" aria-label="空间项目"></ul>
@@ -639,8 +642,10 @@ function updateControls() {
   byId('new-project').disabled = !workspace.value;
   byId('edit-project').disabled = !bindProject.value;
   workspace.disabled = !spaces.length;
-  byId('workspace-memory-entries').hidden = !workspace.value;
-  byId('project-memory-entries').hidden = !bindProject.value;
+  for (const [kind, selected] of [['workspace',workspace.value],['project',bindProject.value]]) {
+    byId('manage-' + kind + '-profile').hidden = !selected;
+    byId('browse-' + kind + '-memories').hidden = !selected;
+  }
   byId('browse-workspace-memories').href = memoryUrl({workspace:workspace.value, category:'company'});
   byId('browse-project-memories').href = memoryUrl({workspace:workspace.value, project:bindProject.value, category:'project'});
   bindProject.disabled = !projects.length;
@@ -752,7 +757,7 @@ const busyWorkspace = setupDialog(workspaceDialog, workspaceForm);
 const busyProject = setupDialog(projectDialog, projectForm);
 function openWorkspace(item) {
   workspaceEdit = item?.workspace_id;
-  byId('workspace-dialog-title').textContent = item ? '修改空间名称' : '新建空间';
+  byId('workspace-dialog-title').textContent = item ? '空间设置' : '新建空间';
   byId('workspace-name').value = item?.name ?? '';
   submit(workspaceForm).textContent = item ? '保存名称' : '新建空间';
   report('workspace-error', '');
@@ -1151,7 +1156,7 @@ async function loadProfileEntries() {
     renderProfileEntries();
     const counts = preview ? '当前项目适用 ' + selected.size + ' 条。' : '';
     const issues = data.conflicts?.length ? '有 ' + data.conflicts.length + ' 项口径冲突，请核对来源。' : '';
-    report('profile-manager-status', entries.length ? counts + issues : '暂无可管理的画像条目。');
+    report('profile-manager-status', entries.length ? counts + issues : '');
   } catch (error) {
     if (sequence === profileSequence && profileManager.open) report('profile-manager-status', error.message, true);
   }
@@ -1172,7 +1177,7 @@ async function openProfileManager(kind) {
   byId('profile-manager-title').textContent = profileNames[kind];
   byId('profile-manager-hint').textContent = {
     personal:'标记用于正式分析的个人画像。',
-    workspace:'从已发布的空间记忆中选择画像。',
+    workspace:'从已发布的空间记忆中选择画像，可按项目预览已选画像的适用性。',
     project:'从选定上下文中已确认的项目记忆里选择画像。'
   }[kind];
   byId('profile-context-label').hidden = kind !== 'project';
