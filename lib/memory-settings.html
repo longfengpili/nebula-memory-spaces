@@ -87,6 +87,14 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .relation-maintenance-metrics dd small{display:block}
 #relation-maintenance-issues summary{cursor:pointer}
 #relation-maintenance-issues .project-list{margin-bottom:0}
+.relation-maintenance-metrics dd button{padding:2px 8px;min-width:34px}
+.relation-queue-dialog{width:min(920px,calc(100% - 32px))}
+.relation-queue-layout{display:flex;flex-direction:column;max-height:calc(100dvh - 34px)}
+.relation-queue-dialog .project-list{margin:0}
+.relation-queue-dialog .settings-dialog-body .actions{margin-top:10px}
+.relation-queue-comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px;margin-top:12px}
+.relation-queue-content{white-space:pre-wrap;margin:8px 0}
+.relation-review-controls{display:grid;gap:8px;padding:0;border:0;min-width:0}
 @media(max-width:630px){
   main{grid-template-columns:minmax(0,1fr)}
   .tabs{flex-direction:row;flex-wrap:wrap}
@@ -170,8 +178,8 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <dl class="relation-maintenance-metrics">
         <div><dt class="muted">上次巡检</dt><dd id="relation-maintenance-last">—</dd></div>
         <div><dt class="muted">下次自动巡检</dt><dd id="relation-maintenance-next">—</dd></div>
-        <div><dt class="muted">未解决问题</dt><dd id="relation-maintenance-issue-count">—</dd></div>
-        <div><dt class="muted">待确认候选</dt><dd id="relation-maintenance-pending-count">—</dd></div>
+        <div><dt class="muted">未解决问题</dt><dd><button type="button" id="relation-maintenance-issue-count" aria-haspopup="dialog" disabled>—</button></dd></div>
+        <div><dt class="muted">待确认候选</dt><dd><button type="button" id="relation-maintenance-pending-count" aria-haspopup="dialog" disabled>—</button></dd></div>
       </dl>
       <details id="relation-maintenance-issues" hidden>
         <summary>查看上次巡检问题</summary>
@@ -280,6 +288,23 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     <div class="status" id="cn-probe-out" aria-live="polite"></div>
   </section>
 </main>
+<dialog class="dialog settings-dialog relation-queue-dialog" id="relation-queue-dialog" aria-labelledby="relation-queue-title">
+  <div class="relation-queue-layout">
+    <header>
+      <h2 id="relation-queue-title"></h2>
+      <p id="relation-queue-scope" class="muted"></p>
+    </header>
+    <div class="settings-dialog-body">
+      <div id="relation-queue-body"></div>
+      <p id="relation-queue-status" class="status" role="status"></p>
+    </div>
+    <footer class="actions settings-dialog-actions">
+      <button type="button" id="relation-queue-back" hidden>返回列表</button>
+      <button type="button" id="relation-queue-rescan" hidden>复查当前范围</button>
+      <button type="button" id="relation-queue-close" autofocus>关闭</button>
+    </footer>
+  </div>
+</dialog>
 <dialog class="dialog settings-dialog" id="workspace-dialog" aria-labelledby="workspace-dialog-title">
   <form id="workspace-form">
     <header><h2 id="workspace-dialog-title">新建空间</h2></header>
@@ -401,6 +426,10 @@ const relationMaintenanceAudit = byId('relation-maintenance-audit');
 const relationMaintenanceIssues = byId('relation-maintenance-issues');
 const relationMaintenanceIssueList = byId('relation-maintenance-issue-list');
 const relationMaintenanceStatus = 'relation-maintenance-status';
+const relationQueueNames = { issues:'未解决问题', candidates:'待确认候选' };
+const relationQueueButtons = {
+  issues:byId('relation-maintenance-issue-count'), candidates:byId('relation-maintenance-pending-count')
+};
 const relationMaintenanceDate = new Intl.DateTimeFormat('zh-CN', {dateStyle:'medium', timeStyle:'short'});
 let relationMaintenanceSequence = 0, relationMaintenanceBusy = false, relationMaintenanceEnabled;
 let relationProjectSequence = 0;
@@ -462,8 +491,12 @@ function renderRelationMaintenance(data) {
     (data.next_scan_at ? relationMaintenanceDate.format(new Date(data.next_scan_at)) +
       (Date.parse(data.next_scan_at) <= Date.now() ? '（已到期）' : '') :
       data.enabled ? '未安排' : '已关闭') : '—');
-  report('relation-maintenance-issue-count', data?.issue_count ?? '—');
-  report('relation-maintenance-pending-count', data?.pending_count ?? '—');
+  for (const [kind,count] of [['issues',data?.issue_count],['candidates',data?.pending_count]]) {
+    const button = relationQueueButtons[kind];
+    button.textContent = count ?? '—';
+    button.disabled = count === undefined;
+    button.setAttribute('aria-label', relationQueueNames[kind] + (count === undefined ? '' : ' ' + count + ' 项'));
+  }
 
   const issues = scan?.issues ?? [];
   relationMaintenanceIssues.hidden = !issues.length;
@@ -534,6 +567,238 @@ relationMaintenanceToggle.addEventListener('change', () => {
 relationMaintenanceAudit.addEventListener('click', () => {
   const {query, label} = relationMaintenanceScope();
   changeRelationMaintenance('audit-relations', query, '正在巡检 ' + label + '…', '已完成巡检（' + label + '）。');
+});
+
+const relationQueueDialog = byId('relation-queue-dialog');
+const relationQueueBody = byId('relation-queue-body');
+const relationQueueBack = byId('relation-queue-back');
+const relationQueueRescan = byId('relation-queue-rescan');
+const relationQueueStatus = 'relation-queue-status';
+const relationTypeNames = { same:'同概念', difference:'差异', related:'相关', update:'更新' };
+const relationIssueNames = {
+  'edge-dangling':'关系断链', 'edge-inaccessible':'端点不可访问', 'edge-duplicate':'重复关系',
+  'original-missing':'原件缺失', 'original-hash':'原件校验不符', 'superseded-cycle':'替代链成环'
+};
+let relationQueueView;
+
+function isRelationQueueCurrent(view, request = view.request) {
+  return relationQueueDialog.open && relationQueueView === view && view.request === request;
+}
+
+function relationMemoryLink(id, title = '查看记忆') {
+  const link = text('a', title || '无标题记忆', 'memory-entry');
+  link.href = memoryUrl({memory:id});
+  link.target = '_blank';
+  link.rel = 'noopener';
+  return link;
+}
+
+async function loadRelationQueue(view, notice = '') {
+  const request = ++view.request;
+  relationQueueBody.replaceChildren();
+  relationQueueBack.hidden = true;
+  relationQueueBack.disabled = false;
+  relationQueueRescan.disabled = view.kind !== 'issues';
+  report(relationQueueStatus, notice || '正在加载…');
+  try {
+    const {items} = await api('relation-maintenance-queue',{query:{...view.query,kind:view.kind}});
+    if (!isRelationQueueCurrent(view,request)) return;
+    if (!items.length) {
+      relationQueueBody.append(text('p', view.kind === 'issues' ? '没有未解决问题。' : '没有待确认候选。', 'muted'));
+    } else {
+      const list = text('ul', '', 'project-list');
+      for (const item of items) {
+        const issue = view.kind === 'issues';
+        const label = issue ? relationIssueNames[item.kind] || '巡检问题' : relationTypeNames[item.type] || item.type;
+        const caption = issue ? item.evidence : item.titles.map(title => title || '无标题记忆').join(' / ');
+        const description = text('div', '');
+        description.append(text('p', label + (!issue && item.status === 'deferred' ? '（已暂缓）' : ''), 'project-name'),
+          text('p', caption, 'project-meta'));
+        const details = text('button', '查看详情');
+        details.type = 'button';
+        details.addEventListener('click', () => issue ? openRelationIssue(item) : openRelationCandidate(view,item));
+        const row = text('li', '', 'project-row');
+        row.append(description,details);
+        list.append(row);
+      }
+      relationQueueBody.append(list);
+    }
+    report(relationQueueStatus, notice);
+  } catch (error) {
+    if (isRelationQueueCurrent(view,request)) report(relationQueueStatus, error.message, true);
+  }
+}
+
+function relationQueueHeading(label) {
+  const heading = text('h3', label);
+  heading.tabIndex = -1;
+  relationQueueBody.replaceChildren(heading);
+  relationQueueBack.hidden = false;
+  heading.focus();
+}
+
+function openRelationIssue(issue) {
+  relationQueueHeading(relationIssueNames[issue.kind] || '巡检问题');
+  relationQueueBody.append(text('p', issue.evidence),
+    text('p', '首次发现 ' + relationMaintenanceDate.format(new Date(issue.first_seen)) +
+      ' · 最近发现 ' + relationMaintenanceDate.format(new Date(issue.last_seen)), 'project-meta'),
+    text('p', '问题编号 ' + issue.id, 'project-meta'));
+  if (issue.references.length) {
+    const links = text('div', '', 'actions');
+    for (const node of issue.references) links.append(relationMemoryLink(node.id,node.title));
+    relationQueueBody.append(links);
+  }
+  if (issue.unavailable_count) {
+    relationQueueBody.append(text('p', '有 ' + issue.unavailable_count + ' 个引用当前无法定位。', 'muted'));
+  }
+  report(relationQueueStatus, '');
+}
+
+async function openRelationCandidate(view, item) {
+  const request = ++view.request;
+  relationQueueHeading('候选关系详情');
+  const query = {id:item.id,workspace_id:item.workspace_id,project_id:item.project_id};
+  report(relationQueueStatus, '正在读取候选…');
+  try {
+    const candidate = await api('relation-candidate',{query});
+    if (!isRelationQueueCurrent(view,request)) return;
+    renderRelationCandidate(view,query,candidate);
+  } catch (error) {
+    if (isRelationQueueCurrent(view,request)) report(relationQueueStatus, error.message, true);
+  }
+}
+
+function renderRelationCandidate(view, query, candidate) {
+  const type = relationTypeNames[candidate.type] || candidate.type;
+  const stillReviewable = ['pending','deferred'].includes(candidate.status) && candidate.endpoints.length === 2;
+  if (candidate.existing) {
+    const existing = relationTypeNames[candidate.existing.type] || candidate.existing.type;
+    relationQueueBody.append(text('p', '已有关系 ' + existing + ' → 建议关系 ' + type));
+    if (candidate.existing.reason) {
+      relationQueueBody.append(text('p', '已有关系依据 ' + candidate.existing.reason, 'muted'));
+    }
+  } else relationQueueBody.append(text('p', '建议关系 ' + type));
+  relationQueueBody.append(text('p', candidate.evidence, 'muted'));
+  const comparison = text('div', '', 'relation-queue-comparison');
+  for (const node of candidate.endpoints) {
+    const card = text('section', '', 'card');
+    if (candidate.type === 'update') {
+      card.append(text('p', node.id === candidate.from ? '旧条目' : '新条目', 'muted'));
+    }
+    card.append(text('h3', node.title || '无标题记忆'));
+    if (Array.isArray(node.versions) && node.versions.length) {
+      card.append(text('p', '版本 ' + node.versions.join('、'), 'project-meta'));
+    }
+    if (node.scope) {
+      const scope = typeof node.scope === 'string' ? node.scope : JSON.stringify(node.scope);
+      card.append(text('p', '适用范围 ' + scope, 'project-meta'));
+    }
+    card.append(text('p', node.body || '暂无正文', 'relation-queue-content'),relationMemoryLink(node.id));
+    comparison.append(card);
+  }
+  relationQueueBody.append(comparison);
+  if (!stillReviewable) {
+    report(relationQueueStatus, '候选状态或证据已变化，返回列表刷新。');
+    return;
+  }
+  report(relationQueueStatus, '');
+  const form = document.createElement('form');
+  const controls = text('fieldset', '', 'relation-review-controls');
+  const reviewerLabel = text('label', '审核人');
+  const reviewer = document.createElement('input');
+  reviewer.required = true;
+  reviewer.maxLength = 160;
+  reviewerLabel.append(reviewer);
+  const reasonLabel = text('label', '处理依据');
+  const reason = document.createElement('textarea');
+  reason.required = true;
+  reason.maxLength = 1000;
+  reason.rows = 2;
+  reasonLabel.append(reason);
+  controls.append(reviewerLabel,reasonLabel);
+  const replace = document.createElement('input');
+  replace.type = 'checkbox';
+  if (candidate.existing) {
+    const replacement = text('label', '', 'toggle');
+    replacement.append(replace,text('span','确认用建议关系替换已有关系'));
+    controls.append(replacement);
+  }
+  const actions = text('div', '', 'actions');
+  const decisions = { confirm:'确认', reject:'驳回', defer:'暂缓' };
+  for (const [value,label] of Object.entries(decisions)) {
+    const button = text('button', label, value === 'confirm' ? 'primary' : '');
+    button.type = 'submit';
+    button.value = value;
+    actions.append(button);
+  }
+  controls.append(actions);
+  form.append(controls);
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    const decision = event.submitter?.value;
+    if (!Object.hasOwn(decisions,decision) || controls.disabled) return;
+    const replaceExisting = decision === 'confirm' && Boolean(candidate.existing);
+    if (replaceExisting && !replace.checked) {
+      report(relationQueueStatus, '请先核对并勾选替换已有关系。', true);
+      replace.focus();
+      return;
+    }
+    controls.disabled = true;
+    relationQueueBack.disabled = true;
+    report(relationQueueStatus, '正在保存审核…');
+    try {
+      const result = await api('review-relation-candidate',{body:{
+        ...query,decision,reviewer:reviewer.value.trim(),reason:reason.value.trim(),
+        ...(replaceExisting ? {replace_existing:true} : {})
+      }});
+      await loadRelationMaintenance();
+      if (isRelationQueueCurrent(view)) {
+        await loadRelationQueue(view,result.status === 'stale' ? '候选已过期，已刷新清单。' : '已' + decisions[decision] + '候选。');
+      }
+    } catch (error) {
+      if (isRelationQueueCurrent(view)) report(relationQueueStatus,error.message,true);
+    } finally {
+      controls.disabled = false;
+      if (isRelationQueueCurrent(view)) relationQueueBack.disabled = false;
+    }
+  });
+  relationQueueBody.append(form);
+}
+
+for (const [kind,button] of Object.entries(relationQueueButtons)) {
+  button.addEventListener('click', () => {
+    const {query,label} = relationMaintenanceScope();
+    relationQueueView = { kind,query,request:0 };
+    report('relation-queue-title', relationQueueNames[kind]);
+    report('relation-queue-scope', '巡检范围：' + label);
+    relationQueueRescan.hidden = kind !== 'issues';
+    relationQueueDialog.showModal();
+    loadRelationQueue(relationQueueView);
+  });
+}
+relationQueueBack.addEventListener('click', () => loadRelationQueue(relationQueueView));
+byId('relation-queue-close').addEventListener('click', () => relationQueueDialog.close());
+relationQueueDialog.addEventListener('close', () => {
+  if (!relationQueueDialog.open) relationQueueView = undefined;
+});
+relationQueueRescan.addEventListener('click', async () => {
+  const view = relationQueueView;
+  const request = ++view.request;
+  relationQueueRescan.disabled = true;
+  relationQueueBack.disabled = true;
+  report(relationQueueStatus, '正在复查当前范围…');
+  try {
+    await api('audit-relations',{body:view.query});
+    await loadRelationMaintenance();
+    if (isRelationQueueCurrent(view,request)) await loadRelationQueue(view,'复查完成。');
+  } catch (error) {
+    if (isRelationQueueCurrent(view,request)) report(relationQueueStatus,error.message,true);
+  } finally {
+    if (isRelationQueueCurrent(view,request)) {
+      relationQueueBack.disabled = false;
+      relationQueueRescan.disabled = false;
+    }
+  }
 });
 
 for (const view of ['overview', 'workspace']) {
