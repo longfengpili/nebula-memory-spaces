@@ -81,6 +81,12 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .profile-tools button[aria-pressed="true"]{color:var(--cyan);border-color:#257386}
 .profile-revision-text,#personal-profile-text{white-space:pre-wrap;overflow-wrap:anywhere}
 #personal-profile-text{width:100%;resize:vertical}
+.relation-maintenance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px;
+  margin:12px 0}
+.relation-maintenance-metrics dd{margin:0;overflow-wrap:anywhere}
+.relation-maintenance-metrics dd small{display:block}
+#relation-maintenance-issues summary{cursor:pointer}
+#relation-maintenance-issues .project-list{margin-bottom:0}
 @media(max-width:630px){
   main{grid-template-columns:minmax(0,1fr)}
   .tabs{flex-direction:row;flex-wrap:wrap}
@@ -139,6 +145,30 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       <p class="muted">请从 data-agent 发起绑定。同一项目可以绑定多个目录。</p>
       <ul id="directory-list" class="project-list" aria-label="已绑定的业务目录"></ul>
       <p id="directories-status" class="status" role="status"></p>
+    </section>
+    <section class="card" aria-labelledby="relation-maintenance-title">
+      <h2 id="relation-maintenance-title">记忆关系维护</h2>
+      <label class="toggle">
+        <input id="relation-maintenance-enabled" type="checkbox" disabled
+          aria-labelledby="relation-maintenance-label" aria-describedby="relation-maintenance-help">
+        <span><strong id="relation-maintenance-label">自动维护</strong>
+          <small id="relation-maintenance-help">开启后检查新入库的变更，每周只读巡检全部记忆。错过的巡检在启动时补跑，候选关系需人工确认。</small></span>
+      </label>
+      <div class="actions">
+        <button id="relation-maintenance-audit" type="button" aria-describedby="relation-maintenance-scope" disabled>立即巡检</button>
+        <p id="relation-maintenance-scope" class="muted">正在读取巡检范围…</p>
+      </div>
+      <dl class="relation-maintenance-metrics">
+        <div><dt class="muted">上次巡检</dt><dd id="relation-maintenance-last">—</dd></div>
+        <div><dt class="muted">下次自动巡检</dt><dd id="relation-maintenance-next">—</dd></div>
+        <div><dt class="muted">未解决问题</dt><dd id="relation-maintenance-issue-count">—</dd></div>
+        <div><dt class="muted">待确认候选</dt><dd id="relation-maintenance-pending-count">—</dd></div>
+      </dl>
+      <details id="relation-maintenance-issues" hidden>
+        <summary>查看上次巡检问题</summary>
+        <ul id="relation-maintenance-issue-list" class="project-list"></ul>
+      </details>
+      <p id="relation-maintenance-status" class="status" role="status">正在加载巡检状态…</p>
     </section>
   </section>
   <section id="galaxy-panel" role="tabpanel" aria-labelledby="galaxy-tab" hidden>
@@ -355,6 +385,114 @@ async function api(operation, {query, body} = {}) {
   return data.result ?? data;
 }
 
+const relationMaintenanceToggle = byId('relation-maintenance-enabled');
+const relationMaintenanceAudit = byId('relation-maintenance-audit');
+const relationMaintenanceIssues = byId('relation-maintenance-issues');
+const relationMaintenanceIssueList = byId('relation-maintenance-issue-list');
+const relationMaintenanceStatus = 'relation-maintenance-status';
+const relationMaintenanceDate = new Intl.DateTimeFormat('zh-CN', {dateStyle:'medium', timeStyle:'short'});
+let relationMaintenanceSequence = 0, relationMaintenanceBusy = false, relationMaintenanceEnabled;
+
+function relationMaintenanceScope() {
+  const space = spaces.find(item => item.workspace_id === workspace.value);
+  if (!space) return {query:{}, label:'全局'};
+  const project = projects.find(item => item.project_id === bindProject.value);
+  const query = {workspace_id:space.workspace_id};
+  if (!project) return {query, label:space.name};
+  return {query:{...query, project_id:project.project_id}, label:space.name + ' / ' + project.name};
+}
+function updateRelationMaintenanceControls() {
+  relationMaintenanceToggle.disabled = relationMaintenanceBusy || relationMaintenanceEnabled === undefined;
+  relationMaintenanceAudit.disabled = relationMaintenanceBusy;
+}
+function setRelationMaintenanceEnabled(enabled) {
+  relationMaintenanceEnabled = enabled;
+  relationMaintenanceToggle.checked = Boolean(enabled);
+}
+function renderRelationMaintenance(data) {
+  const scan = data?.last_scan;
+  if (scan) byId('relation-maintenance-last').replaceChildren(
+    text('span', relationMaintenanceDate.format(new Date(scan.checked_at))),
+    text('small', scan.trigger === 'weekly' ? '每周自动' : '手动', 'muted'));
+  else report('relation-maintenance-last', data ? '尚未巡检' : '—');
+  report('relation-maintenance-next', data ?
+    (data.next_scan_at ? relationMaintenanceDate.format(new Date(data.next_scan_at)) +
+      (Date.parse(data.next_scan_at) <= Date.now() ? '（已到期）' : '') :
+      data.enabled ? '未安排' : '已关闭') : '—');
+  report('relation-maintenance-issue-count', data?.issue_count ?? '—');
+  report('relation-maintenance-pending-count', data?.pending_count ?? '—');
+
+  const issues = scan?.issues ?? [];
+  relationMaintenanceIssues.hidden = !issues.length;
+  if (!issues.length) relationMaintenanceIssues.open = false;
+  const rows = document.createDocumentFragment();
+  for (const issue of issues) {
+    const row = text('li', '', 'project-row');
+    const description = document.createElement('div');
+    description.append(text('p', issue.evidence || issue.kind, 'project-name'),
+      text('p', '问题编号 ' + issue.id, 'project-meta'));
+    row.append(description);
+    rows.append(row);
+  }
+  relationMaintenanceIssueList.replaceChildren(rows);
+}
+async function loadRelationMaintenance(notice = '', actionFailed = false) {
+  const sequence = ++relationMaintenanceSequence;
+  const {query, label} = relationMaintenanceScope();
+  report('relation-maintenance-scope', '巡检范围：' + label);
+  renderRelationMaintenance();
+  if (relationMaintenanceBusy) return;
+  updateRelationMaintenanceControls();
+  report(relationMaintenanceStatus, notice || '正在加载巡检状态…', actionFailed);
+  try {
+    const data = await api('settings-relation-maintenance', {query});
+    if (sequence !== relationMaintenanceSequence) return;
+    renderRelationMaintenance(data);
+    setRelationMaintenanceEnabled(data.enabled);
+    updateRelationMaintenanceControls();
+    const failure = data.last_failure_at ?
+      '自动巡检于 ' + relationMaintenanceDate.format(new Date(data.last_failure_at)) + ' 失败，等待重试。' : '';
+    report(relationMaintenanceStatus, notice || failure, actionFailed || (!notice && Boolean(failure)));
+  } catch (error) {
+    if (sequence === relationMaintenanceSequence) {
+      report(relationMaintenanceStatus, notice + '读取巡检状态失败。' + error.message, true);
+    }
+  }
+}
+async function changeRelationMaintenance(operation, body, working, success) {
+  if (relationMaintenanceBusy) return;
+  const sequence = ++relationMaintenanceSequence;
+  relationMaintenanceBusy = true;
+  updateRelationMaintenanceControls();
+  report(relationMaintenanceStatus, working);
+  let notice = success, failed = false;
+  try {
+    const data = await api(operation, {body});
+    setRelationMaintenanceEnabled(data.enabled);
+    if (operation === 'audit-relations' && sequence === relationMaintenanceSequence) {
+      renderRelationMaintenance(data);
+      report(relationMaintenanceStatus, success);
+      return;
+    }
+  } catch (error) {
+    setRelationMaintenanceEnabled(relationMaintenanceEnabled);
+    notice = (operation === 'audit-relations' ? '巡检失败。' : '保存自动维护设置失败。') + error.message;
+    failed = true;
+  } finally {
+    relationMaintenanceBusy = false;
+    updateRelationMaintenanceControls();
+  }
+  await loadRelationMaintenance(notice, failed);
+}
+relationMaintenanceToggle.addEventListener('change', () => {
+  const enabled = relationMaintenanceToggle.checked;
+  changeRelationMaintenance('settings-relation-maintenance', {enabled}, '正在保存自动维护设置…', '已保存自动维护设置。');
+});
+relationMaintenanceAudit.addEventListener('click', () => {
+  const {query, label} = relationMaintenanceScope();
+  changeRelationMaintenance('audit-relations', query, '正在巡检 ' + label + '…', '已完成巡检（' + label + '）。');
+});
+
 for (const view of ['overview', 'workspace']) {
   const form = byId('galaxy-' + view + '-form');
   const status = 'galaxy-' + view + '-status';
@@ -443,6 +581,7 @@ async function loadProjects(selected = bindProject.value, directoryNotice = '') 
   const space = workspace.value;
   projects = [];
   renderProjects();
+  loadRelationMaintenance();
   loadDirectories();
   report('projects-status', space ? '正在加载项目…' : '请选择或新建空间。');
   if (!space) return;
@@ -451,6 +590,7 @@ async function loadProjects(selected = bindProject.value, directoryNotice = '') 
     if (sequence !== projectSequence) return;
     projects = data.items;
     renderProjects(selected);
+    if (bindProject.value) loadRelationMaintenance();
     report('projects-status', projects.length ? '' : '此空间还没有项目。');
     await loadDirectories(directoryNotice);
   } catch (error) {
@@ -509,6 +649,7 @@ workspace.addEventListener('change', () => {
 });
 bindProject.addEventListener('change', () => {
   updateControls();
+  loadRelationMaintenance();
   loadDirectories();
 });
 
@@ -976,7 +1117,10 @@ for (const kind of Object.keys(profileNames)) {
   byId('manage-' + kind + '-profile').addEventListener('click', () => openProfileManager(kind));
 }
 
-loadWorkspaces().catch(error => report('workspace-status', error.message, true));
+loadWorkspaces().catch(error => {
+  report('workspace-status', error.message, true);
+  loadRelationMaintenance();
+});
 loadBehavior();
 const recallForm = byId('recall-settings-form');
 const recallControls = byId('recall-controls');

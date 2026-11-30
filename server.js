@@ -425,7 +425,22 @@ export class MemoryNebulaServer {
     return this.engine.recall(query, opts)
   }
 
-  startTimers() {
+  startTimers(relationMaintenance) {
+    if (relationMaintenance) {
+      let retryAfter = 0
+      const runRelationMaintenance = () => {
+        if (Date.now() < retryAfter) return
+        try { relationMaintenance.runDue() }
+        catch {
+          retryAfter = Date.now() + 5 * 60 * 1000
+          console.warn('[memory-nebula] 关系巡检失败，将重试')
+        }
+      }
+      this.relationStartup = setTimeout(runRelationMaintenance,0)
+      this.relationTimer = setInterval(runRelationMaintenance,60 * 1000)
+      this.relationStartup.unref()
+      this.relationTimer.unref()
+    }
     if (this.timer) clearInterval(this.timer)
     this.timer = setInterval(() => {
       this.tick().catch((e) => console.warn('[memory-nebula] tick failed:', e.message))
@@ -1177,6 +1192,8 @@ export class MemoryNebulaServer {
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
+    clearTimeout(this.relationStartup)
+    clearInterval(this.relationTimer)
     for (const client of this.clients) { try { client.end() } catch { /* ignore */ } }
     this.clients.clear()
     if (this.server) { try { this.server.close() } catch { /* ignore */ } this.server = null }
@@ -1193,9 +1210,12 @@ function req_on_close(res, fn) {
 
 export async function start(overrides = {}) {
   const root = memoryDataRoot()
+  let relationMaintenance
   if (fs.existsSync(memoryDatabaseFile(root)) || (!overrides.dataDir && !process.env.MEMORY_NEBULA_DATA_DIR)) {
     MemoryDatabase.prepare(root).close()
-    searchHistory = activateSqliteProjectMemory().searchHistory
+    const projectMemory = activateSqliteProjectMemory()
+    searchHistory = projectMemory.searchHistory
+    relationMaintenance = projectMemory.database?.relationMaintenance
   }
   const cfg = loadConfig(overrides)
   const firstPort = cfg.port
@@ -1236,7 +1256,7 @@ export async function start(overrides = {}) {
   try {
     await instance.init()
     instance.ready = true
-    instance.startTimers()
+    instance.startTimers(relationMaintenance)
     console.log(`[memory-nebula] http://127.0.0.1:${instance.port}/ (${instance.engine.mode})`)
     return instance
   } catch (error) {
