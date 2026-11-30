@@ -51,6 +51,12 @@
   .home-records .home-record-more{align-self:flex-start;color:#6dddf1}
   .home-title-position{position:absolute;transform:translateY(-50%)}
   .home-recall-actions{display:flex;align-items:center;gap:4px}
+  #home-recall-inspect{position:absolute;z-index:4;right:12px;bottom:12px;max-width:min(430px,calc(100% - 24px));
+    padding:8px 12px;border:1px solid #284052;border-radius:8px;background:#0b1423;color:#bed7ec;font-size:12px}
+  #home-recall-inspect summary{cursor:pointer;color:#9fe1ef;line-height:1.5}
+  #home-recall-inspect dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 10px;margin:8px 0 0}
+  #home-recall-inspect dd{margin:0;overflow-wrap:anywhere}
+  #home-recall-inspect dt{color:#8eaec4}
   .home-title-action{box-sizing:border-box;min-width:0;padding:2px 6px;text-decoration:none;
     border:1px solid #f472b659;border-radius:999px;background:#2a1b32;color:#f9b7d7;
     font:600 var(--title-action-size,10px)/1.1 system-ui,sans-serif;white-space:nowrap;
@@ -106,6 +112,10 @@
     <button type="button" id="home-recall-latest" class="home-title-action" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
   </div>
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
+  <details id="home-recall-inspect" hidden>
+    <summary><span id="home-recall-arm-counts"></span> · 本次参数</summary>
+    <div id="home-recall-parameters"></div>
+  </details>
   <button type="button" id="home-knowledge-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
   <div id="home-knowledge-rows" class="home-records" aria-label="最近记忆使用"></div>
 </div>
@@ -130,6 +140,7 @@
 <script src="/assets/markdown.js"></script>
 <!-- MEMORY_DETAIL -->
 <script src="/assets/galaxy.js"></script>
+<script src="/assets/recall-details.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -916,7 +927,7 @@ function returnToLatestRecall() {
 }
 
 function showRecallSnapshot(snapshot, sample, latency, historyId) {
-  const { query, at, hits = [], recall, total = hits.length, unavailable } = snapshot;
+  const { query, at, hits = [], recall, recall_run, total = hits.length, unavailable } = snapshot;
   const categories = new Map(catalogGraph?.items.map(item => [item.id, NebulaGalaxy.memoryCategory(item)]));
   const signals = RECALL_STAGES.map(arm => [arm,
     new Map((recall?.[arm] ?? []).filter(hit => hit.id).map(hit => [hit.id, hit]))]);
@@ -941,7 +952,7 @@ function showRecallSnapshot(snapshot, sample, latency, historyId) {
   });
   if (sample) for (const zone of ['pipeline', 'dynamics', 'cards', 'ctx', 'retrieve']) poke(zone, 1);
   onRecall({ query, at, sample, historyId, snapshotKey:recallSnapshotKey(snapshot), results, latency_ms:latency,
-    global:{ arms:recall ? Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])) : null,
+    recall_run, global:{ arms:recall ? Object.fromEntries(signals.map(([arm, ids]) => [arm, ids.size])) : null,
       total, unavailable:unavailable?.length ?? 0 } }, !sample);
 }
 
@@ -953,7 +964,7 @@ function onRecall(m, replay) {
   S.pool = m.results || [];
   const t0 = replay ? performance.now() - 60000 : performance.now();
   S.anim = { t0, query: m.query || '', results, latency: m.latency_ms, at:m.at, sample:m.sample,
-    historyId:m.historyId, snapshotKey:m.snapshotKey, global: m.global };
+    historyId:m.historyId, snapshotKey:m.snapshotKey, global:m.global, recall_run:m.recall_run };
   updateRecallStatus();
   updateRecallGraph();
   // 答案：取分数最高的那条的真实文本
@@ -1123,6 +1134,12 @@ function recallCaption(recall) {
 function updateRecallStatus() {
   returnLatestButton.hidden = !latestRecallKey || !isHistoricalRecall(S.anim);
   document.getElementById('homepage-recall-status').textContent = S.anim ? recallCaption(S.anim) : '暂无有命中的召回';
+  const inspection = document.getElementById('home-recall-inspect');
+  inspection.hidden = !S.anim?.global?.arms;
+  if (!inspection.hidden) {
+    document.getElementById('home-recall-arm-counts').textContent = NebulaRecallDetails.summary(S.anim.global.arms);
+    NebulaRecallDetails.render(document.getElementById('home-recall-parameters'),S.anim.recall_run);
+  }
 }
 
 const knowledgeDispositions = {adopted:'采用', partial:'部分采用', unresolved:'待核实'};
@@ -2945,12 +2962,12 @@ async function runOneRecall() {
       const params = new URLSearchParams({ query:q, client_source:'web', homepage_sample:'true' });
       const resp = await fetch('/api/memories/search?scope=global&' + params, { signal });
       if (!resp.ok) throw new Error(await resp.text());
-      const { hits, recall, unavailable } = await resp.json();
+      const { hits, recall, recall_run, unavailable } = await resp.json();
       // 历史命中可能已失效。换题时保留上一轮的展示。
       if (!hits.length) continue;
       historyRequest?.abort();
       historyRequest = null;
-      showRecallSnapshot({ query:q, at:new Date().toISOString(), hits, recall, unavailable },
+      showRecallSnapshot({ query:q, at:new Date().toISOString(), hits, recall, recall_run, unavailable },
         true, performance.now() - S.pendingAt);
       renderHomeList(document.getElementById('home-recall-rows'), 'recall');
       return true;

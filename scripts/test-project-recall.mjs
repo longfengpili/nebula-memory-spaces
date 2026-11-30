@@ -111,6 +111,22 @@ test('原生业务默认按批准关系扩散至两跳，且不途经不可见�
   assert.deepEqual(fs.readFileSync(file, 'utf8'), bytes)
 })
 
+test('四路设置改变项目召回和明细，正式画像保持独立', t=>{
+  const { service, scope } = setup(t)
+  const settings = { bm25f:true, weak_retry:true, recent:true, graph:true, graph_hops:1, profiles:false }
+  service.saveConfigRecord('recall-settings','current',settings,{replace:true})
+  const result = service.search({ ...scope,query:'匹配专用词' })
+  assert.equal(result.recall_run.time.recent,true)
+  assert.equal(result.recall_run.graph.max_hops,1)
+  assert.equal(result.recall_run.lexical.algorithm,'bm25f')
+  assert(result.recall.graph.length)
+  assert(result.recall.graph.every(item=>item.graph_path.length===2))
+  assert(result.recall.graph.every(item=>item.graph_titles.length===2))
+  assert.deepEqual(result.recall.profile,[])
+  assert.equal(service.profile(scope).items.length,1)
+  assert.equal(service.search({ ...scope,query:'匹配专用词',recent:false }).recall_run.time.recent,false)
+})
+
 test('分析问句提取主题后召回同项目的已确认漏斗口径', t => {
   const { service, scope, file } = setup(t)
   const state = JSON.parse(fs.readFileSync(file, 'utf8'))

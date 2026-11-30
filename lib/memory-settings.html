@@ -93,6 +93,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   <div class="tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
     <button id="management-tab" type="button" role="tab" aria-selected="true" aria-controls="management-panel">记忆管理</button>
     <button id="galaxy-tab" type="button" role="tab" aria-selected="false" aria-controls="galaxy-panel" tabindex="-1">星图设置</button>
+    <button id="recall-tab" type="button" role="tab" aria-selected="false" aria-controls="recall-panel" tabindex="-1">四路召回</button>
     <button id="behavior-tab" type="button" role="tab" aria-selected="false" aria-controls="behavior-panel" tabindex="-1">全局行为</button>
     <button id="hindsight-tab" type="button" role="tab" aria-selected="false" aria-controls="hindsight-panel" tabindex="-1">Hindsight</button>
   </div>
@@ -175,6 +176,32 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       </form>
       <p id="galaxy-workspace-status" class="status" role="status"></p>
     </section>
+  </section>
+  <section class="card" id="recall-panel" role="tabpanel" aria-labelledby="recall-tab" hidden>
+    <h2>四路召回</h2>
+    <p class="muted">设置用于首页和记忆总览，保存后从下一次检索生效。</p>
+    <form id="recall-settings-form">
+      <fieldset id="recall-controls" disabled>
+        <h3>词法匹配</h3>
+        <label class="toggle"><input name="bm25f" type="checkbox"><span><strong>启用 BM25F</strong>
+          <small>按标题、关键词和正文等字段的匹配强度排序。精确命中优先。</small></span></label>
+        <label class="toggle"><input name="weak_retry" type="checkbox"><span><strong>启用弱命中补查</strong>
+          <small>缺少可靠命中时，按已登记的规则在原范围内补查。</small></span></label>
+        <h3>时间匹配</h3>
+        <label class="toggle"><input name="recent" type="checkbox"><span><strong>默认优先最近收录</strong>
+          <small>版本、业务生效日及更新时间范围在当次搜索时指定。</small></span></label>
+        <h3>关系扩散</h3>
+        <label class="toggle"><input name="graph" type="checkbox"><span><strong>启用关系扩散</strong>
+          <small>从可靠命中沿已登记关系查找相关记忆。</small></span></label>
+        <label>最大跳数 <select name="graph_hops"><option value="1">1 跳</option><option value="2">2 跳</option></select></label>
+        <p id="recall-weights" class="muted"></p>
+        <h3>画像</h3>
+        <label class="toggle"><input name="profiles" type="checkbox"><span><strong>在搜索结果中显示画像</strong>
+          <small>正式分析按适用范围加载画像。</small></span></label>
+        <button class="primary" type="submit">保存四路召回设置</button>
+      </fieldset>
+    </form>
+    <p id="recall-settings-status" class="status" role="status">正在加载四路召回设置…</p>
   </section>
   <section class="card" id="behavior-panel" role="tabpanel" aria-labelledby="behavior-tab" hidden>
     <h2 id="behavior-title">本地记忆库 · 全局行为</h2>
@@ -770,6 +797,37 @@ for (const kind of Object.keys(profileNames)) {
 
 loadWorkspaces().catch(error => report('workspace-status', error.message, true));
 loadBehavior();
+const recallForm = byId('recall-settings-form');
+const recallControls = byId('recall-controls');
+const recallHops = recallForm.elements.namedItem('graph_hops');
+const recallSwitches = ['bm25f','weak_retry','recent','graph','profiles'];
+const updateHopControl = () => { recallHops.disabled = !recallForm.elements.namedItem('graph').checked; };
+recallForm.elements.namedItem('graph').addEventListener('change',updateHopControl);
+api('settings-recall').then(data => {
+  for (const key of recallSwitches) recallForm.elements.namedItem(key).checked = data[key];
+  recallHops.value = data.graph_hops;
+  const labels = {source:'来源',reference:'引用',same:'同一概念',update:'更新',difference:'差异',related:'相关'};
+  byId('recall-weights').textContent = '项目和空间的基础权重：' + Object.entries(data.graph_weights)
+    .map(([key,value]) => labels[key] + ' ' + value).join(' · ');
+  updateHopControl();
+  recallControls.disabled = false;
+  report('recall-settings-status','');
+}).catch(error => report('recall-settings-status',error.message,true));
+recallForm.addEventListener('submit',async event => {
+  event.preventDefault();
+  if (recallControls.disabled) return;
+  const body = Object.fromEntries(recallSwitches.map(key=>[key,recallForm.elements.namedItem(key).checked]));
+  body.graph_hops = Number(recallHops.value);
+  recallControls.disabled = true;
+  try {
+    await api('settings-recall',{body});
+    report('recall-settings-status','已保存。下一次检索生效。');
+  } catch (error) {
+    report('recall-settings-status',error.message,true);
+  } finally {
+    recallControls.disabled = false;
+  }
+});
 </script>
 <!-- ENGINE_STATUS -->
 </body>

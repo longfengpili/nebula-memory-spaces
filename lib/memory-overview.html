@@ -144,6 +144,12 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 [hidden]{display:none}
 #search-form{flex-wrap:wrap}
 #search-form label{flex:0 1 auto;min-width:0;max-width:100%}
+#search-time-options{flex-basis:100%}
+#search-time-options summary{color:var(--cyan);cursor:pointer;margin-block:3px}
+#search-time-options[open] label{display:inline-flex;margin-inline-end:10px}
+#overview-recall-parameters dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 8px;font-size:.84rem}
+#overview-recall-parameters dd{margin:0;overflow-wrap:anywhere}
+#recall-detail li.is-current{outline:1px solid #5dc5df;border-radius:5px;background:#112a3a}
 #query-control{flex:1 1 230px;min-width:0;position:relative}
 #recent-queries{position:absolute;inset:calc(100% + 4px) 0 auto;z-index:8;
   border:1px solid #42627e;border-radius:8px;padding:6px;background:#101b29;box-shadow:0 8px 24px #0008}
@@ -204,6 +210,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 <script src="/assets/katex.min.js"></script>
 <script src="/assets/markdown.js"></script>
 <script src="/assets/galaxy.js"></script>
+<script src="/assets/recall-details.js"></script>
 </head>
 <body class="site-inner">
 <!-- SITE_NAVIGATION -->
@@ -223,6 +230,11 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   <label>更新时间<select id="updated-window"><option value="">全部时间</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option></select></label>
   <button type="submit" id="search-submit" disabled>搜索</button>
   <button type="button" id="open-search-history">检索历史</button>
+  <details id="search-time-options" hidden>
+    <summary>按版本或业务生效日查找</summary>
+    <label>适用版本<input id="search-version" type="text" maxlength="80" placeholder="例如 v1.2"></label>
+    <label>业务生效日<input id="search-as-of" type="date"></label>
+  </details>
   <div id="scope-options" hidden>
     <label><span><input id="personal" type="checkbox" checked> 包含个人知识和方法</span></label>
   </div>
@@ -254,6 +266,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   </section>
   <section class="card" id="recall-section" aria-labelledby="recall-title" hidden>
     <h2 id="recall-title">四路召回明细</h2>
+    <details id="overview-recall-inspect" open>
+      <summary>本次参数</summary>
+      <div id="overview-recall-parameters"></div>
+    </details>
     <div id="recall-scope" hidden>
       <label>明细范围<select id="recall-context"></select></label>
       <p class="muted">选择目录可核对 data-agent 的返回顺序。</p>
@@ -909,6 +925,7 @@ const memoryDetail = createMemoryDetail({
 });
 
 function openItem(item) {
+  document.dispatchEvent(new CustomEvent('overview-inspect-recall', {detail:item}));
   return memoryDetail.open(item);
 }
 

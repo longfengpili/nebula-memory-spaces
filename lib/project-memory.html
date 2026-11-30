@@ -267,8 +267,26 @@ async function openBusinessSource(entry, selected) {
 function openOverviewSource(item) {
   document.dispatchEvent(new CustomEvent('overview-open-memory', {detail:item}))
 }
+function resultId(item,selected) {
+  if (item.id) return item.id
+  return 'business:' + JSON.stringify([item.level==='personal' ? 'personal' : selected?.workspace_id,item.path])
+}
+function highlightRecall(item) {
+  const id = item && resultId(item,scope())
+  for (const row of byId('recall-detail').querySelectorAll('li[data-id]')) {
+    row.classList.toggle('is-current',Boolean(id && row.dataset.id===id ||
+      item?.path && row.dataset.path===item.path))
+  }
+}
+function openRecallItem(item,selected) {
+  document.dispatchEvent(new CustomEvent('overview-inspect-recall',{detail:item}))
+  return item.path ? openBusinessSource(item,selected) : openOverviewSource(item)
+}
+let onRecallSelection = highlightRecall
+document.addEventListener('overview-inspect-recall',event=>onRecallSelection(event.detail))
 function renderRecall(data, selected) {
   const details = byId('recall-detail')
+  let inspected = null
   const selector = byId('recall-context')
   const directories = data.directory_results ?? []
   const showComparison = directories.length > 1
@@ -282,7 +300,10 @@ function renderRecall(data, selected) {
   }
   const render = () => {
     const directoryResult = showComparison && selector.value !== '' ? directories[Number(selector.value)].result : null
-    const batch = directoryResult ?? (directories.length === 1 ? directories[0].result : data)
+    const batch = directoryResult ?? data
+    const scopeLabel = directoryResult ? [directoryResult.scope.project_id,directoryResult.scope.context_id].filter(Boolean).join(' / ')
+      : [workspace.selectedOptions[0]?.text, project.value && project.selectedOptions[0]?.text].filter(Boolean).join(' · ')
+    NebulaRecallDetails.render(byId('overview-recall-parameters'),batch.recall_run,scopeLabel)
     const hits = batch.hits ?? []
     const lookup = new Map([...hits, ...(batch.profile?.items ?? [])].map(item => [item.path ?? item.id, item]))
     const recall = batch.recall ?? { lexical:hits.map(item => ({ path:item.path, reason:item.reason })) }
@@ -296,12 +317,13 @@ function renderRecall(data, selected) {
           const item = lookup.get(entry.path ?? entry.id)
           if (!item) continue
           const row = document.createElement('li')
+          row.dataset.path = item.path ?? ''
+          row.dataset.id = resultId(item,batch.scope ?? selected)
           const button = text('button', item.title)
           button.type = 'button'
-          button.addEventListener('click', () => item.path
-            ? openBusinessSource(item, batch.scope ?? selected)
-            : openOverviewSource(item))
+          button.addEventListener('click', () => openRecallItem(item,batch.scope ?? selected))
           row.append(button, text('p', entry.reason, 'muted'))
+          if (entry.graph_titles?.length) row.append(text('p',entry.graph_titles.join(' → '),'muted'))
           list.append(row)
         }
         group.append(list)
@@ -313,8 +335,10 @@ function renderRecall(data, selected) {
     for (const [arm, caption] of [['lexical','词法匹配'], ['time','时间匹配'], ['graph','关系扩散'], ['profile','画像']]) {
       append(caption, recall[arm] ?? [])
     }
+    highlightRecall(inspected)
   }
   selector.onchange = render
+  onRecallSelection = item => { inspected = item; highlightRecall(item) }
   render()
 }
 function markMatches(ids = [], query = '') {
@@ -328,6 +352,7 @@ function resetResults(message = '输入关键词查找记忆，留空搜索可�
   byId('recall-section').hidden = true
   byId('recall-detail').replaceChildren()
   byId('recall-context').onchange = null
+  onRecallSelection = highlightRecall
 }
 function resetView() {
   resetResults()
@@ -349,6 +374,9 @@ async function loadWorkspaceProjects() {
   const previous = requested ?? project.value
   project.replaceChildren(new Option('全部项目', ''))
   project.disabled = true
+  byId('search-time-options').hidden = !projectScope()
+  byId('search-version').value = ''
+  byId('search-as-of').value = ''
   byId('project-setting').hidden = !projectScope()
   byId('connections').hidden = !projectScope()
   contextsByProject = new Map()
@@ -481,7 +509,7 @@ function recallRow(item, selected, showUpdated = false) {
     button.append(time)
   }
   if (item.reason) button.append(text('span', item.reason, 'recall-reason'))
-  button.addEventListener('click', () => item.path ? openBusinessSource(item, selected) : openOverviewSource(item))
+  button.addEventListener('click', () => openRecallItem(item,selected))
   return button
 }
 function updateScope() {
@@ -535,6 +563,8 @@ searchForm.addEventListener('submit', async event => {
     const data = !query ? await api('memory-updates', { ...updateScope(), updated_after, limit:30 })
       : projectScope() ? await api('overview-search', {
         ...selected, query, updated_after,
+        version:byId('search-version').value.trim() || undefined,
+        as_of:byId('search-as-of').value || undefined,
         include_personal:byId('personal').checked, compare_directories:true
       }) : await api('global-recall', {query, updated_after, ...(personalKnowledge() ? {scope:'personal_knowledge'} : {})})
     if (before !== generation || sequence !== searchSequence) return
@@ -557,7 +587,7 @@ searchForm.addEventListener('submit', async event => {
     const analysis = data.query_analysis
     if (analysis) {
       const kind = { definition:'业务口径', method:'方法或说明', source:'原件或证据' }[analysis.intent]
-      const details = [kind, ...analysis.aliases.map(item => item.from + ' → ' + item.to), ...analysis.rewrites].filter(Boolean)
+      const details = [kind, ...(analysis.aliases ?? []).map(item => item.from + ' → ' + item.to), ...(analysis.rewrites ?? [])].filter(Boolean)
       if (details.length) results.append(text('p', '检索识别：' + details.join(' · '), 'muted'))
     }
     if (!projectScope()) {
@@ -588,6 +618,10 @@ searchForm.addEventListener('submit', async event => {
     }
     if (!data.hits.length) results.append(text('p', '未找到可靠匹配的已确认记忆。', 'muted'))
     results.append(...data.hits.map(item => recallRow(item, selected)))
+    if (data.validity_unverified?.length) {
+      results.append(text('h3', '生效日期未核实的参考', 'warning'))
+      results.append(...data.validity_unverified.map(item => recallRow(item, selected)))
+    }
     if (data.version_unverified?.length) {
       results.append(text('h3', '适用版本未核实的参考', 'warning'))
       results.append(...data.version_unverified.map(item => recallRow(item, selected)))

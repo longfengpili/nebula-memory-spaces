@@ -335,6 +335,11 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     body:JSON.stringify({id:datedHistory.id}) })
   assert.equal(datedReplay.status,200)
   assert.deepEqual(await datedReplay.json(),dated)
+  const scopedQuery = '截至 2026 年 10 月 1 日 注册漏斗'
+  service.searchHistory.record({ operation:'search',query:scopedQuery,scope:{kind:'directory',...a.scope},
+    hits:[{ id:'fixture',title:'注册漏斗' }] })
+  const suggestions = await (await fetch(new URL('/api/search-history/suggestions',url))).json()
+  assert(!suggestions.queries.includes(scopedQuery))
   assert.deepEqual(JSON.parse(await call('get_project_profile', a.scope)), service.profile(a.scope))
   assert.match(await call('search_memories', { query: args.query }), /注册漏斗/)
   assert.match(await call('search_memories', args), /观察窗口/)
@@ -353,6 +358,22 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(fs.readFileSync(legacyLedger, 'utf8'), '')
   assert.equal(fs.readdirSync(env.NEBULA_DATA_DIR).length, 1)
 
+  const recallSettings = '/api/settings/recall'
+  const { graph_weights, ...defaultConfig } = await (await fetch(new URL(recallSettings,url))).json()
+  assert(graph_weights.source>graph_weights.related)
+  assert.deepEqual(defaultConfig,{ bm25f:false, weak_retry:false, recent:false, graph:true, graph_hops:2, profiles:true })
+  assert.equal((await post(recallSettings,{...defaultConfig,graph_hops:7})).status,400)
+  const enabled = {...defaultConfig,bm25f:true,weak_retry:true,recent:true,graph:false,profiles:false}
+  assert.deepEqual(await (await post(recallSettings,enabled)).json(),enabled)
+  const scopedWithSettings = await (await fetch(new URL(url))).json()
+  assert.equal(scopedWithSettings.recall_run.lexical.algorithm,'bm25f')
+  assert.equal(scopedWithSettings.recall_run.graph.enabled,false)
+  const globalWithSettings = await (await fetch(allUrl)).json()
+  assert.equal(globalWithSettings.recall_run.lexical.algorithm,'bm25f')
+  assert.deepEqual(globalWithSettings.recall.graph,[])
+  assert.deepEqual(globalWithSettings.recall.profile,[])
+  assert.match(globalWithSettings.hits[0].reason,/BM25F/)
+  await post(recallSettings,defaultConfig)
   const legacyWrite = await post('/api/personal/profile', { scope:'personal_profile', text:'个人画像原有写入' })
   assert.equal(legacyWrite.status, 200)
   assert.deepEqual(await legacyWrite.json(), {received:'profile'})
