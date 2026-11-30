@@ -1262,8 +1262,19 @@ function renderProfileEntries() {
     (!query || [item.title,item.definition].some(value=>value?.toLocaleLowerCase().includes(query))));
   profileList.replaceChildren(...visible.map(item=>profileEntry(item,selected.has(item.id ?? item.path ?? item.source?.id),
     request,sequence,preview)));
-  if (!visible.length) profileList.append(text('li',query ? '没有匹配的画像条目。' :
-    profileView==='selected' ? '暂无已选用画像。' : '暂无可选用的画像条目。','muted'));
+  if (!visible.length) {
+    const empty = text('li', '', 'muted');
+    if (request.kind==='workspace' && !entries.length && profileView==='candidate') {
+      empty.append(text('p','当前空间暂无已发布的空间记忆。空间候选审核并发布后，可回到这里选用。'));
+      const link=text('a','查看空间候选','memory-entry');
+      link.href='/memory-reviews?' + new URLSearchParams({workspace:profileSelection.workspace_id,kind:'company'});
+      empty.append(link);
+    } else {
+      empty.textContent=query ? '没有匹配的画像条目。' :
+        profileView==='selected' ? '暂无已选用画像。' : '暂无可选用的画像条目。';
+    }
+    profileList.append(empty);
+  }
 }
 
 const personalEditor=byId('personal-profile-editor');

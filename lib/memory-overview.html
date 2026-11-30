@@ -1080,7 +1080,6 @@ async function loadCatalog() {
     byId('status').textContent = error.message;
   }
 }
-document.addEventListener('business-memory-published', loadCatalog);
 loadCatalog().then(() => {
   const params = new URLSearchParams(location.search);
   const spaceId = params.get('workspace');

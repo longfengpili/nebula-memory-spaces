@@ -417,7 +417,7 @@ test('confirmed project import preserves Markdown and requires summaries for cha
   assert.equal(fs.readFileSync(service.sourceArchive.file(archive_id, '0').path, 'utf8'), text)
 })
 
-test('workspace candidate archives evidence and requires independent review before publication', t => {
+test('workspace candidate archives evidence and requires review before publication', t => {
   const { service, scope:{ workspace_id, project_id:boundProject } } = setup(t)
   const project = name => service.management.createProject({ workspace_id, name, project_type:'product' }).project_id
   const state = service.native.load(workspace_id)
@@ -449,17 +449,14 @@ test('workspace candidate archives evidence and requires independent review befo
   const publish = { workspace_id, id, confirm:true, confirmation_ref:'User approval' }
   assert.throws(() => service.workspaceCandidateDecision('promote', publish), /审核/)
   const review = { workspace_id, id, reviewer:'Reviewer', decision:'PASS', evidence_ref:'review/001' }
-  assert.throws(() => service.workspaceCandidateDecision('review', { ...review, reviewer:'author' }), /独立/)
-  service.workspaceCandidateDecision('review', { ...review, decision:'FAIL' })
-  assert.throws(() => service.workspaceCandidateDecision('promote', publish), /审核/)
+  assert.throws(() => service.workspaceCandidateDecision('review', { ...review, decision:'FAIL', evidence_ref:undefined }), /不通过原因/)
   const archived = service.sourceArchive.file(archive_id, '0').path
   fs.writeFileSync(archived, markdown.replace('Cross', 'False'))
   assert.throws(() => service.workspaceCandidateDecision('review', review), /校验/)
   fs.writeFileSync(archived, markdown)
-  service.workspaceCandidateDecision('review', review)
   assert.throws(() => service.workspaceCandidateDecision('promote', { ...publish, confirm:false }), /确认/)
-  assert.equal(service.workspaceCandidateDecision('promote', publish).status, 'confirmed')
-  assert.equal(service.workspaceCandidateDecision('promote', publish).id, id)
+  assert.equal(service.workspaceCandidateDecision('review', review).status, 'confirmed')
+  assert.equal(service.workspaceCandidateDecision('review', review).id, id)
   assert.equal(service.workspaceCandidates({ workspace_id }).items.length, 0)
   assert.equal(recalled({}), true)
   assert.equal(recalled({ project_id:other }), false)
@@ -472,7 +469,7 @@ test('workspace candidate archives evidence and requires independent review befo
   service.assertArchiveVisible(archive_id)
 })
 
-test('a workspace candidate revision supersedes the old pending draft without inheriting review', t => {
+test('a workspace candidate revision supersedes the failed draft without inheriting review', t => {
   const { service, scope:{ workspace_id } } = setup(t)
   const project = name => service.management.createProject({ workspace_id, name, project_type:'product' }).project_id
   const first = project('First product')
@@ -483,11 +480,12 @@ test('a workspace candidate revision supersedes the old pending draft without in
     original:{ filename:'original.md', base64:'YWJj', sha256:'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad' }
   }
   const original = service.importWorkspaceCandidate(input)
-  const review = { workspace_id, id:original.id, reviewer:'Reviewer', decision:'PASS', evidence_ref:'review/v1' }
+  const review = { workspace_id, id:original.id, reviewer:'Reviewer', decision:'FAIL', evidence_ref:'review/v1' }
   service.workspaceCandidateDecision('review', review)
   const revision = { ...input, import_key:'ad-monitoring-v2', scope:'两个产品', targets:[first, second], supersedes_id:original.id }
   assert.throws(() => service.importWorkspaceCandidate({ ...revision, concept_key:'different-topic' }), /同一概念/)
-  assert.equal(service.workspaceCandidates({ workspace_id }).items[0].id, original.id)
+  assert.equal(service.workspaceCandidates({ workspace_id }).items.length, 0)
+  assert.equal(service.memoryReviewQueue({workspace_id,status:'review_failed'}).items[0].id, original.id)
   const updated = service.importWorkspaceCandidate(revision)
   assert.equal(service.importWorkspaceCandidate(revision).id, updated.id)
   const { items } = service.workspaceCandidates({ workspace_id })
@@ -498,8 +496,8 @@ test('a workspace candidate revision supersedes the old pending draft without in
   const publish = { workspace_id, id:original.id, confirm:true, confirmation_ref:'User approval' }
   assert.throws(() => service.workspaceCandidateDecision('promote', publish), /待发布/)
   assert.throws(() => service.workspaceCandidateDecision('review', review), /待发布/)
-  assert.throws(() => service.workspaceCandidateDecision('promote', { ...publish, id:updated.id }), /缺少独立审核/)
-  assert.throws(() => service.importWorkspaceCandidate({ ...revision, import_key:'ad-monitoring-v3' }), /待审核或待发布/)
+  assert.throws(() => service.workspaceCandidateDecision('promote', { ...publish, id:updated.id }), /缺少审核/)
+  assert.throws(() => service.importWorkspaceCandidate({ ...revision, import_key:'ad-monitoring-v3' }), /待审核或未通过/)
   const old = service.native.load(workspace_id).items.find(row => row.id === original.id)
   assert.equal(old.superseded_by, updated.id)
   assert.equal(old.reviews[0].evidence_ref, 'review/v1')
@@ -529,7 +527,6 @@ test('workspace memory follows newly registered projects within its dynamic scop
       assert.deepEqual(pending.targets, includeScenes ? [product, scene].sort() : [product])
       assert.equal(service.overviewSearch({ workspace_id, project_id:product, query:input.title }).hits.length, 0)
       service.workspaceCandidateDecision('review', { workspace_id, id, reviewer:'Reviewer', decision:'PASS', evidence_ref:'review/v1' })
-      service.workspaceCandidateDecision('promote', { workspace_id, id, confirm:true, confirmation_ref:'User approval' })
       const nextProduct = project('Future product', 'product')
       const nextScene = project('Future scene', 'scene')
       const row = service.native.load(workspace_id).items.find(row => row.id === id)

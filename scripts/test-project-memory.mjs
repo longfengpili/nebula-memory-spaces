@@ -141,13 +141,13 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   t.after(() => { server.closeAllConnections(); server.close() })
   const url = 'http://127.0.0.1:' + server.address().port + '/api/memories/search?' + new URLSearchParams({ ...args, scope:'context' })
   let homepageFooter
-  for (const current of ['/', '/memories', '/memory-settings']) {
+  for (const current of ['/', '/memories', '/memory-reviews', '/memory-settings']) {
     const response = await fetch(new URL(current, url))
     assert.equal(response.status, 200)
     const html = await response.text()
     const nav = html.match(/<nav class="site-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]
     assert.ok(nav, `${current} 缺少统一导航`)
-    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), ['/', '/memories', '/memory-settings'])
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), ['/', '/memories', '/memory-reviews', '/memory-settings'])
     assert.deepEqual([...nav.matchAll(/href="([^"]+)" aria-current="page"/g)].map(match => match[1]), [current])
     const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1]
     assert.match(header, /id="tb-ver"[\s\S]*id="tb-mode"/)
@@ -227,6 +227,10 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.doesNotMatch(overview, /<details[^>]+id="business-memory"/)
   assert.equal([...form.matchAll(/type="search"/g)].length, 1)
   assert.match(overview, /id="history-dialog"[\s\S]*name="query"/)
+  const audit = await (await fetch(new URL('/memory-reviews',url))).text()
+  assert.match(audit,/id="review-queue"/)
+  assert.match(audit,/id="review-detail"/)
+  assert.doesNotMatch(overview,/id="confirm-candidate"/)
   const homepage = await (await fetch(new URL('/', url))).text()
   const detailMarkup = /<dialog class="memory-dialog" id="detail"[\s\S]*?<\/dialog>/
   assert.ok(detailMarkup.test(homepage), '首页应包含记忆总览的详情弹窗')
@@ -280,6 +284,48 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(submitted.status, 200, await submitted.clone().text())
   const { id:candidateId } = await submitted.json()
   const candidate = candidateUrl + '/' + candidateId
+  const reviewQueue = async status => {
+    const response = await fetch(new URL('/api/memory-reviews?' + new URLSearchParams({
+      workspace_id:'native', project_id:projectId, status
+    }), url))
+    assert.equal(response.status, 200, await response.clone().text())
+    return (await response.json()).items
+  }
+  assert.ok((await reviewQueue('pending')).some(item => item.id === candidateId))
+  service.createWorkspace({ workspace_id:'other-native', name:'另一空间', storage:'native' })
+  const otherCandidate = await post('/api/workspaces/other-native/memory-candidates', draft)
+  assert.equal(otherCandidate.status, 200, await otherCandidate.clone().text())
+  const { id:otherCandidateId } = await otherCandidate.json()
+  const allReviews = await fetch(new URL('/api/memory-reviews', url))
+  assert.equal(allReviews.status, 200, await allReviews.clone().text())
+  const {items:allPending} = await allReviews.json()
+  assert.ok(allPending.some(item => item.id === candidateId && item.workspace_id === 'native'))
+  assert.ok(allPending.some(item => item.id === otherCandidateId && item.workspace_name === '另一空间'))
+  assert.ok(allPending.every(item => item.review_state === 'pending'))
+  const webReview = '/api/memory-reviews/' + otherCandidateId + '/decisions'
+  assert.equal((await post(webReview, { workspace_id:'native', decision:'PASS' })).status, 400)
+  assert.equal((await post(webReview, { workspace_id:'other-native', decision:'FAIL' })).status, 400)
+  const webPassed = await post(webReview, { workspace_id:'other-native', decision:'PASS', channel:'api' })
+  assert.equal(webPassed.status, 200, await webPassed.clone().text())
+  const webPublished = await webPassed.json()
+  assert.equal(webPublished.status, 'confirmed')
+  assert.equal(webPublished.reviews.at(-1).channel, 'web')
+  assert.equal(Object.hasOwn(webPublished.reviews.at(-1), 'reviewer'), false)
+  assert.equal(Object.hasOwn(webPublished.reviews.at(-1), 'evidence_ref'), false)
+  assert.ok(webPublished.reviews.at(-1).at)
+  const webRetry = await post(webReview, { workspace_id:'other-native', decision:'PASS' })
+  assert.deepEqual(await webRetry.json(), webPublished)
+  assert.ok(!(await reviewQueue('pending')).some(item => item.id === otherCandidateId))
+  const reviewSource = await fetch(new URL('/api/memory-reviews/source?' + new URLSearchParams({
+    workspace_id:'native', id:candidateId
+  }), url))
+  assert.equal(reviewSource.status, 200, await reviewSource.clone().text())
+  assert.equal((await reviewSource.json()).files[0].name, 'evidence.md')
+  const reviewDownload = await fetch(new URL('/api/sources/files?' + new URLSearchParams({
+    workspace_id:'native', review_id:candidateId, file:'0'
+  }), url))
+  assert.equal(reviewDownload.status, 200)
+  assert.deepEqual(Buffer.from(await reviewDownload.arrayBuffer()), original)
   assert.equal((await fetch(new URL(candidate + '/source', url))).status, 200)
   const download = await fetch(new URL('/api/sources/files?' + new URLSearchParams({
     workspace_id:'native', candidate_id:candidateId, file:'0'
@@ -287,10 +333,46 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.deepEqual(Buffer.from(await download.arrayBuffer()), original)
   const approval = { confirm:true, confirmation_ref:'用户确认' }
   assert.equal((await post(candidate + '/publish', approval)).status, 400)
-  assert.equal((await post(candidate + '/reviews', {
-    reviewer:'Reviewer', decision:'PASS', evidence_ref:'已核对原件和范围'
-  })).status, 200)
-  assert.equal((await post(candidate + '/publish', approval)).status, 200)
+  const rejection = await post(candidate + '/reviews', {
+    decision:'FAIL', evidence_ref:'适用范围需补充', channel:'web'
+  })
+  assert.equal(rejection.status, 200)
+  const rejectedCandidate = await rejection.json()
+  assert.equal(rejectedCandidate.status, 'review_failed')
+  assert.equal(rejectedCandidate.reviews.at(-1).channel, 'api')
+  assert.ok(!(await reviewQueue('pending')).some(item => item.id === candidateId))
+  const failed = (await reviewQueue('review_failed')).find(item => item.id === candidateId)
+  assert.equal(failed.reviews.at(-1).evidence_ref, '适用范围需补充')
+  const refusedOriginal = await fetch(new URL('/api/sources/files?' + new URLSearchParams({
+    workspace_id:'native', review_id:candidateId, file:'0'
+  }), url))
+  assert.deepEqual(Buffer.from(await refusedOriginal.arrayBuffer()), original)
+  const legacyState = service.native.load('native')
+  const legacyFailed = legacyState.items.find(item=>item.id===candidateId)
+  legacyFailed.status = 'pending'
+  delete legacyFailed.review_decided_at
+  service.native.save('native',legacyState)
+  assert.ok(!(await reviewQueue('pending')).some(item=>item.id===candidateId))
+  assert.ok((await reviewQueue('review_failed')).some(item=>item.id===candidateId))
+  const approvalReview = { decision:'PASS', evidence_ref:'已核对原件和范围' }
+  assert.equal((await post(candidate + '/reviews', approvalReview)).status, 400)
+  const revised = await post(candidateUrl, {
+    ...draft, import_key:'workspace-api-revision', definition:'修订候选正文', supersedes_id:candidateId
+  })
+  assert.equal(revised.status, 200, await revised.clone().text())
+  const {id:revisedCandidateId} = await revised.json()
+  assert.ok((await reviewQueue('pending')).some(item=>item.id===revisedCandidateId && item.reviews.length===0))
+  assert.ok((await reviewQueue('superseded')).some(item=>item.id===candidateId && item.reviews.at(-1).decision==='FAIL'))
+  const revisedReview = candidateUrl + '/' + revisedCandidateId + '/reviews'
+  const reviewed = await post(revisedReview, approvalReview)
+  assert.equal(reviewed.status, 200, await reviewed.clone().text())
+  const publishedCandidate = await reviewed.json()
+  assert.equal(publishedCandidate.status, 'confirmed')
+  const retried = await post(revisedReview, approvalReview)
+  assert.equal(retried.status, 200)
+  assert.deepEqual(await retried.json(), publishedCandidate)
+  assert.ok(!(await reviewQueue('pending')).some(item => item.id === candidateId))
+  assert.ok((await reviewQueue('confirmed')).some(item => item.id === revisedCandidateId && item.reviews.at(-1).decision === 'PASS'))
   const personalSource = await fetch(new URL('/api/memories/source?' + new URLSearchParams({id:personalId}), url))
   assert.equal((await personalSource.json()).text, '提交验证用个人手册')
 

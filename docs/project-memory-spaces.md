@@ -60,8 +60,7 @@ data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文
 使用 `tools/knowledge_memory_capture.py delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
 条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选可在记忆总览的「业务记忆」处理。
 
-空间记忆候选由 data-agent 通过 `tools/nebula_memory.py workflow` 提出并记录独立审核，
-审核通过后由用户在记忆总览的「业务记忆」确认发布。个人升级仍通过 data-agent 工作流提交确认依据。
+data-agent 可通过 `tools/nebula_memory.py workflow` 提出空间记忆候选。在「记忆审核」页核对正文、原件和适用项目后，点「通过并发布」即可直接发布。选择「审核不通过」时填写原因，候选移到「审核未通过」。原件和审核记录可继续查看，修订稿重新送审后会进入待处理队列。星域记录审核途径、结论和时间。个人升级仍通过 data-agent 工作流提交确认依据。
 普通记忆的自动强化和自动遗忘在「全局行为」标签页保存，独立于项目正式记忆。
 
 每个原生存储目录使用一个星云服务进程负责写入。本机接口依赖本机账号和操作者的信任边界。
@@ -217,7 +216,7 @@ data-agent 在正式任务首次带任务编号检索前，按项目绑定读取
 
 个人资料可通过本机 `POST /api/personal/memories` 写入。传入 `title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。
 
-没有业务目录绑定的跨项目资料，可通过本机 `POST /api/workspaces/{workspace_id}/memory-candidates` 提交。请求使用 JSON，包含 `import_key`、`concept_key`、`title`、`scope`、`definition`、`proposer` 和 `original`（含 `filename`、`base64`、`sha256`）。原件支持 Markdown、Excel、PDF 和 Word（.docx）。PDF 和 Word 原件可以下载，候选正文使用提炼后的内容。相同批次重复提交返回原候选。修改待审核或待发布的固定稿时，用新批次和同一概念标识，并传入旧稿的 `supersedes_id`。旧稿及审核记录保留，新稿单独送审。
+没有业务目录绑定的跨项目资料，可通过本机 `POST /api/workspaces/{workspace_id}/memory-candidates` 提交。请求使用 JSON，包含 `import_key`、`concept_key`、`title`、`scope`、`definition`、`proposer` 和 `original`（含 `filename`、`base64`、`sha256`）。原件支持 Markdown、Excel、PDF 和 Word（.docx）。PDF 和 Word 原件可以下载，候选正文使用提炼后的内容。相同批次重复提交返回原候选。修改待审核或审核未通过的固定稿时，用新批次和同一概念标识，并传入旧稿的 `supersedes_id`。旧稿及审核记录保留，新稿单独送审。data-agent 从项目提炼空间候选时，也可以在提交流程中传入 `supersedes_id`，标记替换当前上下文中同一概念的旧稿。
 
 适用范围由 `target_scope` 指定：
 
@@ -225,9 +224,9 @@ data-agent 在正式任务首次带任务编号检索前，按项目绑定读取
 - `all_products` 按项目类型实时判断，覆盖当前和以后新增的产品。该模式省略 `targets`。
 - `selected_projects` 传入非空 `targets`，只接受本空间登记的项目 ID。省略 `target_scope` 时默认使用此模式。
 
-- `GET /api/workspaces/{workspace_id}/memory-candidates` 查看待审核及待发布候选。原件可从收件箱下载，也可通过候选资源的 `GET .../{id}/source` 查询。
-- 独立审核人通过 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews` 登记 `reviewer`、`decision`（`PASS` 或 `FAIL`）及 `evidence_ref`。审核人与编纂人须不同。
-- 最近一次审核通过后，用户在记忆总览确认发布，或通过 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` 提交 `confirm: true` 和 `confirmation_ref`。正式条目和原件随后进入星图及适用范围的检索。
+- `GET /api/workspaces/{workspace_id}/memory-candidates` 查看待审核及待发布候选。原件可从「记忆审核」页下载，也可通过候选资源的 `GET .../{id}/source` 查询。
+- 网页使用 `POST /api/memory-reviews/{id}/decisions`，提交 `workspace_id` 和 `decision`。API 提交审核使用 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`；项目提炼的候选使用 `POST /api/project-contexts/candidates/review`。审核途径由服务端登记为网页或 API。`FAIL` 须提供 `evidence_ref`（不通过原因），`PASS` 可省略。
+- 提交 `PASS` 后，同一次写入保存审核记录和发布状态，正式条目进入星图及适用范围的检索。`FAIL` 会移出待处理队列，审核状态为 `review_failed`。可通过「记忆审核」页的「审核未通过」查看。`POST .../{id}/publish` 可发布已有审核通过记录的历史待发布候选。
 
 ## 空间记忆与个人经验
 

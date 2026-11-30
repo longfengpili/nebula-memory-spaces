@@ -54,16 +54,27 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   assert.equal(candidate.publication_mode, 'automatic_delivery')
   assert.deepEqual(service.search(query).hits.map(hit => hit.review_status), ['self_checked'])
   assert.ok(service.diagram().nodes.some(node => node.business?.path === 'native/' + candidate.id))
-  const company = execute('propose', {
+  const companyDraft = {
     level: 'company', sources: [candidate.id], authority_ref: '公司权威口径记录',
     title: '公司关卡漏斗', definition: '关卡漏斗统计首次到达', scope: '公司项目',
     targets: [scope.project_id], proposer: 'maintainer'
-  })
-  assert.throws(() => execute('promote', { id: company.id, confirmation_ref: '批准' }), /审核/)
-  assert.throws(() => execute('review', { id: company.id, reviewer: 'maintainer', decision: 'PASS', evidence_ref: '核对' }), /独立/)
-  execute('review', { id: company.id, reviewer: 'reviewer', decision: 'FAIL', evidence_ref: '初审' })
-  execute('review', { id: company.id, reviewer: 'reviewer', decision: 'PASS', evidence_ref: '复审' })
-  execute('promote', { id: company.id, confirmation_ref: '公司发布确认' })
+  }
+  const initialCompany = execute('propose', companyDraft)
+  assert.throws(() => execute('promote', { id: initialCompany.id, confirmation_ref: '批准' }), /审核/)
+  assert.throws(() => execute('review', { id: initialCompany.id, decision: 'FAIL' }), /不通过原因/)
+  const declined = execute('review', { id: initialCompany.id, decision: 'FAIL', evidence_ref: '初审' })
+  assert.equal(declined.status, 'review_failed')
+  assert.throws(() => execute('review', { id: initialCompany.id, decision: 'PASS' }), /重新送审/)
+  const company = execute('propose', { ...companyDraft, supersedes_id:initialCompany.id, title:'公司关卡漏斗修订' })
+  assert.equal(company.status, 'pending')
+  assert.deepEqual(company.reviews, [])
+  const supersededCompany = execute('history', {}).items.find(row=>row.id===initialCompany.id)
+  assert.equal(supersededCompany.superseded_by, company.id)
+  assert.equal(supersededCompany.reviews.at(-1).evidence_ref, '初审')
+  const approved = execute('review', { id: company.id, reviewer: 'reviewer', decision: 'PASS', evidence_ref: '复审' })
+  assert.equal(approved.status, 'confirmed')
+  assert.equal(approved.confirmation_ref, '复审')
+  assert.equal(approved.reviews.at(-1).channel, 'api')
   assert.throws(() => execute('propose', {
     level: 'personal', sources: [company.id], title: 'P1 关卡漏斗方法',
     definition: '关卡漏斗按步骤核对事件', scope: '分析方法', proposer: 'maintainer'
@@ -141,12 +152,12 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   const [secondCandidate] = inSecondContext('history', {}).items
   draftFromSecondContext.sources.push(secondCandidate.id)
   const future = inSecondContext('propose', draftFromSecondContext)
-  inSecondContext('review', { id: future.id, reviewer: 'reviewer', decision: 'PASS', evidence_ref: '核对' })
   const revokedFile = path.join(projects[0].project_path, 'memory-binding.json')
   const revoked = JSON.parse(fs.readFileSync(revokedFile))
   delete revoked.nebula
   fs.writeFileSync(revokedFile, JSON.stringify(revoked))
-  assert.throws(() => inSecondContext('promote', { id: future.id, confirmation_ref: '批准' }), /来源/)
+  assert.throws(() => inSecondContext('review', { id: future.id, reviewer: 'reviewer', decision: 'PASS', evidence_ref: '核对' }), /来源/)
+  assert.deepEqual(inSecondContext('candidates', {}).items.find(row => row.id === future.id).reviews, [])
   assert.throws(() => inSecondContext('propose', draftFromSecondContext), /来源/)
   assert.deepEqual(reopened.management.boundDirectories(scope).map(item => [item.context_id, item.status]),
     [['C001','local_invalid'], ['C002','local_valid']])

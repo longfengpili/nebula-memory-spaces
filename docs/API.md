@@ -65,9 +65,11 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | 收录分析交付 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/captures`，核对绑定、授权和交付证据 |
 | 提交项目记忆候选 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/memory-candidates` |
 | 查询或提交空间记忆候选 | `GET /api/workspaces/{workspace_id}/memory-candidates`、`POST /api/workspaces/{workspace_id}/memory-candidates` |
-| 审核和发布空间记忆候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`、`POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` |
+| 网页审核空间记忆候选 | `POST /api/memory-reviews/{id}/decisions` |
+| API 审核空间记忆候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`、`POST /api/project-contexts/candidates/review` |
+| 发布历史上审核通过的空间候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` |
 
-空间记忆候选须独立审核通过，再由用户确认发布。各接口的请求字段和资料归档约定见[项目记忆与 HTTP 使用指南](project-memory-spaces.md#http-接口)。
+空间候选提交通过结论即发布，提交不通过结论须填写原因，候选移出待处理队列并归入「审核未通过」。服务端记录审核途径、结论和时间。各接口的请求字段和资料归档约定见[项目记忆与 HTTP 使用指南](project-memory-spaces.md#http-接口)。
 
 ## 来源、目录与运行入口
 
