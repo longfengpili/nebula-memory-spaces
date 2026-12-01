@@ -933,7 +933,7 @@ workspaceForm.addEventListener('submit', async event => {
 });
 
 function openProject(item) {
-  const autoMemory = item?.auto_memory === true;
+  const autoMemory = !item || item.auto_memory === true;
   projectEdit = {workspace_id:workspace.value, project_id:item?.project_id, autoMemory};
   byId('project-dialog-title').textContent = item ? '项目设置' : '新建项目';
   byId('project-name').value = item?.name ?? '';

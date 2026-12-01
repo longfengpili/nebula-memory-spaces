@@ -55,7 +55,8 @@ data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文
 `NEBULA_SPACES_DIR/business-memory`。获准跨公司保留的个人方法另存 `NEBULA_SPACES_DIR/native-personal`，
 只含提炼后的可携带内容。新空间从空库启用。正式业务记忆不会参与普通记忆的自动强化或遗忘。
 
-在「项目设置」开启自动记忆并确认一次授权，或在 data-agent 执行
+新建项目默认开启自动记忆，可在创建时取消勾选。通过接口创建项目时，省略 `auto_memory` 也会默认开启。
+已有项目沿用各自的设置，可在「项目设置」调整，或在 data-agent 执行
 `tools/knowledge_memory_capture.py authorize`。data-agent 在分析交付收尾时从已保存的任务证据提取可复用口径，
 使用 `tools/knowledge_memory_capture.py delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
 条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选可在记忆总览的「业务记忆」处理。

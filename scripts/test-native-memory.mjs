@@ -203,7 +203,7 @@ test('memory management creates spaces and unbound projects and persists policie
   assert.equal(service.management.createWorkspace({ name: '测试公司' }).workspace_id, space.workspace_id)
   const workspace_id = space.workspace_id
   const project = service.management.createProject({ workspace_id, name: '未接入的产品', project_type: 'product' })
-  assert.deepEqual(service.management.projects(workspace_id).items, [{ ...project, contexts: 0, context_ids: [], auto_memory: false }])
+  assert.deepEqual(service.management.projects(workspace_id).items, [{ ...project, contexts: 0, context_ids: [], auto_memory: true }])
   assert.deepEqual(service.projects(workspace_id), [])
   const renamedSpace = service.management.renameWorkspace({ workspace_id, name: '重命名后的空间' })
   assert.equal(renamedSpace.workspace_id, workspace_id)
@@ -221,6 +221,11 @@ test('memory management creates spaces and unbound projects and persists policie
   assert.equal(service.management.setAutomatic({ ...values, enabled: false }).enabled, false)
   assert.throws(() => service.management.setAutomatic({ ...values, project_id: 'P8888', enabled: true }), /当前空间/)
   assert.throws(() => service.management.createProject({ workspace_id, name: '重命名后的产品', project_type: 'scene' }), /类型/)
+  const optOut = { workspace_id, name: '关闭自动记忆的项目', project_type: 'product' }
+  const disabled = service.management.createProject({ ...optOut, auto_memory: false })
+  assert.equal(disabled.auto_memory, false)
+  assert.equal(service.native.load(workspace_id).policies[disabled.project_id], undefined)
+  assert.deepEqual(service.management.createProject(optOut), disabled)
   const draft = { workspace_id, name: '新建时授权的场景', project_type: 'scene' }
   assert.throws(() => service.management.createProject({ ...draft, auto_memory:'true' }), /自动记忆/)
   const enabled = service.management.createProject({ ...draft, auto_memory:true })
