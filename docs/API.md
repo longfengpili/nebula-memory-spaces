@@ -46,11 +46,11 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | --- | --- |
 | 个人画像 | `GET /api/personal/profile`。默认返回「用于正式分析」且有效的条目。传 `manage=true` 可查看可管理条目 |
 | 空间画像 | `GET /api/workspaces/{workspace_id}/profile`。可选 `project_id`，按项目筛选适用条目 |
-| 项目画像 | `GET /api/project-contexts/profile`。传入空间、项目和上下文 ID |
+| 项目画像 | `GET /api/project-contexts/profile`。传入空间和项目 ID，可选上下文 ID |
 | 网页项目画像总览 | `GET /api/memories/project-profile`。可按空间和项目查看 |
 | 新增独立画像 | `POST /api/profiles`。传 `layer`、标题 `title`、正文 `text` 和启用状态 `enabled`。 |
 | 编辑、启停独立画像 | `POST /api/profiles/{profile_id}`，带当前 `expected_revision`。修订用 `GET /api/profiles/{profile_id}/revisions` 查询。 |
-| 正式分析画像 | `GET /api/project-contexts/analysis-profile`。传入完整绑定范围，返回 `personal`、`workspace`、`project` 和 `conflicts` |
+| 适用画像 | `GET /api/profiles/applicable`。必传 `scope`，可用 `layer` 只读取一层。项目范围可只传空间和项目，也可附目录上下文。 |
 
 正式分析加载全部适用且有效的画像。个人画像须开启「用于正式分析」。不同定义的同概念业务画像通过 `conflicts` 返回，并附双方来源，待当前任务确认采用方式。
 
@@ -62,7 +62,7 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | 写入个人画像 | `POST /api/personal/profile`，传 `scope=personal_profile` |
 | 配置个人画像参与正式分析 | `POST /api/personal/profile/analysis` |
 | 配置空间画像 | `POST /api/workspaces/{workspace_id}/profile`，从已发布的空间记忆选取 |
-| 配置项目画像 | `POST /api/project-contexts/profile`，从当前上下文已确认的项目记忆选取 |
+| 配置项目画像 | `POST /api/project-contexts/profile`，从已确认的项目记忆选取，可选目录范围 |
 | 导入已确认的项目资料 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/imports`，支持未绑定目录的项目 |
 | 收录分析交付 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/captures`，核对绑定、授权和交付证据 |
 | 提交项目记忆候选 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/memory-candidates` |
@@ -72,6 +72,19 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | 发布历史上审核通过的空间候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` |
 
 空间候选提交通过结论即发布，提交不通过结论须填写原因，候选移出待处理队列并归入「审核未通过」。服务端记录审核途径、结论和时间。各接口的请求字段和资料归档约定见[项目记忆与 HTTP 使用指南](project-memory-spaces.md#http-接口)。
+
+## 画像推荐与 AI 巡检
+
+| 操作 | HTTP 接口 | 调用约定 |
+| --- | --- | --- |
+| 发起推荐 | `POST /api/profile-recommendations/queue` | 网页提交 `scope=personal/workspace/project`。空间和项目补齐相应 ID，项目无需绑定目录。 |
+| 查看画像推荐 | `GET /api/memory-reviews?kind=profile` | 支持空间、项目和审核状态筛选。 |
+| 审核画像推荐 | `POST /api/profile-recommendations/{id}/decision` | 网页按条目层级提交 `decision=PASS/FAIL`。通过后启用为对应层级画像。 |
+| 查看巡检队列 | `GET /api/inspections/status` | 使用实例标识及巡检授权。 |
+| 领取巡检任务 | `POST /api/inspections/claim` | `capabilities` 声明可处理的任务类型。 |
+| 回传巡检结果 | `POST /api/inspections/finish` | 带 `id`、`lease` 及 `result`，或请求重试。画像建议用 `reason` 和原文 `quote`。 |
+
+`GET /api/profiles/applicable` 的 `scope` 可选个人、空间或项目（`personal`、`workspace`、`project`）。空间需 `workspace_id`，可用 `project_id` 筛选适用规则。项目需 `workspace_id` 和 `project_id`。加 `context_id` 时核验绑定并加载该目录画像。HTTP、MCP 和 data-agent 使用同一入口。巡检的认证、任务类型和返回契约见[记忆巡检](relation-maintenance.md)。
 
 ## 来源、目录与运行入口
 

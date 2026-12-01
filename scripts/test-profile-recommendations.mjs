@@ -114,7 +114,8 @@ test('未绑定项目沿项目范围推荐；新绑定加载项目画像，原�
   m.configure({enabled:true})
   m.configureAi({enabled:true})
   assert.equal(recommendations.queue({...scope,layer:'project'}).queued,1)
-  const job=m.claimAiInstance(Date.now(),recommendations)
+  assert.equal(m.claimAiInstance(Date.now(),recommendations,['review_existing']),null)
+  const job=m.claimAiInstance(Date.now(),recommendations,['recommend_profile'])
   assert.equal(job.scope.layer,'project')
   assert.equal(job.scope.context_id,'')
   const done=m.finishAiInstance({id:job.id,lease:job.lease,result:{
@@ -122,6 +123,8 @@ test('未绑定项目沿项目范围推荐；新绑定加载项目画像，原�
   }},Date.now(),recommendations)
   assert.equal(recommendations.review({id:done.candidate_id,workspace_id,layer:'project',decision:'PASS'}).review_state,'confirmed')
   assert.equal(service.profile(scope).items[0].title,'项目业务规则')
+  const snapshots=()=>service.captureApplicableProfiles(service.profileAccess(scope,[]))
+  assert.equal(snapshots()[0].profile.project[0].title,'项目业务规则')
   const platform=path.join(root,'platform')
   const projects=[]
   for (const context_id of ['C001','C002']) {
@@ -142,4 +145,5 @@ test('未绑定项目沿项目范围推荐；新绑定加载项目画像，原�
   service.setProjectProfile({...scope,context_id:'C001',path:'native/legacy',enabled:true,confirmation_ref:'旧目录确认'})
   assert.deepEqual(service.analysisProfile({...scope,context_id:'C001'}).project.map(item=>item.title).sort(),['局部规则','项目业务规则'])
   assert.deepEqual(service.analysisProfile({...scope,context_id:'C002'}).project.map(item=>item.title),['项目业务规则'])
+  assert.deepEqual(snapshots()[0].profile.project.map(item=>item.title),['项目业务规则'])
 })

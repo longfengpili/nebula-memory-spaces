@@ -29,6 +29,9 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `stats` | 统计星云可见目录的条目和关系。 |
 | `search_project_memories` | 按已绑定上下文返回结构化项目检索结果，四路模式下包含四路召回明细，命中条目可能附 `profile_kind`。 |
 | `get_profiles` | 统一读取个人、空间及项目适用画像。见下方范围与参数。 |
+| `get_inspection_queue` | 查看已授权星域实例的巡检队列。 |
+| `claim_inspection_task` | 领取一项关系巡检或画像推荐，可用 `capabilities` 指定任务类型。 |
+| `submit_inspection_result` | 按任务和租约回传结果、跳过或重试。 |
 
 | `submit_memory.scope` | 补充字段 | 保存位置 |
 |---|---|---|
@@ -46,9 +49,13 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 |---|---|---|
 | `personal` | 无绑定参数 | `personal` |
 | `workspace` | `workspace_id`，可选 `project_id` 筛选空间画像的适用项目 | `personal`、`workspace` |
-| `project` | `workspace_id` 和 `work_directory`，或 `workspace_id`、`project_id`、`context_id` | `personal`、`workspace`、`project` |
+| `project` | `workspace_id` 和 `project_id`，可选 `context_id`。也可使用 `workspace_id` 和已绑定的 `work_directory` | `personal`、`workspace`、`project` |
 
-可用 `layer` 仅返回范围内的一层。比如 `{"scope":"workspace","workspace_id":"studio-a","layer":"workspace"}` 只读取空间层。项目范围复用 data-agent 的适用画像接口。画像读取无需关键词，返回适用背景、可核对来源和冲突。普通搜索按问题召回，画像身份只作标记。data-agent 的正式任务会从分析画像 HTTP 接口读取个人、空间和项目三个分组，单独保存快照。个人画像、个人知识与业务知识的写入字段见上表。[画像、检索和接口说明](project-memory-spaces.md#三级画像检索和来源)
+可用 `layer` 仅返回范围内的一层。比如 `{"scope":"workspace","workspace_id":"studio-a","layer":"workspace"}` 只读取空间层。所有范围统一使用 `GET /api/profiles/applicable`，与 data-agent 的适用画像查询一致。画像读取无需关键词，返回适用背景、可核对来源和冲突。普通搜索按问题召回，画像身份只作标记。data-agent 的正式任务会从分析画像 HTTP 接口读取个人、空间和项目三个分组，单独保存快照。个人画像、个人知识与业务知识的写入字段见上表。[画像、检索和接口说明](project-memory-spaces.md#三级画像检索和来源)
+
+### 领取和回传巡检任务
+
+使用已授权实例和现有巡检授权文件。默认可领取关系与画像任务。如只处理画像，传 `{"capabilities":["recommend_profile"]}`。领取结果包含 `task`、`scope` 和 `lease`。画像任务的 `scope.layer` 标明个人、空间或项目，回传 `{"id":"任务 ID","lease":"租约","result":{"reason":"推荐理由","quote":"连续原文"}}`。候选继续由星域网页审核。
 
 ## 切换旧库
 

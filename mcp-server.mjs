@@ -6,7 +6,8 @@ import { memoryRequest } from './lib/memory-http-routes.mjs'
 // 项目工具沿用已登记的绑定，统一召回和分类写入由同一个本机星云服务处理。
 
 import { defaultMcpDirectory, isPersonalProfileDirectory, legacyMcpHasData, mcpMemoryDirectory, memoryRootFingerprint } from './lib/storage-paths.mjs'
-import { ProjectMemory } from './lib/project-memory.mjs'
+import { ProjectMemory, profileQueryLayers } from './lib/project-memory.mjs'
+import { inspectionTaskTypes } from './lib/relation-ai-jobs.mjs'
 
 const projectMemory = new ProjectMemory()
 const workspaceField = { type:'string', description:'指定已登记的工作空间 ID' }
@@ -15,11 +16,6 @@ const projectScopeFields = {
   work_directory:{ type:'string', description:'已绑定的业务绝对目录。也可同时指定 project_id 和 context_id' },
   project_id:{ type:'string', description:'当前项目 ID' },
   context_id:{ type:'string', description:'当前上下文 ID' }
-}
-const profileLayers = {
-  personal:['personal'],
-  workspace:['personal','workspace'],
-  project:['personal','workspace','project']
 }
 const retiredNamespace = { type:'string', description:'旧库参数已停用，请使用记忆分类或项目范围' }
 const writeScopes = ['personal_profile', 'personal_knowledge', 'business_knowledge']
@@ -100,19 +96,22 @@ function err(id, code, message) { send({ jsonrpc: '2.0', id, error: { code, mess
 // ── MCP 工具定义 ─────────────────────────────────────────────────────────
 const TOOLS = [
   {
-    name:'get_relation_inspection_queue',
-    description:'查看已授权星域实例的全项目 AI 巡检队列。返回待处理、处理中、失败和待审核数量。',
+    name:'get_inspection_queue',
+    description:'查看已授权星域实例的 AI 巡检队列。返回待处理、处理中、失败和待审核数量。',
     inputSchema:{ type:'object',properties:{},additionalProperties:false },
     annotations:{ readOnlyHint:true,openWorldHint:false }
   },
   {
-    name:'claim_relation_inspection_task',
-    description:'在用户明确要求处理巡检任务时，从已授权实例领取一项任务。返回当前记忆证据和领取凭证。',
-    inputSchema:{ type:'object',properties:{},additionalProperties:false },
+    name:'claim_inspection_task',
+    description:'在用户明确要求处理巡检任务时，领取一项已授权的关系巡检或画像推荐。返回任务类型、范围、记忆证据和领取凭证。',
+    inputSchema:{ type:'object',additionalProperties:false,properties:{
+      capabilities:{type:'array',minItems:1,uniqueItems:true,items:{type:'string',enum:inspectionTaskTypes},
+        description:'可处理的任务类型，省略时可领取所有类型'}
+    } },
     annotations:{ destructiveHint:false,idempotentHint:false,openWorldHint:false }
   },
   {
-    name:'submit_relation_inspection_result',
+    name:'submit_inspection_result',
     description:'提交一项已领取任务的判断、跳过或重试结果。建议由星域人工审核。',
     inputSchema:{ type:'object',additionalProperties:false,required:['id','lease'],properties:{
       id:{ type:'string',description:'已领取的任务编号' },
@@ -120,6 +119,9 @@ const TOOLS = [
       retry:{ type:'boolean',description:'执行中断时请求重试' },
       result:{ oneOf:[
         {type:'object',required:['skip'],additionalProperties:false,properties:{skip:{const:true}}},
+        {type:'object',required:['reason','quote'],additionalProperties:false,properties:{
+          reason:{type:'string',maxLength:600},quote:{type:'string',maxLength:600}
+        }},
         {type:'object',required:['action','type','reason','quotes'],additionalProperties:false,properties:{
           action:{type:'string',enum:['add','keep','replace','remove']},
           type:{type:'string',enum:['same','difference','reference','related','update']},
@@ -152,13 +154,13 @@ const TOOLS = [
   },
   {
     name:'get_profiles',
-    description:'按个人、空间或已绑定项目读取适用画像，默认分别返回一层、两层或三层。',
+    description:'按个人、空间或项目读取适用画像。项目可选目录上下文，默认分别返回一层、两层或三层。',
     inputSchema:{
       type:'object',
       properties:{
         ...projectScopeFields,
-        scope:{ type:'string',enum:Object.keys(profileLayers),description:'画像查询范围' },
-        layer:{ type:'string',enum:profileLayers.project,description:'可选，仅展示所选范围内的一层画像' }
+        scope:{ type:'string',enum:Object.keys(profileQueryLayers),description:'画像查询范围' },
+        layer:{ type:'string',enum:profileQueryLayers.project,description:'可选，仅展示所选范围内的一层画像' }
       },
       required:['scope']
     }
@@ -199,44 +201,21 @@ const TOOLS = [
   }
 ]
 
-function filterProfileLayer(profile, layer) {
-  if (!layer) return profile
-  return { scope:profile.scope, [layer]:profile[layer],
-    conflicts:profile.conflicts.filter(conflict=>conflict.variants.some(item=>item.profile_kind===layer)) }
-}
-
 async function getProfiles(args, input) {
-  const { scope,layer } = args
-  if (typeof scope !== 'string' || !Object.hasOwn(profileLayers,scope)) throw new Error('请选择画像查询范围')
-  if (layer !== undefined && !profileLayers[scope].includes(layer)) throw new Error('所选画像层级超出查询范围')
-  if (scope === 'personal') {
-    if ([args.workspace_id,args.project_id,args.context_id,args.work_directory].some(value=>value != null)) {
-      throw new Error('个人画像查询无需项目或空间范围')
-    }
-    const personal = await nebula(memoryRequest('personal-profile'))
-    return { scope:{ kind:'personal' },personal:personal.items,conflicts:personal.conflicts }
-  }
-  if (scope === 'workspace') {
-    if (!input.workspace_id || args.context_id != null || args.work_directory != null) {
-      throw new Error('空间画像范围须指定空间，可选项目，不能指定绑定目录或上下文')
-    }
-    const [workspace,personal] = await Promise.all([
-      nebula(memoryRequest('workspace-profile',{ workspace_id:input.workspace_id,project_id:input.project_id })),
-      layer === 'workspace' ? null : nebula(memoryRequest('personal-profile'))
-    ])
-    const result = { scope:workspace.scope,workspace:workspace.items,conflicts:workspace.conflicts }
-    if (personal) result.personal = personal.items
-    return filterProfileLayer(result,layer)
-  }
-  const binding = projectMemory.resolve(input).scope
-  const profiles = await nebula(memoryRequest('analysis-profile',binding))
-  return filterProfileLayer(profiles,layer)
+  const { scope,layer,work_directory,context_id } = args
+  if (context_id!==undefined && (typeof context_id!=='string' || !context_id.trim())) throw new Error('目录上下文无效')
+  if (scope!=='project' && work_directory!==undefined) throw new Error('此画像查询范围无需绑定目录')
+  const target = scope==='personal' ? args : input
+  const range = scope==='project' && work_directory
+    ? projectMemory.resolve(input).scope
+    : {workspace_id:target.workspace_id,project_id:target.project_id,context_id}
+  return nebula(memoryRequest('applicable-profiles',{scope,layer,...range}))
 }
 
 const inspectionTools = new Map([
-  ['get_relation_inspection_queue','relation-inspector-status'],
-  ['claim_relation_inspection_task','relation-inspector-claim'],
-  ['submit_relation_inspection_result','relation-inspector-finish']
+  ['get_inspection_queue','relation-inspector-status'],
+  ['claim_inspection_task','relation-inspector-claim'],
+  ['submit_inspection_result','relation-inspector-finish']
 ])
 
 function inspectionAuthorization() {
@@ -257,7 +236,7 @@ async function callTool(name, args) {
   if (operation) {
     const authorization = inspectionAuthorization()
     const body = operation==='relation-inspector-status' ? undefined :
-      operation==='relation-inspector-claim' ? {} : args
+      operation==='relation-inspector-claim' ? {capabilities:args.capabilities === undefined ? inspectionTaskTypes : args.capabilities} : args
     const response = await nebula(memoryRequest(operation,{},Boolean(body)),{ body,authorization })
     if (response.instance_id!==authorization.instance_id) throw new Error('星域实例不匹配')
     return reply(response)

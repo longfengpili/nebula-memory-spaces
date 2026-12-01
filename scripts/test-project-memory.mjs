@@ -405,8 +405,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal((await request('initialize')).serverInfo.name, 'agent-memory')
   const names = (await request('tools/list')).tools.map(tool => tool.name)
   assert.deepEqual(names.sort(), [
-    'claim_relation_inspection_task', 'get_profiles', 'get_relation_inspection_queue', 'search_memories',
-    'search_project_memories', 'stats', 'submit_memory', 'submit_relation_inspection_result'
+    'claim_inspection_task', 'get_inspection_queue', 'get_profiles', 'search_memories',
+    'search_project_memories', 'stats', 'submit_inspection_result', 'submit_memory'
   ])
   for (const retired of ['forget','restore','compact']) {
     await assert.rejects(call(retired,{}),/已停用/)
@@ -505,8 +505,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   for (const item of otherSelected) {
     assert.equal((await post('/api/personal/profile/analysis',{id:item.id,enabled:true})).status,200)
   }
-  const profileQuery = '?' + new URLSearchParams(a.scope)
-  const initialAnalysis = await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery, url))
+  const profileQuery = '?' + new URLSearchParams({ scope:"project", ...a.scope })
+  const initialAnalysis = await fetch(new URL('/api/profiles/applicable' + profileQuery, url))
   assert.equal(initialAnalysis.status, 200)
   const initialProfiles = await initialAnalysis.json()
   assert.deepEqual(new Set(initialProfiles.personal.map(item=>item.id)), new Set([selectedPersonal.id,...otherSelected.map(item=>item.id)]))
@@ -516,7 +516,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal((await post('/api/project-contexts/profile', {
     ...a.scope, path:'knowledge/memory/P001/alpha-only.md', enabled:true, confirmation_ref:'用户确认'
   })).status, 200)
-  const analysis = await (await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery,url))).json()
+  const analysis = await (await fetch(new URL('/api/profiles/applicable' + profileQuery,url))).json()
   assert.equal(analysis.project.length, 1)
   assert.equal(analysis.project[0].source.path, 'knowledge/memory/P001/alpha-only.md')
   assert.equal(analysis.project[0].applicability.context_id,a.scope.context_id)
@@ -535,6 +535,10 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   await assert.rejects(call('get_profiles',{scope:'workspace',layer:'project',workspace_id:a.scope.workspace_id}),/层/)
   await assert.rejects(call('get_profiles',{scope:'workspace',workspace_id:a.scope.workspace_id,context_id:a.scope.context_id}),/范围/)
   await assert.rejects(call('get_profiles',{}),/范围/)
+  await assert.rejects(call('get_profiles',{scope:'project',...a.scope,context_id:''}),/上下文/)
+  const blankContext = await fetch(new URL('/api/profiles/applicable?' +
+    new URLSearchParams({scope:'project',...a.scope,context_id:''}),url))
+  assert.equal(blankContext.status,400)
   const available = await (await fetch(new URL('/api/project-contexts/applicable-profile-scopes' + profileQuery,url))).json()
   assert.equal(available.items[0].context_id,a.scope.context_id)
   await fetch(url)
@@ -544,7 +548,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.deepEqual(frozen.profile,analysis)
   fs.appendFileSync(path.join(personalDir, 'nodes.jsonl'),
     JSON.stringify({id:'selected-personal',kind:'profile',text:'正式分析先给结论',ts:Date.now(),archived:true}) + '\n')
-  const afterArchive = await (await fetch(new URL('/api/project-contexts/analysis-profile' + profileQuery,url))).json()
+  const afterArchive = await (await fetch(new URL('/api/profiles/applicable' + profileQuery,url))).json()
   assert.deepEqual(new Set(afterArchive.personal.map(item=>item.id)),new Set(otherSelected.map(item=>item.id)))
   await fetch(url)
   const historical = await (await fetch(frozenUrl)).json()
