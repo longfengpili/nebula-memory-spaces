@@ -8,6 +8,7 @@ import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { defaultBackupDirectory, MemoryBackup } from '../lib/memory-backup.mjs'
 import { backupGit, publishBackupCommit } from '../lib/backup-git.mjs'
+import { verifyRootSnapshot } from '../lib/backup-root.mjs'
 import { backupHash, backupManifest, readBackupRevision } from '../lib/backup-snapshot.mjs'
 
 const sampleRemote = 'https://github.com/example/private-memory.git'
@@ -72,6 +73,7 @@ test('backup defaults are opt-in and the chosen directory copies documents, dotf
   await backup.start('auto')
   assert.equal((await backup.status()).error,null)
   const snapshot = directory
+  await assert.rejects(fs.stat(path.join(directory,backupManifest)),{code:'ENOENT'})
   assert.equal(await fs.readFile(path.join(snapshot,'docs','口径.md'),'utf8'),'文档单独更新')
   assert.equal(await fs.readFile(path.join(snapshot,'sources','S000321','v001','0'),'utf8'),'待归档内容')
   const saved = new DatabaseSync(path.join(snapshot,'nebula.sqlite3'),{readOnly:true})
@@ -122,6 +124,22 @@ test('local Git commit survives failed push and existing commit can be pushed af
   assert.equal(second.error,null)
   assert.notEqual(second.local_commit,failed.local_commit)
   assert.equal(await backupGit(remote,['rev-parse','main']),second.local_commit)
+  for (const file of ['BACKUP.md','.gitattributes',backupManifest]) {
+    await assert.rejects(fs.stat(path.join(directory,file)),{code:'ENOENT'})
+  }
+  const clone = path.join(temp,'clone')
+  await backupGit(temp,['-c','core.autocrlf=false','clone','--quiet',remote,clone])
+  const { readBackupCommit } = await import('../lib/backup-git.mjs')
+  const manifest = await readBackupCommit(clone,'HEAD')
+  assert.equal(manifest.format,3)
+  await verifyRootSnapshot(clone,manifest)
+  assert.deepEqual(await fs.readFile(path.join(clone,'docs','manual.md')),Buffer.from('文档一\r\n'))
+  const reconnect = new MemoryBackup(root,db,{stateDirectory:path.join(temp,'new-machine')})
+  await reconnect.configure({directory:clone,git:true,remote:'',branch:'main',auto_backup:false,auto_push:false})
+  await reconnect.start('backup')
+  assert.equal((await reconnect.status()).local_commit,second.local_commit)
+  assert.equal((await reconnect.status()).error,null)
+  assert.match(await fs.readFile(path.join(clone,'.git','info','attributes'),'utf8'),/working-tree-encoding/)
 })
 
 test('existing Git backup moves its instructions, verifies the root and retires only the duplicate snapshot',async t=>{
@@ -155,10 +173,36 @@ test('existing Git backup moves its instructions, verifies the root and retires 
   const result = await backup.status()
   assert.equal(result.error,null)
   assert.equal(result.snapshot_path,directory)
-  assert.ok((await fs.readFile(path.join(directory,'BACKUP.md'),'utf8')).replaceAll('\r\n','\n').includes(original))
+  await assert.rejects(fs.stat(path.join(directory,'BACKUP.md')),{code:'ENOENT'})
+  assert.equal(await backupGit(directory,['show','HEAD^:README.md']),original.trimEnd())
   assert.deepEqual(await fs.readFile(path.join(directory,'README.md')),Buffer.from('# Source README\r\n'))
   assert.equal(await fs.readFile(path.join(directory,'scripts','local.txt'),'utf8'),'Keep this unrelated file')
   assert.equal(await backupGit(directory,['rev-parse','HEAD^']),previousCommit)
   assert.equal(await backupGit(directory,['status','--short']),'')
   await assert.rejects(fs.stat(path.join(directory,'snapshot')),{code:'ENOENT'})
+})
+
+test('migration retires only the three legacy control files and keeps the manifest in Git',async t=>{
+  const {root,directory,backup} = await fixture(t)
+  await backup.initialize({directory,name:'Nebula Tests',email:'tests@example.invalid'})
+  await fs.writeFile(path.join(root,'README.md'),'# Shared guide\r\n')
+  for (const name of ['nebula.sqlite3','README.md']) await fs.copyFile(path.join(root,name),path.join(directory,name))
+  await fs.writeFile(path.join(directory,'BACKUP.md'),'# 星域备份说明\n\n请参见 README.md。\n')
+  await fs.writeFile(path.join(directory,'.gitattributes'),'# BEGIN NEBULA BACKUP PATHS\n/README.md binary\n# END NEBULA BACKUP PATHS\n')
+  const files = await Promise.all(['README.md','nebula.sqlite3'].map(async name=>{
+    const file=path.join(directory,name)
+    return {path:name,size:(await fs.stat(file)).size,sha256:await backupHash(file)}
+  }))
+  await fs.writeFile(path.join(directory,backupManifest),JSON.stringify({format:2,files,directories:[]}))
+  await backupGit(directory,['add','--all'])
+  await backupGit(directory,['commit','-m','Legacy root backup'])
+  await backup.configure({directory,git:true,auto_backup:false,auto_push:false,remote:'',branch:'main'})
+  await backup.start('backup')
+  assert.equal((await backup.status()).error,null)
+  assert.deepEqual((await fs.readdir(directory)).toSorted(),['.git','README.md','nebula.sqlite3'].toSorted())
+  const {readBackupCommit}=await import('../lib/backup-git.mjs')
+  const latest=await readBackupCommit(directory,'HEAD')
+  assert.equal(latest.format,3)
+  await verifyRootSnapshot(directory,latest)
+  assert.equal((await readBackupCommit(directory,'HEAD^')).format,2)
 })
