@@ -212,6 +212,14 @@ data-agent 在正式任务首次带任务编号检索前，按项目绑定读取
 
 分析画像为空时返回空分组，来源冲突单独返回。data-agent 单独记录画像读取故障，关键词检索仍可继续。画像响应附来源，可按条目打开原文或下载原件。普通关键词检索会给实际命中的画像原条目标记 `profile_kind`，相关性排序规则沿用原有检索。
 
+## 画像管理
+
+在「设置 → 画像管理」选择个人、空间或项目。可以直接新增画像，空间和项目也可以从已确认的同层记忆选用。直接新增的画像可编辑、启停并查看修订。引用记忆的画像可取消选用或更换来源，原记忆继续保留。
+
+API 新增使用 `POST /api/profiles`。`layer` 取 `personal`、`workspace` 或 `project`。传 `title`、`text` 和可选的 `enabled`，默认未启用。空间层传 `workspace_id`，可用 `target_scope` 配置 `all_projects`、`all_products` 或 `selected_projects`。指定项目时传 `targets` 数组。项目层传已绑定的 `workspace_id`、`project_id` 和 `context_id`。
+
+更新使用 `POST /api/profiles/{profile_id}`，传返回的 `expected_revision` 和需更新的字段。用 `GET /api/profiles/{profile_id}/revisions` 读取当前及历史正文。选好项目与目录后，「实际加载」按个人、空间、项目三层显示与 data-agent 和 MCP 相同的适用画像及冲突。
+
 ## 个人知识与空间记忆候选的直接导入
 
 个人资料可通过本机 `POST /api/personal/memories` 写入。传入 `title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。

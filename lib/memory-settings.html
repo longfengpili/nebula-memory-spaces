@@ -82,13 +82,10 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .memory-entry{display:inline-flex;align-items:center;min-height:35px;padding:6px 9px;
   color:var(--ink);border:1px solid var(--edge);border-radius:7px;background:var(--field);text-decoration:none}
 .memory-entry:hover{border-color:var(--cyan)}
+.settings-profile-link{margin-top:8px}
 .scope-actions{align-items:center}
 .scope-actions>:is(button,a){min-height:35px;white-space:nowrap}
 .scope-actions>[hidden]{display:none}
-.profile-entry .actions{align-items:center}
-.profile-entry .actions a{color:var(--cyan)}
-.profile-tools{margin:10px 0}
-.profile-tools button[aria-pressed="true"]{color:var(--cyan);border-color:#257386}
 .profile-revision-text,#personal-profile-text{white-space:pre-wrap;overflow-wrap:anywhere}
 #personal-profile-text{width:100%;resize:vertical}
 .relation-maintenance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px;
@@ -113,7 +110,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 <!-- SITE_NAVIGATION -->
 <main>
   <h1>设置</h1>
-  <div class="tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
+  <div class="settings-sidebar"><div class="tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
     <button id="management-tab" type="button" role="tab" aria-selected="true" aria-controls="management-panel">记忆管理</button>
     <button id="memory-maintenance-tab" type="button" role="tab" aria-selected="false" aria-controls="memory-maintenance-panel" tabindex="-1">记忆维护</button>
     <button id="galaxy-tab" type="button" role="tab" aria-selected="false" aria-controls="galaxy-panel" tabindex="-1">星图设置</button>
@@ -121,10 +118,11 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     <button id="behavior-tab" type="button" role="tab" aria-selected="false" aria-controls="behavior-panel" tabindex="-1">全局行为</button>
     <button id="hindsight-tab" type="button" role="tab" aria-selected="false" aria-controls="hindsight-panel" tabindex="-1">Hindsight</button>
   </div>
+  <a class="memory-entry settings-profile-link" href="/memory-profiles">画像管理</a></div>
   <section id="management-panel" role="tabpanel" aria-labelledby="management-tab">
     <section class="card" aria-labelledby="personal-title">
       <h2 id="personal-title">个人</h2>
-      <div class="actions"><button id="manage-personal-profile" type="button">个人画像</button>
+      <div class="actions"><a id="manage-personal-profile" class="memory-entry" href="/memory-profiles?layer=personal">个人画像</a>
         <a class="memory-entry" href="/memories?workspace=%3Apersonal_knowledge&amp;category=personal_knowledge#search-form">个人知识</a></div>
     </section>
     <section class="card" aria-labelledby="workspace-title">
@@ -134,7 +132,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
         <div class="actions scope-actions" role="group" aria-label="空间操作">
           <button id="new-workspace" type="button" aria-label="新建空间">新建</button>
           <button id="rename-workspace" type="button" disabled>空间设置</button>
-          <button id="manage-workspace-profile" type="button" hidden>空间画像</button>
+          <a id="manage-workspace-profile" class="memory-entry" href="/memory-profiles" hidden>空间画像</a>
           <a id="browse-workspace-memories" class="memory-entry" href="/memories#search-form" hidden>空间记忆</a>
         </div>
       </div>
@@ -147,7 +145,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
         <div class="actions scope-actions" role="group" aria-label="项目操作">
           <button id="new-project" type="button" aria-label="新建项目" disabled>新建</button>
           <button id="edit-project" type="button" disabled>项目设置</button>
-          <button id="manage-project-profile" type="button" hidden>项目画像</button>
+          <a id="manage-project-profile" class="memory-entry" href="/memory-profiles" hidden>项目画像</a>
           <a id="browse-project-memories" class="memory-entry" href="/memories#search-form" hidden>项目记忆</a>
         </div>
       </div>
@@ -345,45 +343,6 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     <p id="disconnect-error" class="status error" role="status"></p>
     <div class="actions"><button type="button" data-close autofocus>取消</button>
       <button class="primary" type="submit">确认解绑</button></div>
-  </form>
-</dialog>
-<dialog id="profile-manager" class="dialog settings-dialog" aria-labelledby="profile-manager-title">
-  <form method="dialog">
-    <header><h2 id="profile-manager-title"></h2></header>
-    <div class="settings-dialog-body">
-      <p id="profile-manager-hint" class="muted"></p>
-      <label id="profile-context-label" hidden>目录上下文<select id="profile-context"></select></label>
-      <label id="profile-preview-label" hidden>按项目预览<select id="profile-preview"></select></label>
-      <div class="actions profile-tools">
-        <button id="profile-selected-view" type="button" aria-pressed="true">已选用</button>
-        <button id="profile-candidate-view" type="button" aria-pressed="false">未选用</button>
-        <button id="profile-add" type="button">新增画像</button>
-        <button id="profile-cancel-replacement" type="button" hidden>取消更换</button>
-      </div>
-      <p id="profile-replacement-label" class="muted" hidden></p>
-      <label>搜索画像<input id="profile-search" type="search" placeholder="按标题或正文筛选"></label>
-      <ul class="project-list" id="profile-entry-list" aria-label="画像条目"></ul>
-      <p class="status" id="profile-manager-status" role="status"></p>
-    </div>
-    <div class="actions settings-dialog-actions"><button type="submit">关闭</button></div>
-  </form>
-</dialog>
-<dialog id="personal-profile-editor" class="dialog settings-dialog" aria-labelledby="personal-profile-editor-title">
-  <form id="personal-profile-form">
-    <header><h2 id="personal-profile-editor-title">新增个人画像</h2></header>
-    <div class="settings-dialog-body">
-      <label>画像正文<textarea id="personal-profile-text" rows="6" maxlength="20000" required></textarea></label>
-      <details id="personal-profile-revisions" hidden>
-        <summary>修订记录</summary>
-        <div id="personal-profile-revision-list"></div>
-      </details>
-      <p id="personal-profile-error" class="status error" role="alert"></p>
-    </div>
-    <div class="actions settings-dialog-actions">
-      <button type="button" id="personal-profile-cancel">取消</button>
-      <button type="submit" value="save" id="personal-profile-save">仅保存</button>
-      <button type="submit" value="select" id="personal-profile-save-select" class="primary">保存并选用</button>
-    </div>
   </form>
 </dialog>
 <script src="/assets/galaxy.js"></script>
@@ -756,6 +715,10 @@ function updateControls() {
     byId('manage-' + kind + '-profile').hidden = !selected;
     byId('browse-' + kind + '-memories').hidden = !selected;
   }
+  byId('manage-workspace-profile').href = '/memory-profiles?' + new URLSearchParams({layer:'workspace',workspace:workspace.value});
+  byId('manage-project-profile').href = '/memory-profiles?' + new URLSearchParams({
+    layer:'project',workspace:workspace.value,project:bindProject.value,
+  });
   byId('browse-workspace-memories').href = memoryUrl({workspace:workspace.value, category:'company'});
   byId('browse-project-memories').href = memoryUrl({workspace:workspace.value, project:bindProject.value, category:'project'});
   bindProject.disabled = !projects.length;
@@ -1008,323 +971,6 @@ behaviorForm.addEventListener('submit', async event => {
 function memoryUrl(values) {
   const params = new URLSearchParams(values);
   return '/memories?' + params + '#search-form';
-}
-
-const profileManager = byId('profile-manager');
-const profileContext = byId('profile-context');
-const profilePreview = byId('profile-preview');
-const profileList = byId('profile-entry-list');
-const profileNames = {personal:'个人画像', workspace:'空间画像', project:'项目画像'};
-let profileSelection;
-let profileSequence = 0;
-let profileView = 'selected';
-let replacingProfile;
-let profileData;
-const profileSearch = byId('profile-search');
-
-async function profileRequest(url, values, body) {
-  const query = values && Object.keys(values).length ? '?' + new URLSearchParams(values) : '';
-  const response = await fetch(url + query, body ? {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), cache:'no-store'
-  } : {cache:'no-store'});
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '画像服务暂不可用');
-  return data;
-}
-
-function profileScopeText(item) {
-  if (item.target_scope === 'all_projects') return '适用全部项目';
-  if (item.target_scope === 'all_products') return '适用全部产品';
-  if (Array.isArray(item.targets) && item.targets.length) {
-    const names = item.targets.map(id => projects.find(project => project.project_id === id)?.name ?? id);
-    return '适用 ' + names.join('、');
-  }
-  return typeof item.scope === 'string' ? item.scope : '';
-}
-
-function profileEntry(item, selectedForTask, request, sequence, preview) {
-  const checked = item.selected === true;
-  const eligible = item.state === 'eligible';
-  const row = text('li', '', 'project-row profile-entry');
-  const value = document.createElement('div');
-  const loading = preview && checked && eligible ? selectedForTask ? '当前项目适用' : '当前项目未加载' : '';
-  const state = {stale:'待复核',ineligible:'不可加载',conflict:'口径冲突'}[item.state];
-  const label = [checked ? '已标记' : '', loading, state, profileScopeText(item)].filter(Boolean).join(' · ');
-  value.append(text('p', item.title || '记忆条目', 'project-name'));
-  if (label) value.append(text('p', label, 'project-meta'));
-  if (item.definition && item.definition !== item.title) value.append(text('p', item.definition, 'muted'));
-  row.append(value);
-
-  const actions = document.createElement('div');
-  actions.className = 'actions';
-  const id = item.source?.id ?? item.id;
-  if (id && item.source?.revision && !item.superseded_by) {
-    const source = text('a', '查看原文');
-    source.href = memoryUrl({memory:id});
-    actions.append(source);
-  }
-  const action = (caption, handler) => {
-    const button = text('button',caption);
-    button.type = 'button';
-    button.setAttribute('aria-label',caption + ' ' + (item.title || '记忆条目'));
-    button.addEventListener('click',handler);
-    actions.append(button);
-  };
-  if (request.canRevise && item.source?.revision && item.state !== 'stale') {
-    action('编辑',()=>openPersonalProfileEditor(item));
-  }
-  if (request.canReplace && checked) action('更换来源',()=>{
-    replacingProfile = item;
-    profileSearch.value = '';
-    setProfileView('candidate');
-    profileSearch.focus();
-  });
-  function addToggle(enabled, caption) {
-    const toggle = text('button', caption);
-    toggle.type = 'button';
-    toggle.setAttribute('aria-label', caption + ' ' + (item.title || '记忆条目'));
-    toggle.addEventListener('click', async () => {
-      const payload = {enabled};
-      if (request.kind === 'project') payload.path = item.path;
-      else payload.id = item.id ?? item.source?.id;
-      if (request.kind !== 'personal') {
-        payload.confirmation_ref = '用户在设置中' + (enabled ? '确认设为画像' : '取消画像标记');
-        if (enabled) payload.expected_revision = item.source?.revision;
-        if (enabled && replacingProfile) {
-          if (request.kind === 'project') payload.replace_path = replacingProfile.path;
-          else payload.replace_id = replacingProfile.id;
-        }
-      }
-      profileList.inert = true;
-      try {
-        await profileRequest(request.write, {}, {...request.scope, ...payload});
-        if (sequence === profileSequence && profileManager.open) {
-          replacingProfile = undefined;
-          if (enabled) {
-            profileSearch.value = '';
-            profileView = 'selected';
-          }
-          await loadProfileEntries();
-        }
-      } catch (error) {
-        if (sequence === profileSequence && profileManager.open) report('profile-manager-status', error.message, true);
-      } finally { profileList.inert = false; }
-    });
-    actions.append(toggle);
-  }
-  if (checked) addToggle(false, '取消选用');
-  if (!checked && eligible) addToggle(true, replacingProfile ? '确认更换来源' : '选用画像');
-  if (checked && item.state === 'stale' && item.source?.revision && !item.superseded_by) {
-    addToggle(true, '重新确认');
-  }
-  if (actions.childElementCount) row.append(actions);
-  return row;
-}
-
-function setProfileView(view) {
-  profileView = view;
-  if (view === 'selected') replacingProfile = undefined;
-  renderProfileEntries();
-}
-
-function renderProfileEntries() {
-  byId('profile-selected-view').setAttribute('aria-pressed',String(profileView==='selected'));
-  byId('profile-candidate-view').setAttribute('aria-pressed',String(profileView==='candidate'));
-  byId('profile-cancel-replacement').hidden = !replacingProfile;
-  const replacementLabel = byId('profile-replacement-label');
-  replacementLabel.hidden = !replacingProfile;
-  replacementLabel.textContent = replacingProfile ? '为「' + replacingProfile.title + '」选择新来源' : '';
-  if (!profileData) return;
-  const {entries,selected,request,sequence,preview}=profileData;
-  const query=profileSearch.value.trim().toLocaleLowerCase();
-  const visible=entries.filter(item=>Boolean(item.selected)===(profileView==='selected') &&
-    (!replacingProfile || item.state==='eligible') &&
-    (!query || [item.title,item.definition].some(value=>value?.toLocaleLowerCase().includes(query))));
-  profileList.replaceChildren(...visible.map(item=>profileEntry(item,selected.has(item.id ?? item.path ?? item.source?.id),
-    request,sequence,preview)));
-  if (!visible.length) {
-    const empty = text('li', '', 'muted');
-    if (request.kind==='workspace' && !entries.length && profileView==='candidate') {
-      empty.append(text('p','当前空间暂无已发布的空间记忆。空间候选审核并发布后，可回到这里选用。'));
-      const link=text('a','查看空间候选','memory-entry');
-      link.href='/memory-reviews?' + new URLSearchParams({workspace:profileSelection.workspace_id,kind:'company'});
-      empty.append(link);
-    } else {
-      empty.textContent=query ? '没有匹配的画像条目。' :
-        profileView==='selected' ? '暂无已选用画像。' : '暂无可选用的画像条目。';
-    }
-    profileList.append(empty);
-  }
-}
-
-const personalEditor=byId('personal-profile-editor');
-const personalForm=byId('personal-profile-form');
-let editingPersonal;
-let editorSequence=0;
-const revisionUrl=id=>'/api/personal/profile/' + encodeURIComponent(id) + '/revisions';
-
-function openPersonalProfileEditor(item) {
-  editingPersonal=item;
-  editorSequence++;
-  byId('personal-profile-editor-title').textContent=item ? '编辑个人画像' : '新增个人画像';
-  byId('personal-profile-text').value=item?.definition ?? '';
-  byId('personal-profile-save').textContent=item ? '保存修改' : '仅保存';
-  byId('personal-profile-save-select').hidden=Boolean(item);
-  byId('personal-profile-revisions').hidden=!item;
-  byId('personal-profile-revisions').open=false;
-  byId('personal-profile-revision-list').replaceChildren();
-  report('personal-profile-error','');
-  personalEditor.showModal();
-}
-
-byId('personal-profile-revisions').addEventListener('toggle',async event=>{
-  if (!event.currentTarget.open || !editingPersonal) return;
-  const id=editingPersonal.id;
-  const sequence=editorSequence;
-  const list=byId('personal-profile-revision-list');
-  list.replaceChildren(text('p','正在读取修订…','muted'));
-  try {
-    const {revisions}=await profileRequest(revisionUrl(id));
-    if (sequence!==editorSequence || !personalEditor.open) return;
-    list.replaceChildren(...revisions.map(item=>{
-      const row=document.createElement('section');
-      row.append(text('p',(item.current ? '当前版本' : '历史版本') +
-        (item.at ? ' · '+new Date(item.at).toLocaleString() : ''),'muted'));
-      row.append(text('p',item.text,'profile-revision-text'));
-      return row;
-    }));
-  } catch (error) {
-    if (sequence===editorSequence && personalEditor.open) list.replaceChildren(text('p',error.message,'error'));
-  }
-});
-byId('personal-profile-cancel').addEventListener('click',()=>personalEditor.close());
-personalForm.addEventListener('submit',async event=>{
-  event.preventDefault();
-  const source=editingPersonal;
-  const body=byId('personal-profile-text').value.trim();
-  if (!body) { report('personal-profile-error','请输入画像正文。',true); return; }
-  const select=event.submitter?.value==='select';
-  for (const control of personalForm.elements) control.disabled=true;
-  try {
-    if (source) await profileRequest(revisionUrl(source.id),{},{
-      text:body,expected_revision:source.source.revision
-    });
-    else await profileRequest('/api/personal/profile/entries',{},{scope:'personal_profile',text:body,enable_for_analysis:select});
-    personalEditor.close();
-    profileSearch.value='';
-    if (!source) profileView=select ? 'selected' : 'candidate';
-    await loadProfileEntries();
-  } catch (error) {
-    report('personal-profile-error',error.message,true);
-  } finally {
-    for (const control of personalForm.elements) control.disabled=false;
-  }
-});
-byId('profile-selected-view').addEventListener('click',()=>setProfileView('selected'));
-byId('profile-candidate-view').addEventListener('click',()=>setProfileView('candidate'));
-byId('profile-cancel-replacement').addEventListener('click',()=>setProfileView('selected'));
-byId('profile-add').addEventListener('click',()=>{
-  if (profileSelection.kind==='personal') openPersonalProfileEditor();
-  else {
-    replacingProfile=undefined;
-    setProfileView('candidate');
-    profileSearch.focus();
-  }
-});
-profileSearch.addEventListener('input',renderProfileEntries);
-
-async function loadProfileEntries() {
-  const sequence = ++profileSequence;
-  const {kind, workspace_id, project_id} = profileSelection;
-  profileData=undefined;
-  profileList.replaceChildren();
-  renderProfileEntries();
-  report('profile-manager-status', '正在读取画像条目…');
-  const scope = {};
-  let read = '/api/personal/profile';
-  let write = read + '/analysis';
-  if (kind === 'workspace') read = write = '/api/workspaces/' + encodeURIComponent(workspace_id) + '/profile';
-  if (kind === 'project') {
-    if (!profileContext.value) {
-      report('profile-manager-status', profileContext.options.length > 1 ? '请选择目录上下文。' : '此项目暂无有效的绑定上下文。');
-      return;
-    }
-    read = write = '/api/project-contexts/profile';
-    Object.assign(scope, { workspace_id, project_id, context_id:profileContext.value });
-  }
-  const preview = kind === 'workspace' ? profilePreview.value : '';
-  try {
-    const data = await profileRequest(read, {...scope, manage:true, ...(preview ? {project_id:preview} : {})});
-    if (sequence !== profileSequence || !profileManager.open) return;
-    const identity = item => item.id ?? item.path ?? item.source?.id;
-    const selected = new Set((data.items ?? []).map(identity));
-    const entries = data.entries ?? data.items ?? [];
-    byId('profile-add').hidden=kind==='personal' && data.can_revise!==true;
-    profileData={entries,selected,request:{kind,write,scope,canRevise:data.can_revise===true,
-      canReplace:data.can_replace===true},sequence,preview};
-    renderProfileEntries();
-    const counts = preview ? '当前项目适用 ' + selected.size + ' 条。' : '';
-    const issues = data.conflicts?.length ? '有 ' + data.conflicts.length + ' 项口径冲突，请核对来源。' : '';
-    report('profile-manager-status', entries.length ? counts + issues : '');
-  } catch (error) {
-    if (sequence === profileSequence && profileManager.open) report('profile-manager-status', error.message, true);
-  }
-}
-
-async function openProfileManager(kind) {
-  const workspace_id = workspace.value;
-  const project_id = bindProject.value;
-  if ((kind !== 'personal' && !workspace_id) || (kind === 'project' && !project_id)) return;
-  profileSelection = {kind, workspace_id, project_id};
-  profileView='selected';
-  profileData=undefined;
-  replacingProfile=undefined;
-  profileSearch.value='';
-  byId('profile-add').textContent=kind==='personal' ? '新增画像' : '从记忆选用';
-  byId('profile-add').hidden=kind==='personal';
-  renderProfileEntries();
-  byId('profile-manager-title').textContent = profileNames[kind];
-  byId('profile-manager-hint').textContent = {
-    personal:'标记用于正式分析的个人画像。',
-    workspace:'从已发布的空间记忆中选择画像，可按项目预览已选画像的适用性。',
-    project:'从选定上下文中已确认的项目记忆里选择画像。'
-  }[kind];
-  byId('profile-context-label').hidden = kind !== 'project';
-  byId('profile-preview-label').hidden = kind !== 'workspace' || !projects.length;
-  profileContext.replaceChildren(new Option('选择目录上下文', ''));
-  profilePreview.replaceChildren(new Option('查看整个空间', ''),
-    ...projects.map(item => new Option(item.name, item.project_id)));
-  profileList.replaceChildren();
-  profileManager.showModal();
-  if (kind === 'project') {
-    const sequence = ++profileSequence;
-    report('profile-manager-status', '正在核对目录上下文…');
-    profileContext.disabled = true;
-    try {
-      const {items} = await api('settings-directories', {query:{workspace_id, project_id}});
-      if (sequence !== profileSequence || !profileManager.open) return;
-      const valid = items.filter(item => item.status === 'local_valid');
-      for (const item of valid) profileContext.add(new Option(item.name + ' · ' + item.context_id, item.context_id));
-      if (valid.length === 1) profileContext.value = valid[0].context_id;
-      profileContext.disabled = valid.length === 0;
-    } catch (error) {
-      if (sequence === profileSequence && profileManager.open) report('profile-manager-status', error.message, true);
-      return;
-    }
-  }
-  await loadProfileEntries();
-}
-
-profileManager.addEventListener('close', () => { ++profileSequence; });
-profileContext.addEventListener('change',()=>{
-  replacingProfile=undefined;
-  profileSearch.value='';
-  profileView='selected';
-  void loadProfileEntries();
-});
-profilePreview.addEventListener('change', loadProfileEntries);
-for (const kind of Object.keys(profileNames)) {
-  byId('manage-' + kind + '-profile').addEventListener('click', () => openProfileManager(kind));
 }
 
 loadWorkspaces().catch(error => report('workspace-status', error.message, true));

@@ -48,6 +48,8 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | 空间画像 | `GET /api/workspaces/{workspace_id}/profile`。可选 `project_id`，按项目筛选适用条目 |
 | 项目画像 | `GET /api/project-contexts/profile`。传入空间、项目和上下文 ID |
 | 网页项目画像总览 | `GET /api/memories/project-profile`。可按空间和项目查看 |
+| 新增独立画像 | `POST /api/profiles`。传 `layer`、标题 `title`、正文 `text` 和启用状态 `enabled`。 |
+| 编辑、启停独立画像 | `POST /api/profiles/{profile_id}`，带当前 `expected_revision`。修订用 `GET /api/profiles/{profile_id}/revisions` 查询。 |
 | 正式分析画像 | `GET /api/project-contexts/analysis-profile`。传入完整绑定范围，返回 `personal`、`workspace`、`project` 和 `conflicts` |
 
 正式分析加载全部适用且有效的画像。个人画像须开启「用于正式分析」。不同定义的同概念业务画像通过 `conflicts` 返回，并附双方来源，待当前任务确认采用方式。

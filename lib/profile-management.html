@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>画像管理 · 记忆星域</title>
+<link rel="icon" href="/icon.svg">
+<style>
+/* SITE_NAVIGATION_STYLE */
+*{box-sizing:border-box}
+body{margin:0;background:#0a1120;color:#e5edf6;font:14px/1.6 "Microsoft YaHei","Segoe UI",sans-serif}
+main{max-width:1400px;margin:auto;padding:18px}
+header.profile-header{display:flex;align-items:center;gap:14px;margin-bottom:12px}
+h1,h2,h3,p{margin:0 0 8px;overflow-wrap:anywhere}
+h1{font-size:24px;margin:0}h2{font-size:18px}h3{font-size:15px}
+a{color:#8adef6}
+.grid{display:grid;grid-template-columns:minmax(150px,200px) minmax(220px,1fr) minmax(300px,1.65fr);gap:12px;align-items:start}
+.card{min-width:0;background:#111d30;border:1px solid #293f55;border-radius:10px;padding:14px}
+#profile-scopes label,form label{display:grid;gap:4px;margin-bottom:9px}
+[hidden]{display:none!important}
+button,select,input,textarea{font:inherit;min-height:36px;color:inherit;background:#0b1726;border:1px solid #375169;border-radius:7px;padding:6px 10px}
+button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
+[aria-pressed=true],.primary,#profile-list button[aria-current=true]{color:#b9f4ff;background:#123548;border-color:#59abbe}
+:focus-visible{outline:2px solid #79e1ff;outline-offset:2px}
+select,input,textarea{min-width:0;width:100%}textarea{resize:vertical}
+.actions{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:9px}
+.muted{color:#a8bfd3}.warning{color:#ffd090}#profile-status{min-height:1.5em;margin-top:8px}
+#profile-list{padding:0;list-style:none;margin:6px 0 0;max-height:65vh;overflow:auto}
+#profile-list li+li{margin-top:6px}#profile-list button{display:block;width:100%;text-align:left;overflow-wrap:anywhere}
+#profile-list small{display:block;color:#a8bfd3}.profile-body{overflow-wrap:anywhere;margin:10px 0;padding:10px;border-radius:7px;background:#0b1726}
+.profile-body pre{overflow:auto}.profile-body table{display:block;overflow:auto}.profile-body td,.profile-body th{border:1px solid #375169;padding:4px 8px}
+details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293f55;padding:7px 0}
+@media(max-width:900px){.grid{grid-template-columns:minmax(190px,1fr) minmax(0,1.5fr)}#profile-scopes{grid-column:1/-1;display:flex;gap:9px;flex-wrap:wrap}#profile-scopes h2{width:100%}#profile-scopes label{flex:1 1 130px}}
+@media(max-width:610px){main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}#profile-list{max-height:38vh}}
+</style>
+</head>
+<body>
+<!-- SITE_NAVIGATION -->
+<main>
+<header class="profile-header"><h1>画像管理</h1><a href="/memory-settings">返回设置</a></header>
+<div class="grid">
+  <section id="profile-scopes" class="card" aria-labelledby="scope-title">
+    <h2 id="scope-title">画像范围</h2>
+    <label>层级<select id="profile-layer"><option value="personal">个人画像</option><option value="workspace">空间画像</option><option value="project">项目画像</option></select></label>
+    <label id="space-choice" hidden>空间<select id="profile-workspace"></select></label>
+    <label id="project-choice" hidden>项目<select id="profile-project"></select></label>
+    <label id="context-choice" hidden>目录上下文<select id="profile-context"></select></label>
+  </section>
+  <section class="card" aria-labelledby="list-title">
+    <h2 id="list-title">画像列表</h2>
+    <div class="actions">
+      <button id="profile-new" class="primary" type="button">新增画像</button>
+      <button id="profile-from-memory" type="button" aria-pressed="false" hidden>从记忆选用</button>
+      <button id="profile-preview" type="button" aria-pressed="false" hidden>实际加载</button>
+    </div>
+    <label>搜索画像<input id="profile-query" type="search" placeholder="按标题或正文筛选"></label>
+    <p id="profile-status" role="status" class="muted"></p>
+    <ol id="profile-list" aria-label="画像条目"></ol>
+  </section>
+  <section id="profile-detail" class="card" aria-label="画像详情"><p class="muted">选择画像查看详情，或新增画像。</p></section>
+</div>
+<template id="profile-editor">
+  <form>
+    <h2></h2>
+    <label>标题<input name="title" maxlength="160" required></label>
+    <label>正文<textarea name="text" rows="9" maxlength="20000" required></textarea></label>
+    <label data-target hidden>适用范围<select name="target_scope">
+      <option value="all_projects">全部项目</option><option value="all_products">全部产品</option><option value="selected_projects">指定项目</option>
+    </select></label>
+    <label data-projects hidden>适用项目<select name="targets" size="5" multiple></select></label>
+    <p data-error class="warning" role="alert"></p>
+    <div class="actions"><button type="submit" value="save">保存</button><button type="submit" value="enable" class="primary">保存并启用</button><button data-cancel type="button">取消</button></div>
+  </form>
+</template>
+</main>
+<script src="/assets/markdown.js"></script>
+<script src="/assets/profile-management.js"></script>
+<!-- ENGINE_STATUS -->
+</body>
+</html>
