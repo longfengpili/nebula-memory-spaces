@@ -1,15 +1,17 @@
 
 import fs from 'node:fs'
+import path from 'node:path'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { parseArgs } from 'node:util'
 import { auditRelations, checkMaintenancePath } from '../lib/relation-maintenance.mjs'
 import { memoryRootFingerprint } from '../lib/storage-paths.mjs'
 
 const usage = '用法：node scripts/relation-maintenance.mjs audit|candidates|show|review --data-root <数据根> [参数]'
 const { values, positionals } = parseArgs({ allowPositionals:true,options:{
-  'data-root':{type:'string'}, 'maintenance-dir':{type:'string'}, 'workspace-id':{type:'string'},
+  'data-root':{type:'string'}, 'workspace-id':{type:'string'},
   'project-id':{type:'string'}, port:{type:'string'}, id:{type:'string'}, decision:{type:'string'},
   reviewer:{type:'string'}, reason:{type:'string'}, 'replace-existing':{type:'boolean'},
-  output:{type:'string'}, help:{type:'boolean'}
+  output:{type:'string'}, record:{type:'boolean'}, help:{type:'boolean'}
 } })
 const command = positionals[0]
 async function run() {
@@ -21,9 +23,15 @@ async function run() {
   const workspace_id = values['workspace-id']
   const project_id = values['project-id']
   if (command === 'audit') {
-    if (!values['maintenance-dir']) throw new Error('巡检须给出 --maintenance-dir <绝对路径>')
     const output = values.output && checkMaintenancePath(root,values.output)
-    const result = auditRelations(root,values['maintenance-dir'],{ workspaceId:workspace_id,projectId:project_id })
+    const selection = { workspaceId:workspace_id,projectId:project_id }
+    let result
+    if (values.record) {
+      if (!fs.existsSync(path.join(root,'nebula.sqlite3'))) throw new Error('星域主库不存在')
+      const database = MemoryDatabase.open(root)
+      try { result = database.relationMaintenance.recordAudit(selection) }
+      finally { database.close() }
+    } else result = auditRelations(root,selection)
     const report = JSON.stringify(result,null,2)+'\n'
     if (output) fs.writeFileSync(output,report,{flag:'wx',mode:0o600})
     else process.stdout.write(report)

@@ -9,15 +9,15 @@
 - 从左侧审核队列选择条目，右侧显示详情。问题详情提供异常证据、可访问的记忆和发现时间。修复后可在详情复查当前范围，异常消失后记为已解决。
 - 候选详情提供两条记忆的正文、版本与适用范围。正文以 Markdown 对照显示，新增标绿，删除标红，行内改动单独高亮。可确认、驳回或暂缓，处理依据选填。若确认时会替换已有关系，须明确勾选替换。
 
-自动设置、巡检结果、候选和审核记录保存在数据根的同级目录 `.nebula-relation-maintenance/relations.sqlite3`，按数据根区分。需要自定义位置时，使用绝对路径环境变量 `NEBULA_RELATION_MAINTENANCE_DIR`。维护记录可能含项目 ID 和引用证据，应放在私有位置，并随数据根一起备份。正式关系保存于 `nebula.sqlite3` 的 `memory_relations`。
+巡检设置、任务、报告、候选和审核回执按表保存在 `nebula.sqlite3`。正式关系保存在同库的 `memory_relations`。升级自独立维护库时，先按[合库说明](sqlite-memory.md#将旧关系维护库合入主库)迁移。
 
 ## 命令行只读巡检
 
 ```powershell
-node scripts/relation-maintenance.mjs audit --data-root "<SQLite 数据根>" --maintenance-dir "<关系维护绝对路径>"
+node scripts/relation-maintenance.mjs audit --data-root "<SQLite 数据根>"
 ```
 
-可使用 `--workspace-id` 和 `--project-id` 限定范围，项目须带上所属空间。默认输出 JSON，也可用 `--output "<新文件路径>"` 保留报告，文件须放在数据根之外。巡检以只读方式打开使用回滚日志的 SQLite 数据库。若库使用 WAL，先制作一致副本再巡检。巡检重复问题保留原编号，已核对且消失的问题标记为已解决。自动遗漏的入库检查可由下次巡检补上。
+可使用 `--workspace-id` 和 `--project-id` 限定范围，项目须带上所属空间。命令以只读方式预览巡检，默认输出 JSON，也可用 `--output "<新文件路径>"` 保存到数据根之外。若库使用 WAL，先制作一致副本再预览。需要将报告和候选登记到数据库时，使用星域页面的「立即巡检」，或为命令加上 `--record`。正式巡检重复发现问题时复用编号，已核对且消失的问题可标记为解决。
 
 ## 入库后增量检查
 
@@ -52,7 +52,7 @@ python -X utf8 tools/nebula_memory.py workflow relation-advice --work-directory 
 
 HTTP 巡检 API 提供 `GET /api/relation-inspector/status`、`POST /api/relation-inspector/claim` 和 `POST /api/relation-inspector/finish`，要求 `Authorization: Bearer` 凭证和 `X-Nebula-Inspector-Instance` 实例标识。MCP 暴露对应队列、领取和回传工具。
 
-维护库保存巡检开关、实例授权摘要和任务状态。待确认建议和历次处理决定保存在 `candidates`。[维护库表与字段](sqlite-memory.md#关系维护库的表与字段)
+巡检开关、实例授权摘要和任务状态按表保存。待确认建议和历次处理决定保存在 `candidates`。[关系维护表与字段](sqlite-memory.md#关系维护表与字段)
 
 ## 查看与确认候选
 
@@ -66,4 +66,4 @@ node scripts/relation-maintenance.mjs review --data-root "<SQLite 数据根>" --
 
 先查看两端正文、版本、范围和证据。可选择 `confirm` 确认、`reject` 驳回或 `defer` 暂缓。确认时重新检查两端修订、适用范围和既有关系。任一变更会使旧候选失效，按当前证据重新检查。如果两条记忆已有关系，确认覆盖时额外提供 `--replace-existing` 与理由。
 
-确认结果沿用现有关联写入逻辑，之后可用于原有的项目关系召回。网页审核沿用「网页手动审核」标识，无需填写审核人。审核记录保留来源标识、时间和历次决定，填写处理依据时也会保留。命令行审核仍需提交审核人和理由。本机星域的访问边界继续适用。确认写入和审核回执在同一 SQLite 事务保存，两个数据库都使用回滚日志模式。
+确认结果沿用现有关联写入逻辑，之后可用于原有的项目关系召回。网页审核沿用「网页手动审核」标识，无需填写审核人。审核记录保留来源标识、时间和历次决定，填写处理依据时也会保留。命令行审核仍需提交审核人和理由。本机星域的访问边界继续适用。确认写入和审核回执在 `nebula.sqlite3` 的同一事务保存。

@@ -8,7 +8,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { MemoryRelations } from '../lib/memory-relations.mjs'
 import { SourceArchive } from '../lib/source-archive.mjs'
-import { auditRelations } from '../lib/relation-maintenance.mjs'
+import { auditRelations, checkMaintenancePath } from '../lib/relation-maintenance.mjs'
 
 const workspace_id = 'studio'
 const project_id = 'P000001'
@@ -17,14 +17,7 @@ const workspace = { workspace_id, name:'测试空间', schema_version:1, storage
 function setup(t) {
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-relation-workflow-'))
   const root = path.join(scratch,'db')
-  const previous = process.env.NEBULA_RELATION_MAINTENANCE_DIR
-  process.env.NEBULA_RELATION_MAINTENANCE_DIR = path.join(scratch,'maintenance')
-  let db
-  try { db = MemoryDatabase.open(root) }
-  finally {
-    if (previous === undefined) delete process.env.NEBULA_RELATION_MAINTENANCE_DIR
-    else process.env.NEBULA_RELATION_MAINTENANCE_DIR = previous
-  }
+  const db = MemoryDatabase.open(root)
   t.after(()=>{ db.close(); fs.rmSync(scratch,{ recursive:true,force:true }) })
   db.relationMaintenance.configure({ enabled:true })
   new SourceArchive(root,db.db)
@@ -139,10 +132,12 @@ test('当前问题列表只展示可访问的端点，复查后移除已解决�
   assert.deepEqual(relationMaintenance.queue({ kind:'issues' }),[])
 })
 
-test('只读巡检拒绝在数据根内创建维护库', t=>{
-  const { root } = setup(t)
-  const target = path.join(root,'mistaken-maintenance')
-  assert.throws(()=>auditRelations(root,target),/数据根之外/)
+test('只读巡检预览不保存报告，且禁止在数据根内写输出', t=>{
+  const { db,root } = setup(t)
+  const target = path.join(root,'mistaken-report.json')
+  assert.equal(auditRelations(root).trigger,'manual')
+  assert.equal(db.db.prepare('SELECT count(*) AS n FROM scans').get().n,0)
+  assert.throws(()=>checkMaintenancePath(root,target),/数据根之外/)
   assert.equal(fs.existsSync(target),false)
 })
 
@@ -173,7 +168,7 @@ test('保存确认回执失败时，正式关系与审核状态同时回滚', t=
   const { db,state,root,relations } = setup(t)
   db.saveBusiness(workspace_id,{ ...state,items:[row('old','分母取首关闯关人数'),row('new','分母取同组全部新增人数')] })
   const [candidate] = db.relationMaintenance.list(scope)
-  const ledger=new DatabaseSync(path.join(path.dirname(root),'maintenance','relations.sqlite3'))
+  const ledger=new DatabaseSync(path.join(root,'nebula.sqlite3'))
   try {
     ledger.exec("CREATE TRIGGER fail_review BEFORE UPDATE OF status ON candidates WHEN NEW.status='confirmed' BEGIN SELECT RAISE(ABORT,'fixture'); END")
     assert.throws(()=>db.relationMaintenance.review({ ...choices(candidate.id),decision:'confirm' }),/fixture/)

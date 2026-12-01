@@ -14,14 +14,18 @@ test('自动维护默认关闭，手动巡检和重启补跑各自独立', t => 
   assert.deepEqual(maintenance.settings(),{
     enabled:false,last_scan:null,next_scan_at:null,issue_count:0,pending_count:0
   })
-  assert.equal(fs.existsSync(maintenance.log.file),false)
-  const dbFile = path.join(root,'nebula.sqlite3')
-  const original = fs.readFileSync(dbFile)
+  const sidecar = path.join(scratch,'.nebula-relation-maintenance','relations.sqlite3')
+  assert.equal(fs.existsSync(sidecar),false)
+  const original = db.db.prepare('SELECT * FROM memory_relations').all()
   const manual = maintenance.manualAudit()
   assert.equal(manual.last_scan.trigger,'manual')
   assert.equal(manual.enabled,false)
   assert.equal(manual.next_scan_at,null)
-  assert.deepEqual(fs.readFileSync(dbFile),original)
+  assert.deepEqual(db.db.prepare('SELECT * FROM memory_relations').all(),original)
+  assert.equal(db.db.prepare('SELECT count(*) AS n FROM scans').get().n,1)
+  assert.throws(()=>maintenance.log.withConnection(reader=>reader.exec('DELETE FROM scans'),{readOnly:true}),/readonly/)
+  assert.equal(db.db.prepare('SELECT count(*) AS n FROM scans').get().n,1)
+  assert.equal(fs.existsSync(sidecar),false)
   const start = Date.parse('2026-11-01T00:00:00Z')
   const firstDue = '2026-11-08T00:00:00.000Z'
   const missed = Date.parse('2026-11-20T00:00:00Z')

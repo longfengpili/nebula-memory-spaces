@@ -37,7 +37,7 @@ node server.js
 
 ## 本地数据
 
-主库 `nebula.sqlite3` 保存记忆正文、画像、正式关系和检索历史。维护库 `relations.sqlite3` 保存巡检队列、关系候选和关系审核记录。原件在数据根的 `sources/`。现有 JSON/JSONL 数据请先迁移到独立目录并核验。 [主库表与字段](docs/sqlite-memory.md#数据库表与字段) · [维护库表与字段](docs/sqlite-memory.md#关系维护库的表与字段) · [存储与迁移](docs/sqlite-memory.md)
+`nebula.sqlite3` 保存记忆、正式关系、巡检队列和审核历史。原件在数据根的 `sources/`。旧版的独立关系维护库可以导入同一份 SQLite 文件。 [数据库表与字段](docs/sqlite-memory.md#数据库表与字段) · [关系维护表与字段](docs/sqlite-memory.md#关系维护表与字段) · [存储与迁移](docs/sqlite-memory.md)
 
 记忆默认保存在用户目录下的 `.nebula-memory-data`。自定义存储位置时，为网页服务、MCP 和命令行工具配置相同的 `NEBULA_SPACES_DIR`。
 
