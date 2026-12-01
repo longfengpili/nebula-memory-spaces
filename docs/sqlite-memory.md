@@ -13,7 +13,7 @@
 
 ## 数据库表与字段
 
-以下表适用于 SQLite 结构 v2，可用 `PRAGMA user_version` 核对。结构 v2 将原 `configuration_records` 按用途拆分，并把 `workspace_registry` 并入 `workspaces`。标为「生成自」的列由 SQLite 从对应 JSON 字段生成。
+以下表适用于 SQLite 结构 v3，可用 `PRAGMA user_version` 核对。v3 将正式画像统一存入 `profiles`，并把原生项目记忆的检索标记移入对应的记忆记录。标为「生成自」的列由 SQLite 从对应 JSON 字段生成。
 
 ### `workspaces`
 
@@ -43,22 +43,22 @@
 
 ### `memory_entries`
 
-每行保存一条记忆或画像。原 `id` 的值保存在 `entry_id`。空间记录继续沿用 `[空间 ID, 原始记忆 ID]` 序列化后的主键格式。查空间归属直接用 `workspace_id`，查原始记忆编号直接用 `record_id`。
+每行保存一条记忆。原 `id` 的值保存在 `entry_id`。空间记录继续沿用 `[空间 ID, 原始记忆 ID]` 序列化后的主键格式。查空间归属直接用 `workspace_id`，查原始记忆编号直接用 `record_id`。
 
 | 字段 | 含义 |
 | --- | --- |
 | `entry_id` | 数据库主键，保留原值以兼容现有引用。 |
 | `record_id` | 原始记忆编号。空间和项目条目按 `(workspace_id, record_id)` 唯一，个人条目按 `record_id` 唯一。 |
 | `owner_level` | 归属层级。`personal` 为个人，`workspace` 为工作空间，`project` 为项目。 |
-| `entry_type` | 条目类型。`profile` 为画像，`memory` 为记忆。 |
+| `entry_type` | 正式记忆使用 `memory`。 |
 | `workspace_id` | 所属空间，外键引用 `workspaces.workspace_id`。个人条目为空。 |
 | `project_id` | 所属项目。项目条目必填，个人和空间条目为空。 |
 | `context_id` | 所属目录上下文。项目条目可限定到目录，项目级共用条目可以为空。 |
-| `title` | 记忆或画像标题。 |
-| `body` | 记忆或画像正文。 |
+| `title` | 记忆标题。 |
+| `body` | 记忆正文。 |
 | `status` | 条目状态。常见值为 `published` 已发布、`pending` 待确认或审核、`superseded` 已被替代。 |
 | `updated_at` | 正式内容最后更新时间，用于最近更新和时间筛选。浏览或检索不更新这个字段。 |
-| `attributes` | 扩展属性的 JSON。业务记录常在 `record` 下保存适用范围、概念键、审核和来源等元数据。个人画像还可保存标签和重要性。 |
+| `attributes` | 扩展属性的 JSON。业务记录在 `record` 下保存适用范围、概念键、审核和来源等元数据。原生项目记忆的别名、适用版本、生效区间及适用的源修订保存在 `retrieval_annotations`，以原目录上下文键区分，保留原有检索范围。 |
 
 ### `workspace_state`
 
@@ -69,25 +69,22 @@
 | `workspace_id` | 空间主键，同时是指向 `workspaces.workspace_id` 的外键。 |
 | `value` | 空间业务元数据的 JSON，例如 `projects` 项目登记、`types` 项目类型、`policies` 收录授权和 `links` 项目关系。 |
 
-### `context_annotations`
+### `profiles`
 
-保存特定项目和目录下对单条记忆的标注。主键为 `(workspace_id, context_ref)`。
-
-| 字段 | 含义 |
-| --- | --- |
-| `workspace_id` | 所属空间，外键引用 `workspaces.workspace_id`。 |
-| `context_ref` | 由项目 ID、上下文 ID 和记忆路径的 SHA-256 组成，格式为 `<project_id>_<context_id>/<路径哈希>`。 |
-| `value` | 标注 JSON，包含记忆路径和修订标记，可附别名、版本、项目画像标记、生效区间和确认依据。 |
-
-### `profile_selections`
-
-保存个人或空间对画像条目的选择。主键为 `(scope_key, entry_ref)`。
+保存个人、空间、项目已登记的文本画像和从记忆选用的画像，包含启用、停用及取消选用后保留的状态。
 
 | 字段 | 含义 |
 | --- | --- |
-| `scope_key` | 选择范围。个人画像用 `personal`，空间画像用空间 ID。 |
-| `entry_ref` | 画像条目在应用中的引用 ID。 |
-| `value` | 选择登记的 JSON，包括启用状态、标题、原条目修订标记、确认依据和变更时间。字段随条目及登记方式而异。 |
+| `profile_key` | SQLite 行主键。 |
+| `origin` | `text` 为文本画像，`memory` 为记忆引用。 |
+| `owner_level` / `workspace_id` / `project_id` / `context_id` | 画像所属层级及适用范围。 |
+| `entry_id` / `record_id` | 文本画像沿用原有编号，现有引用保持有效。 |
+| `title` / `body` / `status` / `updated_at` / `attributes` | 文本画像的标题、正文、状态、更新时间、适用条件和修订标记。 |
+| `selection_ref` / `selection` | 选用引用和状态，包含源修订、选用快照、确认依据和变更时间等。源记忆正文仍由记忆表维护。 |
+
+`personal_profile_revisions` 保存三层文本画像的历史版本，外键指向 `profiles.entry_id`。`profile_recommendations` 保存 AI 巡审建议和处理状态，候选确认后写入正式画像。`search_profile_snapshots` 保存历史检索当时加载的画像快照。
+
+v2 打开时通过单个事务迁移并检查外键。旧 `profile_selections` 表的记录迁入 `profiles`，迁移后移除旧表。`context_annotations` 仅保留无原生记忆行可接收标记的历史记录，例如旧文件方式接入的来源，画像选用状态仍迁入 `profiles`。切回只支持 v2 的应用时使用升级前的备份。HTTP、MCP 及 data-agent 的画像和检索参数沿用现有契约。
 
 ### `memory_relations`
 

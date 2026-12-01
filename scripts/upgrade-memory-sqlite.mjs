@@ -25,7 +25,6 @@ function transferRecords(old, target) {
   const records = old.prepare('SELECT kind,owner,key,value FROM configuration_records ORDER BY kind,owner,key').all()
   const unknown = [...new Set(records.filter(record=>!knownKinds.has(record.kind)).map(record=>record.kind))]
   if (unknown.length) throw new Error('未识别的旧 SQLite 记录类别：'+unknown.join(', '))
-  for (const row of old.prepare('SELECT id FROM workspace_registry').iterate()) target.registerWorkspace(row.id)
   records.sort((a,b)=>kindPriority(a.kind)-kindPriority(b.kind))
   const summary = {}
   let relationCount = 0
@@ -54,7 +53,7 @@ function transferRecords(old, target) {
 
 function copyMemoryEntries(old, target) {
   const select = old.prepare('SELECT rowid,* FROM memory_entries ORDER BY rowid')
-  const insert = target.prepare(`
+  const insert = target.db.prepare(`
     INSERT INTO memory_entries (rowid,entry_id,record_id,owner_level,entry_type,workspace_id,project_id,context_id,
       title,body,status,updated_at,attributes) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
   `)
@@ -63,7 +62,9 @@ function copyMemoryEntries(old, target) {
     const { rowid,id,owner_level,entry_type,workspace_id,project_id,context_id,title,body,status,updated_at,attributes } = row
     const recordId = owner_level === 'personal' ? id : JSON.parse(attributes).record?.id
     if (typeof recordId !== 'string' || !recordId.trim()) throw new Error('旧记忆缺少原始编号')
-    insert.run(rowid,id,recordId,owner_level,entry_type,workspace_id,project_id,context_id,title,body,status,updated_at,attributes)
+    if (entry_type === 'profile') target.putMemory({ ...JSON.parse(attributes), id, record_id:recordId, owner_level,
+      entry_type, workspace_id, project_id, context_id, title, body, status, updated_at })
+    else insert.run(rowid,id,recordId,owner_level,entry_type,workspace_id,project_id,context_id,title,body,status,updated_at,attributes)
     count++
   }
   return count
@@ -171,8 +172,9 @@ try {
   try {
     const archive = new SourceArchive(staging,target.db)
     summary = target.transaction(()=>{
+      for (const row of old.prepare('SELECT id FROM workspace_registry').iterate()) target.registerWorkspace(row.id)
+      const memories = copyMemoryEntries(old,target)
       const records = transferRecords(old,target)
-      const memories = copyMemoryEntries(old,target.db)
       const sources = copySources(old,target.db,archive,source,staging)
       target.rebuildTextIndex()
       target.db.exec("INSERT INTO memory_terms(memory_terms) VALUES ('integrity-check')")

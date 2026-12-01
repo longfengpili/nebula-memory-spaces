@@ -39,7 +39,7 @@ try {
       files += originals.length
       for (const file of originals) bytes += file.size
     }
-    const entryCount = database.db.prepare('SELECT count(*) AS n FROM memory_entries').get().n
+    const entryCount = database.db.prepare('SELECT count(*) AS n FROM catalog_entries').get().n
     const sourceCount = archive.entries().length
     if (sourceCount !== inventory.sources.length ||
         database.db.prepare('PRAGMA integrity_check').get().integrity_check !== 'ok' ||
