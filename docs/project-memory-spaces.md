@@ -221,6 +221,12 @@ API 新增使用 `POST /api/profiles`。`layer` 取 `personal`、`workspace` 或
 
 更新使用 `POST /api/profiles/{profile_id}`，传返回的 `expected_revision` 和需更新的字段。用 `GET /api/profiles/{profile_id}/revisions` 读取当前及历史正文。选好项目与目录后，「实际加载」按个人、空间、项目三层显示与 data-agent 和 MCP 相同的适用画像及冲突。
 
+### AI 推荐项目画像
+
+在「画像」选定项目及已绑定目录，点击「AI 推荐画像」。星域按现有 AI 巡检任务上限，排队检查此目录内可选用的已发布项目记忆。同一来源版本只排一次。由已授权的巡检 Agent 领取，回传推荐理由和连续原文摘录。
+
+打开「记忆审核 → 画像推荐」，可核对适用范围、来源正文和推荐理由。「确认并启用」保存来源快照并启用项目画像。「驳回推荐」保存处理结果。来源修订、移除或已被选用的旧候选会移到「已替代」。
+
 ## 个人知识与空间记忆候选的直接导入
 
 个人资料可通过本机 `POST /api/personal/memories` 写入。传入 `title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。

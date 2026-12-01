@@ -41,6 +41,8 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
 @media(max-width:610px){main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}#profile-list{max-height:38vh}}
 .profile-scope-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;margin-bottom:7px}
 .profile-scope-heading h2{margin:0}
+.profile-scope-actions{margin:0}
+#profile-recommendation-status a{margin-inline-start:8px}
 #profile-content.is-single{grid-template-columns:minmax(0,1fr)}
 #profile-views{margin-bottom:12px}
 .profile-detail-card{min-width:0;--quiet:#b8cdde;--cyan:#38e1ff;--edge:#293f55}
@@ -58,7 +60,10 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
 <section id="profile-scopes" class="card" aria-labelledby="scope-title">
   <div class="profile-scope-heading">
     <h2 id="scope-title">画像范围</h2>
-    <button id="profile-preview" type="button" aria-pressed="false" hidden>实际加载</button>
+    <div class="actions profile-scope-actions">
+      <button id="queue-profile-recommendations" type="button" hidden>AI 推荐画像</button>
+      <button id="profile-preview" type="button" aria-pressed="false" hidden>实际加载</button>
+    </div>
   </div>
   <div class="profile-scope-fields">
     <label>层级<select id="profile-layer"><option value="personal">个人画像</option><option value="workspace">空间画像</option><option value="project">项目画像</option></select></label>
@@ -67,6 +72,7 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
     <label id="context-choice" hidden>目录上下文<select id="profile-context"></select></label>
   </div>
 </section>
+<p id="profile-recommendation-status" class="muted" role="status" hidden></p>
 <div id="profile-views" class="actions" role="group" aria-label="画像管理视图">
   <button type="button" data-view="profiles" aria-pressed="true">已有画像</button>
   <button type="button" data-view="text" aria-pressed="false">文本新建</button>
