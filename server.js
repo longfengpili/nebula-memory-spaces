@@ -21,6 +21,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
+import { backupInterval } from './lib/memory-backup.mjs'
 import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime, activateSqliteProjectMemory, sqliteProfileFragments } from './lib/project-memory-http.mjs'
 import { includeSiteNavigation, siteNavigationMtime } from './lib/site-navigation.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
@@ -1204,6 +1205,7 @@ export class MemoryNebulaServer {
     this.timer = null
     clearTimeout(this.relationStartup)
     clearInterval(this.relationTimer)
+    clearInterval(this.backupTimer)
     for (const client of this.clients) { try { client.end() } catch { /* ignore */ } }
     this.clients.clear()
     if (this.server) { try { this.server.close() } catch { /* ignore */ } this.server = null }
@@ -1220,12 +1222,13 @@ function req_on_close(res, fn) {
 
 export async function start(overrides = {}) {
   const root = memoryDataRoot()
-  let relationMaintenance
+  let relationMaintenance, memoryBackup
   if (fs.existsSync(memoryDatabaseFile(root)) || (!overrides.dataDir && !process.env.MEMORY_NEBULA_DATA_DIR)) {
     MemoryDatabase.prepare(root).close()
     const projectMemory = activateSqliteProjectMemory()
     searchHistory = projectMemory.searchHistory
     relationMaintenance = projectMemory.database?.relationMaintenance
+    memoryBackup = projectMemory.backup
   }
   const cfg = loadConfig(overrides)
   const firstPort = cfg.port
@@ -1267,6 +1270,12 @@ export async function start(overrides = {}) {
     await instance.init()
     instance.ready = true
     instance.startTimers(relationMaintenance)
+    if (memoryBackup) {
+      const runBackup = () => memoryBackup.start('auto')?.catch(error=>console.error('记忆库备份后台任务异常：'+error.name))
+      instance.backupTimer = setInterval(runBackup,backupInterval)
+      instance.backupTimer.unref()
+      runBackup()
+    }
     console.log(`[memory-nebula] http://127.0.0.1:${instance.port}/ (${instance.engine.mode})`)
     return instance
   } catch (error) {
