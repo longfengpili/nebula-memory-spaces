@@ -147,8 +147,10 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     const html = await response.text()
     const nav = html.match(/<nav class="site-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]
     assert.ok(nav, `${current} 缺少统一导航`)
-    assert.deepEqual([...nav.matchAll(/href="([^"]+)"/g)].map(match => match[1]), ['/', '/memories', '/memory-reviews', '/memory-settings'])
-    assert.deepEqual([...nav.matchAll(/href="([^"]+)" aria-current="page"/g)].map(match => match[1]), [current === '/memory-profiles' ? '/memory-settings' : current])
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(match => match.slice(1)), [
+      ['/', '首页'], ['/memories', '记忆'], ['/memory-profiles', '画像'], ['/memory-reviews', '审核'], ['/memory-settings', '设置'],
+    ])
+    assert.deepEqual([...nav.matchAll(/href="([^"]+)" aria-current="page"/g)].map(match => match[1]), [current])
     const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1]
     assert.match(header, /id="tb-ver"[\s\S]*id="tb-mode"/)
     const footer = html.match(/<footer id="engine-footer"[^>]*>([\s\S]*?)<\/footer>/)?.[1]
