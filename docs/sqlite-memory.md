@@ -1,10 +1,20 @@
 # SQLite 存储与迁移
 
-数据根使用 %USERPROFILE%\.nebula-memory-data，或由 NEBULA_SPACES_DIR 指定。新存储包含 nebula.sqlite3 和 sources/。记忆正文、画像范围、项目绑定、来源登记、审核、关联、设置和检索历史保存在 SQLite，Excel、PDF 和截图等归档原件保存在 sources/。备份时把同一时点的数据库和原件一起保存。
+## 存储位置与职责
+
+数据根默认为 `%USERPROFILE%\.nebula-memory-data`，也可用 `NEBULA_SPACES_DIR` 指定。
+
+| 文件或目录 | 位置 | 保存内容 |
+| --- | --- | --- |
+| `nebula.sqlite3` | 数据根下 | 记忆正文、画像、项目绑定、检索、来源登记、正式关系和待排队的入库变更 |
+| `relations.sqlite3` | 默认在数据根的同级目录 `.nebula-relation-maintenance/`，可用 `NEBULA_RELATION_MAINTENANCE_DIR` 指定绝对目录 | 普通巡检问题与报告、AI 任务、巡检设置、候选及审核记录、实例授权摘要 |
+| `sources/` | 数据根下 | Excel、PDF、截图等归档原件 |
+
+备份时保存同一时点的主库、维护库与 `sources/`。维护库以数据根真实路径的 SHA-256 作为 `dataset`，同一个文件可以保存不同数据根的记录。换路径会产生新的数据根指纹。若需接续旧队列和审核历史，迁移后需核对 `dataset` 的归属。
 
 ## 数据库表与字段
 
-以下说明适用于 SQLite 结构 v2，可用 `PRAGMA user_version` 核对。结构 v2 将原 `configuration_records` 按用途拆分，并把 `workspace_registry` 并入 `workspaces`。标为「生成自」的列由 SQLite 从对应 JSON 字段生成。
+以下主库表适用于 SQLite 结构 v2，可用 `PRAGMA user_version` 核对。结构 v2 将原 `configuration_records` 按用途拆分，并把 `workspace_registry` 并入 `workspaces`。标为「生成自」的列由 SQLite 从对应 JSON 字段生成。
 
 ### `workspaces`
 
@@ -94,7 +104,7 @@
 
 ### `relation_ai_changes`
 
-入库事务中保存的 AI 增量事件。队列登记成功后清除相应事件，启动和定时器会补放未完成的事件。
+入库事务中保存的 AI 增量事件，每条已发布项目记忆保留最近一次尚待处理的变更。星域在启动和定时处理中补放积压，有符合条件的条目对时写入维护库的 `relation_ai_jobs`。
 
 | 字段 | 含义 |
 | --- | --- |
@@ -227,6 +237,124 @@ SQLite 自动维护的 FTS5 索引段定位表。
 | `pgno` | 索引段中的页定位值。 |
 
 FTS5 虚拟表和内部表由 SQLite 全文检索模块维护。字段的内部格式见 [SQLite FTS5 数据结构](https://www.sqlite.org/fts5.html#fts5_data_structures)。
+
+## 关系维护库的表与字段
+
+以下表保存在 `relations.sqlite3`。旧维护库在新版首次写入时补建缺失的表。以下各表中的 `dataset` 均表示所属数据根指纹。时间字段按实际类型保存，文中注明 Unix 毫秒或 ISO 8601 文本。
+
+### `relation_ai_jobs`
+
+AI 巡检任务队列。主键为 `(dataset, id)`。data-agent HTTP 和 MCP 入口共用任务、领取凭证和处理结果。
+
+| 字段 | 含义 |
+| --- | --- |
+| `dataset` | 所属数据根指纹。 |
+| `id` | 任务编号，由条目、修订、范围及关系状态等计算，用于同类任务去重。 |
+| `workspace_id` | 比较所在的工作空间 ID。跨项目任务的两端位于同一空间。 |
+| `project_id` | 任务登记的归属项目 ID。跨项目任务的另一方在 `payload.cross`。 |
+| `context_id` | 归属项目的目录上下文。空字符串表示按项目级共用条目检查。 |
+| `payload` | 任务 JSON，包含 `task`、`from`、`to` 和 `snapshot`。跨项目时另存对方的 `project_id` 和 `context_id`，有规则线索时带 `rule_type`。正文在领取时读取。 |
+| `status` | `pending` 待领取或等待重试，`leased` 已领取，`done` 已提交建议或跳过，`stale` 快照或访问范围失效，`failed` 达到尝试上限。 |
+| `attempt` | 累计领取次数。每次领取增加 1，最多尝试 3 次。 |
+| `available_at` | 最早可领取时间，Unix 毫秒。失败重试时顺延。 |
+| `lease` | 本次领取凭证，回传结果时核验，用于去重和识别过期提交。 |
+| `lease_until` | 领取到期时间，Unix 毫秒。默认有效 5 分钟，回传完成或请求重试时清空。 |
+| `candidate_id` | 已登记的候选编号，对应同一 `dataset` 下的 `candidates.id`。跳过或失效时为空。 |
+
+`payload.task` 有三种取值，分别为 `match_new`（新增或修订记忆匹配）、`discover_existing`（发现存量关联）和 `review_existing`（复核已有关系）。`payload.from` 和 `payload.to` 使用应用层关系引用，与 `memory_relations.from_id` 和 `to_id` 的标识规则一致。例如原生记忆引用 `business:["studio","native/K1"]` 的空间 ID 为 `studio`，原始记忆编号为 `K1`。如需在主库定位，使用 `memory_entries.workspace_id` 和 `record_id`。
+
+### `relation_ai_automation`
+
+每个数据根一行，控制 AI 任务排队。普通规则巡检由 `automation` 控制。
+
+| 字段 | 含义 |
+| --- | --- |
+| `dataset` | 所属数据根指纹，主键。 |
+| `enabled` | 全局 AI 巡检开关，`1` 开启，`0` 关闭。 |
+| `max_pairs` | 每组每次最多新登记的条目对数，可设 1 至 5，默认 3。 |
+| `enabled_at` | 本轮启用的起点，Unix 毫秒。启用时按此核对增量事件的适用时间，切换开关时更新。 |
+| `next_scan_at` | 下次存量任务排队时间，Unix 毫秒。关闭时界面显示停用。 |
+
+### `relation_inspector_authorization`
+
+每个数据根至多一行，用于校验 HTTP 或 MCP 发来的巡检实例凭证。
+
+| 字段 | 含义 |
+| --- | --- |
+| `dataset` | 授权所属数据根指纹，主键。 |
+| `token_hash` | 巡检凭证的 SHA-256 摘要。签发新凭证时覆盖，撤销时删除这一行。 |
+
+客户端使用本机用户目录中的 `.data-agent/nebula-inspector.json` 保存授权信息。文件含原始凭证，应私下保存。
+
+### `candidates`
+
+规则或 AI 生成的待审核候选及回执。主键为 `(dataset, id)`。
+
+| 字段 | 含义 |
+| --- | --- |
+| `dataset` | 所属数据根指纹。 |
+| `id` | 候选编号。同一条目对发生修订、已有关系变化或建议类型变化时可形成新候选。 |
+| `workspace_id` | 所属工作空间 ID。 |
+| `project_id` | 候选登记的归属项目 ID。 |
+| `payload` | 候选 JSON，保存两端引用、关系类型、两端修订、原有关系和依据。AI 候选另存任务种类、动作、判断理由及原文摘录，跨项目候选记录对方范围。 |
+| `status` | `pending` 待确认，`deferred` 暂缓，`confirmed` 已确认，`rejected` 已驳回，`stale` 已失效。列表也会按最新证据即时判定待审候选是否失效。 |
+| `decisions` | 审核回执 JSON 数组，包含决定、状态、审核标识、时间及可选依据。 |
+| `first_seen` | 首次登记时间，ISO 8601 文本。 |
+| `last_seen` | 最近一次登记或再次识别时间，ISO 8601 文本。 |
+
+### `issues`
+
+普通规则巡检发现的问题，如断链、重复关系和原件校验异常。主键为 `(dataset, id)`。
+
+| 字段 | 含义 |
+| --- | --- |
+| `dataset` | 所属数据根指纹。 |
+| `id` | 问题编号。同类问题重复出现时复用编号。 |
+| `workspace_id` | 所属空间 ID，可以为空。 |
+| `project_id` | 所属项目 ID，可以为空。 |
+| `payload` | 问题 JSON，包括类型、相关条目与判断依据。 |
+| `status` | `open` 待处理，`resolved` 已在相应范围的巡检中复核解决。 |
+| `first_seen` | 首次发现时间，ISO 8601 文本。 |
+| `last_seen` | 最近一次发现时间，ISO 8601 文本。 |
+
+### `scans`
+
+普通手动或每周规则巡检的报告。主键为 `(dataset, id)`。
+
+| 字段 | 含义 |
+| --- | --- |
+| `dataset` | 所属数据根指纹。 |
+| `id` | 巡检报告编号。 |
+| `report` | 报告 JSON，保存巡检时间、触发方式、空间或项目范围、检查数量、问题与候选统计，以及问题详情和候选编号。 |
+
+### `automation`
+
+每个数据根一行，保存普通规则巡检计划。
+
+| 字段 | 含义 |
+| --- | --- |
+| `dataset` | 所属数据根指纹，主键。 |
+| `enabled` | 普通自动维护开关，`1` 开启，`0` 关闭。 |
+| `next_scan_at` | 下次普通自动巡检时间，ISO 8601 文本。关闭时为空。 |
+
+### `automatic_failures`
+
+记录当前到期的普通自动巡检失败。补跑成功后清除相应记录。
+
+| 字段 | 含义 |
+| --- | --- |
+| `dataset` | 所属数据根指纹，主键。 |
+| `due_at` | 本次未完成巡检的原计划时间，ISO 8601 文本。 |
+| `failed_at` | 最近一次失败时间，ISO 8601 文本。 |
+
+## AI 巡检的写入流程
+
+1. 项目记忆入库或修订时，主库把 `relation_ai_changes` 与正文放在同一事务里提交。
+2. 星域根据入库事件或每周计划，将需要比较的条目对登记到维护库的 `relation_ai_jobs`。入库事件在处理后从主库移出。
+3. Codex 通过 data-agent 或 MCP 领取任务。星域核对正文修订和访问范围，模型回传有效建议后，维护库登记 `candidates`，同时把当前任务标为完成。证据不足时可以结束任务并保留完成状态，候选编号为空。
+4. 人工确认时，星域重新检查证据与原有关系。对正式关系的新增、替换或撤销与审核回执在同一事务提交。关系数据写入主库的 `memory_relations`，回执保存在维护库的 `candidates.decisions`。
+
+[巡检操作与接口](relation-maintenance.md#后台-ai-关系维护)
 
 ## 从旧库迁移
 

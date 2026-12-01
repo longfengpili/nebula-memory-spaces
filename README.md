@@ -37,7 +37,7 @@ node server.js
 
 ## 本地数据
 
-星域的新数据目录使用一份 SQLite 数据库和一份原件目录。正式正文、画像、关系、检索历史及索引由 SQLite 保存。原件在同一数据根下的 `sources/`。现有 JSON/JSONL 数据请先迁移到独立目录并核验。 [SQLite 表与字段](docs/sqlite-memory.md#数据库表与字段) · [存储与迁移](docs/sqlite-memory.md)
+主库 `nebula.sqlite3` 保存记忆正文、画像、正式关系和检索历史。维护库 `relations.sqlite3` 保存巡检队列、关系候选和关系审核记录。原件在数据根的 `sources/`。现有 JSON/JSONL 数据请先迁移到独立目录并核验。 [主库表与字段](docs/sqlite-memory.md#数据库表与字段) · [维护库表与字段](docs/sqlite-memory.md#关系维护库的表与字段) · [存储与迁移](docs/sqlite-memory.md)
 
 记忆默认保存在用户目录下的 `.nebula-memory-data`。自定义存储位置时，为网页服务、MCP 和命令行工具配置相同的 `NEBULA_SPACES_DIR`。
 

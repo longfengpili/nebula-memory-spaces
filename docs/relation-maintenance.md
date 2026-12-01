@@ -52,7 +52,7 @@ python -X utf8 tools/nebula_memory.py workflow relation-advice --work-directory 
 
 HTTP 巡检 API 提供 `GET /api/relation-inspector/status`、`POST /api/relation-inspector/claim` 和 `POST /api/relation-inspector/finish`，要求 `Authorization: Bearer` 凭证和 `X-Nebula-Inspector-Instance` 实例标识。MCP 暴露对应队列、领取和回传工具。
 
-维护库的 `relation_inspector_authorization` 保存实例凭证的 SHA-256 摘要。`relation_ai_automation` 按数据根保存全局开关、每批上限和周期时间。`relation_ai_jobs` 保存任务编号、范围、条目 ID 和快照、状态、尝试次数、可领取时间、租约及已登记的候选编号。
+维护库保存巡检开关、实例授权摘要和任务状态。待确认建议和历次处理决定保存在 `candidates`。[维护库表与字段](sqlite-memory.md#关系维护库的表与字段)
 
 ## 查看与确认候选
 
