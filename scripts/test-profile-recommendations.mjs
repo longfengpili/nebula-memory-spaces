@@ -62,3 +62,84 @@ test('画像推荐按范围和版本去重，只有人工可启用，并拦截�
   assert.equal(review(accepted.candidate_id).review_state,'confirmed')
   assert.equal(service.analysisProfile(scope).project[0].definition,'使用新观察窗口')
 })
+
+test('个人与空间记忆进入实例队列并分别审核启用，无须绑定目录', t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-profile-scopes-'))
+  MemoryDatabase.prepare(root).close()
+  const service=new ProjectMemory(root)
+  t.after(()=>service.database.close())
+  const {workspace_id}=service.management.createWorkspace({name:'空间画像范围'})
+  service.native.save(workspace_id,{...service.native.load(workspace_id),items:[{
+    id:'guide',level:'company',status:'confirmed',title:'团队规则',definition:'统一检查统计窗口',
+    scope:'团队分析',target_scope:'all_projects',concept_key:'check-window',confirmed_at:'2026-01-01',sources:[]
+  }]})
+  const receipt=service.sourceArchive.savePersonalKnowledge({title:'个人分析习惯',text:'先交代分母再给结论'})
+  const maintenance=service.database.relationMaintenance
+  const recommendations=service.profileRecommendations
+  maintenance.configure({enabled:true})
+  maintenance.configureAi({enabled:true})
+  for (const layer of ['personal','workspace']) {
+    const scope=layer==='personal' ? {layer} : {layer,workspace_id}
+    assert.equal(recommendations.queue(scope).queued,1)
+    assert.equal(recommendations.queue(scope).queued,0)
+    const job=maintenance.claimAiInstance(Date.now(),recommendations)
+    assert.equal(job.scope.layer,layer)
+    const result=maintenance.finishAiInstance({id:job.id,lease:job.lease,result:{
+      reason:'适用于日常协作',quote:job.source.body
+    }},Date.now(),recommendations)
+    const candidate=service.memoryReviewQueue({}).items.find(item=>item.id===result.candidate_id)
+    assert.equal(candidate.profile_layer,layer)
+    const getProfile=()=>layer==='personal' ? service.personalProfile() : service.workspaceProfile({workspace_id})
+    assert.deepEqual(getProfile().items,[])
+    assert.equal(recommendations.review({...scope,id:candidate.id,decision:'PASS'}).review_state,'confirmed')
+    assert.equal(getProfile().items[0].source.id,layer==='personal' ? receipt.id : candidate.source_id)
+  }
+  assert.equal(service.memoryReviewQueue({workspace_id,status:'confirmed'}).items.filter(item=>item.kind==='profile').length,1)
+})
+
+test('未绑定项目沿项目范围推荐；新绑定加载项目画像，原目录画像保留局部范围', t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-profile-project-wide-'))
+  MemoryDatabase.prepare(root).close()
+  const service=new ProjectMemory(root,{deviceFile:path.join(root,'device.json')})
+  t.after(()=>service.database.close())
+  const {workspace_id}=service.management.createWorkspace({name:'统一项目空间'})
+  const {project_id}=service.management.createProject({workspace_id,name:'无绑定项目',project_type:'product'})
+  const scope={workspace_id,project_id}
+  const state=service.native.load(workspace_id)
+  state.items.push({id:'shared',project_id,level:'project',status:'confirmed',
+    title:'项目业务规则',definition:'统一使用固定观察窗口',scope:'项目口径',concept_key:'project-window',confirmed_at:'2026-01-01'})
+  service.native.save(workspace_id,state)
+  const m=service.database.relationMaintenance
+  const recommendations=service.profileRecommendations
+  m.configure({enabled:true})
+  m.configureAi({enabled:true})
+  assert.equal(recommendations.queue({...scope,layer:'project'}).queued,1)
+  const job=m.claimAiInstance(Date.now(),recommendations)
+  assert.equal(job.scope.layer,'project')
+  assert.equal(job.scope.context_id,'')
+  const done=m.finishAiInstance({id:job.id,lease:job.lease,result:{
+    reason:'项目统一统计口径',quote:'固定观察窗口'
+  }},Date.now(),recommendations)
+  assert.equal(recommendations.review({id:done.candidate_id,workspace_id,layer:'project',decision:'PASS'}).review_state,'confirmed')
+  assert.equal(service.profile(scope).items[0].title,'项目业务规则')
+  const platform=path.join(root,'platform')
+  const projects=[]
+  for (const context_id of ['C001','C002']) {
+    const work_directory=path.join(platform,context_id)
+    const project_path=path.join(work_directory,'.data-agent')
+    fs.mkdirSync(project_path,{recursive:true})
+    fs.writeFileSync(path.join(project_path,'memory-binding.json'),JSON.stringify({
+      schema_version:1,project_id,context_id,nebula:{workspace_id,port:8898}
+    }))
+    projects.push({work_directory,project_path})
+  }
+  fs.writeFileSync(path.join(platform,'project-index.json'),JSON.stringify({schema_version:1,projects}))
+  for (const {work_directory} of projects) service.registerDataAgent({data_agent_root:platform,work_directory})
+  const newest = service.native.load(workspace_id)
+  newest.items.push({id:'legacy',project_id,context_id:'C001',level:'project',status:'confirmed',title:'局部规则',
+    definition:'旧目录使用专用核对项',scope:'旧目录',concept_key:'legacy-note',confirmed_at:'2026-01-01'})
+  service.native.save(workspace_id,newest)
+  service.setProjectProfile({...scope,context_id:'C001',path:'native/legacy',enabled:true,confirmation_ref:'旧目录确认'})
+  assert.deepEqual(service.analysisProfile({...scope,context_id:'C001'}).project.map(item=>item.title).sort(),['局部规则','项目业务规则'])
+  assert.deepEqual(service.analysisProfile({...scope,context_id:'C002'}).project.map(item=>item.title),['项目业务规则'])
+})
