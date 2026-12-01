@@ -70,3 +70,29 @@ test('生效区间按目录上下文留存，其他目录和全局正文版本�
   assert.deepEqual(db.memoryRevisions('project','C002'),[])
   assert.equal(db.memoryRevisions('project').length,1)
 })
+
+test('记忆修订读取旧库基线和明确替代链，历史正文需通过可见条目访问', async t => {
+  const { ProjectMemory } = await import('../lib/project-memory.mjs')
+  const { readMemoryHistory } = await import('../lib/memory-revision-history.mjs')
+  const db = fixture(t)
+  const service = Object.create(ProjectMemory.prototype)
+  service.database = db
+  service.workspace = () => ({storage:'native'})
+  service.native = {overviewPages:()=>[{path:'native/new'}]}
+  const old = memory('project',{id:'["studio","old"]',record:{id:'old',level:'project',status:'confirmed',scope:'旧口径'}})
+  db.putMemory(old)
+  db.db.exec('DELETE FROM memory_revisions')
+  db.putMemory({...old,status:'superseded',record:{...old.record,superseded_by:'new'}})
+  const next = memory('project',{id:'["studio","new"]',body:'新口径',record:{id:'new',level:'project',status:'confirmed'}})
+  db.putMemory(next)
+  const other = memory('project',{id:'["studio","other"]',project_id:'P002',
+    record:{id:'other',level:'project',status:'confirmed',superseded_by:'new'}})
+  db.putMemory({...other,status:'superseded'})
+  const id = 'business:["studio","native/new"]'
+  const result = readMemoryHistory(service,{id})
+  assert.deepEqual(result.revisions.map(item=>[item.entry,item.kind]),[['new','published'],['old','superseded'],['old','baseline']])
+  assert.equal(Object.hasOwn(result.revisions[0].snapshot,'body'),false)
+  assert.equal(readMemoryHistory(service,{id,entry:'old',track:'memory',version:'1'}).revision.snapshot.body,'旧正文')
+  assert.throws(()=>readMemoryHistory(service,{id,entry:'other',track:'memory',version:'1'}),/找不到/)
+  assert.throws(()=>readMemoryHistory(service,{id:'business:["studio","native/old"]'}),/找不到/)
+})

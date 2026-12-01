@@ -78,6 +78,7 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | 用途 | 入口 |
 | --- | --- |
 | 记忆目录及正文 | `GET /api/memories`、`GET /api/memories/source` |
+| 记忆修订 | `GET /api/memories/revisions?id=...` 返回修订列表。附加列表中的 `entry`、`track`、`version` 读取该版全文和可比较的上一版。替代历史以当前可见条目为入口。 |
 | 已绑定项目的记忆来源 | `GET /api/project-contexts/memory-source` |
 | 下载原件 | `GET /api/sources/files`。常用参数为归档 `id` 和文件序号 `file` |
 | 星图与记忆关系 | `GET /api/memories/diagram`、`GET /api/memories/relations` |
