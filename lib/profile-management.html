@@ -14,9 +14,13 @@ header.profile-header{display:flex;align-items:center;gap:14px;margin-bottom:12p
 h1,h2,h3,p{margin:0 0 8px;overflow-wrap:anywhere}
 h1{font-size:24px;margin:0}h2{font-size:18px}h3{font-size:15px}
 a{color:#8adef6}
-.grid{display:grid;grid-template-columns:minmax(150px,200px) minmax(220px,1fr) minmax(300px,1.65fr);gap:12px;align-items:start}
+.grid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(300px,1.65fr);gap:12px;align-items:start}
 .card{min-width:0;background:#111d30;border:1px solid #293f55;border-radius:10px;padding:14px}
-#profile-scopes label,form label{display:grid;gap:4px;margin-bottom:9px}
+#profile-scopes{--profile-layer-width:136px;margin-bottom:12px}
+.profile-scope-fields{display:grid;grid-template-columns:var(--profile-layer-width) repeat(3,minmax(0,220px));grid-template-rows:64px;gap:8px 12px}
+.profile-scope-fields label{display:grid;gap:4px;align-content:start;min-width:0}
+#profile-layer{width:var(--profile-layer-width);height:36px}
+form label{display:grid;gap:4px;margin-bottom:9px}
 [hidden]{display:none!important}
 button,select,input,textarea{font:inherit;min-height:36px;color:inherit;background:#0b1726;border:1px solid #375169;border-radius:7px;padding:6px 10px}
 button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
@@ -30,7 +34,9 @@ select,input,textarea{min-width:0;width:100%}textarea{resize:vertical}
 #profile-list small{display:block;color:#a8bfd3}.profile-body{overflow-wrap:anywhere;margin:10px 0;padding:10px;border-radius:7px;background:#0b1726}
 .profile-body pre{overflow:auto}.profile-body table{display:block;overflow:auto}.profile-body td,.profile-body th{border:1px solid #375169;padding:4px 8px}
 details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293f55;padding:7px 0}
-@media(max-width:900px){.grid{grid-template-columns:minmax(190px,1fr) minmax(0,1.5fr)}#profile-scopes{grid-column:1/-1;display:flex;gap:9px;flex-wrap:wrap}#profile-scopes h2{width:100%}#profile-scopes label{flex:1 1 130px}}
+@media(max-width:650px){
+  .profile-scope-fields{grid-template-columns:var(--profile-layer-width) minmax(0,1fr);grid-template-rows:repeat(2,64px);column-gap:8px}
+}
 @media(max-width:610px){main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}#profile-list{max-height:38vh}}
 </style>
 </head>
@@ -38,14 +44,16 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
 <!-- SITE_NAVIGATION -->
 <main>
 <header class="profile-header"><h1>画像管理</h1><a href="/memory-settings">返回设置</a></header>
-<div class="grid">
-  <section id="profile-scopes" class="card" aria-labelledby="scope-title">
-    <h2 id="scope-title">画像范围</h2>
+<section id="profile-scopes" class="card" aria-labelledby="scope-title">
+  <h2 id="scope-title">画像范围</h2>
+  <div class="profile-scope-fields">
     <label>层级<select id="profile-layer"><option value="personal">个人画像</option><option value="workspace">空间画像</option><option value="project">项目画像</option></select></label>
     <label id="space-choice" hidden>空间<select id="profile-workspace"></select></label>
     <label id="project-choice" hidden>项目<select id="profile-project"></select></label>
     <label id="context-choice" hidden>目录上下文<select id="profile-context"></select></label>
-  </section>
+  </div>
+</section>
+<div class="grid">
   <section class="card" aria-labelledby="list-title">
     <h2 id="list-title">画像列表</h2>
     <div class="actions">
