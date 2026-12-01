@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict'
+import { DatabaseSync } from 'node:sqlite'
+import { test } from 'node:test'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
+
+function fixture(t) {
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(() => database.close())
+  database.registerWorkspace('studio')
+  return database
+}
+
+function memory(level, extra = {}) {
+  return { id:level, owner_level:level, entry_type:'memory', status:'published',
+    title:'旧标题', body:'旧正文', updated_at:'2026-01-01T00:00:00Z',
+    ...(level !== 'personal' && {workspace_id:'studio'}),
+    ...(level === 'project' && {project_id:'P001',context_id:'C001'}),
+    record:{ id:level, scope:'原范围', confirmed_at:'2026-01-01T00:00:00Z',
+      sources:['origin'], task_id:'T1', confirmation_ref:'首次审核' }, ...extra }
+}
+
+test('三层正式记忆记录初版和后续变更，忽略运行状态和重复提交', t => {
+  const db = fixture(t)
+  for (const level of ['personal','workspace','project']) {
+    const entry = memory(level)
+    db.putMemory(entry)
+    const next = { ...entry, body:'新正文', updated_at:'2026-01-02T00:00:00Z',
+      record:{ ...entry.record, scope:'新范围', validity:{from:'2026-01-02'}, confirmation_ref:'口径修改' } }
+    db.putMemory(next)
+    db.putMemory({ ...next, updated_at:'2026-01-03T00:00:00Z', record:{ ...next.record, review_view_count:5 } })
+    const versions = db.memoryRevisions(entry.id)
+    assert.deepEqual(versions.map(item=>[item.version,item.kind,item.snapshot.body]),[[1,'published','旧正文'],[2,'updated','新正文']])
+    assert.equal(versions[1].snapshot.scope,'新范围')
+    assert.deepEqual(versions[1].snapshot.validity,{from:'2026-01-02'})
+    assert.equal(versions[1].reason,'口径修改')
+    assert.deepEqual(versions[0].snapshot.source_ids,['origin'])
+  }
+})
+
+test('候选在发布后才产生初版，版本随事务回滚，替代保留旧条目', t => {
+  const db = fixture(t)
+  const entry = memory('project')
+  db.putMemory({ ...entry,status:'pending' })
+  db.putMemory({ ...entry,status:'pending',body:'候选正文' })
+  assert.deepEqual(db.memoryRevisions(entry.id),[])
+  db.putMemory(entry)
+  assert.throws(()=>db.transaction(()=>{
+    db.putMemory({ ...entry,body:'未提交正文' })
+    throw Error('回滚')
+  }),/回滚/)
+  assert.equal(db.memory(entry.id).body,'旧正文')
+  assert.equal(db.memoryRevisions(entry.id).length,1)
+  db.putMemory({ ...entry,status:'superseded',
+    record:{ ...entry.record,superseded_by:'new',superseded_at:'2026-01-03T00:00:00Z' } })
+  assert.deepEqual(db.memoryRevisions(entry.id).map(item=>item.kind),['published','superseded'])
+  assert.equal(db.memoryRevisions(entry.id)[1].snapshot.superseded_by,'new')
+})
+
+test('生效区间按目录上下文留存，其他目录和全局正文版本不受影响', t => {
+  const db = fixture(t)
+  db.putMemory(memory('project'))
+  const before = {entry:db.memory('project'),versions:[],validity:null}
+  const after = {versions:['v2'],validity:{from:'2026-01-02',evidence:'验证报告'}}
+  db.transaction(()=>db.revisions.annotate('project','C001',before,after,'验证报告'))
+  db.transaction(()=>db.revisions.annotate('project','C001',{...before,...after},after,'重复确认'))
+  const items = db.memoryRevisions('project','C001')
+  assert.deepEqual(items.map(item=>item.kind),['baseline','updated'])
+  assert.deepEqual(items[1].snapshot.validity,after.validity)
+  assert.equal(items[1].reason,'验证报告')
+  assert.deepEqual(db.memoryRevisions('project','C002'),[])
+  assert.equal(db.memoryRevisions('project').length,1)
+})
