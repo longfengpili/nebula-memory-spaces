@@ -399,7 +399,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal((await request('initialize')).serverInfo.name, 'agent-memory')
   const names = (await request('tools/list')).tools.map(tool => tool.name)
   assert.deepEqual(names.sort(), [
-    'get_profiles', 'search_memories', 'search_project_memories', 'stats', 'submit_memory'
+    'claim_relation_inspection_task', 'get_profiles', 'get_relation_inspection_queue', 'search_memories',
+    'search_project_memories', 'stats', 'submit_memory', 'submit_relation_inspection_result'
   ])
   for (const retired of ['forget','restore','compact']) {
     await assert.rejects(call(retired,{}),/已停用/)

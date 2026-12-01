@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
@@ -30,6 +31,7 @@ function setup(t) {
   db.writeRecord('workspaces','','studio',workspace,false)
   const state = { projects:{ [project_id]:{ name:'测试项目' } },items:[] }
   db.saveBusiness(workspace_id,state)
+  db.writeRecord('bindings',workspace_id,project_id+'_C001',{project_id,context_id:'C001',work_directory:root,owner:'data-agent'})
   return { db, state, root, relations:new MemoryRelations(root,db) }
 }
 
@@ -195,4 +197,459 @@ test('记忆版本或生效范围标注写入后也触发增量检查', t=>{
     validity:{ from:'2026-11-01',to:null,evidence:'已核对范围' }
   })
   assert.deepEqual(calls,[{ entries:[JSON.stringify([workspace_id,'entry-fixture'])],archives:[] }])
+})
+
+const aiScope = { ...scope, context_id:'C001' }
+const aiId = id => 'business:'+JSON.stringify([workspace_id,'native/'+id])
+
+function proposal(pair, task='discover_existing', action='add', type='difference') {
+  return { ...aiScope, from:pair.endpoints[0].id, to:pair.endpoints[1].id,
+    snapshot:pair.snapshot, task, action, type, reason:'内部分母定义需要对照',
+    quotes:{ from:pair.endpoints[0].body, to:pair.endpoints[1].body } }
+}
+
+test('AI 建议进入原队列，和规则候选去重并保留双方证据', t=>{
+  const { db,state,relations } = setup(t)
+  db.saveBusiness(workspace_id,{ ...state,items:[row('old','分母取首关闯关人数'),row('new','分母取同组全部新增人数')] })
+  const maintenance=db.relationMaintenance
+  const [rule]=maintenance.list(scope)
+  const pair=maintenance.advicePair({ ...aiScope,from:rule.to,to:rule.from })
+  const request=proposal(pair)
+  assert.equal(maintenance.submitAdvice(request).id,rule.id)
+  assert.equal(maintenance.submitAdvice(request).id,rule.id)
+  const queued=maintenance.queue({ ...scope,kind:'candidates' })
+  assert.equal(queued.length,1)
+  assert.equal(queued[0].ai_task,'discover_existing')
+  const detail=maintenance.detail({ ...scope,id:rule.id })
+  assert.equal(detail.rule,true)
+  assert.equal(detail.evidence,rule.evidence)
+  assert.deepEqual(detail.ai.quotes,{ from:'分母取同组全部新增人数',to:'分母取首关闯关人数' })
+  assert.deepEqual(relations.stored(),[])
+  assert.equal(maintenance.review({ ...choices(rule.id),decision:'confirm' }).status,'confirmed')
+  assert.equal(relations.stored()[0].type,'difference')
+})
+
+test('规则在 AI 建议之后运行时合并来源，修订和证据校验拦截无效建议', t=>{
+  const { db,state,relations } = setup(t)
+  const maintenance=db.relationMaintenance
+  maintenance.configure({enabled:false})
+  const items=[row('old','分母取首关闯关人数'),row('new','分母取同组全部新增人数')]
+  db.saveBusiness(workspace_id,{ ...state,items })
+  const pair=maintenance.advicePair({ ...aiScope,from:aiId('old'),to:aiId('new') })
+  const request=proposal(pair,'match_new')
+  assert.throws(()=>maintenance.advicePair({ ...aiScope,from:aiId('old'),to:aiId('missing') }),/不可用|找不到/)
+  assert.throws(()=>maintenance.submitAdvice({ ...request,quotes:{ ...request.quotes,to:'模型编造的摘录' } }),/原文/)
+  const submitted=maintenance.submitAdvice(request)
+  assert.equal(maintenance.detail({ ...scope,id:submitted.id }).rule,undefined)
+  maintenance.manualAudit(scope)
+  const merged=maintenance.detail({ ...scope,id:submitted.id })
+  assert.equal(merged.rule,true)
+  assert.equal(merged.ai.task,'match_new')
+  assert.equal(maintenance.list(scope).length,1)
+  db.saveBusiness(workspace_id,{ ...state,items:[items[0],{ ...items[1],definition:'口径修订' }] })
+  assert.throws(()=>maintenance.submitAdvice(request),/变化|过期/)
+  assert.equal(maintenance.review({ ...choices(submitted.id),decision:'confirm' }).status,'stale')
+  assert.equal(maintenance.queue({ ...scope,kind:'candidates' }).length,0)
+  assert.deepEqual(relations.stored(),[])
+})
+
+test('复核已有关系时保留原关系，替换和撤销要求显式确认', t=>{
+  const { db,state,relations } = setup(t)
+  const maintenance=db.relationMaintenance
+  maintenance.configure({enabled:false})
+  db.saveBusiness(workspace_id,{ ...state,items:[row('old','分母取首关闯关人数'),row('new','分母取同组全部新增人数')] })
+  const query={ ...aiScope,from:aiId('old'),to:aiId('new') }
+  relations.confirm([{id:query.from},{id:query.to}],{ from:query.from,to:query.to,type:'related',reason:'旧依据' })
+  const original=relations.stored()
+  const snapshot=maintenance.advicePair(query)
+  const keep=maintenance.submitAdvice(proposal(snapshot,'review_existing','keep','related'))
+  maintenance.review({ ...choices(keep.id),decision:'confirm' })
+  assert.deepEqual(relations.stored(),original)
+  const replace=maintenance.submitAdvice(proposal(snapshot,'review_existing','replace','difference'))
+  assert.throws(()=>maintenance.review({ ...choices(replace.id),decision:'confirm' }),/明确确认替换/)
+  maintenance.review({ ...choices(replace.id),decision:'confirm',replace_existing:true })
+  assert.equal(relations.stored()[0].type,'difference')
+  const changed=maintenance.advicePair(query)
+  const withdraw=maintenance.submitAdvice(proposal(changed,'review_existing','remove','difference'))
+  assert.throws(()=>maintenance.review({ ...choices(withdraw.id),decision:'confirm' }),/明确确认撤销/)
+  const confirmed=maintenance.review({ ...choices(withdraw.id),decision:'confirm',remove_existing:true })
+  assert.equal(confirmed.existing.type,'difference')
+  assert.equal(confirmed.decisions[0].remove_existing,true)
+  assert.deepEqual(relations.stored(),[])
+})
+
+test('后台 AI 默认关闭，启用后增量任务去重，建议仍需要人工确认', t=>{
+  const { db,state,relations } = setup(t)
+  const m=db.relationMaintenance
+  const earlier=row('old','分母取首关闯关人数')
+  const later=row('new','分母取同组全部新增人数')
+  db.saveBusiness(workspace_id,{ ...state,items:[earlier] })
+  assert.equal(m.aiStatus(aiScope).enabled,false)
+  assert.equal(m.claimAi(aiScope),null)
+  m.configureAi({ enabled:true,max_pairs:2 })
+  db.saveBusiness(workspace_id,{ ...state,items:[earlier,later] })
+  m.committed({entries:[JSON.stringify([workspace_id,'new'])],archives:[]})
+  assert.equal(m.aiStatus(aiScope).counts.pending,1)
+  const job=m.claimAi(aiScope)
+  assert.equal(job.task,'match_new')
+  assert.equal(job.endpoints.length,2)
+  assert.equal(m.claimAi(aiScope),null)
+  assert.throws(()=>m.finishAi({ ...aiScope,id:job.id,lease:'wrong',result:{skip:true} }),/领取|失效/)
+  const {status,candidate_id}=m.finishAi({ ...aiScope,id:job.id,lease:job.lease,result:{
+    action:'add',type:'difference',reason:'分母口径不同',
+    quotes:{from:job.endpoints[0].body,to:job.endpoints[1].body}
+  } })
+  assert.equal(status,'done')
+  assert.equal(m.finishAi({ ...aiScope,id:job.id,lease:job.lease,result:{skip:true} }).candidate_id,candidate_id)
+  assert.equal(m.queue({ ...scope,kind:'candidates' }).length,1)
+  assert.equal(m.detail({ ...scope,id:candidate_id }).ai.task,'match_new')
+  assert.deepEqual(relations.stored(),[])
+  m.review({ ...choices(candidate_id),decision:'confirm' })
+  assert.equal(relations.stored().length,1)
+})
+
+test('每周后台 AI 为存量关系复核和发现排队，单次任务有上限', t=>{
+  const { db,state,relations } = setup(t)
+  const m=db.relationMaintenance
+  const at=Date.UTC(2026,5,1)
+  const items=[row('a','分母取首关闯关人数'),row('b','分母取同组全部新增人数'),
+    { ...row('c','按每次进入记录关卡间隔'),concept_key:'time-between' }]
+  db.saveBusiness(workspace_id,{ ...state,items })
+  relations.confirm([{id:aiId('a')},{id:aiId('b')}],{ from:aiId('a'),to:aiId('b'),type:'related' })
+  m.configureAi({ enabled:true,max_pairs:1 },at)
+  assert.equal(m.runAiDue(at),0)
+  const week=7*24*60*60*1000
+  assert.equal(m.runAiDue(at+week+1000),2)
+  assert.equal(m.runAiDue(at+week+1001),0)
+  const jobs=[m.claimAi(aiScope,at+week+1001),m.claimAi(aiScope,at+week+1001)]
+  assert.deepEqual(jobs.map(job=>job.task).sort(),['discover_existing','review_existing'])
+  assert.equal(m.claimAi(aiScope,at+week+1001),null)
+  assert.equal(m.finishAi({ ...aiScope,id:jobs[0].id,lease:jobs[0].lease,result:{skip:true} },at+week+1002).status,'done')
+})
+
+test('后台 AI 支持限次重试、超时重领、暂停和修订失效', t=>{
+  const { db,state,relations } = setup(t)
+  const m=db.relationMaintenance
+  const earlier=row('old','分母取首关闯关人数')
+  const later=row('new','分母取同组全部新增人数')
+  db.saveBusiness(workspace_id,{ ...state,items:[earlier] })
+  m.configureAi({ enabled:true,max_pairs:1 })
+  db.saveBusiness(workspace_id,{ ...state,items:[earlier,later] })
+  const at=Date.now()
+  const first=m.claimAi(aiScope,at)
+  assert.equal(first.attempt,1)
+  const again=m.claimAi(aiScope,at+6*60*1000)
+  assert.equal(again.id,first.id)
+  assert.equal(again.attempt,2)
+  assert.notEqual(again.lease,first.lease)
+  assert.throws(()=>m.finishAi({ ...aiScope,id:first.id,lease:first.lease,result:{skip:true} },at+6*60*1000),/领取|失效/)
+  assert.equal(m.finishAi({ ...aiScope,id:again.id,lease:again.lease,retry:true },at+6*60*1000).status,'pending')
+  assert.equal(m.claimAi(aiScope,at+6*60*1000),null)
+  const final=m.claimAi(aiScope,at+20*60*1000)
+  assert.equal(final.attempt,3)
+  assert.equal(m.finishAi({ ...aiScope,id:final.id,lease:final.lease,retry:true },at+20*60*1000).status,'failed')
+  assert.equal(m.claimAi(aiScope,at+21*60*1000),null)
+  db.saveBusiness(workspace_id,{ ...state,items:[earlier,{...later,definition:'分母修订'}] })
+  const stale=m.claimAi(aiScope,at+22*60*1000)
+  m.configureAi({ enabled:false })
+  assert.equal(m.claimAi(aiScope,at+22*60*1000),null)
+  assert.throws(()=>m.finishAi({ ...aiScope,id:stale.id,lease:stale.lease,result:{skip:true} },at+22*60*1000),/关闭/)
+  m.configureAi({ enabled:true,max_pairs:1 })
+  db.saveBusiness(workspace_id,{ ...state,items:[earlier,{...later,definition:'分母再次修订'}] })
+  assert.equal(m.finishAi({ ...aiScope,id:stale.id,lease:stale.lease,result:{skip:true} },at+22*60*1000).status,'stale')
+  assert.deepEqual(relations.stored(),[])
+})
+
+test('后台 AI 恢复成功提交后未排队的增量事件，重复补放不生成第二项', t=>{
+  const { db,state } = setup(t)
+  const m=db.relationMaintenance
+  const earlier=row('old','分母取首关闯关人数')
+  db.saveBusiness(workspace_id,{ ...state,items:[earlier] })
+  m.configureAi({ enabled:true,max_pairs:1 })
+  const committed=m.committed
+  m.committed=()=>{throw new Error('模拟提交后进程中断')}
+  try {
+    db.saveBusiness(workspace_id,{ ...state,items:[earlier,row('new','分母取同组全部新增人数')] })
+  } finally { m.committed=committed }
+  assert.equal(m.aiStatus(aiScope).counts.pending,0)
+  m.runAiDue()
+  m.runAiDue()
+  assert.equal(m.aiStatus(aiScope).counts.pending,1)
+  assert.equal(m.claimAi(aiScope).task,'match_new')
+})
+
+test('后台 AI 配对读取不解析另一目录上下文的正文元数据', t=>{
+  const { db,state } = setup(t)
+  db.saveBusiness(workspace_id,{ ...state,items:[
+    { ...row('a','本目录原文甲'),context_id:'C001' },
+    { ...row('b','本目录原文乙'),context_id:'C001' },
+    { ...row('private','其他目录正文'),context_id:'C002' }
+  ] })
+  db.db.exec('PRAGMA ignore_check_constraints=ON')
+  db.db.prepare('UPDATE memory_entries SET attributes=? WHERE entry_id=?')
+    .run('{outside scope corrupted',JSON.stringify([workspace_id,'private']))
+  const pair=db.relationMaintenance.advicePair({ ...aiScope,from:aiId('a'),to:aiId('b') })
+  assert.deepEqual(pair.endpoints.map(item=>item.body),['本目录原文甲','本目录原文乙'])
+  assert.throws(()=>db.relationMaintenance.advicePair({ ...aiScope,from:aiId('a'),to:aiId('private') }),/不可用/)
+})
+
+test('后台 AI 对同一未关联配对的新增和周期发现只请求一次模型', t=>{
+  const { db,state }=setup(t)
+  const m=db.relationMaintenance
+  const at=Date.now()
+  const old=row('old','分母取首关闯关人数')
+  db.saveBusiness(workspace_id,{...state,items:[old]})
+  m.configureAi({enabled:true,max_pairs:1},at)
+  db.saveBusiness(workspace_id,{...state,items:[old,row('new','分母取同组全部新增人数')]})
+  const job=m.claimAi(aiScope)
+  assert.equal(m.finishAi({...aiScope,id:job.id,lease:job.lease,result:{skip:true}}).status,'done')
+  m.runAiDue(at+8*24*60*60*1000)
+  assert.equal(m.aiStatus(aiScope).counts.pending,0)
+})
+
+test('AI 建议按提交目录的修订快照复验共享记忆，其他目录的标注不使它失效', t=>{
+  const { db,state }=setup(t)
+  const m=db.relationMaintenance
+  m.configure({enabled:false})
+  db.saveBusiness(workspace_id,{...state,items:[
+    row('shared','同项目共享的首关闯关人数'),
+    {...row('bound','本目录按全部新增人数'),context_id:'C001'}
+  ]})
+  const pair=m.advicePair({...aiScope,from:aiId('shared'),to:aiId('bound')})
+  const candidate=m.submitAdvice(proposal(pair,'discover_existing','add','related'))
+  const ref='native/shared'
+  const key=project_id+'_C002/'+createHash('sha256').update(ref).digest('hex')
+  db.writeRecord('context_annotations',workspace_id,key,{path:ref,versions:['v002']})
+  assert.equal(m.settings(scope).pending_count,1)
+  assert.equal(m.detail({...scope,id:candidate.id}).status,'pending')
+  assert.equal(m.review({...choices(candidate.id),decision:'confirm'}).status,'confirmed')
+})
+
+test('已有 SQLite v2 库打开时兼容补建后台 AI 增量事件表', t=>{
+  const { root,db }=setup(t)
+  const version=db.db.prepare('PRAGMA user_version').get().user_version
+  db.db.exec('DROP TABLE relation_ai_changes')
+  const opened=new MemoryDatabase(new DatabaseSync(path.join(root,'nebula.sqlite3')))
+  try {
+    assert.equal(opened.db.prepare('PRAGMA user_version').get().user_version,version)
+    assert.equal(opened.db.prepare('SELECT count(*) AS n FROM relation_ai_changes').get().n,0)
+  } finally {opened.close()}
+})
+
+test('全局 AI 开关一次覆盖两个项目，各绑定只能领取自己的任务', t=>{
+  const { db,state,root }=setup(t)
+  const m=db.relationMaintenance
+  const project2='P000002'
+  const second={...aiScope,project_id:project2,context_id:'C007'}
+  db.writeRecord('bindings',workspace_id,project2+'_C007',{project_id:project2,context_id:'C007',
+    work_directory:root,owner:'data-agent'})
+  const projects={...state.projects,[project2]:{name:'第二个测试项目'}}
+  const item=(id,project)=>project===project_id ? row(id,'分母定义相同') : {
+    ...row(id,'median latency'),project_id:project,concept_key:'latency',title:'network latency'
+  }
+  const before=[item('old-a',project_id),item('old-b',project2)]
+  db.saveBusiness(workspace_id,{...state,projects,items:before})
+  assert.equal(m.aiSettings().enabled,false)
+  m.configureAi({enabled:true,max_pairs:1})
+  db.saveBusiness(workspace_id,{...state,projects,items:[...before,item('new-a',project_id),item('new-b',project2)]})
+  assert.equal(m.aiSettings().counts.pending,2)
+  const a=m.claimAi(aiScope)
+  const b=m.claimAi(second)
+  assert(a.endpoints.every(endpoint=>endpoint.project_id===project_id))
+  assert(b.endpoints.every(endpoint=>endpoint.project_id===project2))
+  assert.throws(()=>m.finishAi({...aiScope,id:b.id,lease:b.lease,result:{skip:true}}),/领取/)
+  m.configureAi({enabled:false})
+  assert.equal(m.aiStatus(aiScope).enabled,false)
+  assert.equal(m.aiStatus(second).enabled,false)
+  assert.throws(()=>m.finishAi({...second,id:b.id,lease:b.lease,result:{skip:true}}),/关闭/)
+})
+
+test('全局 AI 覆盖同一项目的多个绑定目录，共享条目对只排一次', t=>{
+  const { db,state,root }=setup(t)
+  const m=db.relationMaintenance
+  const other={...aiScope,context_id:'C002'}
+  db.writeRecord('bindings',workspace_id,project_id+'_C002',{project_id,context_id:'C002',
+    work_directory:root,owner:'data-agent'})
+  const old=row('old','注册首日主线关卡分母')
+  const related=row('shared','注册首日主线关卡分母与其他口径')
+  const contextual={...row('contextual','注册首日主线关卡具体排除条件'),context_id:'C002'}
+  db.saveBusiness(workspace_id,{...state,items:[old]})
+  m.configureAi({enabled:true,max_pairs:3})
+  db.saveBusiness(workspace_id,{...state,items:[old,related]})
+  assert.equal(m.aiStatus(aiScope).counts.pending,1)
+  assert.equal(m.aiStatus(other).counts.pending,0)
+  db.saveBusiness(workspace_id,{...state,items:[old,related,contextual]})
+  const job=m.claimAi(other)
+  assert(job.endpoints.some(endpoint=>endpoint.context_id==='C002'))
+  assert(job.endpoints.every(endpoint=>!endpoint.context_id || endpoint.context_id==='C002'))
+  assert.equal(m.aiStatus(aiScope).counts.pending,1)
+})
+
+test('跨项目 AI 自动参与同空间绑定项目，增量候选由人工确认', t=>{
+  const { db,state,root,relations }=setup(t)
+  const m=db.relationMaintenance
+  const peer='P000002'
+  const projects={...state.projects,[peer]:{name:'对照项目'}}
+  db.writeRecord('bindings',workspace_id,peer+'_C007',
+    {project_id:peer,context_id:'C007',work_directory:root,owner:'data-agent'})
+  const old={...row('peer','分母取所有到达用户'),project_id:peer,context_id:'C007'}
+  const hidden={...old,id:'private-peer',context_id:'C008'}
+  db.saveBusiness(workspace_id,{...state,projects,items:[old,hidden]})
+  m.configureAi({enabled:true,max_pairs:1})
+  const added=row('fresh','分母仅取已开始用户')
+  db.saveBusiness(workspace_id,{...state,projects,items:[old,hidden,added]})
+  const job=m.claimAi(aiScope)
+  assert.equal(job?.task,'match_new')
+  assert.equal(job.cross_project,true)
+  assert.deepEqual(job.endpoints.map(node=>node.id),[aiId('fresh'),aiId('peer')])
+  assert.throws(()=>m.advicePair({...aiScope,from:aiId('fresh'),to:aiId('private-peer')}),/不可用/)
+  const finished=m.finishAi({...aiScope,id:job.id,lease:job.lease,result:{
+    action:'add',type:'difference',reason:'统计分母不同',
+    quotes:{from:added.definition,to:old.definition}
+  }})
+  assert.equal(finished.status,'done')
+  const candidate=m.detail({...scope,id:finished.candidate_id})
+  assert.deepEqual(candidate.endpoints.map(node=>node.project_name),['测试项目','对照项目'])
+  assert.equal(m.queue({ kind:'candidates' })[0].cross_project,true)
+  assert.equal(relations.stored().length,0)
+  assert.equal(m.review({...choices(candidate.id),decision:'confirm'}).status,'confirmed')
+  assert.equal(relations.stored()[0].type,'difference')
+  assert(!m.manualAudit(scope).last_scan.issues.some(issue=>issue.kind==='edge-inaccessible'))
+  const due=Date.now()+7*24*60*60*1000+100
+  assert.equal(m.runAiDue(due),1)
+  const followup=m.claimAi(aiScope,due)
+  assert.equal(followup.task,'review_existing')
+  assert.equal(followup.existing.type,'difference')
+})
+
+test('每周 AI 巡检比较同空间的不同项目，同一对只排一次', t=>{
+  const { db,state,root }=setup(t)
+  const m=db.relationMaintenance
+  const peer='P000002'
+  const peerScope={...aiScope,project_id:peer,context_id:'C007'}
+  db.writeRecord('bindings',workspace_id,peer+'_C007',
+    {project_id:peer,context_id:'C007',work_directory:root,owner:'data-agent'})
+  db.saveBusiness(workspace_id,{...state,projects:{...state.projects,[peer]:{name:'对照项目'}},
+    items:[row('first','分母取已开始用户'),{...row('second','分母取到达用户'),project_id:peer}]})
+  const at=Date.now()
+  m.configureAi({enabled:true,max_pairs:1},at)
+  const due=at+7*24*60*60*1000+1
+  assert.equal(m.runAiDue(due),1)
+  const job=m.claimAi(aiScope,due)
+  assert.equal(job?.task,'discover_existing')
+  assert.equal(job.cross_project,true)
+  assert.equal(m.claimAi(peerScope,due),null)
+})
+
+test('跨项目引用保留方向，解除绑定后停止展示证据并使候选失效', t=>{
+  const { db,state,root,relations }=setup(t)
+  const m=db.relationMaintenance
+  const peer='P000002'
+  const binding=peer+'_C007'
+  db.writeRecord('bindings',workspace_id,binding,
+    {project_id:peer,context_id:'C007',work_directory:root,owner:'data-agent'})
+  const projects={...state.projects,[peer]:{name:'被引用项目'}}
+  const cited={...row('a-cited','分母取到达用户'),project_id:peer,context_id:'C007'}
+  db.saveBusiness(workspace_id,{...state,projects,items:[cited]})
+  m.configureAi({enabled:true})
+  const link='/memories?memory='+encodeURIComponent(aiId(cited.id))
+  const citing=row('z-citing','复用 [分母口径]('+link+')')
+  db.saveBusiness(workspace_id,{...state,projects,items:[cited,citing]})
+  const job=m.claimAi(aiScope)
+  assert.equal(job.rule_type,'reference')
+  const { candidate_id:id }=m.finishAi({...aiScope,id:job.id,lease:job.lease,result:{
+    action:'add',type:'reference',reason:'明确引用项目口径',quotes:{from:'复用',to:cited.definition}
+  }})
+  assert.equal(m.detail({...scope,id}).from,aiId(citing.id))
+  assert.equal(m.detail({...scope,id}).to,aiId(cited.id))
+  m.aiBindingAllowed = (_workspace,value)=>value.project_id!==peer
+  const detail=m.detail({...scope,id})
+  assert.equal(detail.status,'stale')
+  assert.equal(detail.ai,undefined)
+  assert.deepEqual(detail.endpoints,[])
+  assert(!m.queue({ kind:'candidates' }).some(item=>item.id===id))
+  assert.equal(m.review({...choices(id),decision:'confirm'}).status,'stale')
+  assert.deepEqual(relations.stored(),[])
+})
+
+test('实例巡检纳入未绑定项目的新增匹配、每周发现和关系复核', t=>{
+  const { db,state,relations }=setup(t)
+  const m=db.relationMaintenance
+  const peer='P000002'
+  const projects={...state.projects,[peer]:{name:'网页原生项目'}}
+  const old=row('bound-old','分母取到达用户')
+  const added={...row('unbound-new','分母仅取已开始用户'),project_id:peer}
+  const hidden={...added,id:'unbound-private',context_id:'C008'}
+  const at=Date.now()
+  db.saveBusiness(workspace_id,{...state,projects,items:[old,hidden]})
+  m.configureAi({enabled:true,max_pairs:1},at)
+  db.saveBusiness(workspace_id,{...state,projects,items:[old,hidden,added]})
+  assert.equal(m.claimAi(aiScope),null)
+  const job=m.claimAiInstance()
+  assert.equal(job.task,'match_new')
+  assert.deepEqual(job.endpoints.map(item=>item.id),[aiId(added.id),aiId(old.id)])
+  assert.equal(m.claimAiInstance(),null)
+  const finished=m.finishAiInstance({id:job.id,lease:job.lease,result:{
+    action:'add',type:'difference',reason:'两个项目的统计分母有差异',
+    quotes:{from:added.definition,to:old.definition}
+  }})
+  assert.equal(finished.status,'done')
+  assert.deepEqual(m.finishAiInstance({id:job.id,lease:job.lease,result:{skip:true}}),finished)
+  assert.deepEqual(relations.stored(),[])
+  assert.equal(m.review({...choices(finished.candidate_id),project_id:peer,decision:'confirm'}).status,'confirmed')
+  assert.equal(relations.stored().length,1)
+  const due=at+7*24*60*60*1000+100
+  assert.equal(m.runAiDue(due),1)
+  assert.equal(m.claimAiInstance(due).task,'review_existing')
+})
+
+test('未绑定项目参与每周存量发现，租约超时后可接续', t=>{
+  const { db,state }=setup(t)
+  const m=db.relationMaintenance
+  const peer='P000002'
+  db.saveBusiness(workspace_id,{...state,projects:{...state.projects,[peer]:{name:'网页原生项目'}},
+    items:[row('bound-old','分母取到达用户'),{...row('unbound-old','分母仅取已开始用户'),project_id:peer}]})
+  const at=Date.now()
+  m.configureAi({enabled:true,max_pairs:1},at)
+  const due=at+7*24*60*60*1000+100
+  assert.equal(m.runAiDue(due),1)
+  const first=m.claimAiInstance(due)
+  assert.equal(first.task,'discover_existing')
+  assert.equal(m.claimAiInstance(due),null)
+  const later=m.claimAiInstance(due+5*60*1000+1)
+  assert.equal(later.id,first.id)
+  assert.notEqual(later.lease,first.lease)
+  assert.throws(()=>m.finishAiInstance({id:first.id,lease:first.lease,result:{skip:true}},due+5*60*1000+1),/领取/)
+})
+
+test('实例入口接续旧目录领取记录和审核回执', t=>{
+  const { db,state,relations }=setup(t)
+  const m=db.relationMaintenance
+  const from=row('old-format-from','分母取到达人数')
+  const to=row('old-format-to','分母仅取开始人数')
+  db.saveBusiness(workspace_id,{...state,items:[from]})
+  m.configureAi({enabled:true,max_pairs:1})
+  db.saveBusiness(workspace_id,{...state,items:[from,to]})
+  const leased=m.claimAi(aiScope)
+  assert(leased)
+  const excerpts = leased.endpoints.map(endpoint=>endpoint.body.trim())
+  const result={action:'add',type:'difference',reason:'口径范围不同',quotes:{from:excerpts[0],to:excerpts[1]}}
+  const output=m.finishAiInstance({id:leased.id,lease:leased.lease,result})
+  assert.equal(output.status,'done')
+  assert.equal(m.review({...choices(output.candidate_id),decision:'confirm'}).status,'confirmed')
+  assert.equal(relations.stored().length,1)
+  assert.deepEqual(m.finishAiInstance({id:leased.id,lease:leased.lease,result:{skip:true}}),output)
+  assert.equal(m.detail({...scope,id:output.candidate_id}).decisions.length,1)
+})
+
+test('实例巡检保留空间之间的隔离，即使项目和概念标识相同', t=>{
+  const { db,state }=setup(t)
+  const m=db.relationMaintenance
+  db.writeRecord('workspaces','','other',{...workspace,workspace_id:'other'},false)
+  db.saveBusiness('other',{...state,items:[row('other-secret','分母取到达人数')]})
+  db.saveBusiness(workspace_id,{...state,items:[row('local','分母仅取开始人数')]})
+  const at=Date.now()
+  m.configureAi({enabled:true,max_pairs:3},at)
+  assert.equal(m.runAiDue(at+7*24*60*60*1000+100),0)
+  assert.equal(m.claimAiInstance(),null)
 })

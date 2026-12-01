@@ -428,12 +428,22 @@ export class MemoryNebulaServer {
   startTimers(relationMaintenance) {
     if (relationMaintenance) {
       let retryAfter = 0
+      let aiRetryAfter = 0
       const runRelationMaintenance = () => {
-        if (Date.now() < retryAfter) return
-        try { relationMaintenance.runDue() }
-        catch {
-          retryAfter = Date.now() + 5 * 60 * 1000
-          console.warn('[memory-nebula] 关系巡检失败，将重试')
+        const at = Date.now()
+        if (at>=retryAfter) {
+          try { relationMaintenance.runDue(at) }
+          catch {
+            retryAfter = at + 5 * 60 * 1000
+            console.warn('[memory-nebula] 关系巡检失败，将重试')
+          }
+        }
+        if (at>=aiRetryAfter) {
+          try { relationMaintenance.runAiDue(at) }
+          catch {
+            aiRetryAfter = at + 5 * 60 * 1000
+            console.warn('[memory-nebula] AI 关系任务排队失败，将重试')
+          }
         }
       }
       this.relationStartup = setTimeout(runRelationMaintenance,0)

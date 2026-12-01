@@ -1,3 +1,6 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { memoryRequest } from './lib/memory-http-routes.mjs'
 // 星云 MCP stdio 兼容入口。默认连接本机 MEMORY_NEBULA_PORT（8898）。
 // 项目工具沿用已登记的绑定，统一召回和分类写入由同一个本机星云服务处理。
@@ -43,8 +46,8 @@ function scopedArgs(args) {
   return input
 }
 
-async function nebula(endpoint, { query, body } = {}) {
-  const port = Number(process.env.MEMORY_NEBULA_PORT || 8898)
+async function nebula(endpoint, { query, body, authorization } = {}) {
+  const port = authorization?.port ?? Number(process.env.MEMORY_NEBULA_PORT || 8898)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('星云端口无效')
   const url = new URL(endpoint, 'http://127.0.0.1:' + port)
   for (const [key, value] of Object.entries(query ?? {})) {
@@ -52,7 +55,8 @@ async function nebula(endpoint, { query, body } = {}) {
   }
   let response
   try {
-    const headers = { 'x-nebula-memory-root':memoryRootFingerprint() }
+    const headers = authorization ? { authorization:'Bearer '+authorization.token,
+      'x-nebula-inspector-instance':authorization.instance_id } : { 'x-nebula-memory-root':memoryRootFingerprint() }
     if (body) headers['content-type'] = 'application/json'
     response = await fetch(url, { redirect:'error', signal:AbortSignal.timeout(15000), headers,
       ...(body ? { method:'POST', body:JSON.stringify(body) } : {}) })
@@ -95,6 +99,39 @@ function err(id, code, message) { send({ jsonrpc: '2.0', id, error: { code, mess
 
 // ── MCP 工具定义 ─────────────────────────────────────────────────────────
 const TOOLS = [
+  {
+    name:'get_relation_inspection_queue',
+    description:'查看已授权星域实例的全项目 AI 巡检队列。返回待处理、处理中、失败和待审核数量。',
+    inputSchema:{ type:'object',properties:{},additionalProperties:false },
+    annotations:{ readOnlyHint:true,openWorldHint:false }
+  },
+  {
+    name:'claim_relation_inspection_task',
+    description:'在用户明确要求处理巡检任务时，从已授权实例领取一项任务。返回当前记忆证据和领取凭证。',
+    inputSchema:{ type:'object',properties:{},additionalProperties:false },
+    annotations:{ destructiveHint:false,idempotentHint:false,openWorldHint:false }
+  },
+  {
+    name:'submit_relation_inspection_result',
+    description:'提交一项已领取任务的判断、跳过或重试结果。建议由星域人工审核。',
+    inputSchema:{ type:'object',additionalProperties:false,required:['id','lease'],properties:{
+      id:{ type:'string',description:'已领取的任务编号' },
+      lease:{ type:'string',description:'该次领取凭证' },
+      retry:{ type:'boolean',description:'执行中断时请求重试' },
+      result:{ oneOf:[
+        {type:'object',required:['skip'],additionalProperties:false,properties:{skip:{const:true}}},
+        {type:'object',required:['action','type','reason','quotes'],additionalProperties:false,properties:{
+          action:{type:'string',enum:['add','keep','replace','remove']},
+          type:{type:'string',enum:['same','difference','reference','related','update']},
+          reason:{type:'string',maxLength:1200},
+          quotes:{type:'object',required:['from','to'],additionalProperties:false,properties:{
+            from:{type:'string',maxLength:600},to:{type:'string',maxLength:600}
+          }}
+        }}
+      ] }
+    }},
+    annotations:{ destructiveHint:false,idempotentHint:true,openWorldHint:false }
+  },
   {
     name: 'search_project_memories',
     description: '在已绑定的项目上下文中只读检索正式业务记忆。',
@@ -196,7 +233,35 @@ async function getProfiles(args, input) {
   return filterProfileLayer(profiles,layer)
 }
 
+const inspectionTools = new Map([
+  ['get_relation_inspection_queue','relation-inspector-status'],
+  ['claim_relation_inspection_task','relation-inspector-claim'],
+  ['submit_relation_inspection_result','relation-inspector-finish']
+])
+
+function inspectionAuthorization() {
+  const file = process.env.NEBULA_INSPECTOR_AUTH_FILE ?? path.join(os.homedir(),'.data-agent','nebula-inspector.json')
+  let config
+  try { config = JSON.parse(fs.readFileSync(file,'utf8').replace(/^\uFEFF/,'')) }
+  catch { throw new Error('未读取到巡检 Agent 授权，请从星域记忆维护页面签发并导入') }
+  if (config?.schema_version!==1 || !Number.isInteger(config.port) || config.port<1 || config.port>65535 ||
+      typeof config.instance_id!=='string' || !/^[a-f0-9]{64}$/.test(config.instance_id) ||
+      typeof config.token!=='string' || !/^[A-Za-z0-9_-]{43}$/.test(config.token)) {
+    throw new Error('巡检 Agent 授权文件格式无效')
+  }
+  return config
+}
+
 async function callTool(name, args) {
+  const operation = inspectionTools.get(name)
+  if (operation) {
+    const authorization = inspectionAuthorization()
+    const body = operation==='relation-inspector-status' ? undefined :
+      operation==='relation-inspector-claim' ? {} : args
+    const response = await nebula(memoryRequest(operation,{},Boolean(body)),{ body,authorization })
+    if (response.instance_id!==authorization.instance_id) throw new Error('星域实例不匹配')
+    return reply(response)
+  }
   const input = scopedArgs(args)
   if (name === 'search_project_memories') {
     const { scope } = projectMemory.resolve(input)

@@ -169,6 +169,23 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
         <span><strong id="relation-maintenance-label">自动维护</strong>
           <small id="relation-maintenance-help">开启后检查新入库的变更，每周只读巡检全部记忆。错过的巡检在启动时补跑，候选关系需人工确认。</small></span>
       </label>
+      <label class="toggle">
+        <input id="relation-ai-enabled" type="checkbox" disabled aria-describedby="relation-ai-help relation-ai-status">
+        <span><strong>AI 关系维护（全局）</strong>
+          <small id="relation-ai-help">自动维护开启后，星域在入库时和每周自动排队。覆盖同一空间内所有可访问的原生项目，包括未绑定 data-agent 的项目。</small></span>
+      </label>
+      <p id="relation-ai-status" class="status" role="status">正在读取全局 AI 设置…</p>
+      <details open>
+        <summary>巡检 Agent 授权与启动</summary>
+        <p id="relation-inspector-status" class="status" role="status">正在读取星域实例授权…</p>
+        <div class="actions">
+          <button id="relation-inspector-issue" type="button" disabled>签发并下载授权文件</button>
+          <button id="relation-inspector-revoke" type="button" disabled>撤销授权</button>
+        </div>
+        <p>首次使用时，在 data-agent 工作区导入授权文件。以后打开「星域巡检」Codex 窗口，输入「处理星域待巡检任务，本次最多 10 项」。</p>
+        <p><code>python -B -X utf8 -m tools.nebula_inspector connect --input "授权文件的完整路径"</code></p>
+        <p class="muted">建议进入「记忆审核」，由你确认。MCP 可操作同一份队列。「立即巡检」用于普通规则检查。</p>
+      </details>
       <div class="picker">
         <div class="inline">
           <label>巡检空间<select id="relation-maintenance-workspace" disabled><option value="">全局</option></select></label>
@@ -409,6 +426,8 @@ async function api(operation, {query, body} = {}) {
 const relationMaintenanceWorkspace = byId('relation-maintenance-workspace');
 const relationMaintenanceProject = byId('relation-maintenance-project');
 const relationMaintenanceToggle = byId('relation-maintenance-enabled');
+const relationAiToggle = byId('relation-ai-enabled');
+let relationAiState, relationAiSequence = 0, relationAiBusy = false;
 const relationMaintenanceAudit = byId('relation-maintenance-audit');
 const relationMaintenanceIssues = byId('relation-maintenance-issues');
 const relationMaintenanceIssueList = byId('relation-maintenance-issue-list');
@@ -463,13 +482,77 @@ function relationMaintenanceScope() {
   return {query:{...query, project_id:project.value}, label:space.name + ' / ' + project.text};
 }
 function updateRelationMaintenanceControls() {
-  relationMaintenanceToggle.disabled = relationMaintenanceBusy || relationMaintenanceEnabled === undefined;
+  relationMaintenanceToggle.disabled = relationMaintenanceBusy || relationAiBusy || relationMaintenanceEnabled === undefined;
+  relationAiToggle.disabled = relationMaintenanceBusy || relationAiBusy || !relationAiState;
   relationMaintenanceAudit.disabled = relationMaintenanceBusy;
 }
 function setRelationMaintenanceEnabled(enabled) {
   relationMaintenanceEnabled = enabled;
   relationMaintenanceToggle.checked = Boolean(enabled);
 }
+let inspectorState;
+const inspectorIssue = byId('relation-inspector-issue');
+const inspectorRevoke = byId('relation-inspector-revoke');
+function renderInspectorAuthorization(data) {
+  inspectorState = data;
+  inspectorIssue.disabled = !data;
+  inspectorIssue.textContent = data?.authorized ? '重新签发并下载授权文件' : '签发并下载授权文件';
+  inspectorRevoke.disabled = !data?.authorized;
+  if (data) report('relation-inspector-status',
+    '星域实例 ' + data.instance_id.slice(0,12) + ' · 本机端口 ' + data.port + ' · ' + (data.authorized ? '已签发授权' : '未授权'));
+}
+async function loadInspectorAuthorization() {
+  try {
+    renderInspectorAuthorization(await api('settings-relation-inspector'));
+  } catch (error) {
+    report('relation-inspector-status','读取授权状态失败。' + error.message,true);
+  }
+}
+async function updateInspectorAuthorization(action) {
+  inspectorIssue.disabled = true;
+  inspectorRevoke.disabled = true;
+  try {
+    const response = await api('settings-relation-inspector',{body:{action}});
+    const { authorization,...status } = response;
+    renderInspectorAuthorization(status);
+    if (authorization) {
+      const blob = new Blob([JSON.stringify(authorization)],{type:'application/json'});
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'nebula-inspector-authorization.json';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);
+    }
+  } catch (error) {
+    renderInspectorAuthorization(inspectorState);
+    report('relation-inspector-status','更新巡检授权失败。' + error.message,true);
+  }
+}
+inspectorIssue.addEventListener('click',()=>updateInspectorAuthorization('issue'));
+inspectorRevoke.addEventListener('click',()=>updateInspectorAuthorization('revoke'));
+loadInspectorAuthorization();
+
+function renderRelationAi(data) {
+  relationAiState = data;
+  relationAiToggle.checked = Boolean(data?.enabled);
+  updateRelationMaintenanceControls();
+  if (!data) return;
+  if (!data.enabled) {
+    report('relation-ai-status', '全局 AI 关系维护已关闭。');
+    return;
+  }
+  if (!data.maintenance_enabled) {
+    report('relation-ai-status', '已启用 AI 关系维护，等待开启自动维护。');
+    return;
+  }
+  const pending = data.counts.pending + data.counts.leased;
+  const failed = data.counts.failed ? '，失败 ' + data.counts.failed + ' 项' : '';
+  report('relation-ai-status', '全局待处理 ' + pending + ' 项' + failed + '。');
+}
+
 function renderRelationMaintenance(data) {
   const scan = data?.last_scan;
   if (scan) byId('relation-maintenance-last').replaceChildren(
@@ -513,6 +596,7 @@ function renderRelationMaintenance(data) {
 }
 async function loadRelationMaintenance(notice = '', actionFailed = false) {
   const sequence = ++relationMaintenanceSequence;
+  const aiSequence = relationAiSequence;
   const {query, label} = relationMaintenanceScope();
   report('relation-maintenance-scope', '巡检范围：' + label);
   renderRelationMaintenance();
@@ -524,6 +608,7 @@ async function loadRelationMaintenance(notice = '', actionFailed = false) {
     if (sequence !== relationMaintenanceSequence) return;
     renderRelationMaintenance(data);
     setRelationMaintenanceEnabled(data.enabled);
+    if (!relationAiBusy && aiSequence===relationAiSequence) renderRelationAi(data.ai);
     updateRelationMaintenanceControls();
     const failure = data.last_failure_at ?
       '自动巡检于 ' + relationMaintenanceDate.format(new Date(data.last_failure_at)) + ' 失败，等待重试。' : '';
@@ -563,6 +648,25 @@ async function changeRelationMaintenance(operation, body, working, success) {
 relationMaintenanceToggle.addEventListener('change', () => {
   const enabled = relationMaintenanceToggle.checked;
   changeRelationMaintenance('settings-relation-maintenance', {enabled}, '正在保存自动维护设置…', '已保存自动维护设置。');
+});
+relationAiToggle.addEventListener('change', async () => {
+  if (relationAiBusy || relationMaintenanceBusy) return;
+  relationAiBusy = true;
+  relationAiSequence++;
+  const enabled = relationAiToggle.checked;
+  updateRelationMaintenanceControls();
+  report('relation-ai-status', '正在保存全局 AI 设置…');
+  try {
+    const settings = await api('settings-relation-ai', {body:{enabled}});
+    renderRelationAi(settings);
+    relationMaintenanceUpdates?.postMessage('changed');
+  } catch (error) {
+    renderRelationAi(relationAiState);
+    report('relation-ai-status', '保存全局 AI 设置失败。' + error.message, true);
+  } finally {
+    relationAiBusy = false;
+    updateRelationMaintenanceControls();
+  }
 });
 relationMaintenanceAudit.addEventListener('click', () => {
   const {query, label} = relationMaintenanceScope();

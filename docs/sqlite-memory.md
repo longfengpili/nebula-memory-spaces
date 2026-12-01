@@ -92,6 +92,16 @@
 | `relation_type` | 关系类型，生成自 `value.type`。可取 `reference` 引用、`source` 来源、`same` 相同、`related` 相关、`update` 更新、`difference` 差异。 |
 | `value` | 完整关系 JSON，含起点、终点和类型，可附确认时间、关系说明或自动关联标记。 |
 
+### `relation_ai_changes`
+
+入库事务中保存的 AI 增量事件。队列登记成功后清除相应事件，启动和定时器会补放未完成的事件。
+
+| 字段 | 含义 |
+| --- | --- |
+| `entry_id` | 发生变动的项目记忆条目 ID。关联 `memory_entries.entry_id`。 |
+| `event_id` | 该次入库事务的事件编号，同一事务的多条记忆共用编号。 |
+| `committed_at` | 事件登记的 Unix 毫秒，用于排序和判断全局 AI 开关的适用时间。 |
+
 ### `search_history`
 
 保存检索的最近状态和命中摘要。重复检索可以沿用同一条历史记录，详情存于 `value`。
