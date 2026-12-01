@@ -327,11 +327,11 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   </section>
   <section class="card" id="backup-panel" role="tabpanel" aria-labelledby="backup-tab" hidden>
     <h2>记忆库备份</h2>
-    <p class="muted">备份完整记忆库目录，包括数据库、原件和文档。可在备份目录的 snapshot 文件夹查看。</p>
+    <p class="muted">备份完整记忆库目录，包括数据库、原件和文档。可直接在备份目录根目录查看。</p>
     <form id="backup-form">
       <fieldset id="backup-controls" disabled>
         <label for="backup-directory">备份目录</label>
-        <input id="backup-directory" name="directory" placeholder="输入本机目录的绝对路径" required>
+        <input id="backup-directory" name="directory" placeholder="输入绝对路径或 ../nebula-memory-data" required>
         <div class="actions">
           <button id="backup-inspect" type="button">检查目录</button>
           <button id="backup-initialize" type="button">初始化 Git 仓库</button>
