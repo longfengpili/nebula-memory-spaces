@@ -6,6 +6,7 @@ import vm from 'node:vm'
 function node(tag) {
   return {
     tag, childNodes:[], classList:{ add() {}, remove() {} },
+    get lastChild() { return this.childNodes.at(-1) ?? null },
     append(...children) { this.childNodes.push(...children) },
     replaceChildren(...children) { this.childNodes = children },
     set textContent(text) { this.childNodes = [text] },
@@ -16,10 +17,10 @@ function node(tag) {
 const vendor = fs.readFileSync(new URL('../lib/vendor/katex/katex.min.js', import.meta.url), 'utf8')
 const source = fs.readFileSync(new URL('../lib/memory-markdown.js', import.meta.url), 'utf8')
 const { katex } = vm.runInNewContext(vendor + '\n globalThis')
-function render(text, format) {
+function render(text, format, onBlock) {
   const target = node('article')
-  vm.runInNewContext(source + '\nrenderMemoryMarkdown(target, data)', {
-    target, data:{ text, format },
+  vm.runInNewContext(source + '\nrenderMemoryMarkdown(target, data, { onBlock })', {
+    target, data:{ text, format }, onBlock,
     document:{ createElement:node, createDocumentFragment:() => node('fragment') },
     katex:{ render: (formula, output, options) => { output.mathml = katex.renderToString(formula, options) } }
   })
@@ -62,4 +63,17 @@ test('字段名中的下划线保留，独立的下划线仍可标记强调', ()
   assert.equal(rendered.textContent, '使用 user_id、register_time、level_pass_1、raw__count，并核对 说明 和 加粗。')
   const emphasis = descendants(rendered).filter(element => ['em', 'strong'].includes(element.tag))
   assert.deepEqual(emphasis.map(element => [element.tag, element.textContent]), [['em', '说明'], ['strong', '加粗']])
+})
+
+test('修订对比取得标题、列表、表格和多行代码各自完整的 Markdown 源文', () => {
+  const blocks = [
+    ['h2', '## 示例'],
+    ['ul', '- **旧口径**\n- 第二条'],
+    ['table', '| 表头 |\n| --- |\n| 旧值 |'],
+    ['pre', '~~~sql\nSELECT 1;\n\nSELECT 2;\n~~~']
+  ]
+  const captured = []
+  render(blocks.map(([,text])=>text).join('\n\n'), undefined,
+    (element,source)=>captured.push([element.tag,source]))
+  assert.deepEqual(captured,blocks)
 })
