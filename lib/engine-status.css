@@ -1,5 +1,8 @@
-.site-inner{height:100dvh;display:flex;flex-direction:column;overflow:hidden}
-.site-inner > :is(.site-header,#engine-footer){flex:none}
+:is(.site-inner,.site-document){display:flex;flex-direction:column}
+:is(.site-inner,.site-document) > :is(.site-header,#engine-footer){flex:none}
+.site-inner{height:100dvh;overflow:hidden}
+.site-document{min-height:100vh;min-height:100dvh}
+.site-document > main{box-sizing:border-box;width:100%;flex:1 0 auto;min-width:0;align-content:start}
 .site-inner > main{flex:1 1 auto;min-height:0;overflow:auto;align-content:start}
 #engine-footer{position:relative;z-index:100;min-width:0;background:#0d1828;border-top:1px solid #293b53}
   #engine-status{display:flex;justify-content:flex-end;align-items:center;flex-wrap:wrap;gap:6px 12px;
