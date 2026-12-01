@@ -522,7 +522,7 @@ function text(tag, value, css = '') {
 async function api(operation, {query, body} = {}) {
   const url = nebulaMemoryRequest(operation, body ?? query, Boolean(body));
   const response = await fetch(url, body ? {
-    method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), cache:'no-store'
+    method:nebulaMemoryMethod(operation,true), headers:{'Content-Type':'application/json'}, body:JSON.stringify(body), cache:'no-store'
   } : {cache:'no-store'});
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || '记忆服务暂不可用');

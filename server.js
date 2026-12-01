@@ -14,6 +14,7 @@
  *   MEMORY_NEBULA_SANITIZE_CONTENT   设 0 关闭写入清洗（默认开：剔除思考标签、丢弃纯 JSON 工具输出）
  */
 import http from 'node:http'
+import { runtimeRoutes } from './lib/runtime-http-routes.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
@@ -877,6 +878,11 @@ export class MemoryNebulaServer {
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
 
     const pathname = url.pathname
+    if (Object.hasOwn(runtimeRoutes, pathname) && !runtimeRoutes[pathname].includes(req.method)) {
+      res.setHeader('Allow', runtimeRoutes[pathname].join(', '))
+      sendJson(res, 405, { error:'请求方法不适用于此入口' })
+      return
+    }
 
     if (req.method === 'POST' && ['/connection-settings', '/hindsight-probe'].includes(pathname)
       && req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) {
