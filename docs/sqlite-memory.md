@@ -353,7 +353,7 @@ AI 巡检任务队列。主键为 `(dataset, id)`。data-agent HTTP 和 MCP 入�
 3. Codex 通过 data-agent 或 MCP 领取任务。星域核对正文修订和访问范围，模型回传有效建议后，登记 `candidates`，同时把当前任务标为完成。证据不足时可以结束任务并保留完成状态，候选编号为空。
 4. 人工确认时，星域重新检查证据与原有关系。对正式关系的新增、替换或撤销与审核回执在同一事务提交。关系数据写入 `memory_relations`，回执保存在 `candidates.decisions`。
 
-[巡检操作与接口](relation-maintenance.md#后台-ai-关系维护)
+[巡检操作与接口](relation-maintenance.md#后台-ai-巡检)
 
 ## 将旧关系维护库合入主库
 
