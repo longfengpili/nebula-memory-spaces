@@ -147,6 +147,10 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     const html = await response.text()
     const nav = html.match(/<nav class="site-nav"[^>]*>([\s\S]*?)<\/nav>/)?.[1]
     assert.ok(nav, `${current} 缺少统一导航`)
+    if (current === '/' || current === '/memories') {
+      assert.match(html,/role="tab"[^>]+aria-controls="memory-revisions"[^>]*>修订<\/button>/)
+      assert.match(html,/id="memory-revisions"[^>]+role="tabpanel"/)
+    }
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(match => match.slice(1)), [
       ['/', '首页'], ['/memories', '记忆'], ['/memory-profiles', '画像'], ['/memory-reviews', '审核'], ['/memory-settings', '设置'],
     ])

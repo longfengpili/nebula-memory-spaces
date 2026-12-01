@@ -108,3 +108,18 @@ body:has(dialog[open]){overflow:hidden}
   .memory-dialog{width:calc(100vw - 24px)}
   #detail{width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
 }
+
+.memory-revision-picker{display:grid;gap:5px;margin-bottom:12px}
+.memory-revision-picker select{width:100%;min-width:0;padding:7px}
+.memory-revision-actions{display:flex;flex-wrap:wrap;gap:7px;margin-bottom:8px}
+.memory-revision-actions [aria-pressed=true]{color:var(--cyan);border-color:#35889c;background:#153345}
+.memory-revision-body{min-width:0;overflow-wrap:anywhere;margin-top:12px}
+.memory-revision-files:not(:empty){margin-top:12px}
+.memory-revision-files:empty,.memory-revision-fields:empty{display:none}
+.memory-revision-fields{padding-inline-start:20px}
+.memory-revision-diff{margin-block:8px;border:1px solid #2b4358;border-radius:7px;overflow:hidden;
+  font:13px/1.65 Consolas,ui-monospace,monospace}
+.memory-revision-diff>div{display:grid;grid-template-columns:18px minmax(0,1fr);padding-inline:8px}
+.memory-revision-diff span{white-space:pre-wrap;overflow-wrap:anywhere}
+.memory-revision-added{background:#153826;color:#b0f4bb}
+.memory-revision-removed{background:#422326;color:#ffbdc0}

@@ -96,3 +96,26 @@ test('记忆修订读取旧库基线和明确替代链，历史正文需通过�
   assert.throws(()=>readMemoryHistory(service,{id,entry:'other',track:'memory',version:'1'}),/找不到/)
   assert.throws(()=>readMemoryHistory(service,{id:'business:["studio","native/old"]'}),/找不到/)
 })
+
+test('逐行差异保留未修改行并标记增删，长正文有界', async () => {
+  const { readFileSync } = await import('node:fs')
+  const { runInNewContext } = await import('node:vm')
+  const source = readFileSync(new URL('../lib/memory-revision-view.js',import.meta.url),'utf8')
+  const diff = runInNewContext(source+'\nmemoryRevisionDiff')
+  assert.deepEqual(Array.from(diff('首行\r\n旧行\n尾行','首行\n新行\n尾行'),row=>row.kind),
+    ['same','removed','added','same'])
+  assert(diff('共用正文','共用正文').every(row=>row.kind==='same'))
+  const removed='原行\n'.repeat(1200), added='新行\n'.repeat(1200)
+  const result=diff(removed,added)
+  assert.equal(result.filter(row=>row.kind==='removed').length,1200)
+  assert.equal(result.filter(row=>row.kind==='added').length,1200)
+})
+
+test('空间记忆仅调整适用产品时仍保存一版', t => {
+  const db = fixture(t)
+  const entry = memory('workspace')
+  db.putMemory({ ...entry,record:{ ...entry.record,target_scope:'all_products' } })
+  db.putMemory({ ...entry,record:{ ...entry.record,target_scope:'selected_projects',targets:['P001'] } })
+  assert.deepEqual(db.memoryRevisions(entry.id).map(({snapshot})=>[snapshot.target_scope,snapshot.targets]),
+    [['all_products',[]],['selected_projects',['P001']]])
+})

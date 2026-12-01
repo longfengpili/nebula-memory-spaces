@@ -9,6 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { SourceArchive } from '../lib/source-archive.mjs'
+import { readMemoryHistory } from '../lib/memory-revision-history.mjs'
 
 const sourceCli = fileURLToPath(new URL('./source-archive.mjs', import.meta.url))
 
@@ -73,6 +74,17 @@ test('SQLite 归档迁移核验 SHA-256 并保留原件、聊天总结和收录�
   assert.equal(archive.entries()[0].updated_at, stamp)
   assert.equal(fs.existsSync(path.join(path.dirname(archive.file(key, '0').path), 'chat-summary.md')), false)
   assert.equal(archive.document(key).text, changed)
+  const service = {database:db, sourceArchive:archive, assertArchiveVisible:()=>{}}
+  const history = readMemoryHistory(service,{id:key})
+  assert.deepEqual(history.revisions.map(row=>row.version),[2,1])
+  const {revision,previous} = readMemoryHistory(service,{id:key,entry:key,track:'memory',version:2})
+  assert.equal(previous.snapshot.body,initial)
+  assert.equal(revision.snapshot.body,changed)
+  assert.equal(revision.snapshot.files[0].name,'对话.md')
+  db.exec('BEGIN')
+  archive.setChatSummary(key,'这次更新应当回滚')
+  db.exec('ROLLBACK')
+  assert.deepEqual(readMemoryHistory(service,{id:key}).revisions.map(row=>row.version),[2,1])
 })
 
 test('外部事务回滚后原件登记不可见，同一原件可安全重试', t => {

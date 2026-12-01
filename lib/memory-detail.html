@@ -9,6 +9,7 @@
   <div class="memory-tabs" id="memory-tabs" role="tablist" aria-label="记忆详情分区">
     <button type="button" id="memory-reading-tab" role="tab" aria-selected="true" aria-controls="memory-reading">正文</button>
     <button type="button" id="memory-links-tab" role="tab" aria-selected="false" aria-controls="memory-links" tabindex="-1">关联</button>
+    <button type="button" id="memory-revisions-tab" role="tab" aria-selected="false" aria-controls="memory-revisions" tabindex="-1">修订</button>
   </div>
   <div class="dialog-scroll" id="detail-scroll">
     <div id="memory-reading" role="tabpanel" aria-labelledby="memory-reading-tab" tabindex="0">
@@ -32,6 +33,8 @@
         <details class="memory-section" id="memory-manual"><summary>添加关联</summary><div id="memory-manual-fields"></div></details>
       </div>
     </div>
+    <div id="memory-revisions" role="tabpanel" aria-labelledby="memory-revisions-tab" tabindex="0" hidden></div>
   </div>
 </dialog>
+<script src="/assets/memory-revision-view.js"></script>
 <script src="/assets/memory-detail.js"></script>
