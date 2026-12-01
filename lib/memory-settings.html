@@ -71,10 +71,13 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .maintenance-help{position:fixed;inset:auto;margin:0;width:min(420px,calc(100vw - 24px));
   max-height:calc(100dvh - 24px);overflow:auto;padding:12px 14px;border:1px solid var(--edge);
   border-radius:9px;background:var(--panel);color:var(--ink);box-shadow:0 10px 36px #0009}
-.maintenance-help h3{margin:0 0 6px;font-size:14px}
-.maintenance-help ul{margin:0 0 8px;padding-inline-start:20px}
-.maintenance-help li strong{display:inline}
-.maintenance-help li+li{margin-top:4px}
+.maintenance-help h3{margin:0 0 10px;padding:0 0 7px;border-bottom:1px solid var(--edge);
+  color:var(--cyan);font-size:16px;font-weight:700;line-height:1.4}
+.maintenance-help ul{margin:0 0 10px;padding-inline-start:20px;color:var(--ink)}
+.maintenance-help li::marker{color:#d9a76b}
+.maintenance-help li strong{display:inline-block;margin-inline-end:3px;padding:0 5px;border-radius:4px;
+  background:#3a2a19;color:#ffd08c;font-size:12px;font-weight:700;line-height:1.65}
+.maintenance-help li+li{margin-top:6px}
 .maintenance-help p{margin:0 0 8px;font-size:13px;color:var(--muted)}
 .maintenance-help a{color:var(--cyan)}
 .dialog{max-width:min(500px,calc(100vw - 28px));padding:16px;border:1px solid var(--edge);
@@ -183,7 +186,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
           <small id="relation-maintenance-help">入库变更时检查，每周只读巡检。停机错过的巡检会在启动时补跑。</small>
         </div>
         <div id="relation-rule-tips" class="maintenance-help" popover role="region" aria-labelledby="relation-rule-tips-title">
-          <h3 id="relation-rule-tips-title">规则巡检</h3>
+          <h3 id="relation-rule-tips-title">规则巡检说明</h3>
           <ul>
             <li><strong>关系断链</strong> 关联的记忆缺失或无法访问。</li>
             <li><strong>关系登记异常</strong> 重复连线、自连或关系类型无效。</li>
@@ -206,11 +209,11 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
           <small id="relation-ai-help">自动维护开启后，在入库时和每周排队。覆盖同一空间内可访问的原生项目。</small>
         </div>
         <div id="relation-ai-tips" class="maintenance-help" popover role="region" aria-labelledby="relation-ai-tips-title">
-          <h3 id="relation-ai-tips-title">AI 巡检</h3>
+          <h3 id="relation-ai-tips-title">智能巡检说明</h3>
           <ul>
-            <li><strong>新记忆匹配</strong> 给入库或修订的记忆查找可关联的已有条目。</li>
+            <li><strong>新增记忆匹配</strong> 给入库或修订的记忆查找可关联的已有条目。</li>
             <li><strong>存量关系发现</strong> 找出旧记忆之间尚未登记的关系。</li>
-            <li><strong>已有关系复核</strong> 核对正文、适用范围与版本，建议保留、更换或撤销。</li>
+            <li><strong>现存关系复核</strong> 核对正文、适用范围与版本，建议保留、更换或撤销。</li>
           </ul>
           <p>巡检 Agent 处理队列，建议由你在「记忆审核」确认。未绑定 data-agent 的可访问原生项目也参与。</p>
           <a href="/memory-reviews?kind=relations&amp;relation=candidates" data-queue="candidates">查看巡检记录</a>
