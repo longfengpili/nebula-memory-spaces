@@ -66,6 +66,17 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .toggle strong,.toggle small{display:block}
 .toggle strong{color:var(--ink)}
 .toggle small{color:var(--muted);font-size:13px}
+.toggle-heading{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:2px}
+.toggle-help{min-height:24px;padding:1px 7px;font-size:12px;color:var(--cyan);border-radius:999px}
+.maintenance-help{position:fixed;inset:auto;margin:0;width:min(420px,calc(100vw - 24px));
+  max-height:calc(100dvh - 24px);overflow:auto;padding:12px 14px;border:1px solid var(--edge);
+  border-radius:9px;background:var(--panel);color:var(--ink);box-shadow:0 10px 36px #0009}
+.maintenance-help h3{margin:0 0 6px;font-size:14px}
+.maintenance-help ul{margin:0 0 8px;padding-inline-start:20px}
+.maintenance-help li strong{display:inline}
+.maintenance-help li+li{margin-top:4px}
+.maintenance-help p{margin:0 0 8px;font-size:13px;color:var(--muted)}
+.maintenance-help a{color:var(--cyan)}
 .dialog{max-width:min(500px,calc(100vw - 28px));padding:16px;border:1px solid var(--edge);
   background:var(--panel);color:var(--ink);border-radius:10px}
 .dialog::backdrop{background:#05070ccd}
@@ -161,17 +172,50 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   <section id="memory-maintenance-panel" role="tabpanel" aria-labelledby="memory-maintenance-tab" hidden>
     <section class="card" aria-labelledby="relation-maintenance-title">
       <h2 id="relation-maintenance-title">记忆关系维护</h2>
-      <label class="toggle">
+      <div class="toggle">
         <input id="relation-maintenance-enabled" type="checkbox" disabled
           aria-labelledby="relation-maintenance-label" aria-describedby="relation-maintenance-help">
-        <span><strong id="relation-maintenance-label">自动维护</strong>
-          <small id="relation-maintenance-help">开启后检查新入库的变更，每周只读巡检全部记忆。错过的巡检在启动时补跑，候选关系需人工确认。</small></span>
-      </label>
-      <label class="toggle">
-        <input id="relation-ai-enabled" type="checkbox" disabled aria-describedby="relation-ai-help relation-ai-status">
-        <span><strong>AI 关系维护（全局）</strong>
-          <small id="relation-ai-help">自动维护开启后，星域在入库时和每周自动排队。覆盖同一空间内所有可访问的原生项目，包括未绑定 data-agent 的项目。</small></span>
-      </label>
+        <div>
+          <div class="toggle-heading">
+            <strong><label id="relation-maintenance-label" for="relation-maintenance-enabled">自动维护</label></strong>
+            <button type="button" class="toggle-help" popovertarget="relation-rule-tips" aria-label="自动维护：检查什么">检查什么</button>
+          </div>
+          <small id="relation-maintenance-help">入库变更时检查，每周只读巡检。停机错过的巡检会在启动时补跑。</small>
+        </div>
+        <div id="relation-rule-tips" class="maintenance-help" popover role="region" aria-labelledby="relation-rule-tips-title">
+          <h3 id="relation-rule-tips-title">规则巡检</h3>
+          <ul>
+            <li><strong>关系断链</strong> 关联的记忆缺失或无法访问。</li>
+            <li><strong>关系登记异常</strong> 重复连线、自连或关系类型无效。</li>
+            <li><strong>来源和原件异常</strong> 引用目标缺失或无法访问，原件缺失、不可读或校验不符。</li>
+            <li><strong>版本替代异常</strong> 后续版本缺失、超出适用范围或替代链成环。</li>
+            <li><strong>口径范围冲突</strong> 相同概念标识对应不同的适用范围或目录。</li>
+          </ul>
+          <p>检测到的异常和候选关系进入「记忆审核」。候选关系由你确认。</p>
+          <a href="/memory-reviews?kind=relations&amp;relation=issues" data-queue="issues">查看巡检记录</a>
+        </div>
+      </div>
+      <div class="toggle">
+        <input id="relation-ai-enabled" type="checkbox" disabled
+          aria-labelledby="relation-ai-label" aria-describedby="relation-ai-help relation-ai-status">
+        <div>
+          <div class="toggle-heading">
+            <strong><label id="relation-ai-label" for="relation-ai-enabled">AI维护</label></strong>
+            <button type="button" class="toggle-help" popovertarget="relation-ai-tips" aria-label="AI维护：检查什么">检查什么</button>
+          </div>
+          <small id="relation-ai-help">自动维护开启后，在入库时和每周排队。覆盖同一空间内可访问的原生项目。</small>
+        </div>
+        <div id="relation-ai-tips" class="maintenance-help" popover role="region" aria-labelledby="relation-ai-tips-title">
+          <h3 id="relation-ai-tips-title">AI 巡检</h3>
+          <ul>
+            <li><strong>新记忆匹配</strong> 给入库或修订的记忆查找可关联的已有条目。</li>
+            <li><strong>存量关系发现</strong> 找出旧记忆之间尚未登记的关系。</li>
+            <li><strong>已有关系复核</strong> 核对正文、适用范围与版本，建议保留、更换或撤销。</li>
+          </ul>
+          <p>巡检 Agent 处理队列，建议由你在「记忆审核」确认。未绑定 data-agent 的可访问原生项目也参与。</p>
+          <a href="/memory-reviews?kind=relations&amp;relation=candidates" data-queue="candidates">查看巡检记录</a>
+        </div>
+      </div>
       <p id="relation-ai-status" class="status" role="status">正在读取全局 AI 设置…</p>
       <details open>
         <summary>巡检 Agent 授权与启动</summary>
@@ -394,6 +438,36 @@ const relationMaintenanceStatus = 'relation-maintenance-status';
 const relationQueueNames = { issues:'未解决问题', candidates:'待确认候选' };
 const relationMaintenanceUpdates = typeof BroadcastChannel === 'function'
   ? new BroadcastChannel('nebula-relation-maintenance') : null;
+function relationReviewUrl(kind, query) {
+  const params = new URLSearchParams({kind:'relations',relation:kind});
+  if (query.workspace_id) params.set('workspace',query.workspace_id);
+  if (query.project_id) params.set('project',query.project_id);
+  return '/memory-reviews?' + params;
+}
+for (const trigger of document.querySelectorAll('.toggle-help')) {
+  const panel = document.getElementById(trigger.getAttribute('popovertarget'));
+  function positionHelp() {
+    if (!panel.matches(':popover-open')) return;
+    const anchor = trigger.getBoundingClientRect();
+    const width = document.documentElement.clientWidth;
+    const height = document.documentElement.clientHeight;
+    const left = Math.max(12, Math.min(anchor.left, width - panel.offsetWidth - 12));
+    const top = anchor.bottom + panel.offsetHeight + 18 <= height
+      ? anchor.bottom + 6 : Math.max(12, anchor.top - panel.offsetHeight - 6);
+    panel.style.left = left + 'px';
+    panel.style.top = top + 'px';
+  }
+  panel.addEventListener('toggle', () => {
+    if (!panel.matches(':popover-open')) return;
+    const link = panel.querySelector('[data-queue]');
+    link.href = relationReviewUrl(link.dataset.queue, relationMaintenanceScope().query);
+    positionHelp();
+  });
+  window.addEventListener('resize', positionHelp);
+  window.addEventListener('scroll', event => {
+    if (!panel.contains(event.target)) positionHelp();
+  }, true);
+}
 const relationReviewLinks = {
   issues:byId('relation-maintenance-issue-count'), candidates:byId('relation-maintenance-pending-count')
 };
@@ -532,10 +606,7 @@ function renderRelationMaintenance(data) {
       link.setAttribute('aria-disabled','true');
       continue;
     }
-    const params = new URLSearchParams({kind:'relations',relation:kind});
-    if (query.workspace_id) params.set('workspace',query.workspace_id);
-    if (query.project_id) params.set('project',query.project_id);
-    link.href = '/memory-reviews?' + params;
+    link.href = relationReviewUrl(kind, query);
     link.removeAttribute('aria-disabled');
   }
 
