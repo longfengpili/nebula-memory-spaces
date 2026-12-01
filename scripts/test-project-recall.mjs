@@ -6,6 +6,8 @@ import path from 'node:path'
 import test from 'node:test'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 
+import { reviewDecision, reviewQueue } from '../lib/review-resources.mjs'
+
 function setup(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-project-recall-'))
   t.after(() => fs.rmSync(root, { recursive: true, force: true }))
@@ -193,12 +195,23 @@ test('自动记忆隔离冲突候选，替代需确认并保留旧版本可复�
   assert.equal(out.pending_conflicts.length, 1)
   const pending = execute('candidates', {}).items.find(item => item.requires_conflict_review)
   const id = pending.id
+  const [conflict] = reviewQueue(service,{...scope,kind:'conflict'},false).items
+  assert.deepEqual(conflict.allowed_actions,['coexist','replace','reject'])
+  assert.throws(()=>reviewDecision(service,{review_id:conflict.review_id,decision:'confirm'},false),/不允许/)
+  const proposed = execute('submit-note',{title:'独立规则',concept_key:'test-note',applicability:'测试',text:'独立口径'})
+  const project = reviewQueue(service,{...scope,kind:'project'},false).items.find(row=>row.id===proposed.id)
+  const reject = {review_id:project.review_id,decision:'reject',confirmation_ref:'本次不收录'}
+  assert.throws(()=>reviewDecision(service,{...reject,decision:'unexpected'},false),/不允许/)
+  assert.throws(()=>reviewDecision(service,{...reject,context_id:'C002'},false),/范围/)
+  assert.equal(reviewDecision(service,reject,false).result.status,'rejected')
+  assert.equal(reviewDecision(service,reject,false).result.status,'rejected')
+  assert.throws(()=>reviewDecision(service,{...reject,decision:'confirm'},false),/不允许/)
   assert.deepEqual(pending.conflicts.map(item => item.id).sort(), ['metric-new', 'metric-old'])
   assert.ok(!service.search({ ...scope, query:'正式改用新分母' }).hits.some(hit => hit.path === 'native/' + id))
   assert.throws(() => execute('confirm', { id, title:'修订留存', confirmation_ref:'旧接口' }), /冲突/)
   const confirm = { id, title:'修订留存', confirmation_ref:'用户确认', decision:'replace' }
   assert.throws(() => execute('resolve-conflict', { ...confirm, expected_conflict_ids:['metric-old'] }), /变化/)
-  execute('resolve-conflict', { ...confirm, expected_conflict_ids:['metric-old','metric-new'] })
+  reviewDecision(service,{...confirm,review_id:conflict.review_id,expected_conflict_ids:['metric-old','metric-new']},false)
   assert.ok(service.search({ ...scope, query:'留存' }).hits.every(hit => !['native/metric-old','native/metric-new'].includes(hit.path)))
   assert.ok(service.search({ ...scope, query:'留存', version:'1.0.5' }).hits.some(hit => hit.path === 'native/metric-old'))
   assert.match(service.source({ ...scope, path:'native/metric-old' }).text, /已被替代/)

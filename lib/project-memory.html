@@ -307,14 +307,8 @@ function renderProfile(section, data, selected) {
 async function loadProfiles(before, selected) {
   const scopeReads = [];
   if (nativeWorkspaces.has(selected.workspace_id)) {
-    const query = selected.project_id ? '?' + new URLSearchParams({project_id:selected.project_id}) : '';
-    scopeReads.push(['workspace-profile', async () => {
-      const path = '/api/workspaces/' + encodeURIComponent(selected.workspace_id) + '/profile';
-      const reply = await fetch(path + query, {cache:'no-store'});
-      const data = await reply.json();
-      if (!reply.ok) throw new Error(data.error || '暂时无法读取空间画像。');
-      return data;
-    }]);
+    scopeReads.push(['workspace-profile', () => api('list-profiles',{scope:'workspace',workspace_id:selected.workspace_id,
+      ...(selected.project_id ? {project_id:selected.project_id} : {})})]);
   }
   if (selected.project_id) scopeReads.push(['profile', async () => {
     if (!contextsByProject.get(selected.project_id)?.length) {
@@ -498,7 +492,7 @@ if (location.hash === '#inbox-section' && initialScope.get('workspace') &&
   const target = new URLSearchParams({workspace:initialScope.get('workspace')})
   if (initialScope.get('project')) target.set('project',initialScope.get('project'))
   try {
-    nebulaMemoryRequest('memory-review-queue')
+    nebulaMemoryRequest('reviews')
     location.replace('/memory-reviews?' + target)
     return
   } catch { /* 运行中的旧服务刷新后即可进入新审核页 */ }

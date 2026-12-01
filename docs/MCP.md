@@ -28,14 +28,14 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
 | `stats` | 统计星云可见目录的条目和关系。 |
 | `search_project_memories` | 按已绑定上下文返回结构化项目检索结果，四路模式下包含四路召回明细，命中条目可能附 `profile_kind`。 |
-| `get_profiles` | 统一读取个人、空间及项目适用画像。见下方范围与参数。 |
+| `create_profile` | 仅创建个人文本画像，传 `layer=personal`、`source_type=text`、`title`、`text`。可附 `tags` 和 `importance`。 |
+| `get_applicable_profiles` | 统一读取个人、空间及项目适用画像。见下方范围与参数。 |
 | `get_inspection_queue` | 查看已授权星域实例的巡检队列。 |
 | `claim_inspection_task` | 领取一项关系巡检或画像推荐，可用 `capabilities` 指定任务类型。 |
 | `submit_inspection_result` | 按任务和租约回传结果、跳过或重试。 |
 
 | `submit_memory.scope` | 补充字段 | 保存位置 |
 |---|---|---|
-| `personal_profile` | 可选 `tags`、`importance` | 个人画像 |
 | `personal_knowledge` | `title` | 个人知识 |
 | `business_knowledge` | `title`、`concept_key`、`applicability` 和已绑定的项目范围 | 项目待确认列表，确认后可召回 |
 
@@ -43,7 +43,7 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 
 ### 查询画像
 
-`get_profiles` 必须传 `scope`。返回 `scope`、所请求的画像层及 `conflicts`。
+`get_applicable_profiles` 必须传 `scope`。返回 `scope`、所请求的画像层及 `conflicts`。
 
 | `scope` | 必要参数 | 默认返回 |
 |---|---|---|
@@ -51,7 +51,7 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `workspace` | `workspace_id`，可选 `project_id` 筛选空间画像的适用项目 | `personal`、`workspace` |
 | `project` | `workspace_id` 和 `project_id`，可选 `context_id`。也可使用 `workspace_id` 和已绑定的 `work_directory` | `personal`、`workspace`、`project` |
 
-可用 `layer` 仅返回范围内的一层。比如 `{"scope":"workspace","workspace_id":"studio-a","layer":"workspace"}` 只读取空间层。所有范围统一使用 `GET /api/profiles/applicable`，与 data-agent 的适用画像查询一致。画像读取无需关键词，返回适用背景、可核对来源和冲突。普通搜索按问题召回，画像身份只作标记。data-agent 的正式任务会从分析画像 HTTP 接口读取个人、空间和项目三个分组，单独保存快照。个人画像、个人知识与业务知识的写入字段见上表。[画像、检索和接口说明](project-memory-spaces.md#三级画像检索和来源)
+可用 `layer` 仅返回范围内的一层。比如 `{"scope":"workspace","workspace_id":"studio-a","layer":"workspace"}` 只读取空间层。所有范围统一使用 `GET /api/profiles/applicable`，与 data-agent 的适用画像查询一致。画像读取无需关键词，返回适用背景、可核对来源和冲突。普通搜索按问题召回，画像身份只作标记。data-agent 的正式任务会从分析画像 HTTP 接口读取个人、空间和项目三个分组，单独保存快照。个人知识与业务知识的写入字段见上表。[画像、检索和接口说明](project-memory-spaces.md#三级画像检索和来源)
 
 ### 领取和回传巡检任务
 

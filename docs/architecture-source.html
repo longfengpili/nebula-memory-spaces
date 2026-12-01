@@ -202,7 +202,7 @@
           <text x="296" y="402">GET /healthz /version /state</text>
           <text x="296" y="417">GET /events(SSE) /api/engine/recall?q=</text>
           <text x="296" y="432">GET /quota-status /worker-settings</text>
-          <text x="296" y="447">POST /api/personal/profile /observe /consolidate</text>
+          <text x="296" y="447">POST /api/profiles /observe /consolidate</text>
         </g>
         <!-- key vault -->
         <rect x="478" y="364" width="176" height="92" rx="8" fill="#0e1730" stroke="#31456f"/>
@@ -526,7 +526,7 @@
         <tr><td class="k">API 接入方式<i>API</i></td>
           <td class="v"><span class="lead">三层接入。</span>
             <span class="tag l">DSH 插件</span> cordis.patch.yml insert <span class="mono">id: memory-nebula</span> + client 注入 <span class="mono">dsh-client-ui-layout / ui-sidebar</span>；Host <span class="mono">index.js</span> spawn sidecar（<span class="mono">ELECTRON_RUN_AS_NODE=1</span>）+ 20s 看门狗探测 <span class="mono">/healthz</span>（service 校验，端口 8898–8910）。
-            <span class="tag l">面板 REST/SSE</span> <span class="mono">GET /healthz /version /state /events(SSE) /api/engine/recall?q= /queries /quota-status /worker-settings /connection-settings</span>；<span class="mono">POST /api/personal/profile /observe /consolidate /connection-settings /worker-settings</span>。
+            <span class="tag l">面板 REST/SSE</span> <span class="mono">GET /healthz /version /state /events(SSE) /api/engine/recall?q= /queries /quota-status /worker-settings /connection-settings</span>；<span class="mono">POST /api/profiles /observe /consolidate /connection-settings /worker-settings</span>。
             <span class="tag h">Hindsight</span> <span class="mono">GET /health · /v1/default/banks · …/stats · …/graph · /entities · /documents · /llm-requests(+stats)</span>，<span class="mono">POST …/memories/recall</span>；鉴权 <span class="mono">Authorization: Bearer</span>，key 由 DPAPI 保管、GET 只回掩码。</td></tr>
 
         <tr><td class="k">运行方式<i>RUN</i></td>

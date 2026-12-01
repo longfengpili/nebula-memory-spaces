@@ -761,16 +761,16 @@ async function changeRelationMaintenance(operation, body, working, success) {
   let notice = success, failed = false;
   try {
     const data = await api(operation, {body});
-    if (operation === 'audit-relations') relationMaintenanceUpdates?.postMessage('changed');
+    if (operation === 'create-inspection-run') relationMaintenanceUpdates?.postMessage('changed');
     setRelationMaintenanceEnabled(data.enabled);
-    if (operation === 'audit-relations' && sequence === relationMaintenanceSequence) {
+    if (operation === 'create-inspection-run' && sequence === relationMaintenanceSequence) {
       renderRelationMaintenance(data);
       report(relationMaintenanceStatus, success);
       return;
     }
   } catch (error) {
     setRelationMaintenanceEnabled(relationMaintenanceEnabled);
-    notice = (operation === 'audit-relations' ? '巡检失败。' : '保存自动巡检设置失败。') + error.message;
+    notice = (operation === 'create-inspection-run' ? '巡检失败。' : '保存自动巡检设置失败。') + error.message;
     failed = true;
   } finally {
     relationMaintenanceBusy = false;
@@ -803,7 +803,7 @@ relationAiToggle.addEventListener('change', async () => {
 });
 relationMaintenanceAudit.addEventListener('click', () => {
   const {query, label} = relationMaintenanceScope();
-  changeRelationMaintenance('audit-relations', query, '正在巡检 ' + label + '…', '已完成巡检（' + label + '）。');
+  changeRelationMaintenance('create-inspection-run', {...query,task_type:'relation_audit'}, '正在巡检 ' + label + '…', '已完成巡检（' + label + '）。');
 });
 
 for (const view of ['overview', 'workspace']) {

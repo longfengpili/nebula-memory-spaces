@@ -98,7 +98,7 @@ MCP 可用 `workspace_id` 限定检索范围，旧 `namespace` 已停用。
 个人画像使用 `ordinary/personal-profile`。MCP 与网页共用统一记忆，`ordinary/mcp` 仅保留旧数据核对用途。
 旧网页默认库 `ordinary/default` 已停用。升级时运行 `node scripts/migrate-personal-profile.mjs`
 复制其中的画像并保留记忆 ID。验证画像、关联和召回后，可将旧目录移到数据根之外作备份。
-新网页服务的 `POST /api/personal/profile` 接受明确标记 `scope: "personal_profile"` 的画像写入。
+新网页服务的 `POST /api/profiles` 接受明确标记 `layer: "personal", source_type: "text"` 的画像写入。
 两个入口各自维护 JSONL，总览可一起检索。业务记忆、个人经验、绑定和设置也在同一根目录下。
 如需改位置，请在 HTTP、MCP 和 CLI 进程中设置同一个 `NEBULA_SPACES_DIR`。
 `MEMORY_NEBULA_DATA_DIR` 可覆盖网页普通库。MCP 的旧 `NEBULA_DATA_DIR` 只用于检查是否还有待迁移记录。
@@ -173,7 +173,7 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 - CLI 运行 `node scripts/project-memory.mjs search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。
   Python 入口为 `python -X utf8 scripts/knowledge_memory_search.py`，后续参数相同。需要主动重建索引时添加 `--rebuild`；
   日常查询会根据当前 Markdown 文件变化自动刷新。
-- MCP 客户端以 `node <工程目录>/mcp-server.mjs` 启动本地源码。使用 `get_profiles` 按个人、空间和项目范围查看适用画像，可用 `layer` 只看一层。
+- MCP 客户端以 `node <工程目录>/mcp-server.mjs` 启动本地源码。使用 `get_applicable_profiles` 按个人、空间和项目范围查看适用画像，可用 `layer` 只看一层。
   调用 `search_project_memories` 或读取项目范围画像时，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
   经固定空间的客户端可配置 `NEBULA_WORKSPACE_ID`。默认未配置该变量时，普通工具使用原来的默认库。
 - HTTP 通过同源本地 `/api` 提供空间、项目、画像、搜索、关系及原文查询。
@@ -203,12 +203,11 @@ data-agent 在正式任务首次带任务编号检索前，按项目绑定读取
 
 | 方法和路径 | 参数与返回 |
 | --- | --- |
-| `GET /api/personal/profile` | 查看个人画像及「用于正式分析」状态 |
-| `POST /api/personal/profile/analysis` | JSON 传入个人画像 `id` 与布尔值 `enabled` |
-| `GET /api/workspaces/{workspace_id}/profile` | 查看空间画像。可传 `project_id` 预览该项目适用的全部条目 |
-| `POST /api/workspaces/{workspace_id}/profile` | JSON 传入已发布空间记忆 `id`、布尔值 `enabled` 和 `confirmation_ref` |
-| `GET /api/project-contexts/profile` | 查询参数传 `workspace_id`、`project_id`、`context_id`，返回当前上下文的全部适用项目画像 |
-| `POST /api/project-contexts/profile` | JSON 传入上述三个范围 ID、已确认项目记忆的 `path`、布尔值 `enabled` 和 `confirmation_ref` |
+| 管理画像 | `GET /api/profiles?scope=personal/workspace/project`。空间层传 `workspace_id`，项目层另传 `project_id`，可选 `context_id`。`items` 是已启用条目，`entries` 包含可管理的画像与来源，条目的 `layer` 表示归属层级。 |
+| 创建文本画像 | `POST /api/profiles`。传 `layer`、`source_type=text`、`title`、`text`，可传 `enabled`，默认停用。 |
+| 选用来源记忆 | `POST /api/profiles`。传 `layer`、`source_type=memory`、适用范围、`source_id`、来源的 `source.revision` 作为 `expected_revision` 及 `confirmation_ref`。 |
+| 更新与修订 | `PATCH /api/profiles/{profile_id}`。传当前条目的 `revision` 作为 `expected_revision`。可编辑文本画像或启停选用，版本冲突返回 409。`GET /api/profiles/{profile_id}/revisions` 按从新到旧返回修订。 |
+| 查看可用范围及项目汇总 | `GET /api/profiles/scopes`、`GET /api/profiles/overview`。 |
 | `GET /api/profiles/applicable?scope=project` | 传空间和项目 ID。可选上下文 ID，传入时也加载该目录画像。一次返回三层全部适用画像，画像数量独立于关键词 `top_k`。`applicability` 说明适用规则，`source` 说明来源修订、适用版本和已登记的确认依据。冲突在 `conflicts` 中列出差异定义和各自来源。 |
 
 分析画像为空时返回空分组，来源冲突单独返回。data-agent 单独记录画像读取故障，关键词检索仍可继续。画像响应附来源，可按条目打开原文或下载原件。普通关键词检索会给实际命中的画像原条目标记 `profile_kind`，相关性排序规则沿用原有检索。
@@ -217,9 +216,9 @@ data-agent 在正式任务首次带任务编号检索前，按项目绑定读取
 
 在顶部「画像」选择个人、空间或项目。「已有画像」可查看、编辑和启停文本画像，并以双栏 Markdown 对比修订。「文本新建」可以直接保存或保存并启用。「记忆选用」可浏览已确认的同层记忆，右侧显示正文、原件、关联和修订。选用时保存来源快照。来源变化后标记为待复核，核对差异后可重新确认新版。取消选用会保留来源和选用快照。项目范围旁的「实际加载」显示当前上下文适用的三层画像。
 
-API 新增使用 `POST /api/profiles`。`layer` 取 `personal`、`workspace` 或 `project`。传 `title`、`text` 和可选的 `enabled`，默认未启用。空间层传 `workspace_id`，可用 `target_scope` 配置 `all_projects`、`all_products` 或 `selected_projects`。指定项目时传 `targets` 数组。项目层传已绑定的 `workspace_id`、`project_id` 和 `context_id`。
+API 新增使用 `POST /api/profiles`。`layer` 取 `personal`、`workspace` 或 `project`。文本画像传 `source_type=text`、`title`、`text` 和可选的 `enabled`，默认未启用。空间层传 `workspace_id`，可用 `target_scope` 配置 `all_projects`、`all_products` 或 `selected_projects`。指定项目时传 `targets` 数组。项目层传 `workspace_id` 和 `project_id`，可选已绑定的 `context_id`。
 
-更新使用 `POST /api/profiles/{profile_id}`，传返回的 `expected_revision` 和需更新的字段。用 `GET /api/profiles/{profile_id}/revisions` 读取当前及历史正文。选好项目与目录后，「实际加载」按个人、空间、项目三层显示与 data-agent 和 MCP 相同的适用画像及冲突。
+更新使用 `PATCH /api/profiles/{profile_id}`，将返回的 `revision` 传入 `expected_revision` 和需更新的字段。用 `GET /api/profiles/{profile_id}/revisions` 读取当前及历史正文。选好项目与目录后，「实际加载」按个人、空间、项目三层显示与 data-agent 和 MCP 相同的适用画像及冲突。
 
 ### AI 推荐个人、空间和项目画像
 
@@ -240,7 +239,7 @@ API 新增使用 `POST /api/profiles`。`layer` 取 `personal`、`workspace` 或
 - `selected_projects` 传入非空 `targets`，只接受本空间登记的项目 ID。省略 `target_scope` 时默认使用此模式。
 
 - `GET /api/workspaces/{workspace_id}/memory-candidates` 查看待审核及待发布候选。原件可从「记忆审核」页下载，也可通过候选资源的 `GET .../{id}/source` 查询。
-- 网页使用 `POST /api/memory-reviews/{id}/decisions`，提交 `workspace_id` 和 `decision`。API 提交审核使用 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`；项目提炼的候选使用 `POST /api/project-contexts/candidates/review`。审核途径由服务端登记为网页或 API。`FAIL` 须提供 `evidence_ref`（不通过原因），`PASS` 可省略。
+- 网页使用 `POST /api/reviews/{review_id}/decisions`，提交 `workspace_id` 和 `decision`。API 提交审核使用 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`；项目提炼的候选使用 `POST /api/project-contexts/candidates/review`。审核途径由服务端登记为网页或 API。`FAIL` 须提供 `evidence_ref`（不通过原因），`PASS` 可省略。
 - 提交 `PASS` 后，同一次写入保存审核记录和发布状态，正式条目进入星图及适用范围的检索。`FAIL` 会移出待处理队列，审核状态为 `review_failed`。可通过「记忆审核」页的「审核未通过」查看。`POST .../{id}/publish` 可发布已有审核通过记录的历史待发布候选。
 
 ## 空间记忆与个人经验

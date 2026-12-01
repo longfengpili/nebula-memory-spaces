@@ -1,5 +1,6 @@
 
 import fs from 'node:fs'
+import { typedReviewId } from '../lib/review-resources.mjs'
 import path from 'node:path'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { parseArgs } from 'node:util'
@@ -41,20 +42,21 @@ async function run() {
   if (!Number.isInteger(port) || port<1 || port>65535 || !workspace_id || !project_id ||
       (command !== 'candidates' && !values.id)) throw new Error('候选操作须给出端口、空间、项目和需要的候选编号')
   const address = 'http://127.0.0.1:'+port
-  const prefix = '/api/memories/relations/maintenance/'
+  const prefix = '/api/reviews'
   const headers = { 'x-nebula-memory-root':memoryRootFingerprint(root) }
   const scope = { workspace_id,project_id }
+  const detail = prefix+'/'+encodeURIComponent(typedReviewId('relation',{...scope,id:values.id}))
   let response
   if (command === 'review') {
     if (!values.decision || !values.reviewer || !values.reason) throw new Error('审核须给出决定、审核人和理由')
-    response = await fetch(address+prefix+'review',{ method:'POST',signal:AbortSignal.timeout(10000),
+    response = await fetch(address+detail+'/decisions',{ method:'POST',signal:AbortSignal.timeout(10000),
       headers:{ ...headers,'content-type':'application/json',origin:address },
       body:JSON.stringify({ ...scope,id:values.id,decision:values.decision,reviewer:values.reviewer,
         reason:values.reason, ...(values['replace-existing'] ? { replace_existing:true } : {}) })
     })
   } else {
-    const query = new URLSearchParams({ ...scope,...(command==='show' ? { id:values.id } : {}) })
-    response = await fetch(address+prefix+(command==='show' ? 'candidate' : 'candidates')+'?'+query,
+    const query = new URLSearchParams({...scope,kind:'relation',status:'all'})
+    response = await fetch(address+(command==='show' ? detail : prefix+'?'+query),
       { headers,signal:AbortSignal.timeout(10000) })
   }
   const data = await response.json()

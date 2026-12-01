@@ -267,7 +267,7 @@ await memory.close()
 
 ### 2. 作为独立 HTTP 服务
 
-在仓库根目录运行 `node server.js`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/api/engine/recall`、`/api/personal/profile`、`/state`、`/graph`）和 SSE 实时推流。默认 `/api/personal/profile` 只接受明确指定 `scope: "personal_profile"` 的画像写入；要检索所有可见记忆，使用 `/api/memories/search?scope=global`。
+在仓库根目录运行 `node server.js`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/api/engine/recall`、`/api/profiles`、`/state`、`/graph`）和 SSE 实时推流。默认 `/api/profiles` 通过 `layer` 和 `source_type` 指定画像归属和来源；要检索所有可见记忆，使用 `/api/memories/search?scope=global`。
 
 ### 3. 作为 MCP Server（接入 Claude / Cursor / ChatGPT / Grok / Gemini 等）
 

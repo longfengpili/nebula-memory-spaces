@@ -18,7 +18,7 @@ const projectScopeFields = {
   context_id:{ type:'string', description:'当前上下文 ID' }
 }
 const retiredNamespace = { type:'string', description:'旧库参数已停用，请使用记忆分类或项目范围' }
-const writeScopes = ['personal_profile', 'personal_knowledge', 'business_knowledge']
+const writeScopes = ['personal_knowledge', 'business_knowledge']
 
 const SERVER_INFO = {
   name: 'agent-memory',
@@ -153,7 +153,7 @@ const TOOLS = [
     }
   },
   {
-    name:'get_profiles',
+    name:'get_applicable_profiles',
     description:'按个人、空间或项目读取适用画像。项目可选目录上下文，默认分别返回一层、两层或三层。',
     inputSchema:{
       type:'object',
@@ -164,6 +164,15 @@ const TOOLS = [
       },
       required:['scope']
     }
+  },
+  {
+    name:'create_profile',
+    description:'向个人画像库写入一条文本画像。',
+    inputSchema:{type:'object',additionalProperties:false,properties:{
+      layer:{const:'personal'},source_type:{const:'text'},title:{type:'string'},text:{type:'string'},
+      tags:{type:'array',items:{type:'string'}},importance:{type:'number',minimum:0,maximum:1}
+    },required:['layer','source_type','title','text']}
+
   },
   {
     name:'submit_memory',
@@ -177,8 +186,6 @@ const TOOLS = [
         title:{ type:'string', description:'个人知识或业务知识的标题' },
         applicability:{ type:'string', description:'业务知识的适用范围' },
         concept_key:{ type:'string', description:'业务知识概念标识，使用字母、数字、下划线或连字符' },
-        importance:{ type:'number', minimum:0, maximum:1, description:'画像记忆的重要性' },
-        tags:{ type:'array', items:{ type:'string' }, description:'画像记忆标签' },
         namespace:retiredNamespace
       },
       required:['scope', 'text']
@@ -237,7 +244,7 @@ async function callTool(name, args) {
     const authorization = inspectionAuthorization()
     const body = operation==='relation-inspector-status' ? undefined :
       operation==='relation-inspector-claim' ? {capabilities:args.capabilities === undefined ? inspectionTaskTypes : args.capabilities} : args
-    const response = await nebula(memoryRequest(operation,{},Boolean(body)),{ body,authorization })
+    const response = await nebula(memoryRequest(operation,body,Boolean(body)),{ body,authorization })
     if (response.instance_id!==authorization.instance_id) throw new Error('星域实例不匹配')
     return reply(response)
   }
@@ -247,8 +254,16 @@ async function callTool(name, args) {
     const { work_directory, ...parameters } = input
     return reply(await nebula(memoryRequest('search', { ...parameters, ...scope, client_source:'mcp' })))
   }
-  if (name === 'get_profiles') return reply(await getProfiles(args,input))
+  if (name === 'get_applicable_profiles') return reply(await getProfiles(args,input))
   if (args.namespace != null && String(args.namespace).trim()) throw new Error('旧 MCP 命名空间已停用')
+  if (name === 'create_profile') {
+    assertLegacyMcpReady()
+    const allowed=['layer','source_type','title','text','tags','importance']
+    if (args.layer!=='personal' || args.source_type!=='text' || Object.keys(args).some(key=>!allowed.includes(key))) {
+      throw new Error('MCP 仅允许创建个人文本画像')
+    }
+    return reply(await nebula(memoryRequest('create-profile',{},true),{body:args}))
+  }
   if (name === 'submit_memory') {
     if (!writeScopes.includes(input.scope)) throw new Error('请明确指定记忆分类 scope')
     if (typeof input.text !== 'string' || !input.text.trim() || Buffer.byteLength(input.text) > 64 * 1024) {
@@ -262,10 +277,6 @@ async function callTool(name, args) {
     }
     if (args.workspace_id && args.workspace_id !== 'default' || args.project_id || args.context_id || args.work_directory) {
       throw new Error('个人记忆请直接选择个人分类，清除项目范围')
-    }
-    if (input.scope === 'personal_profile') {
-      return reply(await nebula('/api/personal/profile', { body:{ text:input.text, scope:input.scope,
-        importance:input.importance, tags:input.tags } }))
     }
     return reply(await nebula(memoryRequest('save-personal-memory', {}, true), { body:input }))
   }

@@ -50,7 +50,9 @@ python -X utf8 tools/nebula_memory.py workflow relation-advice --work-directory 
 
 全局启停、积压和实例授权显示在星域设置页。「巡检 Agent 授权与启动」可签发、下载和撤销本机实例凭证。签发新授权后旧凭证失效。通过 data-agent 的 HTTP 命令或 MCP 工具手动消费同一份队列。关闭开关暂停已有任务，重新开启后可接续。Agent 使用方式见 data-agent 的《星云项目记忆说明》。
 
-HTTP 巡检 API 提供 `GET /api/inspections/status`、`POST /api/inspections/claim` 和 `POST /api/inspections/finish`，要求 `Authorization: Bearer` 凭证和 `X-Nebula-Inspector-Instance` 实例标识。MCP 的 `get_inspection_queue`、`claim_inspection_task`、`submit_inspection_result` 和 data-agent 共用此队列。领取通过 `capabilities` 声明任务类型，可选 `match_new`、`discover_existing`、`review_existing`、`recommend_profile`。关系任务随租约提交 `action`、`type`、`reason`、`quotes`，画像推荐提交 `reason` 和连续原文 `quote`。两类任务均可 `skip` 或 `retry`。
+项目客户端在 `/api/project-contexts/{context_id}/inspections/` 下调用 `queue`、`claims`、`tasks/{id}/results`，逐次核对空间、项目和目录绑定。
+
+实例 HTTP 巡检 API 提供 `GET /api/inspections/queue`、`POST /api/inspections/claims` 和 `POST /api/inspections/tasks/{id}/results`，要求 `Authorization: Bearer` 凭证和 `X-Nebula-Inspector-Instance` 实例标识。MCP 的 `get_inspection_queue`、`claim_inspection_task`、`submit_inspection_result` 和 data-agent 共用此队列。领取通过 `capabilities` 声明任务类型，可选 `match_new`、`discover_existing`、`review_existing`、`recommend_profile`。关系任务随租约提交 `action`、`type`、`reason`、`quotes`，画像推荐提交 `reason` 和连续原文 `quote`。两类任务均可 `skip` 或 `retry`。
 
 巡检开关、实例授权摘要和任务状态按表保存。待确认建议和历次处理决定保存在 `candidates`。[关系维护表与字段](sqlite-memory.md#关系维护表与字段)
 

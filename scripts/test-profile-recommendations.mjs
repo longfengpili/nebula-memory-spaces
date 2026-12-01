@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { reviewQueue, reviewDecision, reviewSource } from '../lib/review-resources.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 
 test('画像推荐按范围和版本去重，只有人工可启用，并拦截过期来源', t=>{
@@ -91,7 +92,11 @@ test('个人与空间记忆进入实例队列并分别审核启用，无须绑�
     assert.equal(candidate.profile_layer,layer)
     const getProfile=()=>layer==='personal' ? service.personalProfile() : service.workspaceProfile({workspace_id})
     assert.deepEqual(getProfile().items,[])
-    assert.equal(recommendations.review({...scope,id:candidate.id,decision:'PASS'}).review_state,'confirmed')
+    const resource = reviewQueue(service,{kind:'profile'},true).items.find(row=>row.id===candidate.id)
+    const args = {review_id:resource.review_id,decision:'PASS'}
+    assert.equal(reviewSource(service,args,true).source_id,candidate.source_id)
+    assert.throws(()=>reviewDecision(service,args,false),/网页/)
+    assert.equal(reviewDecision(service,args,true).review_state,'confirmed')
     assert.equal(getProfile().items[0].source.id,layer==='personal' ? receipt.id : candidate.source_id)
   }
   assert.equal(service.memoryReviewQueue({workspace_id,status:'confirmed'}).items.filter(item=>item.kind==='profile').length,1)

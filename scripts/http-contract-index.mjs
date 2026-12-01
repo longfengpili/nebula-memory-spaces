@@ -15,32 +15,27 @@ const businessGroups = [
   ['实例', '召回设置或行为设置', 'settings-recall settings-behavior'],
   ['实例', 'SQLite、备份目录及 Git 快照', 'settings-backup backup-inspect backup-initialize backup-run'],
   ['实例', '恢复状态、暂存快照和目标数据库', 'backup-restore-status backup-restore-snapshots backup-restore-download backup-restore-cancel backup-restore-apply'],
-  ['实例或指定项目', 'SQLite 关系维护设置与任务队列', 'settings-relation-maintenance settings-relation-ai relation-maintenance-queue audit-relations'],
+  ['实例或指定项目', 'SQLite 关系维护设置与任务队列', 'settings-relation-maintenance settings-relation-ai relation-maintenance-queue create-inspection-run'],
   ['实例', 'SQLite 巡检凭据与任务队列', 'settings-relation-inspector relation-inspector-status relation-inspector-claim relation-inspector-finish'],
   ['目录绑定', '绑定登记及 data-agent 项目记录', 'settings-directories settings-unbind'],
   ['全局或个人', '记忆目录、召回索引与检索历史', 'global-recall'],
   ['空间或项目', '业务记忆、召回索引与检索历史', 'overview-search'],
   ['项目上下文', '业务记忆、召回索引与检索历史', 'search'],
   ['普通记忆库', '普通引擎与检索历史', 'ordinary-recall'],
-  ['项目或其目录上下文', '项目画像与适用范围', 'profile set-project-profile applicable-profile-scopes overview-profile'],
-  ['指定画像或层级', '画像正文、修订及适用范围', 'create-authored-profile update-authored-profile authored-profile-revisions applicable-profiles'],
-  ['空间', '空间画像与适用范围', 'workspace-profile set-workspace-profile'],
-  ['个人', '个人画像、修订及选择记录', 'personal-profile create-managed-personal-profile personal-profile-revisions revise-personal-profile set-personal-analysis-profile'],
-  ['个人', '个人画像引擎', 'save-personal-profile'],
+  ['项目或其目录上下文', '画像适用范围与总览', 'applicable-profile-scopes overview-profile'],
+  ['个人、空间或项目', '画像条目、来源、历史修订与适用范围', 'list-profiles create-profile update-profile profile-revisions applicable-profiles'],
   ['项目上下文', '项目记忆、来源与关联', 'source graph project-type link'],
   ['项目上下文', '自动记忆策略及授权记录', 'policy authorize revoke'],
-  ['项目上下文', '候选、审核及发布记录', 'candidates history confirm resolve-conflict propose review promote submit-project-note'],
+  ['项目上下文', '候选、审核及发布记录', 'candidates history propose review promote submit-project-note'],
   ['项目上下文', 'SQLite 关系维护与 AI 任务', 'relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'],
   ['项目上下文', 'data-agent 交付证据、归档及候选', 'capture'],
   ['项目', '业务记忆和原件归档', 'import-project-knowledge'],
   ['个人', '个人知识及原件归档', 'save-personal-memory'],
-  ['指定候选', 'SQLite 画像推荐队列', 'enqueue-profile-recommendations review-profile-recommendation'],
-  ['可见审核记录', '审核队列、来源及审核决定', 'memory-review-queue memory-review-source memory-review-decision'],
+  ['可见审核记录', '审核队列、来源及审核决定', 'reviews review-detail review-source review-decision'],
   ['空间', '空间候选、来源、审核及发布记录', 'workspace-candidates import-workspace-candidate workspace-candidate-source review-workspace-candidate publish-workspace-candidate'],
   ['可见归档', '归档元数据和原件文件', 'archive-file'],
   ['可见记忆', '记忆目录、正文、修订及星图', 'catalog memory-updates catalog-source memory-revisions diagram'],
   ['可见记忆对', '记忆关系和关系说明', 'memory-relations confirm-relation relation-reason'],
-  ['维护候选', 'SQLite 关系维护队列', 'relation-candidates relation-candidate review-relation-candidate'],
   ['个人', '个人记忆来源', 'diagram-personal-source'],
   ['实例', '检索历史、快照及重跑目标库', 'search-history search-history-entry search-history-remove search-history-clear search-history-rerun recent-hit-queries recall-queries homepage-recall'],
   ['实例', '空间目录与首页汇总', 'homepage-summary']
@@ -54,7 +49,6 @@ const runtimeGroups = [
   ['实例', 'worker-window.json 与本机调度', '/worker-settings'],
   ['实例', '本机调度与 Hindsight 任务状态', '/worker-status'],
   ['实例', 'cost-guard.state.json', '/quota-status'],
-  ['个人', '个人画像引擎', '/api/personal/profile'],
   ['本地引擎', '引擎记忆库', '/compact /observe /consolidate'],
   ['实例', 'Hindsight 探测（凭据仅用于本次请求）', '/hindsight-probe'],
   ['实例', '连接配置与凭据存储', '/connection-settings']
@@ -73,13 +67,14 @@ function expandGroups(groups, keys) {
   return metadata
 }
 
-const mcp = new Set('global-recall overview-search search applicable-profiles submit-project-note save-personal-profile save-personal-memory catalog-source catalog relation-inspector-status relation-inspector-claim relation-inspector-finish'.split(' '))
-const dataAgent = new Set('projects settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search profile applicable-profiles source policy candidates history authorize revoke capture confirm propose review promote project-type link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
+const mcp = new Set('global-recall overview-search search applicable-profiles submit-project-note create-profile save-personal-memory catalog-source catalog relation-inspector-status relation-inspector-claim relation-inspector-finish'.split(' '))
+const dataAgent = new Set('projects settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search applicable-profiles source policy candidates history authorize revoke capture review-decision propose review promote project-type link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
 
 function businessAccess(operation, method) {
+  if (operation === 'create-inspection-run') return '本机同源；画像推荐须网页同源凭据'
+  if (operation === 'review-decision') return '按审核类型核对网页来源、项目绑定或关系范围'
   if (operation.startsWith('relation-inspector-')) return '本机同源 + 实例 ID、Bearer 巡检授权'
-  if (method === 'POST' && (operation.includes('backup') || operation === 'settings-relation-inspector' ||
-      operation.includes('profile-recommendation'))) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
+  if (method === 'POST' && (operation.includes('backup') || operation === 'settings-relation-inspector')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'ordinary-recall') return '本机同源，仅兼容普通记忆库（SQLite 返回 404）'
   if (operation === 'capture') return '本机同源 + 绑定核验与 data-agent 交付证据'
   if (['relation-pair','relation-advice','relation-ai-status','relation-ai-claim','relation-ai-finish'].includes(operation)) return '本机同源 + 原生空间目录绑定'
@@ -92,7 +87,7 @@ function clients(operation) {
   const names = ['HTTP']
   if (mcp.has(operation)) names.push('MCP')
   if (dataAgent.has(operation)) names.push('data-agent')
-  if (['relation-candidates','relation-candidate','review-relation-candidate'].includes(operation)) names.push('关系维护 CLI')
+  if (['reviews','review-detail','review-decision'].includes(operation)) names.push('关系维护 CLI')
   return names.join('、')
 }
 
@@ -114,17 +109,16 @@ export function renderIndex(business = routes, runtime = runtimeRoutes) {
       [scope, businessAccess(operation, method), storage, clients(operation)].join(' | ') + ' |')
   }
   rows.push('', '## 服务直接处理的路径', '',
-    '个人画像 POST 先经过业务路由的本机来源检查，再交给引擎处理。服务级 OPTIONS 预检单独处理。', '',
+    '服务级 OPTIONS 预检单独处理。', '',
     '| 路径 | 方法 | 范围 | 访问条件 | 存储或服务 | 调用方 |',
     '| --- | --- | --- | --- | --- | --- |')
   for (const [pathname, methods] of Object.entries(runtime)) {
     const { scope, storage } = runtimeMeta.get(pathname)
     for (const method of methods) {
       let access = '服务监听范围'
-      if (pathname === '/api/personal/profile') access = '本机同源、个人画像范围'
       if (method === 'POST' && ['/connection-settings','/hindsight-probe'].includes(pathname)) access = '服务监听范围，核验已提供的 Origin'
       if (['/observe','/consolidate'].includes(pathname)) access = '普通引擎模式'
-      const client = pathname === '/api/personal/profile' ? 'HTTP、MCP' : pathname === '/healthz' ? 'HTTP、DSH 插件' : 'HTTP'
+      const client = pathname === '/healthz' ? 'HTTP、DSH 插件' : 'HTTP'
       rows.push('| `' + pathname + '` | ' + method + ' | ' + [scope, access, storage, client].join(' | ') + ' |')
     }
   }

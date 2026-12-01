@@ -874,7 +874,8 @@ export class MemoryNebulaServer {
         const again = new URL('/api/engine/recall', url)
         again.searchParams.set('q', query)
         return this.handleRecall(again, res, options)
-      }, this.allowRestore ? ticket=>this.afterRestoreResponse(res,ticket) : undefined)) return
+      }, this.allowRestore ? ticket=>this.afterRestoreResponse(res,ticket) : undefined,
+      this.cfg.personalProfileStore ? input=>this.remember({...input,kind:'profile',layer:'fragment'}) : undefined)) return
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
 
     const pathname = url.pathname
@@ -938,26 +939,6 @@ export class MemoryNebulaServer {
     }
     if (pathname === '/quota-status') {
       sendJson(res, 200, await this.readQuotaStatus())
-      return
-    }
-    if (pathname === '/api/personal/profile' && req.method === 'POST') {
-      let body = ''
-      for await (const chunk of req) body += chunk
-      try {
-        const input = JSON.parse(body || '{}')
-        const mcpRoot = req.headers['x-nebula-memory-root']
-        if (mcpRoot && mcpRoot !== memoryRootFingerprint()) throw new Error('MCP 与本机星云连接的记忆目录不一致')
-        if (input?.scope === 'personal_profile' && !this.cfg.personalProfileStore) {
-          throw new Error('当前服务未使用专用个人画像库')
-        }
-        if (this.cfg.personalProfileStore && input?.scope !== 'personal_profile') {
-          throw new Error('此入口仅写入个人画像，请明确传入 scope=personal_profile。个人知识和业务知识使用各自的录入入口')
-        }
-        const r = await this.remember(this.cfg.personalProfileStore ? { ...input, kind:'profile', layer:'fragment' } : input)
-        sendJson(res, 200, r)
-      } catch (error) {
-        sendJson(res, 400, { error: error.message })
-      }
       return
     }
     if (pathname === '/compact' && req.method === 'POST') {
@@ -1185,7 +1166,7 @@ export class MemoryNebulaServer {
     }
     if (pathname === '/observe' && req.method === 'POST') {
       if (this.cfg.personalProfileStore) {
-        sendJson(res, 410, { error:'网页默认库已停用，个人画像请通过 /api/personal/profile 明确写入' })
+        sendJson(res, 410, { error:'网页默认库已停用，个人画像请通过 /api/profiles 明确写入' })
         return
       }
       let body = ''

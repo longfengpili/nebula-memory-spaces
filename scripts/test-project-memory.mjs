@@ -131,7 +131,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   panel.remember = async input => ({ received:input.kind })
   const server = http.createServer((req, res) => {
     if (req.url === '/') panel.servePanel(res)
-    else if (req.url === '/api/personal/profile' && req.method === 'POST') panel.handle(req, res)
+    else if (req.url === '/api/profiles' && req.method === 'POST') panel.handle(req, res)
     else handleProjectMemory(req, res, new URL(req.url, 'http://127.0.0.1')).then(handled => {
       if (!handled) { res.writeHead(404); res.end() }
     })
@@ -253,8 +253,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.match(await sharedController.text(), /function createMemoryDetail/)
 
 
-  const post = (endpoint, body) => fetch(new URL(endpoint, url), { method:'POST',
-    headers:{'content-type':'application/json'}, body:JSON.stringify(body) })
+  const post = (endpoint, body, headers={}) => fetch(new URL(endpoint, url), { method:'POST',
+    headers:{'content-type':'application/json',...headers}, body:JSON.stringify(body) })
   assert.equal((await post('/api/personal/memories', {
     title:'错范围', text:'应拒绝写入', scope:'business_knowledge'
   })).status, 400)
@@ -291,7 +291,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const { id:candidateId } = await submitted.json()
   const candidate = candidateUrl + '/' + candidateId
   const reviewQueue = async status => {
-    const response = await fetch(new URL('/api/memory-reviews?' + new URLSearchParams({
+    const response = await fetch(new URL('/api/reviews?' + new URLSearchParams({
       workspace_id:'native', project_id:projectId, status
     }), url))
     assert.equal(response.status, 200, await response.clone().text())
@@ -302,16 +302,26 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const otherCandidate = await post('/api/workspaces/other-native/memory-candidates', draft)
   assert.equal(otherCandidate.status, 200, await otherCandidate.clone().text())
   const { id:otherCandidateId } = await otherCandidate.json()
-  const allReviews = await fetch(new URL('/api/memory-reviews', url))
+  const allReviews = await fetch(new URL('/api/reviews', url))
   assert.equal(allReviews.status, 200, await allReviews.clone().text())
   const {items:allPending} = await allReviews.json()
   assert.ok(allPending.some(item => item.id === candidateId && item.workspace_id === 'native'))
   assert.ok(allPending.some(item => item.id === otherCandidateId && item.workspace_name === '另一空间'))
   assert.ok(allPending.every(item => item.review_state === 'pending'))
-  const webReview = '/api/memory-reviews/' + otherCandidateId + '/decisions'
-  assert.equal((await post(webReview, { workspace_id:'native', decision:'PASS' })).status, 400)
-  assert.equal((await post(webReview, { workspace_id:'other-native', decision:'FAIL' })).status, 400)
-  const webPassed = await post(webReview, { workspace_id:'other-native', decision:'PASS', channel:'api' })
+  const otherReview = allPending.find(item=>item.id===otherCandidateId)
+  assert.equal(otherReview.review_type,'workspace')
+  assert.deepEqual(otherReview.allowed_actions,[])
+  const resource = '/api/reviews/' + encodeURIComponent(otherReview.review_id)
+  const webHeaders = {origin:new URL(url).origin,'sec-fetch-site':'same-origin'}
+  const detail = await fetch(new URL(resource,url),{headers:webHeaders})
+  assert.deepEqual((await detail.json()).allowed_actions,['PASS','FAIL'])
+  const webReview = resource+'/decisions'
+  const panelPost = (endpoint,body)=>post(endpoint,body,webHeaders)
+  assert.equal((await post(webReview,{decision:'PASS'})).status,403)
+  assert.equal((await panelPost(webReview,{decision:'unknown'})).status,400)
+  assert.equal((await panelPost(webReview, { workspace_id:'native', decision:'PASS' })).status, 400)
+  assert.equal((await panelPost(webReview, { workspace_id:'other-native', decision:'FAIL' })).status, 400)
+  const webPassed = await panelPost(webReview, { workspace_id:'other-native', decision:'PASS', channel:'api' })
   assert.equal(webPassed.status, 200, await webPassed.clone().text())
   const webPublished = await webPassed.json()
   assert.equal(webPublished.status, 'confirmed')
@@ -319,12 +329,11 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(Object.hasOwn(webPublished.reviews.at(-1), 'reviewer'), false)
   assert.equal(Object.hasOwn(webPublished.reviews.at(-1), 'evidence_ref'), false)
   assert.ok(webPublished.reviews.at(-1).at)
-  const webRetry = await post(webReview, { workspace_id:'other-native', decision:'PASS' })
+  const webRetry = await panelPost(webReview, { workspace_id:'other-native', decision:'PASS' })
   assert.deepEqual(await webRetry.json(), webPublished)
   assert.ok(!(await reviewQueue('pending')).some(item => item.id === otherCandidateId))
-  const reviewSource = await fetch(new URL('/api/memory-reviews/source?' + new URLSearchParams({
-    workspace_id:'native', id:candidateId
-  }), url))
+  const nativeReview = allPending.find(item=>item.id===candidateId)
+  const reviewSource = await fetch(new URL('/api/reviews/'+encodeURIComponent(nativeReview.review_id)+'/source', url))
   assert.equal(reviewSource.status, 200, await reviewSource.clone().text())
   assert.equal((await reviewSource.json()).files[0].name, 'evidence.md')
   const reviewDownload = await fetch(new URL('/api/sources/files?' + new URLSearchParams({
@@ -405,9 +414,16 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal((await request('initialize')).serverInfo.name, 'agent-memory')
   const names = (await request('tools/list')).tools.map(tool => tool.name)
   assert.deepEqual(names.sort(), [
-    'claim_inspection_task', 'get_inspection_queue', 'get_profiles', 'search_memories',
+    'claim_inspection_task', 'create_profile', 'get_applicable_profiles', 'get_inspection_queue', 'search_memories',
     'search_project_memories', 'stats', 'submit_inspection_result', 'submit_memory'
   ])
+  const personalText={layer:'personal',source_type:'text',title:'MCP 个人画像',text:'MCP 正文'}
+  assert.deepEqual(JSON.parse(await call('create_profile',personalText)),{received:'profile'})
+  for (const forbidden of [{layer:'workspace'},{layer:'project'},{source_type:'memory'},
+    {workspace_id:'native'},{project_id:'P001'},{context_id:'C001'},{work_directory:a.project},{enabled:true}]) {
+    await assert.rejects(call('create_profile',{...personalText,...forbidden}),/仅允许创建个人文本画像/)
+  }
+  await assert.rejects(call('submit_memory',{scope:'personal_profile',text:'旧画像写入'}),/分类/)
   for (const retired of ['forget','restore','compact']) {
     await assert.rejects(call(retired,{}),/已停用/)
   }
@@ -485,7 +501,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(weakAfter.hits.length,1)
   assert.equal(weakAfter.hits[0].title,'样本量估算')
   await post(recallSettings,defaultConfig)
-  const legacyWrite = await post('/api/personal/profile', { scope:'personal_profile', text:'个人画像原有写入' })
+  const legacyWrite = await post('/api/profiles', { layer:'personal',source_type:'text',title:'画像', text:'个人画像原有写入' })
   assert.equal(legacyWrite.status, 200)
   assert.deepEqual(await legacyWrite.json(), {received:'profile'})
   const personalDir = personalProfileDirectory(service.root)
@@ -495,15 +511,15 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     {id:'other-personal',kind:'profile',text:'日常聊天偏好',ts:Date.now()},
     ...['证据清单','统一术语','原文查证'].map((text,index)=>({id:'profile-' + index,kind:'profile',text,ts:Date.now()}))
   ].map(row => JSON.stringify(row) + '\n').join(''))
-  const profileManager = await fetch(new URL('/api/personal/profile?manage=true', url))
+  const profileManager = await fetch(new URL('/api/profiles?scope=personal', url))
   assert.equal(profileManager.status, 200)
   const { entries } = await profileManager.json()
   assert.equal(entries.length, 5)
   const selectedPersonal = entries.find(row => row.id.endsWith(':selected-personal'))
-  assert.equal((await post('/api/personal/profile/analysis', {id:selectedPersonal.id,enabled:true})).status, 200)
+  assert.equal((await post('/api/profiles', {layer:'personal',source_type:'memory',source_id:selectedPersonal.id,expected_revision:selectedPersonal.source.revision})).status, 200)
   const otherSelected = entries.filter(row=>/:profile-[0-9]$/.test(row.id))
   for (const item of otherSelected) {
-    assert.equal((await post('/api/personal/profile/analysis',{id:item.id,enabled:true})).status,200)
+    assert.equal((await post('/api/profiles',{layer:'personal',source_type:'memory',source_id:item.id,expected_revision:item.source.revision})).status,200)
   }
   const profileQuery = '?' + new URLSearchParams({ scope:"project", ...a.scope })
   const initialAnalysis = await fetch(new URL('/api/profiles/applicable' + profileQuery, url))
@@ -513,8 +529,10 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(initialProfiles.personal[0].applicability.policy,'personal_default')
   assert.ok(initialProfiles.personal[0].source.revision)
   assert.equal(initialProfiles.project.length, 0)
-  assert.equal((await post('/api/project-contexts/profile', {
-    ...a.scope, path:'knowledge/memory/P001/alpha-only.md', enabled:true, confirmation_ref:'用户确认'
+  const projectSources=await (await fetch(new URL('/api/profiles?'+new URLSearchParams({scope:'project',...a.scope}),url))).json()
+  const source=projectSources.entries.find(row=>row.path==='knowledge/memory/P001/alpha-only.md')
+  assert.equal((await post('/api/profiles', {
+    layer:'project',source_type:'memory',...a.scope,source_id:source.id,expected_revision:source.source.revision,confirmation_ref:'用户确认'
   })).status, 200)
   const analysis = await (await fetch(new URL('/api/profiles/applicable' + profileQuery,url))).json()
   assert.equal(analysis.project.length, 1)
@@ -522,24 +540,24 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(analysis.project[0].applicability.context_id,a.scope.context_id)
   assert.equal(analysis.project[0].source.selection.confirmation_ref,'用户确认')
   assert.deepEqual(analysis.workspace, [])
-  assert.deepEqual(JSON.parse(await call('get_profiles',{scope:'project',...a.scope})),analysis)
-  const personalProfiles = JSON.parse(await call('get_profiles',{ scope:'personal' }))
+  assert.deepEqual(JSON.parse(await call('get_applicable_profiles',{scope:'project',...a.scope})),analysis)
+  const personalProfiles = JSON.parse(await call('get_applicable_profiles',{ scope:'personal' }))
   assert.deepEqual(personalProfiles.personal,analysis.personal)
   assert.equal(personalProfiles.workspace,undefined)
   assert.equal(personalProfiles.project,undefined)
-  const projectOnly = JSON.parse(await call('get_profiles',{scope:'project',layer:'project',...a.scope}))
+  const projectOnly = JSON.parse(await call('get_applicable_profiles',{scope:'project',layer:'project',...a.scope}))
   assert.deepEqual(projectOnly.project,analysis.project)
   assert.equal(projectOnly.personal,undefined)
   assert.equal(projectOnly.workspace,undefined)
-  await assert.rejects(call('get_profiles',{scope:'personal',workspace_id:a.scope.workspace_id}),/范围/)
-  await assert.rejects(call('get_profiles',{scope:'workspace',layer:'project',workspace_id:a.scope.workspace_id}),/层/)
-  await assert.rejects(call('get_profiles',{scope:'workspace',workspace_id:a.scope.workspace_id,context_id:a.scope.context_id}),/范围/)
-  await assert.rejects(call('get_profiles',{}),/范围/)
-  await assert.rejects(call('get_profiles',{scope:'project',...a.scope,context_id:''}),/上下文/)
+  await assert.rejects(call('get_applicable_profiles',{scope:'personal',workspace_id:a.scope.workspace_id}),/范围/)
+  await assert.rejects(call('get_applicable_profiles',{scope:'workspace',layer:'project',workspace_id:a.scope.workspace_id}),/层/)
+  await assert.rejects(call('get_applicable_profiles',{scope:'workspace',workspace_id:a.scope.workspace_id,context_id:a.scope.context_id}),/范围/)
+  await assert.rejects(call('get_applicable_profiles',{}),/范围/)
+  await assert.rejects(call('get_applicable_profiles',{scope:'project',...a.scope,context_id:''}),/上下文/)
   const blankContext = await fetch(new URL('/api/profiles/applicable?' +
     new URLSearchParams({scope:'project',...a.scope,context_id:''}),url))
   assert.equal(blankContext.status,400)
-  const available = await (await fetch(new URL('/api/project-contexts/applicable-profile-scopes' + profileQuery,url))).json()
+  const available = await (await fetch(new URL('/api/profiles/scopes' + profileQuery,url))).json()
   assert.equal(available.items[0].context_id,a.scope.context_id)
   await fetch(url)
   const profHistory = (await (await fetch(historyUrl)).json()).items.find(row=>row.query===args.query && row.scope.context_id===a.scope.context_id)
@@ -553,20 +571,33 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   await fetch(url)
   const historical = await (await fetch(frozenUrl)).json()
   assert.deepEqual(historical.applicable_profiles[0].profile,analysis)
-  const published = await (await fetch(new URL('/api/workspaces/native/profile?manage=true',url))).json()
+  const published = await (await fetch(new URL('/api/profiles?workspace_id=native&scope=workspace',url))).json()
   assert.equal(published.entries.length, 1)
-  assert.equal((await post('/api/workspaces/native/profile', {
-    id:published.entries[0].id, enabled:true, confirmation_ref:'用户确认'
+  assert.equal((await post('/api/profiles', {
+    layer:'workspace',workspace_id:'native',source_type:'memory',source_id:published.entries[0].id,expected_revision:published.entries[0].source.revision, confirmation_ref:'用户确认'
   })).status, 200)
   const workspaceScope = { scope:'workspace',workspace_id:'native',project_id:projectId }
-  const readWorkspace = JSON.parse(await call('get_profiles',workspaceScope))
+  const readWorkspace = JSON.parse(await call('get_applicable_profiles',workspaceScope))
   assert.equal(readWorkspace.workspace.length,1)
   assert.equal(readWorkspace.workspace[0].id,published.entries[0].id)
   assert.deepEqual(readWorkspace.personal,afterArchive.personal)
   assert.equal(readWorkspace.project,undefined)
-  const spaceOnly = JSON.parse(await call('get_profiles',{...workspaceScope,layer:'workspace'}))
+  const spaceOnly = JSON.parse(await call('get_applicable_profiles',{...workspaceScope,layer:'workspace'}))
   assert.deepEqual(spaceOnly.workspace,readWorkspace.workspace)
   assert.equal(spaceOnly.personal,undefined)
+  const selected=(await (await fetch(new URL('/api/profiles?workspace_id=native&scope=workspace',url))).json()).entries[0]
+  const profileUrl=new URL('/api/profiles/'+encodeURIComponent(selected.profile_id),url)
+  const patch=body=>fetch(profileUrl,{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify(body)})
+  const change={enabled:false,expected_revision:selected.revision,confirmation_ref:'核对来源后取消'}
+  const disabled=await patch(change)
+  assert.equal(disabled.status,200,await disabled.clone().text())
+  assert.equal((await patch(change)).status,409)
+  const history=await (await fetch(new URL(profileUrl.pathname+'/revisions',url))).json()
+  assert.deepEqual(history.revisions.map(row=>row.enabled),[false,true])
+  assert.equal(history.revisions[0].revision,(await disabled.json()).revision)
+  assert.equal(history.revisions[1].source_revision,selected.source.revision)
+  assert.equal((await fetch(profileUrl,{method:'POST'})).status,405)
+  assert.equal((await fetch(new URL('/api/personal/profile',url))).status,404)
 })
 test('画像标记与原文分开保存，原文修订后须重新指定画像', (t) => {
   const { service, addCompany } = setup(t)

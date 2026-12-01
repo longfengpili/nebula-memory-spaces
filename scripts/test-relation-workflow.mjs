@@ -10,6 +10,8 @@ import { MemoryRelations } from '../lib/memory-relations.mjs'
 import { SourceArchive } from '../lib/source-archive.mjs'
 import { auditRelations, checkMaintenancePath } from '../lib/relation-maintenance.mjs'
 
+import { reviewQueue, reviewDetail, reviewDecision, reviewSource } from '../lib/review-resources.mjs'
+
 const workspace_id = 'studio'
 const project_id = 'P000001'
 const workspace = { workspace_id, name:'测试空间', schema_version:1, storage:'native' }
@@ -56,7 +58,13 @@ test('已提交的入库变更形成可复核候选，重复保存不重复，�
   db.saveBusiness(workspace_id,{ ...state,items })
   assert.equal(db.relationMaintenance.list(scope).length,1)
   assert.equal(relations.stored().length,0)
-  const deferred = db.relationMaintenance.review({ ...choices(candidate.id), decision:'defer' })
+  const service = {database:db}
+  const [review] = reviewQueue(service,{...scope,kind:'relation'},false).items
+  const resource = {review_id:review.review_id}
+  assert.deepEqual(reviewDetail(service,resource,false).allowed_actions,['confirm','reject','defer'])
+  assert.equal(reviewSource(service,resource,false).endpoints.length,2)
+  assert.throws(()=>reviewDecision(service,{...resource,...choices(candidate.id),decision:'PASS'},false),/不允许/)
+  const deferred = reviewDecision(service,{...resource,...choices(candidate.id),decision:'defer'},false)
   assert.equal(deferred.status,'deferred')
   assert.equal(db.relationMaintenance.queue({ ...scope,kind:'candidates' })[0].status,'deferred')
   assert.equal(db.relationMaintenance.review({ ...choices(candidate.id), decision:'defer' }).decisions.length,1)
