@@ -5,6 +5,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
+import { profileRevision } from '../lib/profile-selections.mjs'
 
 test('SQLite 写入、画像选择、项目全文检索及更新时间浏览共用正式库', t=>{
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-sqlite-'))
@@ -99,4 +100,60 @@ test('空间和项目可直接写入独立画像，按选用状态读取并保�
   service.native.save(workspace_id,service.native.load(workspace_id))
   assert.deepEqual(service.analysisProfile(scope).workspace.map(x=>x.definition),['统一使用北京时间'])
   assert.equal(service.profile({...scope,manage:true}).entries.find(x=>x.id===local.id).authored,true)
+  const state=service.native.load(workspace_id)
+  const note={id:'profile-source',project_id,context_id:'C001',level:'project',status:'confirmed',
+    title:'项目规则',definition:'旧规则',scope:'验证范围',concept_key:'project-rules',confirmed_at:'2026-01-01',
+    created_at:'2026-01-01',confirmation_ref:'已审核'}
+  state.items.push(note)
+  service.native.save(workspace_id,state)
+  const list=()=>service.profile({...scope,manage:true}).entries.find(item=>item.path==='native/'+note.id)
+  const select=(item,enabled=true)=>service.setProjectProfile({...scope,path:item.path,enabled,
+    expected_revision:item.source.revision,confirmation_ref:'核对来源'})
+  const chosen=list()
+  select(chosen)
+  assert.equal(list().selected_snapshot.body,'旧规则')
+  note.definition='新规则'
+  service.native.save(workspace_id,state)
+  service.annotate({...scope,path:chosen.path,aliases:['保留待复核']})
+  const stale=list()
+  assert.equal(stale.state,'stale')
+  assert.equal(stale.selected_snapshot.body,'旧规则')
+  assert(!service.analysisProfile(scope).project.some(item=>item.path===stale.path))
+  assert.throws(()=>select(chosen),/来源已更新/)
+  select(stale)
+  assert.equal(list().selected_snapshot.body,'新规则')
+  assert(service.analysisProfile(scope).project.some(item=>item.definition==='新规则'))
+  select(list(),false)
+  assert.equal(list().selected,false)
+  assert.equal(list().selected_snapshot.body,'新规则')
+  service.annotate({...scope,path:chosen.path,project_profile:true,confirmation_ref:'命令入口选用'})
+  assert.equal(list().selected_snapshot.body,'新规则')
+  select(list(),false)
+  service.native.save(workspace_id,{...state,items:state.items.filter(item=>item.id!==note.id)})
+  assert.equal(list().selected_snapshot.body,'新规则')
+  assert.equal(list().selected,false)
+  const other=service.management.createProject({workspace_id,name:'另一个产品',project_type:'product'}).project_id
+  const sharedNote={...note,id:'legacy-shared',level:'company',title:'遗留空间规则',definition:'核对规则',
+    target_scope:'selected_projects',targets:[project_id],sources:[],submission_source:'workspace_import'}
+  const workspaceState=service.native.load(workspace_id)
+  workspaceState.items.push(sharedNote)
+  service.native.save(workspace_id,workspaceState)
+  const managed=()=>service.workspaceProfile({workspace_id,manage:true}).entries.find(item=>item.title===sharedNote.title)
+  const entry=managed()
+  const legacy=profileRevision([entry.title,entry.definition,entry.scope,entry.source_ids,entry.target_scope,entry.confirmed_timestamp])
+  service.database.writeRecord('profile_selections',workspace_id,entry.id,{id:entry.id,enabled:true,revision:legacy})
+  assert.equal(managed().state,'eligible')
+  assert(service.analysisProfile(scope).workspace.some(item=>item.id===entry.id))
+  const toggle=(enabled)=>service.setWorkspaceProfile({workspace_id,id:entry.id,enabled,
+    expected_revision:managed().source.revision,confirmation_ref:'核对适用范围'})
+  toggle(true)
+  sharedNote.targets=[other]
+  service.native.save(workspace_id,workspaceState)
+  assert.equal(managed().state,'stale')
+  assert.deepEqual(managed().selected_snapshot.targets,[project_id])
+  assert(!service.analysisProfile(scope).workspace.some(item=>item.id===entry.id))
+  toggle(false)
+  service.native.save(workspace_id,{...workspaceState,items:workspaceState.items.filter(item=>item.id!==sharedNote.id)})
+  assert.deepEqual(managed().selected_snapshot.targets,[project_id])
+  assert.equal(managed().selected,false)
 })

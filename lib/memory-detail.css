@@ -31,7 +31,7 @@
 #detail,.history-dialog{width:min(60vw,1400px);max-height:min(82dvh,calc(100dvh - 2 * var(--dialog-gap)))}
 .memory-dialog[open],.history-dialog[open]{display:flex;flex-direction:column}
 .memory-dialog::backdrop,.history-dialog::backdrop{background:#05070cbf}
-body:has(dialog[open]){overflow:hidden}
+body:has(dialog[open]:not([data-inline])){overflow:hidden}
 .detail-head{flex:none;display:flex;align-items:start;justify-content:space-between;
   gap:12px;padding:14px var(--dialog-pad);border-bottom:1px solid var(--edge)}
 .detail-head h2{font-size:18px;font-weight:650;overflow-wrap:anywhere}
@@ -145,3 +145,7 @@ body:has(dialog[open]){overflow:hidden}
 
 .memory-revision-added>:is(.memory-revision-marker,span:first-child){color:#69c1ff;font-weight:750}
 .memory-revision-removed>:is(.memory-revision-marker,span:first-child){color:#ff7e88;font-weight:750}
+
+#detail[data-inline]{position:static;width:100%;max-width:none;max-height:none;margin:0;box-shadow:none}
+#detail[data-inline] .dialog-scroll{overflow:visible;scrollbar-gutter:auto}
+#detail[data-inline] .detail-head form{display:none}

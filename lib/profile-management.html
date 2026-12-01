@@ -7,6 +7,7 @@
 <link rel="icon" href="/icon.svg">
 <style>
 /* SITE_NAVIGATION_STYLE */
+/* MEMORY_DETAIL_STYLE */
 *{box-sizing:border-box}
 body{margin:0;background:#0a1120;color:#e5edf6;font:14px/1.6 "Microsoft YaHei","Segoe UI",sans-serif}
 main{max-width:1400px;margin:auto;padding:18px}
@@ -38,14 +39,27 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
   .profile-scope-fields{grid-template-columns:var(--profile-layer-width) minmax(0,1fr);grid-template-rows:repeat(2,64px);column-gap:8px}
 }
 @media(max-width:610px){main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}#profile-list{max-height:38vh}}
+.profile-scope-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;margin-bottom:7px}
+.profile-scope-heading h2{margin:0}
+#profile-content.is-single{grid-template-columns:minmax(0,1fr)}
+#profile-views{margin-bottom:12px}
+.profile-detail-card{min-width:0;--quiet:#b8cdde;--cyan:#38e1ff;--edge:#293f55}
+.profile-detail-card .markdown-document h2{color:var(--cyan)}
+.profile-detail-card #profile-edit-form{max-width:900px}
+.profile-detail-card .memory-revision-columns select{min-width:0}
+.profile-detail-card #detail[data-inline]{margin-top:10px}
+.profile-detail-card [role="alert"]:empty{display:none}
 </style>
 </head>
 <body class="site-document">
 <!-- SITE_NAVIGATION -->
 <main>
-<header class="profile-header"><h1>画像管理</h1><a href="/memory-settings">返回设置</a></header>
+<header class="profile-header"><h1>画像管理</h1></header>
 <section id="profile-scopes" class="card" aria-labelledby="scope-title">
-  <h2 id="scope-title">画像范围</h2>
+  <div class="profile-scope-heading">
+    <h2 id="scope-title">画像范围</h2>
+    <button id="profile-preview" type="button" aria-pressed="false" hidden>实际加载</button>
+  </div>
   <div class="profile-scope-fields">
     <label>层级<select id="profile-layer"><option value="personal">个人画像</option><option value="workspace">空间画像</option><option value="project">项目画像</option></select></label>
     <label id="space-choice" hidden>空间<select id="profile-workspace"></select></label>
@@ -53,22 +67,26 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
     <label id="context-choice" hidden>目录上下文<select id="profile-context"></select></label>
   </div>
 </section>
-<div class="grid">
-  <section class="card" aria-labelledby="list-title">
-    <h2 id="list-title">画像列表</h2>
-    <div class="actions">
-      <button id="profile-new" class="primary" type="button">新增画像</button>
-      <button id="profile-from-memory" type="button" aria-pressed="false" hidden>从记忆选用</button>
-      <button id="profile-preview" type="button" aria-pressed="false" hidden>实际加载</button>
-    </div>
-    <label>搜索画像<input id="profile-query" type="search" placeholder="按标题或正文筛选"></label>
+<div id="profile-views" class="actions" role="group" aria-label="画像管理视图">
+  <button type="button" data-view="profiles" aria-pressed="true">已有画像</button>
+  <button type="button" data-view="text" aria-pressed="false">文本新建</button>
+  <button type="button" data-view="sources" aria-pressed="false" hidden>记忆选用</button>
+</div>
+<div id="profile-content" class="grid">
+  <section id="profile-list-card" class="card" aria-labelledby="list-title">
+    <h2 id="list-title">已有画像</h2>
+    <label id="profile-search-label">搜索<input id="profile-query" type="search" placeholder="按标题或正文筛选"></label>
     <p id="profile-status" role="status" class="muted"></p>
     <ol id="profile-list" aria-label="画像条目"></ol>
   </section>
-  <section id="profile-detail" class="card" aria-label="画像详情"><p class="muted">选择画像查看详情，或新增画像。</p></section>
+  <section class="card profile-detail-card" aria-label="画像详情">
+    <div id="profile-detail"><p class="muted">选择一条画像查看详情。</p></div>
+    <script src="/assets/galaxy.js"></script>
+    <!-- MEMORY_DETAIL -->
+  </section>
 </div>
 <template id="profile-editor">
-  <form>
+  <form id="profile-edit-form">
     <h2></h2>
     <label>标题<input name="title" maxlength="160" required></label>
     <label>正文<textarea name="text" rows="9" maxlength="20000" required></textarea></label>
