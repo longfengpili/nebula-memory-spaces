@@ -17,6 +17,7 @@ test('用户目录默认、旧数据迁移提示与显式覆盖', t => {
   fs.mkdirSync(home)
   const module = path.join(lib, 'storage-paths.mjs')
   fs.copyFileSync(new URL('../lib/storage-paths.mjs', import.meta.url), module)
+  fs.copyFileSync(new URL('../lib/restore-journal.mjs', import.meta.url), path.join(lib,'restore-journal.mjs'))
 
   const values = [
     target, path.join(target, 'ordinary', 'personal-profile'), path.join(target, 'ordinary', 'mcp')

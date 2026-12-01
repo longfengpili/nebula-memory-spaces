@@ -21,6 +21,7 @@ import { spawn } from 'node:child_process'
 import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
+import { readRestoreJson, restorePaths } from './lib/restore-journal.mjs'
 import { backupInterval } from './lib/memory-backup.mjs'
 import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime, activateSqliteProjectMemory, sqliteProfileFragments } from './lib/project-memory-http.mjs'
 import { includeSiteNavigation, siteNavigationMtime } from './lib/site-navigation.mjs'
@@ -862,13 +863,17 @@ export class MemoryNebulaServer {
 
   async handle(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
+    if (this.restoreClosing && url.pathname!=='/healthz' && url.pathname!=='/api/settings/memory-backup/restore') {
+      sendJson(res,503,{error:'记忆库正在切换，请稍候'})
+      return
+    }
     if (await handleProjectMemory(req, res, url, this.cfg, query =>
       this.engine.local.recallFragments(query, { topK: 5, trackAccess: false, recordTrace: false }),
       (query, options) => {
         const again = new URL('/api/engine/recall', url)
         again.searchParams.set('q', query)
         return this.handleRecall(again, res, options)
-      })) return
+      }, this.allowRestore ? ticket=>this.afterRestoreResponse(res,ticket) : undefined)) return
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
 
     const pathname = url.pathname
@@ -882,7 +887,7 @@ export class MemoryNebulaServer {
     if (pathname === '/icon.svg') { this.serveIcon(res); return }
     if (pathname === '/' || pathname === '/index.html') { this.servePanel(res); return }
     if (pathname === '/healthz') {
-      sendJson(res, 200, await this.currentState())
+      sendJson(res,200,{...await this.currentState(),restore_boot:process.env.NEBULA_RESTORE_BOOT_ID})
       return
     }
     // 面板自更新检查：返回当前 panel.html 的 build，页面拿它和自己启动时的比对
@@ -1200,6 +1205,32 @@ export class MemoryNebulaServer {
     sendJson(res, 404, { error: 'not found', path: pathname })
   }
 
+  afterRestoreResponse(res,ticket) {
+    res.once('finish',()=>this.restartForRestore(ticket))
+    res.once('close',()=>{
+      if(!res.writableFinished) this.memoryRestore.abortSwitch(ticket,new Error('确认响应中断，原库保持可用'))
+    })
+  }
+
+  async restartForRestore(ticket) {
+    this.restoreClosing=true
+    try {
+      await this.memoryRestore.activate(ticket)
+      for(const client of this.clients) client.end()
+      await new Promise(resolve=>this.server.close(resolve))
+      this.server=null
+      if(readRestoreJson(restorePaths(ticket.root).lock)?.id!==ticket.id) {
+        await this.listen()
+        throw new Error('恢复登记已取消，原库保持可用')
+      }
+      this.stop()
+      process.exit(0)
+    } catch(error) {
+      this.memoryRestore.abortSwitch(ticket,error)
+      this.restoreClosing=false
+    }
+  }
+
   stop() {
     if (this.timer) clearInterval(this.timer)
     this.timer = null
@@ -1222,13 +1253,14 @@ function req_on_close(res, fn) {
 
 export async function start(overrides = {}) {
   const root = memoryDataRoot()
-  let relationMaintenance, memoryBackup
+  let relationMaintenance, memoryBackup, memoryRestore
   if (fs.existsSync(memoryDatabaseFile(root)) || (!overrides.dataDir && !process.env.MEMORY_NEBULA_DATA_DIR)) {
     MemoryDatabase.prepare(root).close()
     const projectMemory = activateSqliteProjectMemory()
     searchHistory = projectMemory.searchHistory
     relationMaintenance = projectMemory.database?.relationMaintenance
     memoryBackup = projectMemory.backup
+    memoryRestore = projectMemory.restore
   }
   const cfg = loadConfig(overrides)
   const firstPort = cfg.port
@@ -1253,6 +1285,8 @@ export async function start(overrides = {}) {
 
   if (!fs.existsSync(memoryDatabaseFile(root))) assertPersonalProfileReady(cfg.dataDir)
   const instance = new MemoryNebulaServer({ ...cfg, port: firstPort })
+  instance.memoryRestore=memoryRestore
+  instance.allowRestore=Boolean(memoryRestore && (invokedDirectly || overrides.standaloneRestore))
   try {
     await instance.listen()
   } catch (error) {
@@ -1271,7 +1305,7 @@ export async function start(overrides = {}) {
     instance.ready = true
     instance.startTimers(relationMaintenance)
     if (memoryBackup) {
-      const runBackup = () => memoryBackup.start('auto')?.catch(error=>console.error('记忆库备份后台任务异常：'+error.name))
+      const runBackup = () => !memoryRestore?.applying && memoryBackup.start('auto')?.catch(error=>console.error('记忆库备份后台任务异常：'+error.name))
       instance.backupTimer = setInterval(runBackup,backupInterval)
       instance.backupTimer.unref()
       runBackup()

@@ -119,9 +119,26 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   .actions button{max-width:100%}
 }
 #backup-controls{display:grid;gap:8px;border:0;padding:0;margin:0 0 12px;min-width:0}
-#backup-controls>input{width:100%}
 #backup-panel .actions{margin:4px 0}
+.backup-overview{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:6px 16px}
+.backup-overview #backup-status{margin:2px 0;font-size:15px;font-weight:650}
+.backup-overview .actions{align-items:center}
+.backup-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px 16px;margin:10px 0 4px}
+.backup-summary dt{color:var(--muted);font-size:12px}
+.backup-summary dd{margin:3px 0 0;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 #backup-snapshot-path{overflow-wrap:anywhere}
+#backup-panel > .card > p.muted{margin-bottom:10px}
+.backup-directory-fields{display:flex;align-items:end;gap:8px 12px;flex-wrap:wrap}
+.backup-directory-fields>label{flex:1 1 280px}
+#backup-panel .backup-directory-fields .actions{margin:0}
+.backup-endpoint-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(90px,155px);gap:10px 12px}
+.backup-automation{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 12px}
+#restore-selection{margin:10px 0}
+#restore-selection>select{display:block;width:100%;margin:4px 0 8px}
+@media(max-width:560px){
+  .backup-endpoint-fields,.backup-automation{grid-template-columns:minmax(0,1fr)}
+}
+#restore-target,#restore-status{overflow-wrap:anywhere}
 </style>
 </head>
 <body class="site-inner">
@@ -325,40 +342,84 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     </form>
     <p id="recall-settings-status" class="status" role="status">正在加载四路召回设置…</p>
   </section>
-  <section class="card" id="backup-panel" role="tabpanel" aria-labelledby="backup-tab" hidden>
-    <h2>记忆库备份</h2>
-    <p class="muted">备份完整记忆库目录，包括数据库、原件和文档。可直接在备份目录根目录查看。</p>
-    <form id="backup-form">
-      <fieldset id="backup-controls" disabled>
-        <label for="backup-directory">备份目录</label>
-        <input id="backup-directory" name="directory" placeholder="输入绝对路径或 ../nebula-memory-data" required>
+  <section id="backup-panel" role="tabpanel" aria-labelledby="backup-tab" hidden>
+    <section class="card" aria-labelledby="backup-status-heading">
+      <h2 id="backup-status-heading">备份状态</h2>
+      <div class="backup-overview">
+        <p id="backup-status" class="status" role="status">正在读取备份状态…</p>
         <div class="actions">
-          <button id="backup-inspect" type="button">检查目录</button>
-          <button id="backup-initialize" type="button">初始化 Git 仓库</button>
+          <button id="backup-push" class="primary" type="button" disabled>立即备份并推送</button>
+          <button id="backup-now" type="button" disabled>立即备份</button>
+          <button id="backup-retry" type="button" hidden disabled>重试推送</button>
         </div>
-        <label class="toggle"><input name="git" type="checkbox"><span>Git 版本记录</span></label>
-        <label for="backup-remote">GitHub 私库地址</label>
-        <input id="backup-remote" name="remote" type="url" placeholder="https://github.com/用户名/仓库">
-        <label for="backup-branch">目标分支</label>
-        <input id="backup-branch" name="branch" value="main">
-        <label class="toggle"><input name="auto_backup" type="checkbox"><span>自动备份<small>每 5 分钟检查一次记忆库和文档是否有待备份变更。</small></span></label>
-        <label class="toggle"><input name="auto_push" type="checkbox"><span>自动推送<small>将已保存的本地备份提交同步到已确认的 GitHub 私库。</small></span></label>
-        <div class="actions"><button class="primary" type="submit">保存设置</button></div>
-      </fieldset>
-    </form>
-    <div class="actions">
-      <button id="backup-now" type="button" disabled>立即备份</button>
-      <button id="backup-push" class="primary" type="button" disabled>立即备份并推送</button>
-      <button id="backup-retry" type="button" disabled>重试推送</button>
-    </div>
-    <p id="backup-status" class="status" role="status"></p>
-    <dl id="backup-summary" class="stats" hidden>
-      <div><dt>最近本地备份</dt><dd id="backup-local-at"></dd></div>
-      <div><dt>最近推送</dt><dd id="backup-remote-at"></dd></div>
-      <div><dt>本地提交</dt><dd id="backup-local-commit"></dd></div>
-      <div><dt>远端提交</dt><dd id="backup-remote-commit"></dd></div>
-    </dl>
-    <p id="backup-snapshot-path" class="muted"></p>
+      </div>
+      <dl id="backup-summary" class="backup-summary" hidden>
+        <div id="backup-local-time"><dt>最近本地备份</dt><dd id="backup-local-at"></dd></div>
+        <div id="backup-remote-time"><dt>最近推送</dt><dd id="backup-remote-at"></dd></div>
+        <div id="backup-local-receipt"><dt id="backup-local-label">本地提交</dt><dd id="backup-local-commit"></dd></div>
+        <div id="backup-remote-receipt"><dt>远端提交</dt><dd id="backup-remote-commit"></dd></div>
+      </dl>
+      <p id="backup-snapshot-path" class="muted" hidden></p>
+    </section>
+
+    <section id="backup-settings" class="card" aria-labelledby="backup-settings-heading">
+      <h2 id="backup-settings-heading">备份设置</h2>
+      <p class="muted">备份范围包括数据库、原件和文档。</p>
+      <form id="backup-form">
+        <fieldset id="backup-controls" disabled>
+          <div class="backup-directory-fields">
+            <label for="backup-directory">备份目录
+              <input id="backup-directory" name="directory" placeholder="输入绝对路径或 ../nebula-memory-data" required>
+            </label>
+            <div class="actions">
+              <button id="backup-inspect" type="button">检查目录</button>
+              <button id="backup-initialize" type="button" hidden>初始化 Git 仓库</button>
+            </div>
+          </div>
+          <label class="toggle"><input name="git" type="checkbox"><span>Git 版本记录</span></label>
+          <div class="backup-endpoint-fields">
+            <label for="backup-remote">GitHub 私库地址（备份和恢复共用）
+              <input id="backup-remote" name="remote" type="url" placeholder="https://github.com/用户名/仓库">
+            </label>
+            <label for="backup-branch">目标分支<input id="backup-branch" name="branch" value="main"></label>
+          </div>
+          <div class="backup-automation">
+            <label class="toggle"><input name="auto_backup" type="checkbox"><span>自动备份<small>每 5 分钟检查一次记忆库和文档是否有待备份变更。</small></span></label>
+            <label class="toggle"><input name="auto_push" type="checkbox"><span>自动推送<small>将已保存的本地备份提交同步到已确认的 GitHub 私库。</small></span></label>
+          </div>
+          <div class="actions"><button class="primary" type="submit">保存设置</button></div>
+        </fieldset>
+      </form>
+      <p id="backup-settings-status" class="status" role="status"></p>
+    </section>
+
+    <section id="restore-panel" class="card" aria-labelledby="restore-panel-heading">
+      <h2 id="restore-panel-heading">从私库恢复</h2>
+      <p class="muted">使用系统 Git 凭据读取私库。下载和校验通过后才会替换本机数据。</p>
+      <p id="restore-config-message" class="muted">正在读取备份设置…</p>
+      <div class="actions"><button id="restore-query" type="button" disabled>查询备份</button></div>
+      <div id="restore-selection" hidden>
+        <label for="restore-commit">选择备份</label>
+        <select id="restore-commit"></select>
+        <p id="restore-selection-info" class="muted"></p>
+        <button id="restore-download" type="button">下载并校验</button>
+      </div>
+      <p id="restore-target" class="muted"></p>
+      <p id="restore-status" class="status" role="status"></p>
+      <p id="restore-counts"></p>
+      <div id="restore-confirm" hidden>
+        <label id="restore-replace-label" class="toggle" hidden>
+          <input id="restore-replace" type="checkbox"><span>保留原目录并替换已有数据</span>
+        </label>
+        <label class="toggle">
+          <input id="restore-clients" type="checkbox"><span>已停止 MCP 和其他写入此数据目录的程序</span>
+        </label>
+        <div class="actions">
+          <button id="restore-apply" type="button" class="primary">恢复并重启</button>
+          <button id="restore-cancel" type="button">取消恢复</button>
+        </div>
+      </div>
+    </section>
   </section>
 
   <section class="card" id="behavior-panel" role="tabpanel" aria-labelledby="behavior-tab" hidden>
@@ -784,7 +845,10 @@ function selectTab(active) {
     byId(tab.getAttribute('aria-controls')).hidden = !selected;
   }
   if (active.id === 'memory-maintenance-tab') loadRelationMaintenance();
-  if (active.id === 'backup-tab') loadBackup();
+  if (active.id === 'backup-tab') {
+    loadBackup().then(checkBackupDirectory);
+    loadRestore();
+  }
 }
 const maintenanceHashes = ['#memory-maintenance', '#relation-maintenance-title'];
 function openSettingsTab(tab) {
@@ -1125,9 +1189,10 @@ recallForm.addEventListener('submit',async event => {
 
 
 const backupForm = byId('backup-form');
+const backupPanel = byId('backup-panel');
 const backupFields = name => backupForm.elements.namedItem(name);
 const backupKeys = ['directory','git','remote','branch','auto_backup','auto_push'];
-let backupState, backupBusy = false, backupNotice, backupRefresh;
+let backupState, backupBusy = false, backupNotice, backupActionNotice, backupRefresh, backupDirectoryCheck;
 const backupValue = () => Object.fromEntries(backupKeys.map(key=>{
   const field = backupFields(key);
   return [key, field.type === 'checkbox' ? field.checked : field.value.trim()];
@@ -1138,27 +1203,48 @@ function showBackup() {
   const waiting = backupBusy || state?.running;
   byId('backup-controls').disabled = !state || waiting;
   const edited = backupEdited();
-  const canPush = state?.settings.git && state.settings.remote;
+  const canPush = Boolean(state?.settings.git && state.settings.remote);
+  const canRetry = canPush && state.pending_push;
   byId('backup-now').disabled = !state || waiting || edited;
+  byId('backup-now').classList.toggle('primary',Boolean(state && !canPush));
+  byId('backup-push').hidden = Boolean(state && !canPush);
   byId('backup-push').disabled = !canPush || waiting || edited;
-  byId('backup-retry').disabled = !canPush || !state.pending_push || waiting || edited;
+  byId('backup-retry').hidden = !canRetry;
+  byId('backup-retry').disabled = !canRetry || waiting || edited;
+  byId('backup-initialize').hidden = !(backupDirectoryCheck && !backupDirectoryCheck.repository &&
+    backupFields('directory').value.trim() === backupDirectoryCheck.directory);
   if (!state) return;
   const status = state.running ? '正在备份…' :
+    state.automatic_paused ? '恢复后自动备份与推送已暂停，核对并保存设置即可恢复。' :
     state.pending_backup && state.pending_push ? '有变更待备份，已有提交待推送。' :
     state.pending_backup ? '有变更待备份。' :
     state.pending_push ? '本地已备份，待推送。' : state.pushed_commit ? '已同步到私库。' : state.backup_at ? '备份已完成。' : '尚未执行备份。';
   const notice = backupNotice ?? (edited ? {message:'请先保存设置。'} : null);
-  report('backup-status',notice?.message ?? [status,state.error ?? state.push_blocked].filter(Boolean).join(' '),
-    notice?.error ?? Boolean(!state.running && state.error));
+  report('backup-status',backupActionNotice ?? [status,state.error ?? state.push_blocked].filter(Boolean).join(' '),
+    Boolean(backupActionNotice || !state.running && (state.error || state.push_blocked)));
+  report('backup-settings-status',notice?.message ?? '',notice?.error ?? false);
   byId('backup-summary').hidden = !state.backup_at;
   for (const [id,value] of [['backup-local-at',state.backup_at],['backup-remote-at',state.pushed_at]]) {
     byId(id).textContent = value ? new Date(value).toLocaleString('zh-CN') : '—';
   }
-  byId('backup-local-commit').textContent = state.local_commit?.slice(0,12) ?? '—';
-  byId('backup-remote-commit').textContent = state.pushed_commit?.slice(0,12) ?? '—';
-  byId('backup-snapshot-path').textContent = state.snapshot_path ?? '';
+  const shared = Boolean(state.local_commit && state.local_commit === state.pushed_commit);
+  byId('backup-local-label').textContent = shared ? '同步提交' : '本地提交';
+  for (const [id,commit] of [['backup-local-commit',state.local_commit],['backup-remote-commit',state.pushed_commit]]) {
+    const value = byId(id);
+    value.textContent = commit?.slice(0,12) ?? '';
+    value.title = commit ?? '';
+  }
+  byId('backup-local-time').hidden = !state.backup_at;
+  byId('backup-remote-time').hidden = !state.pushed_at;
+  byId('backup-local-receipt').hidden = !state.local_commit;
+  byId('backup-remote-receipt').hidden = shared || !state.pushed_commit;
+  const snapshotPath=byId('backup-snapshot-path');
+  snapshotPath.hidden = !state.snapshot_path || state.snapshot_path === state.settings.directory;
+  snapshotPath.textContent = snapshotPath.hidden ? '' : state.snapshot_path;
 }
 function receiveBackup(state, fill = false) {
+  const targetChanged=!backupState || ['remote','branch'].some(key=>backupState.settings[key]!==state.settings[key]);
+  if (targetChanged) restoreChoices=null;
   backupState = state;
   if (fill) for (const key of backupKeys) {
     const field = backupFields(key);
@@ -1166,22 +1252,38 @@ function receiveBackup(state, fill = false) {
     else field.value = state.settings[key];
   }
   showBackup();
+  if (targetChanged) showRestore();
 }
 async function loadBackup() {
   try { receiveBackup(await api('settings-backup'), !backupState); }
   catch (error) { report('backup-status',error.message,true); }
   clearTimeout(backupRefresh);
-  if (!byId('backup-panel').hidden) backupRefresh = setTimeout(loadBackup,backupState?.running ? 900 : 5000);
+  if (!backupPanel.hidden) backupRefresh = setTimeout(loadBackup,backupState?.running ? 900 : 5000);
 }
-async function backupRequest(run) {
+async function backupRequest(run, action = false) {
   backupBusy = true;
-  backupNotice = null;
+  if (action) backupActionNotice = null;
+  else backupNotice = null;
   showBackup();
   try { await run(); }
-  catch (error) { backupNotice = {message:error.message,error:true}; }
+  catch (error) {
+    if (action) backupActionNotice = error.message;
+    else backupNotice = {message:error.message,error:true};
+  }
   finally { backupBusy = false; showBackup(); }
 }
 backupForm.addEventListener('input',()=>{ backupNotice = null; showBackup(); });
+async function checkBackupDirectory() {
+  if (backupPanel.hidden || !backupState || backupBusy) return;
+  const directory=backupFields('directory').value.trim();
+  if (!directory || backupDirectoryCheck?.directory === directory) return;
+  try {
+    const info=await api('backup-inspect',{body:{directory}});
+    if (backupFields('directory').value.trim() !== directory || backupBusy) return;
+    backupDirectoryCheck={...info,directory};
+    showBackup();
+  } catch { /* The explicit check displays directory errors in this section. */ }
+}
 backupForm.addEventListener('submit',event=>{
   event.preventDefault();
   const body = backupValue();
@@ -1197,6 +1299,7 @@ backupForm.addEventListener('submit',event=>{
 for (const name of ['inspect','initialize']) {
   byId('backup-'+name).addEventListener('click',()=>backupRequest(async ()=>{
     const info = await api('backup-'+name,{body:{directory:backupFields('directory').value.trim()}});
+    backupDirectoryCheck = info;
     backupFields('directory').value = info.directory;
     if (info.repository) {
       backupFields('git').checked = true;
@@ -1213,9 +1316,105 @@ for (const [id,action] of [['backup-now','backup'],['backup-push','backup-push']
       receiveBackup(await api('backup-run',{body:{action}}));
       clearTimeout(backupRefresh);
       backupRefresh = setTimeout(loadBackup,500);
-    });
+    },true);
   });
 }
+
+
+let restoreState, restoreChoices, restoreBusy=false, restoreTimer;
+const restoreMessages={
+  idle:'',downloading:'正在下载并校验备份…',ready:'下载和校验已通过，可以确认恢复。',
+  switching:'正在切换数据目录和重启星域…',succeeded:'恢复完成。',failed:'恢复未完成。'
+};
+function showRestore() {
+  const state=restoreState;
+  const locked=restoreBusy || ['downloading','switching','ready'].includes(state?.phase);
+  const configured=Boolean(backupState?.settings.remote);
+  byId('restore-query').disabled=locked || !configured;
+  byId('restore-download').disabled=locked || !configured;
+  byId('restore-config-message').textContent=configured
+    ? '使用备份设置中已保存的私库地址和分支。'
+    : '请先在上方备份设置中保存 GitHub 私库地址和分支。';
+  byId('restore-selection').hidden=!restoreChoices;
+  byId('restore-target').textContent=state?.target ? '目标目录 '+state.target : '';
+  const receipt=state?.phase==='succeeded' && state.commit ? '提交 '+state.commit.slice(0,12)+'。' : '';
+  const fallback=state?.rollback_path ? '原目录保存在 '+state.rollback_path+'。' : '';
+  const unavailable=state && state.can_apply===false ? '当前运行方式不支持页面重启，请使用独立星域服务。' : '';
+  report('restore-status',[
+    restoreMessages[state?.phase],state?.error,receipt,fallback,unavailable
+  ].filter(Boolean).join(' '),state?.phase==='failed');
+  const labels={memories:'记忆',profiles:'画像',workspaces:'空间',projects:'项目',originals:'已登记原件'};
+  byId('restore-counts').textContent=state?.counts
+    ? Object.entries(labels).map(([key,label])=>label+' '+state.counts[key]).join(' · ') : '';
+  byId('restore-confirm').hidden=state?.phase!=='ready';
+  byId('restore-replace-label').hidden=!state?.existing;
+  byId('restore-apply').disabled=restoreBusy || !state?.can_apply || !byId('restore-clients').checked ||
+    (state?.existing && !byId('restore-replace').checked);
+  byId('restore-cancel').disabled=restoreBusy;
+}
+async function loadRestore() {
+  clearTimeout(restoreTimer);
+  if(backupPanel.hidden)return;
+  try {
+    restoreState=await api('backup-restore-status');
+    showRestore();
+  } catch(error) {
+    if(restoreState?.phase!=='switching')report('restore-status',error.message,true);
+  }
+  if(['downloading','switching'].includes(restoreState?.phase))restoreTimer=setTimeout(loadRestore,1100);
+}
+async function restoreRequest(work) {
+  if(restoreBusy)return;
+  restoreBusy=true;
+  showRestore();
+  let error;
+  try{await work();}
+  catch(failure){error=failure.message;}
+  finally {
+    restoreBusy=false;
+    showRestore();
+    if(error)report('restore-status',error,true);
+  }
+}
+function showSelection() {
+  const item=restoreChoices?.items.find(item=>item.commit===byId('restore-commit').value);
+  byId('restore-selection-info').textContent=item
+    ? item.files+' 个文件 · '+new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1}).format(item.bytes/1024/1024)+' MB · '+item.commit
+    : '';
+}
+byId('restore-commit').addEventListener('change',showSelection);
+byId('restore-query').addEventListener('click',()=>{
+  restoreRequest(async()=>{
+    restoreChoices=null;
+    restoreChoices=await api('backup-restore-snapshots',{body:{}});
+    const select=byId('restore-commit');
+    select.replaceChildren(...restoreChoices.items.map(item=>{
+      const label=(item.created_at ? new Date(item.created_at).toLocaleString('zh-CN')+' · ' : '')+item.commit.slice(0,12);
+      return new Option(label,item.commit);
+    }));
+    showSelection();
+  });
+});
+byId('restore-download').addEventListener('click',()=>restoreRequest(async()=>{
+  const commit=byId('restore-commit').value;
+  byId('restore-replace').checked=false;
+  byId('restore-clients').checked=false;
+  await api('backup-restore-download',{body:{commit}});
+  await loadRestore();
+}));
+for(const id of ['restore-clients','restore-replace'])byId(id).addEventListener('change',showRestore);
+byId('restore-cancel').addEventListener('click',()=>restoreRequest(async()=>{
+  await api('backup-restore-cancel',{body:{id:restoreState.id}});
+  await loadRestore();
+}));
+byId('restore-apply').addEventListener('click',()=>restoreRequest(async()=>{
+  const body={id:restoreState.id,replace_existing:byId('restore-replace').checked,
+    clients_closed:byId('restore-clients').checked};
+  const result=await api('backup-restore-apply',{body});
+  restoreState={...restoreState,...result,phase:'switching'};
+  clearTimeout(restoreTimer);
+  restoreTimer=setTimeout(loadRestore,900);
+}));
 
 </script>
 <!-- ENGINE_STATUS -->
