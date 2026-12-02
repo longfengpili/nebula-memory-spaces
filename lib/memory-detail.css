@@ -156,3 +156,16 @@ body:has(dialog[open]:not([data-inline])){overflow:hidden}
 #detail[data-inline]{position:static;width:100%;max-width:none;max-height:none;margin:0;box-shadow:none}
 #detail[data-inline] .dialog-scroll{overflow:visible;scrollbar-gutter:auto}
 #detail[data-inline] .detail-head form{display:none}
+
+
+.memory-detail-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:8px}
+.memory-edit-dialog{width:min(880px,calc(100vw - 24px))}
+.memory-edit-dialog form{display:grid;gap:10px}
+.memory-edit-dialog label{display:grid;gap:4px}
+.memory-edit-dialog :is(input,textarea){padding:6px 8px;min-width:0}
+.memory-edit-dialog textarea{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--edge);
+  border-radius:6px;resize:vertical}
+.memory-edit-dialog #memory-edit-form button{justify-self:start}
+.memory-edit-dialog #memory-edit-confirm{margin-top:12px}
+.memory-edit-dialog #memory-edit-status:not(:empty){margin:10px 0}
+@media(max-width:600px){.memory-detail-actions{flex-direction:column}}

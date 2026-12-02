@@ -94,6 +94,7 @@
 | `catalog-source` | GET | `/api/memories/:id` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP、MCP、data-agent |
 | `memory-sources` | GET | `/api/memories/:id/sources` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
 | `memory-revisions` | GET | `/api/memories/:id/revisions` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
+| `publish-memory-revision` | POST | `/api/memories/:id/revisions` | 可见记忆 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 记忆目录、正文、修订及星图 | HTTP |
 | `memory-revision` | GET | `/api/memories/:id/revisions/:revision_id` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
 | `memory-relations` | GET | `/api/memories/:id/relations` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |
 | `confirm-relation` | POST | `/api/relations` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |

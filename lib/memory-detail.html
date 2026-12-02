@@ -5,7 +5,10 @@
       <h2 id="detail-title"></h2>
       <div class="detail-metadata"><span class="muted" id="detail-meta"></span><div id="detail-status-tags" hidden></div></div>
     </div>
-    <form method="dialog"><button autofocus>关闭</button></form>
+    <div class="memory-detail-actions">
+      <button type="button" id="edit-memory" hidden>修订记忆</button>
+      <form method="dialog"><button autofocus>关闭</button></form>
+    </div>
   </header>
   <div class="memory-tabs" id="memory-tabs" role="tablist" aria-label="记忆详情分区">
     <button type="button" id="memory-reading-tab" role="tab" aria-selected="true" aria-controls="memory-reading">正文</button>
@@ -39,3 +42,28 @@
 </dialog>
 <script src="/assets/memory-revision-view.js"></script>
 <script src="/assets/memory-detail.js"></script>
+
+
+<dialog class="memory-dialog memory-edit-dialog" id="memory-edit" aria-labelledby="memory-edit-heading">
+  <header class="detail-head">
+    <h2 id="memory-edit-heading">修订记忆</h2>
+    <button id="memory-edit-close" type="button">关闭</button>
+  </header>
+  <div class="dialog-scroll">
+    <form id="memory-edit-form">
+      <label>标题<input name="title" maxlength="160" required></label>
+      <label>适用范围<textarea name="scope" rows="2" maxlength="12000" required></textarea></label>
+      <label>正文（Markdown）<textarea name="body" rows="9" maxlength="12000" required></textarea></label>
+      <label>修订原因<input name="reason" maxlength="600" required></label>
+      <label>补充证据（可选）<input name="evidence" maxlength="1000" placeholder="证据说明或引用"></label>
+      <button type="submit">预览差异</button>
+    </form>
+    <div id="memory-edit-preview" hidden></div>
+    <div id="memory-edit-confirm" hidden>
+      <button id="memory-edit-back" type="button">继续编辑</button>
+      <button id="memory-edit-publish" type="button">确认发布</button>
+    </div>
+    <p id="memory-edit-status" role="status"></p>
+    <p><a id="memory-edit-review-link" href="/memory-reviews?kind=conflict" hidden>前往口径冲突审核</a></p>
+  </div>
+</dialog>

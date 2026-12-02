@@ -119,3 +119,76 @@ test('空间记忆仅调整适用产品时仍保存一版', t => {
   assert.deepEqual(db.memoryRevisions(entry.id).map(({snapshot})=>[snapshot.target_scope,snapshot.targets]),
     [['all_products',[]],['selected_projects',['P001']]])
 })
+
+
+test('手动修订保留原证据、历史和异议，来源变化后画像需复核', async t => {
+  const { ProjectMemory } = await import('../lib/project-memory.mjs')
+  const { memoryRevisionDraft, submitMemoryRevision } = await import('../lib/manual-memory-revisions.mjs')
+  const { reviewQueue, reviewDecision } = await import('../lib/review-resources.mjs')
+  const { ProfileSelections } = await import('../lib/profile-selections.mjs')
+  const db = fixture(t)
+  const service = Object.create(ProjectMemory.prototype)
+  service.database = db
+  service.workspace = () => ({storage:'native'})
+  service.native = {
+    metadata:()=>({projects:{P001:{}}}),
+    overviewPages:()=>['original','peer','shared'].map(id=>({
+      path:'native/'+id,level:id==='shared'?'company':'project',origin_project_id:'P001'
+    })),
+    personalPages:()=>db.personalKnowledge().map(item=>({...item,path:'personal/'+item.id}))
+  }
+  service.memoryReviewQueue = () => ({items:[]})
+  service.profileSelections = new ProfileSelections('.',null,db)
+  service.personalKnowledge = () => []
+
+  const project = memory('project',{id:'["studio","original"]',record:{
+    id:'original',level:'project',scope:'适用范围',concept_key:'shared-concept',review_status:'independent_reviewed',
+    evidence_refs:['original.sql'],confirmed_at:'2026-01-01',task_id:'T1'
+  }})
+  const projectId='business:["studio","native/original"]'
+  db.putMemory(project)
+  const draft=memoryRevisionDraft(service,projectId)
+  const input={id:projectId,expected_revision:draft.expected_revision,title:'修订标题',body:'更新后的口径',
+    scope:'适用范围',reason:'核对了边界',evidence:'报告第 3 节'}
+  assert.equal(submitMemoryRevision(service,input).status,'published')
+  const [initial,updated]=db.memoryRevisions(project.id)
+  assert.equal(initial.snapshot.body,'旧正文')
+  assert.equal(updated.reason,'核对了边界')
+  assert.equal(updated.snapshot.manual_revision.evidence,'报告第 3 节')
+  assert.deepEqual(updated.snapshot.evidence_refs,['original.sql'])
+  assert.equal(updated.snapshot.archive_id,initial.snapshot.archive_id)
+  assert.equal(db.memory(project.id).record.review_status,'independent_reviewed')
+  assert.throws(()=>submitMemoryRevision(service,input),/已更新/)
+
+  db.putMemory({...project,id:'["studio","peer"]',record:{...project.record,id:'peer'}})
+  const request={...input,body:'第三版口径',expected_revision:memoryRevisionDraft(service,projectId).expected_revision}
+  const pending=submitMemoryRevision(service,request)
+  assert.equal(pending.status,'pending')
+  assert.deepEqual(submitMemoryRevision(service,request),pending)
+  assert.equal(db.memory(project.id).body,input.body)
+  assert.equal(reviewQueue(service,{kind:'conflict',workspace_id:'other'},true).items.length,0)
+  const [row]=reviewQueue(service,{kind:'conflict',workspace_id:'studio',project_id:'P001'},true).items
+  const decision={review_id:row.review_id,decision:'coexist',confirmation_ref:'并存已核对'}
+  assert.throws(()=>reviewDecision(service,decision,false),/不允许/)
+  assert.equal(reviewDecision(service,decision,true).status,'confirmed')
+  assert.equal(db.memory(project.id).body,request.body)
+  assert.equal(db.memory('["studio","peer"]').body,'旧正文')
+
+  for (const [id,entry] of [
+    ['business:["studio","native/shared"]',memory('workspace',{id:'["studio","shared"]',record:{
+      id:'shared',level:'company',scope:'适用范围',confirmed_at:'2026-01-01'
+    }})],
+    ['business:["personal","personal/method"]',memory('personal',{id:'method',record:{
+      id:'method',level:'personal',scope:'适用范围',confirmed_at:'2026-01-01'
+    }})]
+  ]) {
+    db.putMemory(entry)
+    if (entry.owner_level==='personal') {
+      const [profile]=service.personalMemoryProfileEntries()
+      service.setPersonalProfile({id:profile.id,enabled:true,expected_revision:profile.source.revision})
+      assert.equal(service.personalMemoryProfileEntries()[0].selected,true)
+    }
+    assert.equal(submitMemoryRevision(service,{...input,id,expected_revision:memoryRevisionDraft(service,id).expected_revision}).status,'published')
+    if (entry.owner_level==='personal') assert.equal(service.personalMemoryProfileEntries()[0].state,'stale')
+  }
+})
