@@ -79,6 +79,19 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   background:#3a2a19;color:#ffd08c;font-size:12px;font-weight:700;line-height:1.65}
 .maintenance-help li+li{margin-top:6px}
 .maintenance-help p{margin:0 0 8px;font-size:13px;color:var(--muted)}
+#relation-ai-tips{width:min(760px,calc(100vw - 24px));box-sizing:border-box}
+.queue-rules{width:100%;border-collapse:collapse;table-layout:fixed;margin-bottom:10px;font-size:13px;line-height:1.55}
+.queue-rules th,.queue-rules td{padding:8px;text-align:left;vertical-align:top;border-bottom:1px solid var(--edge)}
+.queue-rules thead th:first-child{width:12%}.queue-rules thead th:nth-child(2){width:58%}
+.queue-rules tbody th{color:#ffd08c}.queue-rules ol{margin:0 0 8px;padding-inline-start:22px}
+@media(max-width:650px){
+  .queue-rules,.queue-rules tbody,.queue-rules tr,.queue-rules th,.queue-rules td{display:block}
+  .queue-rules thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .queue-rules tbody th,.queue-rules td{border:0;padding:3px 0}
+  .queue-rules tbody tr{padding:6px 0;border-bottom:1px solid var(--edge)}
+  .queue-rules td::before{content:attr(data-label);display:block;color:var(--cyan);font-weight:600}
+}
+.maintenance-help p b{color:var(--ink)}
 .maintenance-help a{color:var(--cyan)}
 .dialog{max-width:min(500px,calc(100vw - 28px));padding:16px;border:1px solid var(--edge);
   background:var(--panel);color:var(--ink);border-radius:10px}
@@ -106,7 +119,14 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .inspection-upgrades{display:flex;gap:14px;border:1px solid var(--edge);border-radius:7px;color:var(--muted)}
 #inspection-tasks-form{padding:12px 0;margin:12px 0;border-block:1px solid var(--edge)}
 #inspection-scope-list fieldset{flex-wrap:wrap;margin:6px 0}
-#inspection-recent{max-height:26rem;overflow:auto}
+.runs-heading{display:flex;align-items:center;justify-content:space-between;gap:8px}.runs-heading :is(h2,h3){margin:0}.ai-runs-section{margin-top:16px;padding-top:16px;border-top:1px solid var(--edge)}
+#runs-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(580px,100%);height:100dvh;max-height:none;max-width:none;padding:16px;border:0;border-left:1px solid var(--edge);border-radius:0;color:var(--ink);background:var(--panel)}
+#runs-drawer[open]{display:flex;flex-direction:column}
+body:has(#runs-drawer[open]){overflow:hidden}
+#runs-drawer .status:empty{display:none}
+#inspection-recent{min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
+#inspection-recent li p{margin:4px 0;overflow-wrap:anywhere}
+@media(max-width:650px){#runs-drawer{width:100%;border:0}}
 #inspection-recent li{padding:7px 0;border-bottom:1px solid var(--edge)}
 .relation-maintenance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px;
   margin:12px 0}
@@ -227,12 +247,12 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
         <div>
           <div class="toggle-heading">
             <strong><label id="relation-maintenance-label" for="relation-maintenance-enabled">自动巡检</label></strong>
-            <button type="button" class="toggle-help" popovertarget="relation-rule-tips" aria-label="自动巡检：检查什么">检查什么</button>
+            <button type="button" class="toggle-help" popovertarget="relation-rule-tips" aria-label="自动巡检：检查规则">检查规则</button>
           </div>
-          <small id="relation-maintenance-help">入库变更时检查，每周只读巡检。停机错过的巡检会在启动时补跑。</small>
+          <small id="relation-maintenance-help">记忆新增或修订时，按固定规则检查断链、原件缺失和版本异常等问题。每周分批复查，停机错过的巡检在启动后补跑。</small>
         </div>
         <div id="relation-rule-tips" class="maintenance-help" popover role="region" aria-labelledby="relation-rule-tips-title">
-          <h3 id="relation-rule-tips-title">规则巡检说明</h3>
+          <h3 id="relation-rule-tips-title">自动巡检 · 检查规则</h3>
           <ul>
             <li><strong>关系断链</strong> 关联的记忆缺失或无法访问。</li>
             <li><strong>关系登记异常</strong> 重复连线、自连或关系类型无效。</li>
@@ -249,19 +269,40 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
           aria-labelledby="relation-ai-label" aria-describedby="relation-ai-help relation-ai-status">
         <div>
           <div class="toggle-heading">
-            <strong><label id="relation-ai-label" for="relation-ai-enabled">AI巡检</label></strong>
-            <button type="button" class="toggle-help" popovertarget="relation-ai-tips" aria-label="AI巡检：检查什么">检查什么</button>
+            <strong><label id="relation-ai-label" for="relation-ai-enabled">AI 巡检</label></strong>
+            <button type="button" class="toggle-help" popovertarget="relation-ai-tips" aria-label="AI 巡检：入队规则">入队规则</button>
           </div>
-          <small id="relation-ai-help">自动巡检开启后，在入库时和每周排队。覆盖同一空间内可访问的原生项目。</small>
+          <small id="relation-ai-help">需先开启自动巡检。符合条件的内容进入 AI 待处理队列；AI 提出的建议由你在「记忆审核」确认。</small>
         </div>
         <div id="relation-ai-tips" class="maintenance-help" popover role="region" aria-labelledby="relation-ai-tips-title">
-          <h3 id="relation-ai-tips-title">智能巡检说明</h3>
-          <ul>
-            <li><strong>新增记忆匹配</strong> 给入库或修订的记忆查找可关联的已有条目。</li>
-            <li><strong>存量关系发现</strong> 找出旧记忆之间尚未登记的关系。</li>
-            <li><strong>现存关系复核</strong> 核对正文、适用范围与版本，建议保留、更换或撤销。</li>
-          </ul>
-          <p>内置执行器和外部 Agent 可领取任务。关系、画像和升级建议由你在「记忆审核」确认。未绑定 data-agent 的可访问原生项目也参与。</p>
+          <h3 id="relation-ai-tips-title">AI 巡检 · 入队规则</h3>
+          <table class="queue-rules" aria-labelledby="relation-ai-tips-title">
+            <thead><tr><th scope="col">任务</th><th scope="col">本地如何筛选</th><th scope="col">AI 如何判断</th></tr></thead>
+            <tbody>
+              <tr><th scope="row">关系巡检</th>
+                <td data-label="本地如何筛选">
+                  <p>对尚未关联的两条记忆，以下任一线索均可产生候选。</p>
+                  <p><b>明确引用</b>　跨项目时，一条记忆的正文链接或登记的引用 ID 指向另一条。</p>
+                  <p><b>概念匹配</b>　同项目内，概念标识和适用范围均相同；同一空间跨项目比较时，概念标识相同也可作为线索。</p>
+                  <p><b>文本匹配</b>　比较标题和正文，过滤「项目、分析、数据、关卡漏斗」等通用词。满足以下任一条件即可：</p>
+                  <ol><li>至少有 <b>2 个不同的共同词项</b>，其中至少 1 个是英文标识。</li>
+                    <li>两个标题至少有 <b>3 个共同词项</b>，且标题与正文合计至少有 <b>5 个不同的共同词项</b>。</li></ol>
+                  <p>中文按相邻两字取词，例如「样本量」拆为「样本」「本量」。</p>
+                  <p><b>补充抽查</b>　同一范围内，每条本轮选中的记忆还会向后查看最多 5 条，即使没有共同词也可能配对。每周另行复核符合条件的已有关系。</p>
+                </td>
+                <td data-label="AI 如何判断">对照两条记忆的原文、适用范围和版本，判断是否建议建立关系，或保留、调整、撤销已有关系。依据不足时跳过。</td>
+              </tr>
+              <tr><th scope="row">画像推荐</th>
+                <td data-label="本地如何筛选">每次取一条可作为画像来源的记忆，同时满足三项才入队：当前未选用、同范围没有已选用的同概念画像、该来源版本未被选用过。</td>
+                <td data-label="AI 如何判断">判断这条记忆是否属于稳定的背景、约束或偏好，值得在下次执行同范围任务前加载。推荐时须说明理由并引用原文。</td>
+              </tr>
+              <tr><th scope="row">记忆升级</th>
+                <td data-label="本地如何筛选">项目升空间取有效项目记忆，空间升个人取有效空间记忆。只取已确认且未被替代的条目。同一空间内，概念标识相同，或标题统一大小写、去掉空格和标点后相同，即可归组。每项 1～8 条来源，并附上匹配的上层记忆。</td>
+                <td data-label="AI 如何判断">逐条引用原文，判断证据是否支持扩大适用范围。仅一个项目提供来源时，须有明确适用于多个项目或整个空间的原句；升为个人记忆时，须能去除公司特有信息并保留适用条件。</td>
+              </tr>
+            </tbody>
+          </table>
+          <p>命中筛选规则表示可以送 AI 比较。只有 AI 给出有依据的建议，才进入「记忆审核」。</p>
           <a href="/memory-reviews?kind=relations&amp;relation=candidates" data-queue="candidates">查看巡检记录</a>
         </div>
       </div>
@@ -310,37 +351,41 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
       </details>
     </section>
     <section class="card" aria-labelledby="inspection-runs-title">
-      <h2 id="inspection-runs-title">运行记录</h2>
-      <div class="actions">
-        <button id="inspection-run-now" class="primary" type="button" disabled>立即执行一项 AI 巡检</button>
-        <button id="inspection-runs-refresh" type="button">刷新记录</button>
-        <a href="/memory-reviews">查看待审核建议</a>
-      </div>
-      <p id="inspection-run-message" class="status" role="status"></p>
-      <dl id="inspection-run-metrics" class="relation-maintenance-metrics"></dl>
-      <ul id="inspection-recent" class="project-list"></ul>
-      <h3>规则巡检</h3>
-      <div class="picker">
-        <div class="inline">
-          <label>巡检空间<select id="relation-maintenance-workspace" disabled><option value="">全局</option></select></label>
-          <label>巡检项目<select id="relation-maintenance-project" disabled><option value="">空间内全部项目</option></select></label>
+      <h2 id="inspection-runs-title">巡检运行</h2>
+      <section aria-labelledby="automatic-runs-title">
+        <h3 id="automatic-runs-title">自动巡检</h3>
+        <div class="picker">
+          <div class="inline">
+            <label>巡检空间<select id="relation-maintenance-workspace" disabled><option value="">全局</option></select></label>
+            <label>巡检项目<select id="relation-maintenance-project" disabled><option value="">空间内全部项目</option></select></label>
+          </div>
         </div>
-      </div>
-      <div class="actions">
-        <button id="relation-maintenance-audit" type="button" aria-describedby="relation-maintenance-scope" disabled>立即规则巡检</button>
-        <p id="relation-maintenance-scope" class="muted">正在读取巡检范围…</p>
-      </div>
-      <dl class="relation-maintenance-metrics">
-        <div><dt class="muted">上次巡检</dt><dd id="relation-maintenance-last">—</dd></div>
-        <div><dt class="muted">下次自动巡检</dt><dd id="relation-maintenance-next">—</dd></div>
-        <div><dt class="muted">未解决问题</dt><dd><a id="relation-maintenance-issue-count" aria-disabled="true" aria-label="未解决问题">—</a></dd></div>
-        <div><dt class="muted">待确认候选</dt><dd><a id="relation-maintenance-pending-count" aria-disabled="true" aria-label="待确认候选">—</a></dd></div>
-      </dl>
-      <details id="relation-maintenance-issues" hidden>
-        <summary>查看上次巡检问题</summary>
-        <ul id="relation-maintenance-issue-list" class="project-list"></ul>
-      </details>
-      <p id="relation-maintenance-status" class="status" role="status">正在加载巡检状态…</p>
+        <div class="actions">
+          <button id="relation-maintenance-audit" type="button" aria-describedby="relation-maintenance-scope" disabled>立即规则巡检</button>
+          <p id="relation-maintenance-scope" class="muted">正在读取巡检范围…</p>
+        </div>
+        <dl class="relation-maintenance-metrics">
+          <div><dt class="muted">上次巡检</dt><dd id="relation-maintenance-last">—</dd></div>
+          <div><dt class="muted">下次自动巡检</dt><dd id="relation-maintenance-next">—</dd></div>
+          <div><dt class="muted">未解决问题</dt><dd><a id="relation-maintenance-issue-count" aria-disabled="true" aria-label="未解决问题">—</a></dd></div>
+          <div><dt class="muted">待确认候选</dt><dd><a id="relation-maintenance-pending-count" aria-disabled="true" aria-label="待确认候选">—</a></dd></div>
+        </dl>
+        <details id="relation-maintenance-issues" hidden>
+          <summary>查看上次巡检问题</summary>
+          <ul id="relation-maintenance-issue-list" class="project-list"></ul>
+        </details>
+        <p id="relation-maintenance-status" class="status" role="status">正在加载巡检状态…</p>
+      </section>
+      <section class="ai-runs-section" aria-labelledby="ai-runs-title">
+        <div class="runs-heading"><h3 id="ai-runs-title">AI 巡检</h3><button id="runs-open" type="button" aria-haspopup="dialog" aria-controls="runs-drawer">查看运行记录</button></div>
+        <div class="actions">
+          <button id="inspection-run-now" class="primary" type="button" disabled>立即执行一项 AI 巡检</button>
+          <a href="/memory-reviews">查看待审核建议</a>
+        </div>
+        <p id="inspection-run-message" class="status" role="status"></p>
+        <dl id="inspection-run-metrics" class="relation-maintenance-metrics"></dl>
+        <dl id="inspection-pending-metrics" class="relation-maintenance-metrics"></dl>
+      </section>
     </section>
   </section>
   <section id="galaxy-panel" role="tabpanel" aria-labelledby="galaxy-tab" hidden>
@@ -523,6 +568,13 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     <div class="status" id="cn-probe-out" aria-live="polite"></div>
   </section>
 </main>
+<dialog class="dialog" id="runs-drawer" aria-labelledby="runs-drawer-title">
+  <div class="runs-heading"><h2 id="runs-drawer-title">运行明细</h2>
+    <div class="actions"><button id="inspection-runs-refresh" type="button">刷新记录</button><button id="runs-close" type="button" autofocus>关闭</button></div>
+  </div>
+  <p id="runs-notice" class="status" role="status"></p>
+  <ul id="inspection-recent" class="project-list"></ul>
+</dialog>
 <dialog class="dialog settings-dialog" id="workspace-dialog" aria-labelledby="workspace-dialog-title">
   <form id="workspace-form">
     <header><h2 id="workspace-dialog-title">新建空间</h2></header>
@@ -741,23 +793,27 @@ async function loadInspectionRuns() {
       ['画像推荐',pending.recommend_profile || 0],['项目升空间',pending.promote_workspace || 0],['空间升个人',pending.promote_personal || 0]];
     if (data.pending_by_task) byId('inspection-first-run').textContent = '当前待领取：'+volume.map(([key,num])=>key+' '+num+' 项').join(' · ');
     else byId('inspection-first-run').textContent = '';
-    const metrics = byId('inspection-run-metrics');
-    metrics.replaceChildren();
-    const fields = [['今日已调用',data.daily_calls],['今日剩余',data.remaining],['生成建议',count.suggested],
-      ['无建议',count.skipped],['失败',count.failed],['来源变化',count.stale],
-      ...(data.pending_by_task ? volume.map(([label,num])=>[label+'待领取',num]) : [])];
-    for (const [label,value] of fields) {
-      const cell = document.createElement('div');
-      cell.append(text('dt',label,'muted'),text('dd',value ?? '—'));
-      metrics.append(cell);
-    }
+    const renderMetrics = (id, fields) => {
+      const metrics = byId(id);
+      metrics.replaceChildren();
+      for (const [label,value] of fields) {
+        const cell = document.createElement('div');
+        cell.append(text('dt',label,'muted'),text('dd',value ?? '—'));
+        metrics.append(cell);
+      }
+      metrics.hidden = !fields.length;
+    };
+    renderMetrics('inspection-run-metrics',[['今日已调用',data.daily_calls],['今日剩余',data.remaining],
+      ['生成建议',count.suggested],['无建议',count.skipped],['失败',count.failed],['来源变化',count.stale]]);
+    renderMetrics('inspection-pending-metrics',data.pending_by_task ? volume.map(([label,num])=>[label+'待领取',num]) : []);
     const list = byId('inspection-recent');
     list.replaceChildren();
-    for (const item of data.recent || []) {
+    for (const item of [...(data.recent || [])].sort((a,b)=>b.at-a.at)) {
       const row = document.createElement('li');
       const when = item.at ? new Date(item.at).toLocaleString('zh-CN') : '';
-      row.append(text('strong',inspectionTaskLabels[item.task] || item.task || '巡检任务'),
-        text('p',[when,'星域内置执行',item.model,inspectionRunLabels[item.status] || item.status,item.message].filter(Boolean).join(' · '),'muted'));
+      row.append(text('strong',[when,inspectionTaskLabels[item.task] || item.task || '巡检任务',inspectionRunLabels[item.status] || item.status].filter(Boolean).join(' · ')));
+      if (item.message) row.append(text('p',item.message));
+      row.append(text('p',['星域内置执行',item.model].filter(Boolean).join(' · '),'muted'));
       if (item.retryable) {
         const retry = text('button','重新排队');
         retry.type = 'button';
@@ -766,9 +822,9 @@ async function loadInspectionRuns() {
           retry.disabled = true;
           try {
             await api('create-inspection-model-run',{body:{retry_job_id:item.job_id}});
-            report('inspection-run-message','该任务已重新排队。');
+            report('runs-notice','该任务已重新排队。');
             await loadInspectionRuns();
-          } catch (error) { report('inspection-run-message',error.message,true); }
+          } catch (error) { report('runs-notice',error.message,true); }
           finally { retry.disabled = false; }
         });
         row.append(retry);
@@ -778,12 +834,20 @@ async function loadInspectionRuns() {
     if (!list.childElementCount) list.append(text('li','暂无内置执行记录。','muted'));
     if (data.paused_reason) report('inspection-run-message','执行已暂停。'+data.paused_reason,true);
     byId('inspection-run-now').disabled = inspectionExecuting || data.running || !inspectionSettings?.enabled;
-  } catch (error) { if(sequence===inspectionRunsSequence) report('inspection-run-message',error.message,true); }
+  } catch (error) {
+    if(sequence===inspectionRunsSequence) report(byId('runs-drawer').open?'runs-notice':'inspection-run-message',error.message,true);
+  }
 }
-byId('inspection-runs-refresh').addEventListener('click',()=>{
-  report('inspection-run-message','');
-  loadInspectionModel().then(loadInspectionRuns);
+function refreshRunsDrawer() {
+  report('runs-notice','');
+  return loadInspectionRuns();
+}
+byId('runs-open').addEventListener('click',()=>{
+  byId('runs-drawer').showModal();
+  refreshRunsDrawer();
 });
+byId('runs-close').addEventListener('click',()=>byId('runs-drawer').close());
+byId('inspection-runs-refresh').addEventListener('click',refreshRunsDrawer);
 byId('inspection-run-now').addEventListener('click',async()=>{
   inspectionExecuting = true;
   byId('inspection-run-now').disabled = true;
