@@ -122,21 +122,12 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #history-filters label{gap:3px;min-width:0}
 #history-filters :is(input,select){width:100%;min-width:0}
 #history-filter-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;margin-top:6px}
-#history-filters summary,#history-detail summary{cursor:pointer;color:var(--cyan)}
-.history-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+#history-filters summary{cursor:pointer;color:var(--cyan)}
 #history-rows{display:grid;gap:6px}
 #history-rows .history-row{display:grid;text-align:left;gap:3px;overflow-wrap:anywhere;padding:8px 10px}
 #history-rows .history-row[aria-current="true"]{border-color:var(--cyan);background:#183249}
 #history-pages{flex:none;margin:0;padding:8px var(--dialog-pad);border-top:1px solid var(--edge)}
 #history-back-list{display:none}
-#history-detail :is(h3,h4,p,li){overflow-wrap:anywhere}
-#history-detail h3{margin:0 0 5px;font-size:18px}
-#history-detail h4{margin-top:12px;color:var(--cyan)}
-#history-detail details{margin:12px 0;border-top:1px solid var(--edge);padding-top:8px}
-#history-detail section+section{margin-top:8px}
-#history-detail li{margin:5px 0}
-#history-detail li span{margin-left:6px}
-.history-key{display:block;color:var(--quiet);overflow-wrap:anywhere;font-size:12px}
 @media(max-width:860px){
   .history-dialog{width:92vw}
   #history-layout{grid-template-columns:minmax(0,1fr)}
@@ -335,7 +326,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
     </div>
     <div id="history-reading">
       <button type="button" id="history-back-list">返回列表</button>
-      <div class="dialog-scroll" id="history-detail" tabindex="0" role="region" aria-label="检索详情"></div>
+      <div class="dialog-scroll recall-detail" id="history-detail" tabindex="0" role="region" aria-label="检索详情"></div>
     </div>
   </div>
 </dialog>

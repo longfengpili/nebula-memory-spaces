@@ -13,6 +13,29 @@
   #engine-footer{grid-area:status}
   #wrap{grid-area:canvas;position:relative;min-width:0;display:flex;align-items:center;justify-content:center;overflow:hidden}
   canvas{display:block;background:#05070c}
+  .home-a11y-status{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  #home-recall-out{position:absolute;box-sizing:border-box;display:flex;align-items:stretch;gap:.55em;
+    padding-inline:.8em .25em;color:#dbe7f3;font-size:var(--out-font-size,12px)}
+  #home-recall-out[hidden]{display:none}
+  #home-recall-preview{flex:none;padding:0;border:0;background:transparent;color:#b6df8b;
+    font-family:inherit;font-size:.95em;font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer}
+  #home-recall-out :focus-visible{outline:1px solid #9fe1ef;outline-offset:-1px}
+  #home-recall-out-scroll{flex:1;min-width:0;overflow:hidden auto;overscroll-behavior:contain;
+    scroll-snap-type:y mandatory;scrollbar-color:#586778 transparent;scrollbar-width:thin;touch-action:pan-y}
+  #home-recall-out-scroll ol{height:100%;margin:0;padding:0;list-style:none}
+  .recall-out-row{height:100%;display:flex;align-items:center;gap:.55em;scroll-snap-align:start;cursor:pointer;white-space:nowrap}
+  .recall-out-row:hover{background:#ffffff0c}
+  .recall-out-tags{display:flex;flex:none;align-items:center;gap:.3em}
+  .recall-out-tag{padding:0 .3em;border:1px solid var(--out-tag-border);border-radius:3px;
+    background:var(--out-tag-background);color:var(--out-tag-color);font-size:.85em;font-weight:700;line-height:1.15}
+  .recall-out-kind{color:#a7bbcd}
+  .recall-out-title{min-width:0;overflow:hidden;text-overflow:ellipsis}
+  #home-recall-scroll{position:absolute;box-sizing:border-box;overflow:auto;overflow-x:hidden;touch-action:pan-y;
+    overscroll-behavior:contain;overflow-anchor:none;scrollbar-color:#586778 transparent;scrollbar-width:thin}
+  #home-recall-scroll:focus-visible{outline:1px solid #9fe1ef;outline-offset:-1px}
+  #home-recall-scroll ol{list-style:none;display:flex;flex-direction:column;gap:var(--recall-card-gap);margin:0;padding:0}
+  #home-recall-scroll li{position:relative;min-height:var(--recall-card-height)}
+  #home-recall-scroll li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
   .home-records{--home-status-width:5em;position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:auto;
     scrollbar-color:#466174 transparent;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;color:#c4d4e2;
     font-size:var(--record-size,10px);line-height:1.3}
@@ -78,6 +101,8 @@
   #home-record-dialog header,#home-usage-unavailable header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
   #home-record-dialog h2,#home-usage-unavailable h2{margin:0;font-size:17px}
   #home-record-dialog .home-records{position:static;font-size:13px}
+  #home-recall-detail-dialog{width:min(780px,calc(100vw - 24px));max-height:85dvh}
+  #home-recall-detail-status:not(:empty){padding:8px var(--dialog-pad);color:#ffce95;border-bottom:1px solid var(--edge)}
 /* 冷启动加载态：首帧数据到达前盖在画布上，明确告诉用户在干什么，
    数据一到就淡出（不阻塞、不抢焦点）。 */
 #loading-overlay{position:absolute;inset:0;z-index:98;display:flex;flex-direction:column;
@@ -101,6 +126,11 @@
   <div id="loading-sub">重建索引 · 连接 Hindsight</div>
 </div>
   <canvas id="c" tabindex="-1"></canvas>
+  <div id="home-recall-out" hidden>
+    <button type="button" id="home-recall-preview" aria-haspopup="dialog" aria-controls="home-recall-detail-dialog" aria-label="召回片段，查看检索详情">召回片段</button>
+    <div id="home-recall-out-scroll" role="region" aria-label="本次召回命中" tabindex="0"><ol></ol></div>
+  </div>
+  <div id="home-recall-scroll" role="region" aria-label="召回片段" tabindex="0" hidden><ol></ol></div>
   <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
   <div id="home-task-actions" class="home-title-position home-recall-actions">
     <button type="button" id="home-task-all" class="home-title-action" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
@@ -130,19 +160,26 @@
   <header><h2 id="home-record-title"></h2><form method="dialog"><button class="tb-btn" autofocus>关闭</button></form></header>
   <div id="home-record-full" class="home-records"></div>
 </dialog>
+<dialog class="memory-dialog" id="home-recall-detail-dialog" aria-labelledby="home-recall-detail-title" closedby="any">
+  <header class="detail-head"><h2 id="home-recall-detail-title">检索详情</h2><form method="dialog"><button autofocus>关闭</button></form></header>
+  <p id="home-recall-detail-status" role="status"></p>
+  <div id="home-recall-detail" class="dialog-scroll recall-detail" role="region" aria-labelledby="home-recall-detail-title" tabindex="0"></div>
+</dialog>
 <dialog id="home-usage-unavailable" aria-labelledby="home-usage-title">
   <header><h2 id="home-usage-title"></h2><form method="dialog"><button class="tb-btn" autofocus>关闭</button></form></header>
   <p id="home-usage-context"></p>
   <p>当前记忆目录无法定位这条记录引用的原文。</p>
 </dialog>
 
-<div id="homepage-recall-status" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)">暂无有命中的召回</div>
+<div id="homepage-recall-status" role="status" class="home-a11y-status">暂无有命中的召回</div>
+<div id="homepage-profile-status" role="status" class="home-a11y-status">画像：未指定项目</div>
 <script src="/assets/katex.min.js"></script>
 <script src="/assets/markdown.js"></script>
 <!-- MEMORY_DETAIL -->
 <script src="/assets/galaxy.js"></script>
 <script src="/assets/recall-details.js"></script>
 <script src="/assets/applicable-profiles.js"></script>
+<script src="/assets/search-history.js"></script>
 <script>
 "use strict";
 /* ============================================================
@@ -154,8 +191,19 @@ const W = 1600;
 let H = 900;
 const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
+const recallOut = document.getElementById('home-recall-out');
+const recallOutScroll = document.getElementById('home-recall-out-scroll');
+const recallOutReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+let recallOutPlayback;
+const recallPreview = document.getElementById('home-recall-preview');
+const recallDetailDialog = document.getElementById('home-recall-detail-dialog');
+const recallDetail = document.getElementById('home-recall-detail');
+const recallDetailStatus = document.getElementById('home-recall-detail-status');
+let recallDetailRequest;
+const recallScroll = document.getElementById('home-recall-scroll');
+let recallScrollScale = 1;
 const FOOTER_H = 62, RAIL_W = 380, RAIL_X = 24, GAP = 14;
-// 右栏展示的召回卡数量（数据链卡另占顶部固定高度，见 layout()）
+// 右栏一屏预留的召回卡数量（数据链卡另占顶部固定高度）
 const CARD_COUNT = 4;
 const RAIL = { x: RAIL_X, y: 86, w: RAIL_W };
 const homeRecordKinds = ['task', 'recall', 'knowledge'];
@@ -428,7 +476,7 @@ const S = {
   errDetail: {},
   lastT: performance.now(),
   clock0: Date.now(),
-  query: '', answer: '',
+  query: '',
   rev: 0,
 };
 
@@ -466,6 +514,7 @@ async function refreshHomepage() {
     const changed = homepageUnavailable || JSON.stringify(homepage) !== JSON.stringify(next);
     homepage = next;
     homepageUnavailable = false;
+    void refreshHomeProfiles();
     if (changed) renderHomeRecords();
   } catch {
     if (request !== homepageRequest) return;
@@ -871,8 +920,62 @@ let readingLatestRecall = false;
 let historyRequest = null;
 const returnLatestButton = document.getElementById('home-recall-latest');
 const applicableProfilesButton = document.getElementById('home-applicable-profiles');
+const homeProfileStatus = document.getElementById('homepage-profile-status');
+let homeProfileKey = '', homeProfileCheckedAt = 0, homeProfileRequest = null;
+
+function homeProjectContext() {
+  const filter = homepage?.taskFilter;
+  const scope = selectedHomeTask
+    ? (filter?.key === selectedHomeTask ? filter.profileScope : null)
+    : S.anim?.profileRow?.scope;
+  if (!scope?.workspace_id || !scope.project_id) return null;
+  const {workspace_id,project_id,context_id} = scope;
+  return {workspace_id,project_id,...(context_id ? {context_id} : {})};
+}
+
+function setHomeProfileStatus(text) {
+  if (homeProfileStatus.textContent !== text) homeProfileStatus.textContent = text;
+}
+
+async function refreshHomeProfiles() {
+  const scope = homeProjectContext();
+  applicableProfilesButton.hidden = !scope;
+  const key = scope ? JSON.stringify(scope) : '';
+  const scopeChanged = key !== homeProfileKey;
+  if (!scopeChanged && (!scope || homeProfileRequest || Date.now() - homeProfileCheckedAt < 30000)) return;
+  homeProfileKey = key;
+  homeProfileRequest?.abort();
+  homeProfileRequest = null;
+  if (!scope) {
+    setHomeProfileStatus('画像：未指定项目');
+    return;
+  }
+  if (scopeChanged) setHomeProfileStatus('画像：正在加载…');
+  const request = new AbortController();
+  homeProfileRequest = request;
+  try {
+    const response = await fetch(nebulaMemoryRequest('applicable-profiles',{scope:'project',...scope}),{
+      cache:'no-store', signal:AbortSignal.any([request.signal,AbortSignal.timeout(10000)])
+    });
+    if (!response.ok) throw new Error('项目画像暂不可读取');
+    const {scope:actual,personal,workspace,project} = await response.json();
+    if (!Object.entries(scope).every(([field,value])=>actual?.[field]===value) ||
+        ![personal,workspace,project].every(Array.isArray)) throw new Error('项目画像响应范围不一致');
+    if (homeProfileRequest === request) setHomeProfileStatus(
+      '画像：个人 ' + personal.length + ' 条 · 空间 ' + workspace.length + ' 条 · 项目 ' + project.length + ' 条');
+  } catch {
+    if (homeProfileRequest === request) setHomeProfileStatus('画像：暂不可读取');
+  } finally {
+    if (homeProfileRequest === request) {
+      homeProfileRequest = null;
+      homeProfileCheckedAt = Date.now();
+    }
+  }
+}
 applicableProfilesButton.addEventListener('click',()=>{
-  if (S.anim?.profileRow) NebulaApplicableProfiles.open(S.anim.profileRow);
+  const scope = homeProjectContext();
+  const project = selectedHomeTask ? homepage?.taskFilter?.project : S.anim?.profileRow?.scope?.project;
+  if (scope) NebulaApplicableProfiles.open({scope:{...scope,project}});
 });
 document.addEventListener('applicable-profile-source',event=>{
   const item = catalogGraph?.items.find(entry=>entry.id===event.detail.id) ?? event.detail;
@@ -902,16 +1005,20 @@ async function refreshLatestRecall() {
   }
 }
 
+async function readHomeRecall(id, signal) {
+  const response = await fetch(nebulaMemoryRequest('search-history-entry', {id}), {
+    cache:'no-store', signal:AbortSignal.any([signal, AbortSignal.timeout(10000)])
+  });
+  if (!response.ok) throw new Error('无法读取这条检索历史');
+  return response.json();
+}
+
 async function chooseHomeRecall(id) {
   historyRequest?.abort();
   const request = new AbortController();
   historyRequest = request;
   try {
-    const response = await fetch(nebulaMemoryRequest('search-history-entry', {id}), {
-      cache:'no-store', signal:AbortSignal.any([request.signal, AbortSignal.timeout(10000)])
-    });
-    if (!response.ok) throw new Error('无法读取这条检索历史');
-    const row = await response.json();
+    const row = await readHomeRecall(id, request.signal);
     if (historyRequest !== request) return;
     showRecallSnapshot(row, false, undefined, id);
     renderHomeList(document.getElementById('home-recall-rows'), 'recall');
@@ -928,8 +1035,8 @@ function returnToLatestRecall() {
   if (latestRecall) showRecallSnapshot(latestRecall, false);
   else {
     S.anim = null;
-    S.pool = [];
-    S.answer = '';
+    renderRecallScroll([]);
+    renderRecallOut([]);
     updateRecallGraph();
     updateRecallStatus();
   }
@@ -969,19 +1076,15 @@ function showRecallSnapshot(snapshot, sample, latency, historyId) {
 function onRecall(m, replay) {
   hideRecallTooltip();
   // 真实数据链：服务端已按 score 降序排好、并保留 source/arm/layer/kind 等字段。
-  // 不再随机抽卡/轮换（那是旧版示意动画），最多取前 10 条真实片段。
-  const results = (m.results || []).slice(0, CARD_COUNT);
-  S.pool = m.results || [];
+  const results = m.results ?? [];
+  renderRecallScroll(results);
+  renderRecallOut(results);
   const t0 = replay ? performance.now() - 60000 : performance.now();
   S.anim = { t0, query: m.query || '', results, latency: m.latency_ms, at:m.at, sample:m.sample,
     historyId:m.historyId, snapshotKey:m.snapshotKey, global:m.global, recall_run:m.recall_run, profileRow:m.profileRow };
   updateRecallStatus();
   updateRecallGraph();
-  // 答案：取分数最高的那条的真实文本
-  const top = results[0];
-  S.answer = top ? (top.text || '') : '';
-  S.answerT0 = t0 + 900;   // 打字机起点（不再轮换，稍早出字）
-  if (top) S.answerSrc = S.answer;
+
 }
 
 // 检索层、召回片段及其连线统一使用同一套路径颜色。
@@ -1101,6 +1204,9 @@ cv.addEventListener('pointermove', updateRecallTooltip);
 cv.addEventListener('pointerup', updateRecallTooltip);
 cv.addEventListener('pointerleave', hideRecallTooltip);
 cv.addEventListener('pointerdown', hideRecallTooltip);
+recallScroll.addEventListener('pointermove', updateRecallTooltip);
+recallScroll.addEventListener('pointerleave', hideRecallTooltip);
+recallScroll.addEventListener('scroll', hideRecallTooltip, {passive:true});
 addEventListener('keydown', event => { if (event.key === 'Escape') hideRecallTooltip(); });
 
 /* 显示用分数：排序已经用 RRF（score = 1/(60+rank)，量级 0.016~0.033，可读性差），
@@ -1141,7 +1247,57 @@ function recallCaption(recall) {
   return [source, summaryTime(recall.at), '命中 ' + recall.global.total + ' 条', recall.query].join(' · ');
 }
 
+recallOut.addEventListener('click', async event => {
+  if (event.target === recallOutScroll || recallPreview.disabled || recallDetailDialog.open) return;
+  const { profileRow:snapshot, sample, historyId } = S.anim;
+  hideRecallTooltip();
+  if (!recallPreview.contains(event.target)) recallOutScroll.focus({preventScroll:true});
+  else recallPreview.focus({preventScroll:true});
+  recallDetailStatus.textContent = '';
+  recallDetail.textContent = '正在读取检索详情…';
+  recallDetailDialog.showModal();
+
+  const request = new AbortController();
+  recallDetailRequest = request;
+  let row = snapshot;
+  const id = snapshot.id ?? historyId;
+  if (id && (!snapshot.scope || (snapshot.profile_snapshots?.length && !snapshot.applicable_profiles))) {
+    try {
+      const saved = await readHomeRecall(id, request.signal);
+      // 同一查询再次执行时会保留原编号，弹窗仍使用首页当时显示的命中。
+      row = saved.at === snapshot.at && saved.sequence === snapshot.sequence ? saved : {
+        ...snapshot, scope:snapshot.scope ?? saved.scope, options:snapshot.options ?? saved.options
+      };
+    } catch {
+      if (!request.signal.aborted) recallDetailStatus.textContent = '部分检索详情暂无法读取。';
+    }
+  }
+  if (recallDetailRequest !== request || !recallDetailDialog.open) return;
+  NebulaSearchHistory.renderDetail(recallDetail, row, {
+    expandRecall:true, preview:sample, getItem:id => catalogGraph?.items.find(item => item.id === id),
+    openHit(item) {
+      if (item) memoryDetail.open(item);
+      else recallDetailStatus.textContent = '当前记忆目录无法定位这条命中的原文。';
+    }
+  });
+  recallDetail.scrollTop = 0;
+});
+
+recallDetailDialog.addEventListener('close', () => {
+  if (!recallDetailDialog.open) recallDetailRequest?.abort();
+});
+
+recallOutScroll.addEventListener('keydown', event => {
+  const direction = { ArrowUp:-1, ArrowDown:1 }[event.key];
+  if (!direction) return;
+  event.preventDefault();
+  recallOutScroll.scrollBy(0, direction * recallOutScroll.clientHeight);
+});
+
 function updateRecallStatus() {
+  void refreshHomeProfiles();
+  recallOut.hidden = !S.anim;
+  recallPreview.disabled = !(S.anim?.profileRow?.id || S.anim?.historyId || S.anim?.sample);
   returnLatestButton.hidden = !latestRecallKey || !isHistoricalRecall(S.anim);
   document.getElementById('homepage-recall-status').textContent = S.anim ? recallCaption(S.anim) : '暂无有命中的召回';
   const inspection = document.getElementById('home-recall-inspect');
@@ -1149,7 +1305,6 @@ function updateRecallStatus() {
   if (!inspection.hidden) {
     document.getElementById('home-recall-arm-counts').textContent = NebulaRecallDetails.summary(S.anim.global.arms);
     NebulaRecallDetails.render(document.getElementById('home-recall-parameters'),S.anim.recall_run);
-    applicableProfilesButton.hidden = !NebulaApplicableProfiles.choicesFrom(S.anim.profileRow ?? {}).length;
   }
 }
 
@@ -1273,6 +1428,7 @@ function homeUsageTable(items) {
 function chooseHomeTask(key) {
   selectedHomeTask = selectedHomeTask === key ? '' : key;
   if (homeDialogKind === 'task' && homeRecordDialog.open) homeRecordDialog.close();
+  void refreshHomeProfiles();
   refreshHomepage();
 }
 
@@ -1407,6 +1563,15 @@ function layoutHomeRecords(scale) {
   const wrapBox = cv.parentElement.getBoundingClientRect();
   const left = cvBox.left - wrapBox.left;
   const top = cvBox.top - wrapBox.top;
+  layoutRecallScroll(scale,left,top);
+  const out = recallOutGeometry();
+  const outRow = Math.round(recallOutScroll.scrollTop / (recallOutScroll.clientHeight || 1));
+  recallOut.style.left = left + out.x * scale + 'px';
+  recallOut.style.top = top + out.y * scale + 'px';
+  recallOut.style.width = out.w * scale + 'px';
+  recallOut.style.height = out.h * scale + 'px';
+  recallOut.style.setProperty('--out-font-size', 12 * scale + 'px');
+  recallOutScroll.scrollTop = outRow * recallOutScroll.clientHeight;
   const fontSize = Math.max(9, 11 * scale);
   const bodyTop = 31, bodyBottom = 9, gap = 7;
   const firstY = RAIL.y + 20;
@@ -1595,7 +1760,7 @@ function pipeline(t) {
     if (totalHits > 0) parts.push(`命中 ${totalHits}`);
     if (nCand != null) parts.push(`候选 ${nCand}`);
     if (nPick != null) parts.push(`入选 ${nPick}`);
-    const resultTxt = all ? `返回 ${all.total} 条 · 展示 ${a.results.length} 条` : a
+    const resultTxt = all ? `返回 ${all.total} 条 · 可查看 ${a.results.length} 条` : a
       ? ('本次召回 · ' + (parts.length ? parts.join(' · ') : '融合中'))
       : '暂无有命中的召回';
     txt(fitText(resultTxt, w - (ax1 - x) - 32, MONO(400, 10)),
@@ -1632,16 +1797,98 @@ function pipeline(t) {
   return y + h;
 }
 
-/* 召回片段的行几何：卡片高度固定区间内，把剩余高度均分到行距，铺满面板 */
 function cardGeom() {
-  // 行高/行距由 layout() 统一给出：框高 = 头部 + 4 行 + 3 间隙 + 12px 内边距，
-  // 所以最后一张卡下面不会再多出一片空白。
-  const { y } = CARDS;
-  return { top: y + 38, chh: CARD_GEOM.chh, gap: CARD_GEOM.gap };
+  return { top:CARDS.y + 38, height:CARDS.h - 50, chh:CARD_GEOM.chh, gap:CARD_GEOM.gap };
 }
-function cardMid(i) {
+
+function layoutRecallScroll(scale,left,top) {
+  const offset = recallScroll.scrollTop / recallScrollScale;
+  recallScrollScale = scale;
   const g = cardGeom();
-  return g.top + i * (g.chh + g.gap) + g.chh / 2;
+  recallScroll.style.left = left + CARDS.x * scale + 'px';
+  recallScroll.style.top = top + g.top * scale + 'px';
+  recallScroll.style.width = CARDS.w * scale + 'px';
+  recallScroll.style.height = g.height * scale + 'px';
+  recallScroll.style.setProperty('--recall-card-height',g.chh * scale + 'px');
+  recallScroll.style.setProperty('--recall-card-gap',g.gap * scale + 'px');
+  recallScroll.scrollTop = offset * scale;
+}
+
+function renderRecallScroll(results) {
+  recallScroll.querySelector('ol').replaceChildren(...results.map(result => {
+    const row = document.createElement('li');
+    const label = document.createElement('span');
+    label.textContent = result.text || '未命名记忆';
+    row.append(label);
+    return row;
+  }));
+  recallScroll.hidden = !results.length;
+  recallScroll.scrollTop = 0;
+}
+
+function recallOutGeometry() {
+  return { x:CTX.x + 16, y:CTX.y + CTX.h - 30, w:CTX.w - 32, h:24 };
+}
+
+function advanceRecallOut() {
+  if (document.hidden || recallOutReducedMotion.matches || recallOut.matches(':hover') ||
+      recallOut.querySelector(':focus-visible') || document.querySelector('dialog[open]')) return;
+  const { height } = recallOutScroll.getBoundingClientRect();
+  if (!height) return;
+  const next = Math.round(recallOutScroll.scrollTop / height) + 1;
+  const wrap = next >= recallOutScroll.querySelector('ol').childElementCount;
+  recallOutScroll.scrollTo({ top:wrap ? 0 : next * height, behavior:wrap ? 'instant' : 'smooth' });
+}
+
+function renderRecallOut(results) {
+  clearInterval(recallOutPlayback);
+  const rows = results.map(result => {
+    const row = document.createElement('li');
+    row.className = 'recall-out-row';
+    const tags = document.createElement('span');
+    tags.className = 'recall-out-tags';
+    const paths = [result.arm, ...(result.otherArms ?? [])].filter(arm => arm !== 'unknown');
+    for (const arm of paths.length ? paths : ['unknown']) {
+      const { label, color, title } = recallPath(arm);
+      const tag = document.createElement('span');
+      tag.className = 'recall-out-tag';
+      tag.textContent = label;
+      if (title) tag.title = title;
+      tag.style.setProperty('--out-tag-color', color);
+      tag.style.setProperty('--out-tag-background', hexA(color, .12));
+      tag.style.setProperty('--out-tag-border', hexA(color, .32));
+      tags.append(tag);
+    }
+    const kind = document.createElement('span');
+    kind.className = 'recall-out-kind';
+    kind.textContent = result.kind;
+    const label = document.createElement('span');
+    label.className = 'recall-out-title';
+    label.textContent = result.text || '未命名记忆';
+    label.title = label.textContent;
+    row.append(tags, kind, label);
+    return row;
+  });
+  if (!rows.length) {
+    const row = document.createElement('li');
+    row.className = 'recall-out-row';
+    row.textContent = '本次没有命中';
+    rows.push(row);
+  }
+  recallOutScroll.querySelector('ol').replaceChildren(...rows);
+  recallOutScroll.scrollTop = 0;
+  if (results.length > 1) recallOutPlayback = setInterval(advanceRecallOut, 3000);
+}
+
+function visibleRecallCards(g = cardGeom()) {
+  const results = S.anim?.results ?? [];
+  const step = g.chh + g.gap;
+  const offset = recallScroll.scrollTop / recallScrollScale;
+  const first = Math.max(0,Math.floor((offset - g.chh) / step) + 1);
+  const end = Math.min(results.length,Math.ceil((offset + g.height) / step));
+  return results.slice(first,end).map((result,index)=>({
+    result,index:first + index,y:g.top + (first + index) * step - offset
+  }));
 }
 
 function cards(t) {
@@ -1654,6 +1901,7 @@ function cards(t) {
   txt('召回片段', x + 16, y + 24, F(700, 15), hexA('#dbe7f3', .95));
   const meta = a?.meta;
   const res = a?.results ?? [];
+  const g = cardGeom(), visible = visibleRecallCards(g);
   const pending = S.recalling || S.pendingAt;
   const armSummary = res.length && meta?.arms
     ? ['命中' + meta.arms.lexical, '激活' + meta.arms.activation, '联想' + meta.arms.graph, '画像' + meta.arms.profile,
@@ -1666,7 +1914,10 @@ function cards(t) {
   }
   // 标题「召回片段」和右侧统计摘要在窄栏里会互相压字，先按可用宽度截断摘要
   const cTitleW = measure('召回片段', F(700, 15));
-  txt(fitText(armSummary, w - 32 - cTitleW - 12, F(400, 10.5)), x + w - 16, y + 24, F(400, 10.5), hexA(C.dim, .9), 'right');
+  const range = res.length > CARD_COUNT && visible.length
+    ? (visible[0].index + 1) + '–' + (visible.at(-1).index + 1) + ' / ' + res.length
+    : armSummary;
+  txt(fitText(range, w - 32 - cTitleW - 12, F(400, 10.5)), x + w - 16, y + 24, F(400, 10.5), hexA(C.dim, .9), 'right');
 
   // 有数据在跑（召回中/召回结果在场）时，整块框体做一档低强度呼吸：
   // 只叠一条半透明描边，不碰任何坐标和尺寸，布局一动不动。
@@ -1680,12 +1931,13 @@ function cards(t) {
     ctx.restore();
   }
 
-  const g = cardGeom();
-  const chh = g.chh, gap = g.gap, y0 = g.top;
-  for (let i = 0; i < res.length; i++) {
-    const cy = y0 + i * (chh + gap);
-    const r = res[i];
-    const ap = clamp((el - 1.6 - i * .10) / .35);
+  const {chh,top,height} = g;
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(x,top,w,height);
+  ctx.clip();
+  for (const {index:i,y:cy,result:r} of visible) {
+    const ap = clamp((el - 1.6 - Math.min(i,CARD_COUNT - 1) * .10) / .35);
     if (ap <= 0) continue;
     ctx.save(); ctx.globalAlpha = ap;
     rr(x + 12, cy + (1 - ap) * 8, w - 24, chh, 7);
@@ -1709,7 +1961,10 @@ function cards(t) {
       const height = primary ? 15 : 12;
       const tagY = topY + 4 - height;
       rr(tagX, tagY, width, height, 3);
-      S.recallTagRects.push({x:tagX, y:tagY, w:width, h:height, arm, graphHops:r.graphHops});
+      const tagTop = Math.max(tagY,g.top), tagBottom = Math.min(tagY + height,g.top + g.height);
+      if (tagTop < tagBottom) {
+        S.recallTagRects.push({x:tagX,y:tagTop,w:width,h:tagBottom - tagTop,arm,graphHops:r.graphHops});
+      }
       ctx.fillStyle = hexA(color, primary ? .18 : .08); ctx.fill();
       ctx.strokeStyle = hexA(color, primary ? .4 : .27); ctx.stroke();
       txt(label, tagX + pad, topY, font, hexA(color, primary ? .95 : .85));
@@ -1761,6 +2016,7 @@ function cards(t) {
     }
     ctx.restore();
   }
+  ctx.restore();
   return y + h;
 }
 
@@ -1915,9 +2171,12 @@ function context(t) {
   const meta = a && a.meta ? a.meta : null;
   const all = a?.global;
   txt(all ? '召回预览' : '拼上下文', x + 16, y + 24, F(700, 13), hexA('#dbe7f3', .95));
-  const statLine = all ? (nEv ? '首条命中' : '没有召回片段') : a && !nEv ? '没有可拼装的片段' : meta
-    ? `${nEv} 条入选 · 候选${meta.n_candidates} · ${meta.tokensUsed.toLocaleString()} tokens · 丢弃${meta.dropped}`
-    : '等待召回';  txt(statLine, x + 92, y + 24, F(400, 10), hexA(C.dim, .95));
+  if (!all) {
+    const statLine = a && !nEv ? '没有可拼装的片段' : meta
+      ? `${nEv} 条入选 · 候选${meta.n_candidates} · ${meta.tokensUsed.toLocaleString()} tokens · 丢弃${meta.dropped}`
+      : '等待召回';
+    txt(statLine, x + 92, y + 24, F(400, 10), hexA(C.dim, .95));
+  }
   const onA = nEv ? clamp((el - 2.2) / .5) : 0;
   if (!all) txt(onA > .5 ? '已拼装 ●' : '待输入', x + w - 16, y + 24, F(400, 11), hexA(onA > .5 ? C.lime : C.faint, .95), 'right');
 
@@ -1948,19 +2207,17 @@ function context(t) {
       }
     }
   }
-  // 最后一条：装配线末端垂下接 OUT
+  const out = recallOutGeometry();
   if (CN > 0 && el > 2.4) {
-    const lastX = chipX(Math.min(CN, CARD_COUNT) - 1) + cw2 / 2;
-    flowLink(lastX, chipY + chh, lastX, y + h - 30, C.amber, false, t, CN);
+    const lastX = chipX(CN - 1) + cw2 / 2;
+    flowLink(lastX, chipY + chh, lastX, out.y, C.amber, false, t, CN);
   }
 
-  // OUT
-  const outY = y + h - 30;
-  rr(x + 16, outY, w - 32, 24, 6); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
+  rr(out.x, out.y, out.w, out.h, 6); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
   ctx.strokeStyle = hexA(C.lime, .22); ctx.lineWidth = 1; ctx.stroke();
-  txt('OUT', x + 26, outY + 16, MONO(400, 9), hexA(C.lime, .95));
-  const typed = onA > 0 ? S.answer.slice(0, Math.floor(clamp(((S.answerT0 != null ? performance.now() - S.answerT0 : performance.now() - a.t0 - 4800)) / 1600) * S.answer.length)) : '';
-  txt(fitText(typed || (nEv ? (all ? '…' : '（等待拼装）') : '（空）'), w - 106, F(400, 12)), x + 66, outY + 19, F(400, 12), hexA(typed ? C.amber : C.dim, .95));
+  if (recallOut.hidden) {
+    txt('召回片段', out.x + 10, out.y + 16, F(600, 11), hexA(C.lime, .65));
+  }
   return y + h;
 }
 
@@ -1990,10 +2247,13 @@ function dynamics(t) {
     }
   }
 
-  // 图例统计本次在图内可见的记忆点。
-  const lg = Object.entries(memoryCategoryColors).map(([category, color]) =>
+  const profileText = homeProfileStatus.textContent;
+  const profileFont = F(400, 10.5);
+  txt(profileText,x + 18,y + 47,profileFont,hexA(memoryCategoryColors.profile,.95));
+  // 其他图例继续统计本次在图内可见的记忆点。
+  const lg = Object.entries(memoryCategoryColors).filter(([category])=>category!=='profile').map(([category, color]) =>
     [NebulaGalaxy.categoryLabels[category], color, visibleNodes.filter(node => node.category === category).length]);
-  let lx = x + 18;
+  let lx = x + 36 + measure(profileText,profileFont);
   lg.forEach(([s, col, n]) => {
     ctx.fillStyle = hexA(col, .95); ctx.beginPath(); ctx.arc(lx, y + 44, 3, 0, 6.3); ctx.fill();
     txt(s, lx + 7, y + 47, F(400, 10.5), hexA(C.dim, .9));
@@ -2410,7 +2670,7 @@ function updateSpotlight(now) {
     if (!nodes.length || nodes[0].sx === undefined) return;
     SPOT.key = key;
     const list = [];
-    for (let i = 0; i < Math.min(a.results.length, CARD_COUNT); i++) {
+    for (let i = 0; i < a.results.length; i++) {
       const r = a.results[i];
       if (!r || r.source === 'hindsight') continue;
       const n = r.id ? recallNode(String(r.id)) : null;
@@ -2568,9 +2828,12 @@ function drawBoardLinks(t) {
   const rightPlan = (() => {
     const items = [];
     (S.chainRows || []).forEach((row) => items.push({ y:row.y, kind:'chain', col:row.col, title:row.k }));
-    (S.anim?.results ?? []).forEach((result, i) => {
-      items.push({ y:cardMid(i), kind:'recall', i, result, col:recallPath(result.arm).color });
-    });
+    const viewport = cardGeom();
+    for (const {result,y} of visibleRecallCards(viewport)) {
+      const center = y + viewport.chh / 2;
+      if (center < viewport.top || center >= viewport.top + viewport.height) continue;
+      items.push({ y:center, kind:'recall', result, col:recallPath(result.arm).color });
+    }
     items.sort((p, q) => p.y - q.y);
     const n = items.length;
     const half = clamp((stepRad * Math.max(0, n - 1)) / 2, .12, 1.1);
@@ -2627,7 +2890,7 @@ function drawBoardLinks(t) {
   // 星云 → 召回卡片：按**真实召回条数**连线（实线、粒子向内流；端点落在小卡左缘）
   rightPlan.filter((it) => it.kind === 'recall').forEach((it) => {
     const pt = arcAt(it.theta, sideOffset);
-    const card = { x:CARDS.x + 12, y:cardMid(it.i) };
+    const card = { x:CARDS.x + 12, y:it.y };
     S.recallPins.push({ ...pt, result:it.result }, { ...card, result:it.result });
     PIPE.push({ col: it.col, neb: pt, pts: [pt, card] });
   });
@@ -2973,13 +3236,16 @@ async function runOneRecall() {
       const params = new URLSearchParams({ query:q, client_source:'web', homepage_sample:'true' });
       const resp = await fetch('/api/memories/search?scope=global&' + params, { signal });
       if (!resp.ok) throw new Error(await resp.text());
-      const { hits, recall, recall_run, profile_access, unavailable } = await resp.json();
+      const { hits, recall, recall_run, profile_access, unavailable, query_analysis } = await resp.json();
       // 历史命中可能已失效。换题时保留上一轮的展示。
       if (!hits.length) continue;
       historyRequest?.abort();
       historyRequest = null;
-      showRecallSnapshot({ query:q, at:new Date().toISOString(), hits, recall, recall_run, profile_access, unavailable },
-        true, performance.now() - S.pendingAt);
+      showRecallSnapshot({
+        query:q, at:new Date().toISOString(), client:'web', scope:{kind:'all'}, options:{mode:'hybrid'},
+        total:hits.length, status:unavailable?.length ? 'partial' : 'hit', hits, recall, recall_run,
+        profile_access, unavailable, analysis:query_analysis
+      }, true, performance.now() - S.pendingAt);
       renderHomeList(document.getElementById('home-recall-rows'), 'recall');
       return true;
     }

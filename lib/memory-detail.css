@@ -48,6 +48,17 @@ body:has(dialog[open]:not([data-inline])){overflow:hidden}
   box-shadow:0 8px 24px #0008;font-size:13px;overflow-wrap:anywhere}
 .dialog-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;
   padding:14px var(--dialog-pad);scrollbar-gutter:stable}
+.recall-detail :is(h3,h4,p,li){overflow-wrap:anywhere}
+.recall-detail h3{margin:0 0 5px;font-size:18px}
+.recall-detail h4{margin-top:12px;color:var(--cyan)}
+.recall-detail details{margin:12px 0;border-top:1px solid var(--edge);padding-top:8px}
+.recall-detail summary{cursor:pointer;color:var(--cyan)}
+.recall-detail section+section{margin-top:8px}
+.recall-detail li{margin:5px 0}
+.recall-detail li span{margin-left:6px}
+.recall-detail .warning{color:#ffce95}
+.history-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0}
+.history-key{display:block;color:var(--quiet);overflow-wrap:anywhere;font-size:12px}
 .detail-head #detail-back-history{margin-bottom:6px}
 .memory-dialog h3{font-size:14px;margin:0 0 8px}
 .memory-tabs{display:flex;flex:none;gap:8px;padding:8px var(--dialog-pad);

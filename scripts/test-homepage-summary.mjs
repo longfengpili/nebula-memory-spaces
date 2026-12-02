@@ -105,7 +105,8 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   assert.equal(finished.usageCount, 2)
   assert.equal(first.tasks.find(row => row.id === 'old').recallCount, null)
   const scoped = homepageSummary(service, finished.key)
-  assert.deepEqual(scoped.taskFilter, {key:finished.key, id:finished.id, project:finished.project, recallAvailable:true})
+  assert.deepEqual(scoped.taskFilter, {key:finished.key, id:finished.id, project:finished.project, recallAvailable:true,
+    profileScope:{workspace_id:'team',project_id:'P1',context_id:'first'}})
   assert.equal(scoped.recalls.total, 2)
   assert.deepEqual(scoped.recalls.items.map(row => [row.id, row.total]), [['web',0], ['agent',1]])
   assert.equal(scoped.memoryUsage.length, 3)

@@ -246,6 +246,19 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.ok(/src="\/assets\/memory-api\.js"/.test(homepage), '首页应加载统一接口路由')
   assert.ok(/fetch\(nebulaMemoryRequest\('search-history-entry', \{id\}\)/.test(homepage),
     '首页点选历史记录应使用登记的详情路由')
+  assert.ok(/id="home-recall-scroll"[^>]*tabindex="0"/.test(homepage), '首页召回片段应支持滚动')
+  assert.match(homepage, /id="home-recall-out"[^>]*>\s*<button[^>]*id="home-recall-preview"/,
+    '详情入口应位于召回预览的 OUT 区域')
+  assert.match(homepage, /id="home-recall-out-scroll"[^>]*tabindex="0"/, 'OUT 列表应支持键盘滚动')
+  assert.doesNotMatch(homepage, /首条命中/, '召回预览标题旁应去掉首条命中说明')
+  assert.match(homepage, /<dialog[^>]*id="home-recall-detail-dialog"/,
+    'OUT 应在首页打开检索详情弹窗')
+  assert.match(homepage, /src="\/assets\/search-history\.js"/, '首页应复用检索详情渲染')
+  assert.doesNotMatch(homepage, /location\.assign\('\/memories\?history=/, 'OUT 应留在首页')
+  assert.ok(/const results = m\.results \?\? \[\];/.test(homepage), '动力学层应接收完整召回命中')
+  assert.ok(/id="homepage-profile-status" role="status"/.test(homepage), '首页应显示三层适用画像')
+  assert.ok(/nebulaMemoryRequest\('applicable-profiles',\{scope:'project',\.\.\.scope\}\)/.test(homepage),
+    '首页画像计数应使用统一的项目适用画像接口')
   const detailMarkup = /<dialog class="memory-dialog" id="detail"[\s\S]*?<\/dialog>/
   assert.ok(detailMarkup.test(homepage), '首页应包含记忆总览的详情弹窗')
   assert.equal(homepage.match(detailMarkup)[0], overview.match(detailMarkup)[0])
