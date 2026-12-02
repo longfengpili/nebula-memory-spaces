@@ -6,6 +6,7 @@ import test from 'node:test'
 import { createHash, randomUUID } from 'node:crypto'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
+import { readCaptureReceipt } from '../lib/capture-receipts.mjs'
 import { deliverySourceId } from '../lib/source-archive.mjs'
 import { homepageSummary } from '../lib/homepage-summary.mjs'
 import { calculations, deliveryDetail } from '../lib/task-delivery.mjs'
@@ -56,7 +57,7 @@ test('交付详情只读取当前绑定任务列出的证据，保留未知、�
 test('签发后的原始证据独立于本地变更，未归档的变更只报告版本不一致', t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'signed-task-detail-'))
   MemoryDatabase.prepare(root).close()
-  const service=new ProjectMemory(root)
+  const service=new ProjectMemory(root,{deviceFile:path.join(root,'device.json')})
   t.after(()=>{service.database.close();fs.rmSync(root,{recursive:true,force:true})})
   const {workspace_id}=service.management.createWorkspace({name:'测试空间'})
   const {project_id}=service.management.createProject({workspace_id,name:'测试项目',project_type:'product'})
@@ -110,7 +111,7 @@ test('旧绑定按原工作目录核验迁入用户索引的项目身份，重�
   const original = process.env.NEBULA_DATA_AGENT_INDEX
   process.env.NEBULA_DATA_AGENT_INDEX = index
   MemoryDatabase.prepare(root).close()
-  const service = new ProjectMemory(root)
+  const service = new ProjectMemory(root,{deviceFile:path.join(root,'device.json')})
   t.after(()=>{
     service.database.close()
     if (original === undefined) delete process.env.NEBULA_DATA_AGENT_INDEX
@@ -146,4 +147,42 @@ test('旧绑定按原工作目录核验迁入用户索引的项目身份，重�
   write(index,{schema_version:2,projects:[{...entry,local_project_id:other}]})
   assert.throws(()=>service.verifyBinding(space,bound),/身份/)
   assert.throws(()=>service.registerDataAgent({...input,data_agent_index:index}),/身份/)
+})
+
+test('注册可采用匹配四项的提案，查询与回执仅使用已生效绑定', t=>{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-binding-states-'))
+  MemoryDatabase.prepare(root).close()
+  const service = new ProjectMemory(root,{deviceFile:path.join(root,'device.json')})
+  t.after(()=>{service.database.close();fs.rmSync(root,{recursive:true,force:true})})
+  const {workspace_id} = service.management.createWorkspace({name:'隔离绑定'})
+  const {project_id} = service.management.createProject({workspace_id,name:'测试',project_type:'product'})
+  const work_directory = path.join(root,'work')
+  const project_path = path.join(work_directory,'.data-agent')
+  fs.mkdirSync(project_path,{recursive:true})
+  const index = path.join(root,'project-index.json')
+  fs.writeFileSync(index,JSON.stringify({schema_version:1,projects:[{work_directory,project_path}]}))
+  const context_id = 'C011'
+  const target = {workspace_id,project_id,context_id,port:8898}
+  const mirror = (active,pending)=>fs.writeFileSync(path.join(project_path,'memory-binding.json'),JSON.stringify({schema_version:2,active,pending}))
+  const input = {data_agent_root:root, data_agent_index:index, work_directory}
+  const space = service.workspace(workspace_id)
+  mirror(null,{workspace_id,project_id,port:8898})
+  assert.throws(()=>service.registerDataAgent({...input,target}),/注册目标/)
+  mirror(null,target)
+  assert.throws(()=>service.registerDataAgent(input),/已生效/)
+  for (const mismatch of [{workspace_id:'elsewhere'},{project_id:'P9999'},{context_id:'C012'},{port:8899}]) {
+    assert.throws(()=>service.registerDataAgent({...input,target:{...target,...mismatch}}),/注册目标/)
+  }
+  service.registerDataAgent({...input,target})
+  const binding = service.bindings(workspace_id)[0]
+  assert.equal(service.bindingStatus(space,binding),'local_invalid')
+  assert.throws(()=>service.resolve({workspace_id,work_directory}),/已生效/)
+  assert.throws(()=>readCaptureReceipt(service,{workspace_id,project_id,context_id,task_id:'T009',kind:'formal'}),/已生效/)
+  mirror({...target,port:8899},target)
+  assert.throws(()=>service.verifyBinding(space,binding),/端口/)
+  mirror(target,{...target,context_id:'C012'})
+  assert.equal(service.bindingStatus(space,binding),'local_valid')
+  assert.equal(service.verifyBinding(space,binding).context_id,context_id)
+  mirror(null,{...target,reason:'等待重试'})
+  assert.throws(()=>service.verifyBinding(space,binding),/已生效/)
 })
