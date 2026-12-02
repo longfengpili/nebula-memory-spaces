@@ -38,7 +38,14 @@ body:has(dialog[open]:not([data-inline])){overflow:hidden}
 .detail-head form,.detail-head button{flex:none}
 .detail-head form{margin:0}
 .detail-title-group{min-width:0}
-.detail-title-group p{margin-top:5px;overflow-wrap:anywhere}
+.detail-metadata,#detail-status-tags{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+.detail-metadata{margin-top:5px}
+.memory-dialog .memory-status-tag{min-height:24px;padding:2px 8px;border-radius:999px;font-size:12px;
+  border-color:#3e6782;background:#152f44;color:#b9e5ff}
+.memory-dialog .memory-status-tag[data-kind="review"]{border-color:#6f587f;background:#2d2239;color:#e5d4f4}
+.memory-dialog .memory-status-tip{position:fixed;inset:auto;margin:0;width:max-content;max-width:min(20rem,calc(100vw - 24px));
+  padding:9px 12px;border:1px solid #42627e;border-radius:8px;color:var(--ink);background:#142233;
+  box-shadow:0 8px 24px #0008;font-size:13px;overflow-wrap:anywhere}
 .dialog-scroll{min-height:0;overflow:auto;overscroll-behavior:contain;
   padding:14px var(--dialog-pad);scrollbar-gutter:stable}
 .detail-head #detail-back-history{margin-bottom:6px}
