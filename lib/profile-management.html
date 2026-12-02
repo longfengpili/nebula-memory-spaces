@@ -39,8 +39,6 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
   .profile-scope-fields{grid-template-columns:var(--profile-layer-width) minmax(0,1fr);grid-template-rows:repeat(2,64px);column-gap:8px}
 }
 @media(max-width:610px){main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}#profile-list{max-height:38vh}}
-.profile-scope-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;margin-bottom:7px}
-.profile-scope-heading h2{margin:0}
 .profile-scope-actions{margin:0}
 #profile-recommendation-status a{margin-inline-start:8px}
 #profile-content.is-single{grid-template-columns:minmax(0,1fr)}
@@ -51,46 +49,81 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
 .profile-detail-card .memory-revision-columns select{min-width:0}
 .profile-detail-card #detail[data-inline]{margin-top:10px}
 .profile-detail-card [role="alert"]:empty{display:none}
+#profile-scopes{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 12px}
+.profile-scope-fields{grid-template-columns:minmax(110px,136px) repeat(3,minmax(0,180px));grid-template-rows:auto;align-items:end}
+#profile-layer{width:100%}
+.profile-scope-actions{justify-content:flex-end}
+#profile-views{margin:0 0 14px;gap:4px;border-bottom:1px solid #293f55}
+#profile-views button{min-height:44px;padding:8px 14px;border:0;border-bottom:2px solid transparent;border-radius:6px 6px 0 0;background:transparent}
+#profile-views button:hover{background:#172b40}
+#profile-views button[aria-selected=true]{border-bottom-color:#75dceb;color:#a5edff;background:#19354a}
+@media(min-width:651px){#profile-content:not(.is-single) #profile-list-card{min-width:0;padding-right:12px;border-right:1px solid #293f55;align-self:stretch}}
+.list-tools{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.list-tools h2{flex:none;margin:0}
+#profile-search-label{flex:1;min-width:0}
+#profile-status:empty{display:none}
+#profile-list button{display:flex;align-items:center;gap:10px}
+.profile-row-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#profile-list small{flex:none;white-space:nowrap}
+.profile-scope-fields label{display:flex;align-items:center;white-space:nowrap;gap:6px}
+@media(max-width:850px){
+  #profile-scopes{display:flex;flex-wrap:wrap;gap:6px 10px}
+  .profile-scope-fields{flex:1 1 100%;grid-template-columns:repeat(2,minmax(0,1fr));grid-template-rows:auto;grid-auto-rows:auto}
+  #profile-views{order:1}.profile-scope-actions{order:2;margin-left:auto}
+}
+.mobile-back{display:none}
+@media(min-width:651px){main{max-width:1400px}.grid{grid-template-columns:minmax(260px,1fr) minmax(0,1.85fr);gap:12px}}
+@media(max-width:650px){
+  .mobile-back{display:inline-flex;align-items:center;min-height:44px;margin-bottom:12px}
+  main .grid{grid-template-columns:minmax(0,1fr)}
+  main .grid:not(.is-single):not(.detail-open)>section:last-child,
+  main .grid.detail-open:not(.is-single)>section:first-child,
+  main .grid.is-single .mobile-back{display:none}
+  main:has(.detail-open) :is(#profile-scopes,#profile-views){display:none}
+  #profile-list button,#review-queue button{min-height:44px}
+}
 </style>
 </head>
 <body class="site-document">
 <!-- SITE_NAVIGATION -->
 <main>
 <header class="profile-header"><h1>画像管理</h1></header>
-<section id="profile-scopes" class="card" aria-labelledby="scope-title">
-  <div class="profile-scope-heading">
-    <h2 id="scope-title">画像范围</h2>
-    <div class="actions profile-scope-actions">
-      <button id="queue-profile-recommendations" type="button" hidden>AI 推荐画像</button>
-      <button id="profile-preview" type="button" aria-pressed="false" hidden>实际加载</button>
-    </div>
-  </div>
+<section class="card" id="profile-scopes" aria-label="画像范围">
   <div class="profile-scope-fields">
     <label>层级<select id="profile-layer"><option value="personal">个人画像</option><option value="workspace">空间画像</option><option value="project">项目画像</option></select></label>
     <label id="space-choice" hidden>空间<select id="profile-workspace"></select></label>
     <label id="project-choice" hidden>项目<select id="profile-project"></select></label>
     <label id="context-choice" hidden>目录上下文<select id="profile-context"></select></label>
   </div>
+    <div class="actions profile-scope-actions">
+      <button id="queue-profile-recommendations" type="button" hidden>AI 推荐画像</button>
+      <button id="profile-preview" type="button" aria-pressed="false" hidden>实际加载</button>
+    </div>
 </section>
 <p id="profile-recommendation-status" class="muted" role="status" hidden></p>
-<div id="profile-views" class="actions" role="group" aria-label="画像管理视图">
-  <button type="button" data-view="profiles" aria-pressed="true">已有画像</button>
-  <button type="button" data-view="text" aria-pressed="false">文本新建</button>
-  <button type="button" data-view="sources" aria-pressed="false" hidden>记忆选用</button>
+<section class="card profile-workbench" aria-label="画像内容">
+<div id="profile-views" class="actions" role="tablist" aria-label="画像管理视图">
+  <button type="button" role="tab" id="tab-profiles" aria-controls="profile-content" tabindex="0" data-view="profiles" aria-selected="true">已有画像</button>
+  <button type="button" role="tab" id="tab-text" aria-controls="profile-content" tabindex="-1" data-view="text" aria-selected="false">文本画像</button>
+  <button type="button" role="tab" id="tab-sources" aria-controls="profile-content" tabindex="-1" data-view="sources" aria-selected="false" hidden>记忆选用</button>
 </div>
-<div id="profile-content" class="grid">
-  <section id="profile-list-card" class="card" aria-labelledby="list-title">
-    <h2 id="list-title">已有画像</h2>
-    <label id="profile-search-label">搜索<input id="profile-query" type="search" placeholder="按标题或正文筛选"></label>
+<div id="profile-content" class="grid" role="tabpanel" aria-labelledby="tab-profiles">
+  <section id="profile-list-card" aria-labelledby="list-title">
+    <div class="list-tools"><h2 id="list-title">已有画像</h2>
+      <button type="button" id="new-text-profile" hidden>＋ 新建</button>
+      <label id="profile-search-label"><input id="profile-query" type="search" aria-label="按标题或正文搜索" placeholder="搜索标题或正文"></label>
+    </div>
     <p id="profile-status" role="status" class="muted"></p>
     <ol id="profile-list" aria-label="画像条目"></ol>
   </section>
-  <section class="card profile-detail-card" aria-label="画像详情">
+  <section class="profile-detail-card" id="profile-pane" aria-label="画像详情">
+    <button class="mobile-back" type="button">返回画像列表</button>
     <div id="profile-detail"><p class="muted">选择一条画像查看详情。</p></div>
     <script src="/assets/galaxy.js"></script>
     <!-- MEMORY_DETAIL -->
   </section>
 </div>
+</section>
 <template id="profile-editor">
   <form id="profile-edit-form">
     <h2></h2>
