@@ -1,3 +1,4 @@
+import './test-support/isolated-data-agent.mjs'
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import { spawn, execFileSync } from 'node:child_process'

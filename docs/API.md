@@ -170,3 +170,21 @@ MCP 的 `submit_memory` 和 HTTP 写入共用同一套比对。等价口径返�
 - **导入脚本**直接指定归属空间和项目，或写入个人知识，可按任务需要使用资料导入接口。
 
 完整路由以[路由定义](../lib/memory-http-routes.mjs)和[服务入口](../server.js)为准。
+
+### 分析交付回执
+
+SQLite 实例的目录收录授权查询返回 `result.receipt_version = 1`。客户端在原捕获 POST 的作用域、`kind`、`task_id` 和 `items` 之外提交以下字段。
+
+| 字段 | 内容 |
+|---|---|
+| `receipt_version` | 固定为整数 1 |
+| `task_summary` | data-agent 核验的任务摘要，含类型、编号、请求、审核状态、审核引用、交付物和证据指纹。已记录交付时间时附时间。`memory_usage` 的 null 表示旧使用索引未知，空数组表示确认未采用，采用记录含记忆 ID、版本及采用程度 |
+| `decisions` | 每个原候选一行，含原标识 `candidate`、`action` 和 `reason`。提交新候选时附最终 `concept_key`。引用旧记忆时附 `target_id`、`target_revision` 和 `target_concept_key` |
+
+服务按当前绑定的 data-agent 调用 `verify-delivery`，核对上述字段与提交项，再核验所选旧记忆在本项目的可见范围及版本。无候选、全部跳过、全部复用均可提交。相同工作空间、项目、目录、任务类型和任务编号的重试返回原回执。内容变化时返回错误。撤销授权后拒绝提交和重试。
+
+成功响应沿用 `{scope,result}`。结果包含协议版本、`receipt_id`、UTC 签发时间 `issued_at`、类型、任务编号、摘要、原有计数和 `outcomes`。每行分配固定的 `outcome_id`，保留原决定和依据，并附提交时的状态。已发布、复用和其他已收录项分别为 `published`、`reused`、`captured`，附可查询的 `memory_id`。待冲突审核为 `conflict_pending`，附与 `pending_conflicts[].id` 对应的 `review_candidate_id`。跳过为 `skipped`。旧客户端继续使用原汇总响应。
+
+查询单张回执使用 `GET /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}/captures/{kind}/{task_id}`。可用查询参数 `receipt_id` 核对本地保存的编号。查询须通过当前目录绑定核验。关闭项目或目录的自动收录开关后，仍可查询此绑定已签发的回执。解绑或绑定失效后拒绝读取。没有权威回执时返回 404；编号不匹配时拒绝查询。
+
+响应继续使用 `{scope,result}`。原有 `status`、`issued_at` 和决定依据按签发时保留。`outcomes` 另附 `current_status`、`current_at`，正式记忆可见时附 `current_memory_id` 和整数 `current_version`。冲突已处理时附 `review_decision`、`review_reason` 和 `reviewed_at`。原状态为待审核的项目可转为已发布或已驳回，已发布项目可变为已替代。替代后，当前记忆编号与版本指向同目录、同口径且可见的现行条目。旧编号与签发时版本保留在原回执。失去目标可见性时显示 `unavailable`。最新结果与审核记录、正式修订从同一 SQLite 快照读取。

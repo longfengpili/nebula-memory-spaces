@@ -94,6 +94,11 @@ test('外部事务回滚后原件登记不可见，同一原件可安全重试',
   const request = { id:'S000009', version:'v001', title:'来源说明',
     files:[{ source, name:'正文.md' }], legacy:{ kind:'published_wiki', origin:'test', references:[] } }
   const key = 'source-archive:S000009:v001'
+  const file = request.files[0]
+  assert.throws(()=>archive.save({...request,files:[{...file,expected_sha256:'0'.repeat(64)}]}),/指纹/)
+  assert.equal(archive.entries().length,0)
+  file.expected_sha256 = createHash('sha256').update(fs.readFileSync(source)).digest('hex')
+
   db.exec('BEGIN IMMEDIATE')
   archive.save(request)
   db.exec('ROLLBACK')
