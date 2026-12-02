@@ -25,6 +25,28 @@ test('SQLite 目录授权在重启后保留，项目关闭后所有目录均停�
   })
   fs.writeFileSync(path.join(platform,'project-index.json'),JSON.stringify({schema_version:1,projects}))
   for (const {work_directory} of projects) service.registerDataAgent({data_agent_root:platform,work_directory})
+  const state = service.native.load(workspace_id)
+  for (let i=0;i<35;i++) state.items.push({
+    id:'check-'+i, project_id, context_id:i%2?'C001':'C002', level:'project', status:'confirmed',
+    title:'入库核对',scope:'本项目',definition:'同标识测试正文',concept_key:'capture-check-example',
+    confirmed_at:'2026-01-01'
+  })
+  state.items.push({ ...state.items.at(-1), id:'foreign', project_id:'P999' })
+  state.items.push({ id:'space-only', level:'company', status:'confirmed', scope:'全部项目',
+    title:'空间核对',concept_key:'capture-check-example',definition:'同标识测试正文',confirmed_at:'2026-01-01',
+    publication_mode:'confirmed_workspace_import', submission_source:'workspace_import', target_scope:'all_projects' })
+  service.native.save(workspace_id,state)
+  const first=service.captureCheck({...scopes[0],concept_key:'capture-check-example',top_k:5})
+  const last=service.captureCheck({...scopes[0],concept_key:'capture-check-example',cursor:first.next_cursor})
+  const hits=[...first.hits,...last.hits]
+  assert.equal(first.hits.length,30)
+  assert.equal(last.next_cursor,null)
+  assert.equal(new Set(hits.map(hit=>hit.id)).size,36)
+  assert.equal(hits.filter(hit=>hit.level==='company').length,1)
+  assert(!hits.some(hit=>hit.path==='native/foreign'))
+  const fuzzy=service.captureCheck({...scopes[0],query:'同标识测试正文',top_k:5})
+  assert.equal(fuzzy.hits.length,5)
+  assert.throws(()=>service.captureCheck({...scopes[0],context_id:'C999',concept_key:'capture-check-example'}),/绑定/)
   const policy = scope=>service.workflow('policy',scope)
   assert.equal(policy(scopes[0]).mode,'inherited')
   assert.equal(policy(scopes[1]).binding_enabled,null)

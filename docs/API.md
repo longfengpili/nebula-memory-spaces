@@ -32,6 +32,8 @@ flowchart TB
 
 关键词使用 `GET /api/memories/search`。请求包含 `query` 和 `scope`，按范围附上对应的 ID。
 
+入库比对也使用该接口，传 `purpose=capture-check`、`scope=context` 和绑定的空间、项目、目录 ID。结果限于该项目可见的现行记忆及适用的空间口径。传 `concept_key` 做精确查询，每页最多 30 条，传回 `next_cursor` 时用 `cursor` 续查；传 `query` 和 `top_k` 则按相关性取结果。两种参数择一。响应含 `scope`、`purpose` 和 `hits`，每条有稳定 ID、正文、适用范围、层级、版本及比对指纹。查询不写普通检索历史。
+
 | scope | 范围 | 需要的 ID |
 | --- | --- | --- |
 | `global` | 全部可见记忆 | 无 |
