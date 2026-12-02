@@ -243,6 +243,9 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.match(audit,/id="review-detail"/)
   assert.doesNotMatch(overview,/id="confirm-candidate"/)
   const homepage = await (await fetch(new URL('/', url))).text()
+  assert.ok(/src="\/assets\/memory-api\.js"/.test(homepage), '首页应加载统一接口路由')
+  assert.ok(/fetch\(nebulaMemoryRequest\('search-history-entry', \{id\}\)/.test(homepage),
+    '首页点选历史记录应使用登记的详情路由')
   const detailMarkup = /<dialog class="memory-dialog" id="detail"[\s\S]*?<\/dialog>/
   assert.ok(detailMarkup.test(homepage), '首页应包含记忆总览的详情弹窗')
   assert.equal(homepage.match(detailMarkup)[0], overview.match(detailMarkup)[0])

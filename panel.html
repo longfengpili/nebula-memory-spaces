@@ -907,7 +907,7 @@ async function chooseHomeRecall(id) {
   const request = new AbortController();
   historyRequest = request;
   try {
-    const response = await fetch('/api/search-history/entry?' + new URLSearchParams({id}), {
+    const response = await fetch(nebulaMemoryRequest('search-history-entry', {id}), {
       cache:'no-store', signal:AbortSignal.any([request.signal, AbortSignal.timeout(10000)])
     });
     if (!response.ok) throw new Error('无法读取这条检索历史');
