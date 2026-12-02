@@ -125,12 +125,22 @@ test('旧绑定按原工作目录核验迁入用户索引的项目身份，重�
   write(legacy,{schema_version:1,projects:[{work_directory,project_path}]})
   const input = {data_agent_root:platform,work_directory}
   service.registerDataAgent(input)
-  fs.renameSync(legacy,legacy+'.old')
   const local_project_id = randomUUID()
   const entry = {local_project_id,work_directory}
   const marker = {schema_version:1,local_project_id,name:'最初名称'}
   const space = service.workspace(workspace_id)
   const old = service.bindings(workspace_id)[0]
+  const moved = path.join(root,'moved')
+  const movedRecord = path.join(moved,'.data-agent')
+  fs.mkdirSync(movedRecord,{recursive:true})
+  write(path.join(movedRecord,'project.json'),marker)
+  fs.copyFileSync(path.join(project_path,'memory-binding.json'),path.join(movedRecord,'memory-binding.json'))
+  write(index,{schema_version:2,projects:[{local_project_id,work_directory:moved}]})
+  assert.equal(service.registrationIndex(space,old),index)
+  assert.equal(service.projects(workspace_id)[0].connection,'needs_review')
+  assert.throws(()=>service.resolve({workspace_id,work_directory}),/未登记/)
+  assert.throws(()=>readCaptureReceipt(service,{workspace_id,project_id,context_id,kind:'formal',task_id:'T001'}),/未登记/)
+  fs.renameSync(legacy,legacy+'.old')
   write(file,marker)
   write(index,{schema_version:2,projects:[entry]})
   assert.equal(service.verifyBinding(space,old).localId,local_project_id)
