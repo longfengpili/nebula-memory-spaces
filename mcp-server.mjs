@@ -7,7 +7,7 @@ import { memoryRequest, selectMemorySearch } from './lib/memory-http-routes.mjs'
 
 import { defaultMcpDirectory, isPersonalProfileDirectory, legacyMcpHasData, mcpMemoryDirectory, memoryRootFingerprint } from './lib/storage-paths.mjs'
 import { ProjectMemory, profileQueryLayers } from './lib/project-memory.mjs'
-import { inspectionTaskTypes } from './lib/relation-ai-jobs.mjs'
+const mcpInspectionTasks = ['match_new','discover_existing','review_existing','recommend_profile']
 
 const projectMemory = new ProjectMemory()
 const workspaceField = { type:'string', description:'指定已登记的工作空间 ID' }
@@ -107,7 +107,7 @@ const TOOLS = [
     name:'claim_inspection_task',
     description:'在用户明确要求处理巡检任务时，领取一项已授权的关系巡检或画像推荐。返回任务类型、范围、记忆证据和领取凭证。',
     inputSchema:{ type:'object',additionalProperties:false,properties:{
-      capabilities:{type:'array',minItems:1,uniqueItems:true,items:{type:'string',enum:inspectionTaskTypes},
+      capabilities:{type:'array',minItems:1,uniqueItems:true,items:{type:'string',enum:mcpInspectionTasks},
         description:'可处理的任务类型，省略时可领取所有类型'}
     } },
     annotations:{ destructiveHint:false,idempotentHint:false,openWorldHint:false }
@@ -235,9 +235,13 @@ function inspectionAuthorization() {
 async function callTool(name, args) {
   const operation = inspectionTools.get(name)
   if (operation) {
+    if (operation==='relation-inspector-claim' && args.capabilities!==undefined &&
+        (!Array.isArray(args.capabilities) || !args.capabilities.length || args.capabilities.some(task=>!mcpInspectionTasks.includes(task)))) {
+      throw new Error('当前 MCP 工具支持关系巡检和画像推荐')
+    }
     const authorization = inspectionAuthorization()
     const body = operation==='relation-inspector-status' ? undefined :
-      operation==='relation-inspector-claim' ? {capabilities:args.capabilities === undefined ? inspectionTaskTypes : args.capabilities} : args
+      operation==='relation-inspector-claim' ? {capabilities:args.capabilities === undefined ? mcpInspectionTasks : args.capabilities} : args
     const response = await nebula(memoryRequest(operation,body,Boolean(body)),{ body,authorization })
     if (response.instance_id!==authorization.instance_id) throw new Error('星域实例不匹配')
     return reply(response)

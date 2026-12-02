@@ -429,11 +429,16 @@ export class MemoryNebulaServer {
     return this.engine.recall(query, opts)
   }
 
+  async runInspectionModel(maintenance) {
+    if (maintenance.automation().enabled && maintenance.aiJobs.policy()?.enabled) await this.inspectionModel.run()
+  }
+
   startTimers(relationMaintenance) {
     if (relationMaintenance) {
       let retryAfter = 0
       let aiRetryAfter = 0
       const runRelationMaintenance = () => {
+        if (this.restoreClosing || this.memoryRestore?.applying) return
         const at = Date.now()
         if (at>=retryAfter) {
           try { relationMaintenance.runDue(at) }
@@ -448,6 +453,9 @@ export class MemoryNebulaServer {
             aiRetryAfter = at + 5 * 60 * 1000
             console.warn('[memory-nebula] AI 关系任务排队失败，将重试')
           }
+        }
+        if (this.inspectionModel) {
+          this.runInspectionModel(relationMaintenance).catch(()=>console.warn('[memory-nebula] 内置巡检执行失败，可在运行记录中查看'))
         }
       }
       this.relationStartup = setTimeout(runRelationMaintenance,0)
@@ -1220,6 +1228,7 @@ export class MemoryNebulaServer {
   async restartForRestore(ticket) {
     this.restoreClosing=true
     try {
+      await this.inspectionModel?.stop()
       await this.memoryRestore.activate(ticket)
       for(const client of this.clients) client.end()
       await new Promise(resolve=>this.server.close(resolve))
@@ -1233,10 +1242,12 @@ export class MemoryNebulaServer {
     } catch(error) {
       this.memoryRestore.abortSwitch(ticket,error)
       this.restoreClosing=false
+      this.inspectionModel?.resume()
     }
   }
 
   stop() {
+    this.inspectionModel?.stop().catch(()=>{})
     if (this.timer) clearInterval(this.timer)
     this.timer = null
     clearTimeout(this.relationStartup)
@@ -1258,7 +1269,7 @@ function req_on_close(res, fn) {
 
 export async function start(overrides = {}) {
   const root = memoryDataRoot()
-  let relationMaintenance, memoryBackup, memoryRestore
+  let relationMaintenance, memoryBackup, memoryRestore, inspectionModel
   if (fs.existsSync(memoryDatabaseFile(root)) || (!overrides.dataDir && !process.env.MEMORY_NEBULA_DATA_DIR)) {
     MemoryDatabase.prepare(root).close()
     const projectMemory = activateSqliteProjectMemory()
@@ -1266,6 +1277,7 @@ export async function start(overrides = {}) {
     relationMaintenance = projectMemory.database?.relationMaintenance
     memoryBackup = projectMemory.backup
     memoryRestore = projectMemory.restore
+    inspectionModel = projectMemory.inspectionModel
   }
   const cfg = loadConfig(overrides)
   const firstPort = cfg.port
@@ -1290,6 +1302,7 @@ export async function start(overrides = {}) {
 
   if (!fs.existsSync(memoryDatabaseFile(root))) assertPersonalProfileReady(cfg.dataDir)
   const instance = new MemoryNebulaServer({ ...cfg, port: firstPort })
+  instance.inspectionModel=inspectionModel
   instance.memoryRestore=memoryRestore
   instance.allowRestore=Boolean(memoryRestore && (invokedDirectly || overrides.standaloneRestore))
   try {

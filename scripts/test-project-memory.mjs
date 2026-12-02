@@ -489,7 +489,11 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   }
   const call = async (name, arguments_) => (await request('tools/call', { name, arguments: arguments_ })).content[0].text
   assert.equal((await request('initialize')).serverInfo.name, 'agent-memory')
-  const names = (await request('tools/list')).tools.map(tool => tool.name)
+  const registeredTools = (await request('tools/list')).tools
+  const names = registeredTools.map(tool => tool.name)
+  assert.deepEqual(registeredTools.find(tool=>tool.name==='claim_inspection_task').inputSchema.properties.capabilities.items.enum,
+    ['match_new','discover_existing','review_existing','recommend_profile'])
+  await assert.rejects(call('claim_inspection_task',{capabilities:['promote_workspace']}),/支持关系巡检和画像推荐/)
   assert.deepEqual(names.sort(), [
     'claim_inspection_task', 'create_profile', 'get_applicable_profiles', 'get_inspection_queue', 'get_memory_stats',
     'search_memories', 'submit_inspection_result', 'submit_memory'

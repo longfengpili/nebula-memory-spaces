@@ -70,6 +70,17 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | API 审核空间记忆候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`、`POST /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}/candidates/{id}/reviews` |
 | 发布历史上审核通过的空间候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` |
 
+内置巡检模型通过以下本机网页接口配置。保存和执行均校验网页同源。设置响应只返回凭据状态。
+
+| 方法与路径 | 用途 |
+| --- | --- |
+| `GET /api/settings/inspections/model`、`PATCH /api/settings/inspections/model` | 查看或修改模型地址、凭据、发送范围、任务开关、存量策略和预算 |
+| `POST /api/inspections/model/probes` | 用固定文本检查已保存的连接 |
+| `GET /api/inspections/model/runs` | 最近执行结果、分类待领取数、额度和暂停原因 |
+| `POST /api/inspections/model/runs` | 传 `{}` 执行下一项；传 `retry_job_id` 重新排队一项已失败的内置任务 |
+
+记忆升级使用审核类型 `promotion`。项目升空间、空间升个人分别对应 `promote_workspace`、`promote_personal`。网页审核通过前均为候选；个人发布还需要 `portable: true`。未绑定目录的原生项目也可参与。参见[记忆巡检说明](relation-maintenance.md)。
+
 空间候选提交通过结论即发布，提交不通过结论须填写原因，候选移出待处理队列并归入「审核未通过」。服务端记录审核途径、结论和时间。各接口的请求字段和资料归档约定见[项目记忆与 HTTP 使用指南](project-memory-spaces.md#http-接口)。
 
 审核详情返回 `permissions` 与 `allowed_actions`。画像和空间候选的网页决定为 `PASS/FAIL`。项目候选使用 `confirm/reject`，提交确认依据。冲突候选支持 `coexist/reject`，允许替代时还支持 `replace`；并存和替代均须提交本次看到的冲突编号。关系候选使用 `confirm/reject/defer`，并提交审核人。来源响应按类型返回画像正文摘录、关系端点或归档文件。关系维护 CLI 按空间、项目和 `kind=relation&status=all` 读取历史。

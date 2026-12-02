@@ -15,6 +15,19 @@
 
 以下表适用于 SQLite 结构 v3，可用 `PRAGMA user_version` 核对。v3 将正式画像统一存入 `profiles`，并把原生项目记忆的检索标记移入对应的记忆记录。标为「生成自」的列由 SQLite 从对应 JSON 字段生成。
 
+### 内置模型巡检
+
+| 表或位置 | 内容 |
+| --- | --- |
+| `app_settings` 的 `inspection-model` 项 | 模型地址和名称、授权发送范围、任务类型、首次启用时间和每日预算，只含凭据标识 |
+| `inspection_model_control`、`inspection_model_runs` | 实例执行锁、暂停与退避状态、运行时间、任务标识、模型和处理结果 |
+| `inspection_source_cursors` | 各任务增量扫描的更新时间、条目标识及周期起点 |
+| `relation_ai_jobs` | 三类巡检共享的任务、去重依据和领取租约 |
+| `relation_ai_archive_changes` | 已登记为个人知识的归档变动，供关系巡检消费 |
+| `promotion_recommendations` | 记忆升级的来源修订、拟发布正文、证据、目标层级、审核结论与发布记录 |
+
+模型凭据存放在当前机器的记忆库目录之外，不进入 SQLite 或 Git 备份。
+
 ### `workspaces`
 
 每行登记一个工作空间。

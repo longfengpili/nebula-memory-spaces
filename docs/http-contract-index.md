@@ -35,6 +35,11 @@
 | `settings-relation-maintenance` | PATCH | `/api/settings/inspections` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
 | `settings-relation-ai` | GET | `/api/settings/inspections/ai` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
 | `settings-relation-ai` | PATCH | `/api/settings/inspections/ai` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
+| `inspection-model-settings` | GET | `/api/settings/inspections/model` | 实例 | 本机同源 | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
+| `inspection-model-settings` | PATCH | `/api/settings/inspections/model` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
+| `inspection-model-probe` | POST | `/api/inspections/model/probes` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
+| `inspection-model-runs` | GET | `/api/inspections/model/runs` | 实例 | 本机同源 | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
+| `create-inspection-model-run` | POST | `/api/inspections/model/runs` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
 | `inspection-authorization` | GET | `/api/inspections/authorization` | 实例 | 本机同源 | SQLite 巡检凭据与任务队列 | HTTP |
 | `issue-inspection-authorization` | POST | `/api/inspections/authorization` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite 巡检凭据与任务队列 | HTTP |
 | `revoke-inspection-authorization` | DELETE | `/api/inspections/authorization` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite 巡检凭据与任务队列 | HTTP |

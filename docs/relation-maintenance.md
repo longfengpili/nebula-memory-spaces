@@ -37,6 +37,19 @@ python -X utf8 tools/nebula_memory.py workflow relation-advice --work-directory 
 - `task` 取 `review_existing`、`discover_existing` 或 `match_new`。复核已有关系时，`action` 取 `keep`、`replace` 或 `remove`。发现和匹配用 `add`。
 - 星域核验绑定范围、原文和快照。同一对条目的同类规则和 AI 建议合并到同一审核项。确认保留只保存审核回执，替换和撤销需单独勾选。更新候选沿用明确替代依据。
 
+## 星域内置 AI 巡检
+
+在「设置 → 记忆巡检」按以下顺序开启。
+
+1. 在「AI 模型」填写兼容 Chat Completions 的服务根地址（例如本机模型的 `http://localhost:11434/v1`）、模型名和凭据。保存后点「测试已保存的连接」。测试只发送固定文本。
+2. 在「巡检任务」打开自动巡检、AI 巡检，选择「关系巡检」「画像推荐」「记忆升级」及允许发送的范围。记忆升级可以分别开启项目升空间、空间升个人。首次启用可选择只处理新增变化，或分批补查存量。
+3. 核对模型目的地址、允许的范围和每日调用上限，开启「星域自动执行」并保存。默认关闭自动执行，每日上限默认 50 次，空间升个人默认关闭。星域服务运行时后台每分钟尝试处理一项，也可以在「运行记录」立即执行一项。
+4. 在「记忆审核」核对建议。关系巡检展示两端证据；画像推荐展示原文与推荐理由；记忆升级展示来源、差异、拟发布正文及目标范围。可在发布前编辑升级正文。个人发布必须明确确认允许跨公司保留。
+
+云端服务使用 HTTPS，回环本机地址支持 HTTP。星域仅发送获准任务的必要片段。Windows 的模型凭据由当前系统用户加密保存到记忆库外；其他平台使用进程内凭据，服务重启后重新输入。数据备份可以携带模型配置和巡检记录，不能恢复 API Key。更换模型服务地址后须重新填写该服务的凭据。
+
+内置执行器与外部 MCP、data-agent 共用有期限的任务领取记录。建议通过原文、修订和权限校验后进入审核。普通项目记忆入库、已有画像和正式关系继续沿用各自的生效规则。无绑定的原生项目可直接参与；目录专属来源仍核验有效绑定。审核遇到已有上层记忆时，默认仅补充来源。选择「修订已有记忆」后才能编辑现有正文；归档型个人知识仅允许补来源。来源出现关键口径冲突时可以提出差异关系，交由关系巡检审核。未选补查时，内置执行器跳过启用前的积压。凭据失效时暂停，更新凭据或测试连接成功后可恢复，限流后退避。失败耗尽的内置任务可在运行记录中手动重新排队，再按当前范围和预算执行。
+
 ## 后台 AI 巡检
 
 在「设置 → 记忆巡检」用「AI巡检」全局开关启停排队，默认关闭。现有「自动巡检」也须开启。同一原生空间的全部原生项目自动参与，包括未绑定 data-agent 的项目。目录专属记忆继续核对有效目录绑定。
@@ -54,7 +67,7 @@ python -X utf8 tools/nebula_memory.py workflow relation-advice --work-directory 
 
 同源设置页通过 `POST /api/inspections/authorization` 签发或轮换巡检授权，通过 `DELETE` 撤回。该资源的 `GET` 返回实例授权状态。运维问题和候选清单可在 `GET /api/inspections/findings` 按 `kind=issues/candidates` 查看。
 
-实例 HTTP 巡检 API 提供 `GET /api/inspections/queue`、`POST /api/inspections/claims` 和 `POST /api/inspections/tasks/{id}/results`，要求 `Authorization: Bearer` 凭证和 `X-Nebula-Inspector-Instance` 实例标识。MCP 的 `get_inspection_queue`、`claim_inspection_task`、`submit_inspection_result` 和 data-agent 共用此队列。领取通过 `capabilities` 声明任务类型，可选 `match_new`、`discover_existing`、`review_existing`、`recommend_profile`。关系任务随租约提交 `action`、`type`、`reason`、`quotes`，画像推荐提交 `reason` 和连续原文 `quote`。两类任务均可 `skip` 或 `retry`。
+实例 HTTP 巡检 API 提供 `GET /api/inspections/queue`、`POST /api/inspections/claims` 和 `POST /api/inspections/tasks/{id}/results`，要求 `Authorization: Bearer` 凭证和 `X-Nebula-Inspector-Instance` 实例标识。MCP 的 `get_inspection_queue`、`claim_inspection_task`、`submit_inspection_result` 和 data-agent 共用此队列。领取通过 `capabilities` 声明任务类型，可选 `match_new`、`discover_existing`、`review_existing`、`recommend_profile`。关系任务随租约提交 `action`、`type`、`reason`、`quotes`，画像推荐提交 `reason` 和连续原文 `quote`。两类任务均可 `skip` 或 `retry`。MCP 和 data-agent 默认继续处理它们支持的任务。实例 HTTP 执行方还可以显式声明 `promote_workspace` 或 `promote_personal`，按升级任务的来源快照和目标层级回传建议。
 
 巡检开关、实例授权摘要和任务状态按表保存。待确认建议和历次处理决定保存在 `candidates`。[关系维护表与字段](sqlite-memory.md#关系维护表与字段)
 

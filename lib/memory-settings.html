@@ -101,6 +101,13 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .scope-actions>[hidden]{display:none}
 .profile-revision-text,#personal-profile-text{white-space:pre-wrap;overflow-wrap:anywhere}
 #personal-profile-text{width:100%;resize:vertical}
+.inspection-fields{min-width:0;border:0;margin:0;padding:0}
+.inspection-options{display:flex;align-items:center;flex-wrap:wrap;gap:8px 20px;margin:12px 0}
+.inspection-upgrades{display:flex;gap:14px;border:1px solid var(--edge);border-radius:7px;color:var(--muted)}
+#inspection-tasks-form{padding:12px 0;margin:12px 0;border-block:1px solid var(--edge)}
+#inspection-scope-list fieldset{flex-wrap:wrap;margin:6px 0}
+#inspection-recent{max-height:26rem;overflow:auto}
+#inspection-recent li{padding:7px 0;border-bottom:1px solid var(--edge)}
 .relation-maintenance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px;
   margin:12px 0}
 .relation-maintenance-metrics dd{margin:0;overflow-wrap:anywhere}
@@ -193,8 +200,27 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
     </section>
   </section>
   <section id="memory-maintenance-panel" role="tabpanel" aria-labelledby="memory-maintenance-tab" hidden>
+    <section class="card" aria-labelledby="inspection-model-title">
+      <h2 id="inspection-model-title">AI 模型</h2>
+      <form id="inspection-model-form">
+        <fieldset class="inspection-fields" id="inspection-model-fields" disabled>
+          <div class="picker">
+            <label>模型服务地址<input id="inspection-model-url" type="url" required placeholder="https://…/v1"></label>
+            <label>模型名称<input id="inspection-model-name" required autocomplete="off"></label>
+            <label>API Key<input id="inspection-model-key" type="password" autocomplete="new-password" placeholder="留空保留已保存的密钥"></label>
+            <small id="inspection-model-key-state" class="muted"></small>
+          </div>
+          <div class="actions">
+            <button id="inspection-model-save" class="primary" type="submit">保存模型</button>
+            <button id="inspection-model-probe" type="button">测试已保存的连接</button>
+            <button id="inspection-model-clear" type="button" hidden>清除密钥</button>
+          </div>
+        </fieldset>
+      </form>
+      <p id="inspection-model-message" class="status" role="status"></p>
+    </section>
     <section class="card" aria-labelledby="relation-maintenance-title">
-      <h2 id="relation-maintenance-title">记忆巡检</h2>
+      <h2 id="relation-maintenance-title">巡检任务</h2>
       <div class="toggle">
         <input id="relation-maintenance-enabled" type="checkbox" disabled
           aria-labelledby="relation-maintenance-label" aria-describedby="relation-maintenance-help">
@@ -235,12 +261,43 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
             <li><strong>存量关系发现</strong> 找出旧记忆之间尚未登记的关系。</li>
             <li><strong>现存关系复核</strong> 核对正文、适用范围与版本，建议保留、更换或撤销。</li>
           </ul>
-          <p>巡检 Agent 处理队列，建议由你在「记忆审核」确认。未绑定 data-agent 的可访问原生项目也参与。</p>
+          <p>内置执行器和外部 Agent 可领取任务。关系、画像和升级建议由你在「记忆审核」确认。未绑定 data-agent 的可访问原生项目也参与。</p>
           <a href="/memory-reviews?kind=relations&amp;relation=candidates" data-queue="candidates">查看巡检记录</a>
         </div>
       </div>
       <p id="relation-ai-status" class="status" role="status">正在读取全局 AI 设置…</p>
-      <details open>
+      <form id="inspection-tasks-form">
+        <fieldset class="inspection-fields" id="inspection-tasks-fields" disabled>
+          <label class="toggle"><input type="checkbox" id="inspection-model-enabled">星域自动执行</label>
+          <p id="inspection-outbound" class="muted"></p>
+          <div class="inspection-options" role="group" aria-label="内置执行器的巡检任务">
+            <label class="toggle"><input type="checkbox" id="inspection-relations">关系巡检</label>
+            <label class="toggle"><input type="checkbox" id="inspection-profiles">画像推荐</label>
+            <fieldset class="inspection-upgrades"><legend>记忆升级</legend>
+              <label class="toggle"><input type="checkbox" id="inspection-project-upgrades">项目升空间</label>
+              <label class="toggle"><input type="checkbox" id="inspection-personal-upgrades">空间升个人</label>
+            </fieldset>
+          </div>
+          <p id="inspection-first-run" class="muted"></p>
+          <div class="picker">
+            <label>允许发送至模型的范围<select id="inspection-scope-mode">
+              <option value="all">全部可访问的个人、空间和项目记忆</option>
+              <option value="selected">仅以下范围</option>
+            </select></label>
+            <div id="inspection-scope-selection" hidden>
+              <label class="toggle"><input type="checkbox" id="inspection-scope-personal">个人知识</label>
+              <div id="inspection-scope-list"></div>
+            </div>
+            <label>历史积压<select id="inspection-backlog">
+              <option value="new">只处理今后变化</option><option value="all">分批补查现有记忆</option>
+            </select></label>
+            <label>每日自动巡检调用上限<input id="inspection-limit" type="number" min="1" max="1000" step="1" required></label>
+          </div>
+          <button type="submit" id="inspection-tasks-save" class="primary">保存执行设置</button>
+        </fieldset>
+      </form>
+      <p id="inspection-task-message" class="status" role="status"></p>
+      <details>
         <summary>巡检 Agent 授权与启动</summary>
         <p id="relation-inspector-status" class="status" role="status">正在读取星域实例授权…</p>
         <div class="actions">
@@ -249,8 +306,20 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
         </div>
         <p>首次使用时，在 data-agent 工作区导入授权文件。以后打开「星域巡检」Codex 窗口，输入「处理星域待巡检任务，本次最多 10 项」。</p>
         <p><code>python -B -X utf8 -m tools.nebula_inspector connect --input "授权文件的完整路径"</code></p>
-        <p class="muted">建议进入「记忆审核」，由你确认。MCP 可操作同一份队列。「立即巡检」用于普通规则检查。</p>
+        <p class="muted">授权文件供外部 Agent 使用。内置执行器使用上方的模型配置。</p>
       </details>
+    </section>
+    <section class="card" aria-labelledby="inspection-runs-title">
+      <h2 id="inspection-runs-title">运行记录</h2>
+      <div class="actions">
+        <button id="inspection-run-now" class="primary" type="button" disabled>立即执行一项 AI 巡检</button>
+        <button id="inspection-runs-refresh" type="button">刷新记录</button>
+        <a href="/memory-reviews">查看待审核建议</a>
+      </div>
+      <p id="inspection-run-message" class="status" role="status"></p>
+      <dl id="inspection-run-metrics" class="relation-maintenance-metrics"></dl>
+      <ul id="inspection-recent" class="project-list"></ul>
+      <h3>规则巡检</h3>
       <div class="picker">
         <div class="inline">
           <label>巡检空间<select id="relation-maintenance-workspace" disabled><option value="">全局</option></select></label>
@@ -258,7 +327,7 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
         </div>
       </div>
       <div class="actions">
-        <button id="relation-maintenance-audit" type="button" aria-describedby="relation-maintenance-scope" disabled>立即巡检</button>
+        <button id="relation-maintenance-audit" type="button" aria-describedby="relation-maintenance-scope" disabled>立即规则巡检</button>
         <p id="relation-maintenance-scope" class="muted">正在读取巡检范围…</p>
       </div>
       <dl class="relation-maintenance-metrics">
@@ -528,6 +597,207 @@ async function api(operation, {query, body} = {}) {
   if (!response.ok) throw new Error(data.error || '记忆服务暂不可用');
   return data.result ?? data;
 }
+
+const inspectionFlags = {
+  enabled:'inspection-model-enabled', relations:'inspection-relations', profiles:'inspection-profiles',
+  project_upgrades:'inspection-project-upgrades', personal_upgrades:'inspection-personal-upgrades'
+};
+const inspectionTaskLabels = {
+  match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
+  recommend_profile:'画像推荐', promote_workspace:'项目升空间', promote_personal:'空间升个人'
+};
+const inspectionRunLabels = {
+  disabled:'内置执行已关闭', busy:'已有任务执行中', paused:'执行已暂停', budget:'今日调用已达上限',
+  idle:'没有符合当前设置的待执行任务', suggested:'已生成建议', skipped:'无建议', stale:'来源已变化',
+  failed:'执行失败', running:'执行中', retry:'等待重试', queued:'已重新排队'
+};
+let inspectionSettings, inspectionProjects, inspectionLoad, inspectionRunsSequence = 0, inspectionExecuting = false;
+function setInspectionModel(value) {
+  inspectionSettings = value;
+  byId('inspection-model-url').value = value.base_url || '';
+  byId('inspection-model-name').value = value.model || '';
+  byId('inspection-model-clear').hidden = !value.has_key;
+  byId('inspection-model-key-state').textContent = value.has_key
+    ? (value.key_persistence === 'session' ? '密钥已配置，仅当前服务会话可用。' : '本机已配置密钥。')
+    : '尚未配置密钥。无需鉴权的本地模型可留空。';
+  byId('inspection-outbound').textContent = value.base_url
+    ? '允许范围内的任务摘录将发送至 ' + value.base_url + '，模型为 ' + value.model + '。'
+    : '请先保存模型服务地址和模型名称。';
+}
+function renderInspectionTasks(value) {
+  for (const [field,id] of Object.entries(inspectionFlags)) byId(id).checked = Boolean(value[field]);
+  byId('inspection-backlog').value = value.include_backlog ? 'all' : 'new';
+  byId('inspection-limit').value = value.daily_limit;
+  const scopes = value.scopes || {all:true};
+  byId('inspection-scope-mode').value = scopes.all ? 'all' : 'selected';
+  byId('inspection-scope-personal').checked = Boolean(scopes.personal);
+  const list = byId('inspection-scope-list');
+  list.replaceChildren();
+  for (const {space,projects} of inspectionProjects) {
+    const group = document.createElement('fieldset');
+    group.className = 'inspection-upgrades';
+    group.append(text('legend',space.name));
+    function addChoice(caption,projectId,checked) {
+      const label = text('label','','toggle');
+      const choice = document.createElement('input');
+      choice.type = 'checkbox';
+      choice.dataset.space = space.workspace_id;
+      if (projectId) choice.dataset.project = projectId;
+      choice.checked = Boolean(checked);
+      label.append(choice,document.createTextNode(caption));
+      group.append(label);
+    }
+    addChoice('整个空间',null,scopes.workspaces?.includes(space.workspace_id));
+    for (const item of projects) {
+      const allowed = scopes.projects?.some(pr=>pr.workspace_id===space.workspace_id && pr.project_id===item.project_id);
+      addChoice(item.name,item.project_id,allowed);
+    }
+    list.append(group);
+  }
+  byId('inspection-scope-selection').hidden = Boolean(scopes.all);
+}
+function inspectionScopes() {
+  const scopes = {all:byId('inspection-scope-mode').value==='all', personal:byId('inspection-scope-personal').checked,
+    workspaces:[],projects:[]};
+  for (const input of byId('inspection-scope-list').querySelectorAll('input:checked')) {
+    if (input.dataset.project) scopes.projects.push({workspace_id:input.dataset.space,project_id:input.dataset.project});
+    else scopes.workspaces.push(input.dataset.space);
+  }
+  return scopes;
+}
+byId('inspection-scope-mode').addEventListener('change',()=>{
+  byId('inspection-scope-selection').hidden = byId('inspection-scope-mode').value==='all';
+});
+async function loadInspectionModel() {
+  if (inspectionLoad || (inspectionSettings && inspectionProjects)) return;
+  inspectionLoad = true;
+  try {
+    const config = await api('inspection-model-settings');
+    setInspectionModel(config);
+    byId('inspection-model-fields').disabled = false;
+    const workspaces = (await api('workspaces')).filter(item=>item.storage==='native');
+    inspectionProjects = await Promise.all(workspaces.map(async space=>({
+      space,projects:(await api('settings-projects',{query:{workspace_id:space.workspace_id}})).items
+    })));
+    renderInspectionTasks(config);
+    byId('inspection-tasks-fields').disabled = false;
+    report('inspection-task-message','');
+  } catch (error) { report('inspection-task-message','读取巡检设置失败。'+error.message,true); }
+  finally { inspectionLoad = false; }
+}
+async function saveInspectionModel(body,credentialChange=false) {
+  const fieldset = byId('inspection-model-fields');
+  fieldset.disabled = true;
+  try {
+    const value = await api('inspection-model-settings',{body});
+    setInspectionModel(value);
+    if (credentialChange) byId('inspection-model-key').value = '';
+    report('inspection-model-message','模型设置已保存。');
+  } catch (error) { report('inspection-model-message',error.message,true); }
+  finally { fieldset.disabled = false; }
+}
+byId('inspection-model-form').addEventListener('submit',event=>{
+  event.preventDefault();
+  const key = byId('inspection-model-key').value;
+  saveInspectionModel({base_url:byId('inspection-model-url').value.trim(),model:byId('inspection-model-name').value.trim(),
+    ...(key ? {api_key:key} : {})},true);
+});
+byId('inspection-model-clear').addEventListener('click',()=>saveInspectionModel({clear_key:true},true));
+byId('inspection-model-probe').addEventListener('click',async()=>{
+  const fieldset = byId('inspection-model-fields');
+  fieldset.disabled = true;
+  report('inspection-model-message','正在用固定测试文本检查已保存的模型连接…');
+  try {
+    await api('inspection-model-probe',{body:{}});
+    report('inspection-model-message','连接成功。');
+    await loadInspectionRuns();
+  } catch (error) { report('inspection-model-message',error.message,true); }
+  finally { fieldset.disabled = false; }
+});
+byId('inspection-tasks-form').addEventListener('submit',async event=>{
+  event.preventDefault();
+  const fieldset = byId('inspection-tasks-fields');
+  const body = Object.fromEntries(Object.entries(inspectionFlags).map(([field,id])=>[field,byId(id).checked]));
+  Object.assign(body,{daily_limit:Number(byId('inspection-limit').value),include_backlog:byId('inspection-backlog').value==='all',
+    scopes:inspectionScopes()});
+  fieldset.disabled = true;
+  try {
+    const value = await api('inspection-model-settings',{body});
+    inspectionSettings = value;
+    renderInspectionTasks(value);
+    report('inspection-task-message','巡检执行设置已保存。');
+    await loadInspectionRuns();
+  } catch (error) { report('inspection-task-message',error.message,true); }
+  finally { fieldset.disabled = false; }
+});
+async function loadInspectionRuns() {
+  const sequence = ++inspectionRunsSequence;
+  try {
+    const data = await api('inspection-model-runs');
+    if (sequence !== inspectionRunsSequence) return;
+    const count = data.counts || {};
+    const pending = data.pending_by_task || {};
+    const volume = [['关系巡检',(pending.match_new || 0)+(pending.discover_existing || 0)+(pending.review_existing || 0)],
+      ['画像推荐',pending.recommend_profile || 0],['项目升空间',pending.promote_workspace || 0],['空间升个人',pending.promote_personal || 0]];
+    if (data.pending_by_task) byId('inspection-first-run').textContent = '当前待领取：'+volume.map(([key,num])=>key+' '+num+' 项').join(' · ');
+    else byId('inspection-first-run').textContent = '';
+    const metrics = byId('inspection-run-metrics');
+    metrics.replaceChildren();
+    const fields = [['今日已调用',data.daily_calls],['今日剩余',data.remaining],['生成建议',count.suggested],
+      ['无建议',count.skipped],['失败',count.failed],['来源变化',count.stale],
+      ...(data.pending_by_task ? volume.map(([label,num])=>[label+'待领取',num]) : [])];
+    for (const [label,value] of fields) {
+      const cell = document.createElement('div');
+      cell.append(text('dt',label,'muted'),text('dd',value ?? '—'));
+      metrics.append(cell);
+    }
+    const list = byId('inspection-recent');
+    list.replaceChildren();
+    for (const item of data.recent || []) {
+      const row = document.createElement('li');
+      const when = item.at ? new Date(item.at).toLocaleString('zh-CN') : '';
+      row.append(text('strong',inspectionTaskLabels[item.task] || item.task || '巡检任务'),
+        text('p',[when,'星域内置执行',item.model,inspectionRunLabels[item.status] || item.status,item.message].filter(Boolean).join(' · '),'muted'));
+      if (item.retryable) {
+        const retry = text('button','重新排队');
+        retry.type = 'button';
+        retry.setAttribute('aria-label','重新排队：'+(inspectionTaskLabels[item.task] || item.task));
+        retry.addEventListener('click',async()=>{
+          retry.disabled = true;
+          try {
+            await api('create-inspection-model-run',{body:{retry_job_id:item.job_id}});
+            report('inspection-run-message','该任务已重新排队。');
+            await loadInspectionRuns();
+          } catch (error) { report('inspection-run-message',error.message,true); }
+          finally { retry.disabled = false; }
+        });
+        row.append(retry);
+      }
+      list.append(row);
+    }
+    if (!list.childElementCount) list.append(text('li','暂无内置执行记录。','muted'));
+    if (data.paused_reason) report('inspection-run-message','执行已暂停。'+data.paused_reason,true);
+    byId('inspection-run-now').disabled = inspectionExecuting || data.running || !inspectionSettings?.enabled;
+  } catch (error) { if(sequence===inspectionRunsSequence) report('inspection-run-message',error.message,true); }
+}
+byId('inspection-runs-refresh').addEventListener('click',()=>{
+  report('inspection-run-message','');
+  loadInspectionModel().then(loadInspectionRuns);
+});
+byId('inspection-run-now').addEventListener('click',async()=>{
+  inspectionExecuting = true;
+  byId('inspection-run-now').disabled = true;
+  report('inspection-run-message','正在领取任务…');
+  try {
+    const result = await api('create-inspection-model-run',{body:{}});
+    report('inspection-run-message',[inspectionRunLabels[result.status] || result.status,result.detail].filter(Boolean).join(' · '),result.status==='failed');
+  } catch (error) { report('inspection-run-message',error.message,true); }
+  finally {
+    inspectionExecuting = false;
+    await loadInspectionRuns();
+    loadRelationMaintenance();
+  }
+});
 
 const relationMaintenanceWorkspace = byId('relation-maintenance-workspace');
 const relationMaintenanceProject = byId('relation-maintenance-project');
@@ -842,7 +1112,7 @@ function selectTab(active) {
     tab.setAttribute('aria-selected', String(selected));
     byId(tab.getAttribute('aria-controls')).hidden = !selected;
   }
-  if (active.id === 'memory-maintenance-tab') loadRelationMaintenance();
+  if (active.id === 'memory-maintenance-tab') { loadRelationMaintenance(); loadInspectionModel().then(loadInspectionRuns); }
   if (active.id === 'backup-tab') {
     loadBackup().then(checkBackupDirectory);
     loadRestore();
