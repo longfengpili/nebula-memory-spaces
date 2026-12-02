@@ -2466,9 +2466,9 @@ function footer(t) {
   // 留下的装饰文案，极易让人误以为系统在 01:00 跑过这些维护，因此删除。
   const row2Y = y + 14;            // 字顶 ≈ y + 6，与框底保持 6px 平行间距
 
-  const msg = S.layers?.retrieval
-    ? '引擎召回 ' + fmt(S.layers.retrieval.traces || 0) + ' 次'
-    : '等待引擎状态';
+  const total = homepage?.searchHistoryTotal;
+  const msg = homepageUnavailable || (homepage && total == null) ? '检索记录暂不可用' :
+    total == null ? '正在读取检索记录…' : '检索记录 ' + fmt(total) + ' 条';
   ctx.font = MONO(400, 10.5);
   const mw = ctx.measureText(msg).width;
   ctx.save(); ctx.beginPath(); ctx.rect(24, y, W - 48, 22); ctx.clip();

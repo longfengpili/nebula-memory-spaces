@@ -94,6 +94,7 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   assert.equal(first.memory.pending, 1)
   assert.equal(first.memory.latest.title, '核验口径')
   assert.equal(first.recalls.items[0].total, 2)
+  assert.equal(first.searchHistoryTotal, 1)
   assert.deepEqual(first.tasks.map(row => row.id), ['recent', 'recent', 'newer-closed', 'old'])
   assert.equal(first.tasks.filter(row => row.active).length, 2)
   assert.notEqual(first.tasks[0].key, first.tasks[1].key)
@@ -108,6 +109,7 @@ test('首页从已核验的绑定汇总，并按在途优先且只关联选中�
   assert.deepEqual(scoped.taskFilter, {key:finished.key, id:finished.id, project:finished.project, recallAvailable:true,
     profileScope:{workspace_id:'team',project_id:'P1',context_id:'first'}})
   assert.equal(scoped.recalls.total, 2)
+  assert.equal(scoped.searchHistoryTotal, first.searchHistoryTotal)
   assert.deepEqual(scoped.recalls.items.map(row => [row.id, row.total]), [['web',0], ['agent',1]])
   assert.equal(scoped.memoryUsage.length, 3)
   assert.ok(scoped.memoryUsage.every(row => row.taskKey === finished.key))
