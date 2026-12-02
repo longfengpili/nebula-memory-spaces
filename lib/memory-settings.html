@@ -855,6 +855,10 @@ byId('inspection-model-probe').addEventListener('click',async()=>{
     disableInspectionTaskFields(false);
   }
 });
+byId('memory-maintenance-panel').addEventListener('click', event=>{
+  const label = event.target.closest('label');
+  if (label?.control?.type === 'checkbox' && event.target !== label.control) event.preventDefault();
+});
 byId('inspection-task-options').addEventListener('change',async event=>{
   const input = event.target;
   const field = Object.keys(inspectionFlags).find(key=>inspectionFlags[key]===input.id);
@@ -864,12 +868,11 @@ byId('inspection-task-options').addEventListener('change',async event=>{
   const modelFields = byId('inspection-model-fields');
   modelFields.disabled = true;
   disableInspectionTaskFields(true);
-  report(message,'正在保存…');
+  report(message,'');
   try {
     const value = await api('inspection-model-settings',{body});
     inspectionSettings = value;
     renderInspectionTasks(value);
-    report(message,'已保存。');
     void loadInspectionRuns(false);
   } catch (error) {
     renderInspectionTasks(inspectionSettings);
@@ -1186,7 +1189,7 @@ async function loadRelationMaintenance(notice = '', actionFailed = false, quiet 
     }
   }
 }
-async function changeRelationMaintenance(operation, body, working, success) {
+async function changeRelationMaintenance(operation, body, working = '', success = '') {
   if (relationMaintenanceBusy) return;
   ++relationMaintenanceSequence;
   relationMaintenanceBusy = true;
@@ -1206,11 +1209,11 @@ async function changeRelationMaintenance(operation, body, working, success) {
     updateRelationMaintenanceControls();
   }
   if (operation === 'create-inspection-run') await refreshRunStats(notice, failed);
-  else await loadRelationMaintenance(notice, failed);
+  else await loadRelationMaintenance(notice, failed, true);
 }
 relationMaintenanceToggle.addEventListener('change', () => {
   const enabled = relationMaintenanceToggle.checked;
-  changeRelationMaintenance('settings-relation-maintenance', {enabled}, '正在保存自动巡检设置…', '已保存自动巡检设置。');
+  changeRelationMaintenance('settings-relation-maintenance', {enabled});
 });
 relationAiToggle.addEventListener('change', async () => {
   if (relationAiBusy || relationMaintenanceBusy) return;
@@ -1218,7 +1221,6 @@ relationAiToggle.addEventListener('change', async () => {
   relationAiSequence++;
   const enabled = relationAiToggle.checked;
   updateRelationMaintenanceControls();
-  report('relation-ai-status', '正在保存全局 AI 设置…');
   try {
     const settings = await api('settings-relation-ai', {body:{enabled}});
     renderRelationAi(settings);

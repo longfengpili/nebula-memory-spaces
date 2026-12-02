@@ -19,6 +19,9 @@ test('巡检独立分块，并分开保存模型凭据与执行授权', () => {
   assert.match(settings, /byId\('inspection-task-options'\)\.addEventListener\('change'/)
   assert.match(settings, /id="inspection-task-message"[^>]*role="status"/)
   assert.match(settings, /id="inspection-capture-message"[^>]*role="status"/)
+  assert.match(settings, /byId\('memory-maintenance-panel'\)\.addEventListener\('click'/)
+  assert.match(settings, /label\?\.control\?\.type === 'checkbox' && event\.target !== label\.control/)
+  assert.doesNotMatch(settings, /report\(message,'(?:正在保存…|已保存。)'\)|正在保存(?:自动巡检设置|全局 AI 设置)|已保存自动巡检设置/)
 })
 
 
