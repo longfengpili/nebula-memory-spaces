@@ -140,6 +140,7 @@
   <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
   <div id="home-task-actions" class="home-title-position home-recall-actions">
     <button type="button" id="home-task-all" class="home-title-action" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
+    <button type="button" id="home-delivery-open" class="home-title-action" aria-haspopup="dialog" hidden>任务详情</button>
     <button type="button" id="home-task-clear" class="home-title-action" hidden>清除筛选</button>
   </div>
   <div id="home-recall-actions" class="home-title-position home-recall-actions">
@@ -162,6 +163,10 @@
   <span class="recall-path-hops" hidden></span>
 </div>
 <!-- ENGINE_STATUS -->
+<dialog class="memory-dialog" id="home-delivery-dialog" aria-labelledby="home-delivery-title">
+  <header class="detail-head"><h2 id="home-delivery-title">任务详情</h2><form method="dialog"><button autofocus>关闭</button></form></header>
+  <div id="home-delivery-body" class="dialog-scroll"></div>
+</dialog>
 <dialog id="home-record-dialog" aria-labelledby="home-record-title">
   <header><h2 id="home-record-title"></h2><form method="dialog"><button class="tb-btn" autofocus>关闭</button></form></header>
   <div id="home-record-full" class="home-records"></div>
@@ -1325,7 +1330,7 @@ function updateRecallStatus() {
   }
 }
 
-const knowledgeDispositions = {adopted:'采用', partial:'部分采用', unresolved:'待核实'};
+const knowledgeDispositions = {unused:'未采用', adopted:'采用', partial:'部分采用', unresolved:'待核实'};
 const homeRecordDialog = document.getElementById('home-record-dialog');
 const allHomeTasksButton = document.getElementById('home-task-all');
 const clearHomeTask = document.getElementById('home-task-clear');
@@ -1449,6 +1454,98 @@ function chooseHomeTask(key) {
   refreshHomepage();
 }
 
+const deliveryDialog = document.getElementById('home-delivery-dialog');
+const deliveryBody = document.getElementById('home-delivery-body');
+const outcomeNames = {reused:'复用', published:'已发布', conflict_pending:'待冲突审核', captured:'已提交', skipped:'已跳过', none:'无候选'};
+async function deliveryRead(task, evidence) {
+  const params = new URLSearchParams({task});
+  if (evidence) params.set('evidence', evidence);
+  const response = await fetch('/api/home/delivery?' + params, {cache:'no-store'});
+  if (!response.ok) throw Error('任务记录无法读取');
+  return response.json();
+}
+
+function deliveryButton(parent, label, callback) {
+  const button = homeText('button', label, 'tb-btn');
+  button.type = 'button';
+  button.addEventListener('click', callback);
+  parent.append(button);
+}
+
+async function openHomeDelivery() {
+  const task = homepage?.task;
+  if (!task || task.key !== selectedHomeTask) return;
+  const scope = homepage.taskFilter.profileScope;
+  const section = (label) => {
+    const group = homeText('section', '');
+    group.append(homeText('h3', label));
+    deliveryBody.append(group);
+    return group;
+  };
+  const note = (group, message) => group.append(homeText('p', message));
+  document.getElementById('home-delivery-title').textContent = task.project + ' · ' + task.id;
+  deliveryBody.textContent = '正在读取…';
+  if (!deliveryDialog.open) deliveryDialog.showModal();
+  try {
+    const detail = await deliveryRead(task.key);
+    deliveryBody.replaceChildren();
+    note(deliveryBody, (detail.kind === 'formal' ? '正式分析' : '计算专项') + ' · ' + (taskStatuses.get(task.status) ?? task.status));
+    const counts = task.knowledge;
+    const uses = section('记忆检索与使用');
+    const recallTitle = homepage?.taskFilter?.recallMode === 'task' ? '任务检索' : '目录同期检索';
+    note(uses, recallTitle + '  ' + (task.recallCount == null ? '未记录' : task.recallCount + ' 次') +
+      '　检索命中  ' + (task.hitCount == null ? '未记录' : task.hitCount + ' 条次') + '　采用或部分采用  ' + (counts == null ? '未记录' : (counts.adopted + counts.partial) + ' 条'));
+    for (const item of counts?.items ?? []) deliveryButton(uses, item.title + ' · ' + knowledgeDispositions[item.disposition],
+      () => openHomeUsage({...item, project:task.project, taskId:task.id}));
+    for (const group of ['交付物','报告稿','审核证据','原始记录','原始证据'].filter(group=>group !== '报告稿' || detail.kind === 'formal')) {
+      const target = section(group);
+      const files = detail.files.filter(file => file.group === group);
+      if (!files.length) note(target, '未记录');
+      for (const file of files) {
+        if (!file.readable) { note(target, file.ref + '（超过预览大小）'); continue; }
+        deliveryButton(target, file.ref, async () => {
+          try {
+            const {name,data} = await deliveryRead(task.key,file.ref);
+            const bytes = Uint8Array.from(atob(data), ch=>ch.charCodeAt(0));
+            let preview = target.querySelector('pre');
+            if (!preview) { preview = homeText('pre',''); target.append(preview); }
+            preview.style.whiteSpace = 'pre-wrap';
+            preview.style.overflowWrap = 'anywhere';
+            if (/\.(md|sql|json|txt|csv)$/i.test(name)) preview.textContent = new TextDecoder().decode(bytes);
+            else {
+              const url = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+              const link = homeText('a',name);
+              link.href = url;
+              link.download = name;
+              preview.replaceChildren(link);
+              deliveryDialog.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+              link.click();
+            }
+          } catch { note(target,'记录当前不可读取'); }
+        });
+      }
+    }
+    const capture = section('候选收录');
+    note(capture, '回执状态  ' + (outcomeNames[detail.receiptStatus] ?? detail.receiptStatus ?? '未记录'));
+    if (!detail.outcomes) note(capture,'逐条结果未记录');
+    else if (!detail.outcomes.length) note(capture,'0 条候选结果');
+    for (const item of detail.outcomes ?? []) {
+      const row = homeText('p', item.candidate + ' · ' + (outcomeNames[item.status] ?? item.status ?? '未记录') + ' ');
+      capture.append(row);
+      if (item.memoryId) deliveryButton(row,'查看记忆',()=>openHomeUsage({title:item.candidate,project:task.project,taskId:task.id,
+        memoryId:/^(business:|source-archive:|ordinary:)/.test(item.memoryId) ? item.memoryId :
+          'business:'+JSON.stringify([scope.workspace_id,item.memoryId.startsWith('native/') ? item.memoryId : 'native/'+item.memoryId])}));
+      if (item.reviewId) {
+        const link = homeText('a','查看审核条目');
+        link.href = '/memory-reviews?' + new URLSearchParams({workspace:scope.workspace_id,project:scope.project_id,
+          context:scope.context_id, candidate:item.reviewId});
+        row.append(link);
+      }
+    }
+  } catch { deliveryBody.textContent = '任务记录当前不可读取'; }
+}
+document.getElementById('home-delivery-open').addEventListener('click', openHomeDelivery);
+
 function taskHoverText(item) {
   const title = item.project + ' · ' + item.id;
   if (item.active) return title + ' · ' + summaryTime(item.at);
@@ -1564,6 +1661,7 @@ function renderHomeRecords() {
   allHomeTasksButton.hidden = tasks.length <= HOME_PREVIEW_LIMIT;
   allHomeTasksButton.title = '查看全部（' + tasks.length + '）';
   clearHomeTask.hidden = !filtered;
+  document.getElementById('home-delivery-open').hidden = !filtered;
   allHomeRecallsLink.hidden = filtered || recallCount <= HOME_PREVIEW_LIMIT;
   allTaskRecallsButton.hidden = !filtered || recallCount <= HOME_PREVIEW_LIMIT;
   allHomeRecallsLink.title = allTaskRecallsButton.title = '查看全部（' + recallCount + '）';
