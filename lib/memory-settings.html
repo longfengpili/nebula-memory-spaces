@@ -361,7 +361,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
       </details>
     </section>
     <section class="card" aria-labelledby="inspection-runs-title">
-      <h2 id="inspection-runs-title">巡检运行</h2>
+      <div class="runs-heading"><h2 id="inspection-runs-title">巡检运行</h2><small class="muted" id="runs-updated"></small></div>
       <section aria-labelledby="automatic-runs-title">
         <h3 id="automatic-runs-title">自动巡检</h3>
         <div class="picker">
@@ -792,7 +792,7 @@ byId('inspection-tasks-form').addEventListener('submit',async event=>{
   } catch (error) { report('inspection-task-message',error.message,true); }
   finally { fieldset.disabled = false; }
 });
-async function loadInspectionRuns() {
+async function loadInspectionRuns(includeRecords = true) {
   const sequence = ++inspectionRunsSequence;
   try {
     const data = await api('inspection-model-runs');
@@ -816,6 +816,9 @@ async function loadInspectionRuns() {
     renderMetrics('inspection-run-metrics',[['今日已调用',data.daily_calls],['今日剩余',data.remaining],
       ['生成建议',count.suggested],['无建议',count.skipped],['失败',count.failed],['来源变化',count.stale]]);
     renderMetrics('inspection-pending-metrics',data.pending_by_task ? volume.map(([label,num])=>[label+'待领取',num]) : []);
+    if (data.paused_reason) report('inspection-run-message','执行已暂停。'+data.paused_reason,true);
+    byId('inspection-run-now').disabled = inspectionExecuting || data.running || !inspectionSettings?.enabled;
+    if (!includeRecords) return true;
     const list = byId('inspection-recent');
     list.replaceChildren();
     for (const item of [...(data.recent || [])].sort((a,b)=>b.at-a.at)) {
@@ -842,8 +845,7 @@ async function loadInspectionRuns() {
       list.append(row);
     }
     if (!list.childElementCount) list.append(text('li','暂无内置执行记录。','muted'));
-    if (data.paused_reason) report('inspection-run-message','执行已暂停。'+data.paused_reason,true);
-    byId('inspection-run-now').disabled = inspectionExecuting || data.running || !inspectionSettings?.enabled;
+    return true;
   } catch (error) {
     if(sequence===inspectionRunsSequence) report(byId('runs-drawer').open?'runs-notice':'inspection-run-message',error.message,true);
   }
@@ -868,8 +870,7 @@ byId('inspection-run-now').addEventListener('click',async()=>{
   } catch (error) { report('inspection-run-message',error.message,true); }
   finally {
     inspectionExecuting = false;
-    await loadInspectionRuns();
-    loadRelationMaintenance();
+    await refreshRunStats();
   }
 });
 
@@ -1071,15 +1072,15 @@ function renderRelationMaintenance(data) {
   }
   relationMaintenanceIssueList.replaceChildren(rows);
 }
-async function loadRelationMaintenance(notice = '', actionFailed = false) {
+async function loadRelationMaintenance(notice = '', actionFailed = false, quiet = false) {
+  if (relationMaintenanceBusy) return;
   const sequence = ++relationMaintenanceSequence;
   const aiSequence = relationAiSequence;
   const {query, label} = relationMaintenanceScope();
   report('relation-maintenance-scope', '巡检范围：' + label);
-  renderRelationMaintenance();
-  if (relationMaintenanceBusy) return;
+  if (!quiet) renderRelationMaintenance();
   updateRelationMaintenanceControls();
-  report(relationMaintenanceStatus, notice || '正在加载巡检状态…', actionFailed);
+  if (!quiet) report(relationMaintenanceStatus, notice || '正在加载巡检状态…', actionFailed);
   try {
     const data = await api('settings-relation-maintenance', {query});
     if (sequence !== relationMaintenanceSequence) return;
@@ -1090,6 +1091,7 @@ async function loadRelationMaintenance(notice = '', actionFailed = false) {
     const failure = data.last_failure_at ?
       '自动巡检于 ' + relationMaintenanceDate.format(new Date(data.last_failure_at)) + ' 失败，等待重试。' : '';
     report(relationMaintenanceStatus, notice || failure, actionFailed || (!notice && Boolean(failure)));
+    return true;
   } catch (error) {
     if (sequence === relationMaintenanceSequence) {
       report(relationMaintenanceStatus, notice + '读取巡检状态失败。' + error.message, true);
@@ -1098,7 +1100,7 @@ async function loadRelationMaintenance(notice = '', actionFailed = false) {
 }
 async function changeRelationMaintenance(operation, body, working, success) {
   if (relationMaintenanceBusy) return;
-  const sequence = ++relationMaintenanceSequence;
+  ++relationMaintenanceSequence;
   relationMaintenanceBusy = true;
   updateRelationMaintenanceControls();
   report(relationMaintenanceStatus, working);
@@ -1107,11 +1109,6 @@ async function changeRelationMaintenance(operation, body, working, success) {
     const data = await api(operation, {body});
     if (operation === 'create-inspection-run') relationMaintenanceUpdates?.postMessage('changed');
     setRelationMaintenanceEnabled(data.enabled);
-    if (operation === 'create-inspection-run' && sequence === relationMaintenanceSequence) {
-      renderRelationMaintenance(data);
-      report(relationMaintenanceStatus, success);
-      return;
-    }
   } catch (error) {
     setRelationMaintenanceEnabled(relationMaintenanceEnabled);
     notice = (operation === 'create-inspection-run' ? '巡检失败。' : '保存自动巡检设置失败。') + error.message;
@@ -1120,7 +1117,8 @@ async function changeRelationMaintenance(operation, body, working, success) {
     relationMaintenanceBusy = false;
     updateRelationMaintenanceControls();
   }
-  await loadRelationMaintenance(notice, failed);
+  if (operation === 'create-inspection-run') await refreshRunStats(notice, failed);
+  else await loadRelationMaintenance(notice, failed);
 }
 relationMaintenanceToggle.addEventListener('change', () => {
   const enabled = relationMaintenanceToggle.checked;
@@ -1179,6 +1177,28 @@ function syncTabOrientation() {
 syncTabOrientation();
 compactSettings.addEventListener('change', syncTabOrientation);
 
+let pollTimer, pollGeneration = 0;
+const maintenanceVisible = () => !document.hidden && !byId('memory-maintenance-panel').hidden;
+async function refreshRunStats(notice = '', failed = false) {
+  if (!maintenanceVisible()) return;
+  const results = await Promise.all([loadRelationMaintenance(notice, failed, true), loadInspectionRuns(false)]);
+  if (maintenanceVisible() && results.every(Boolean)) {
+    byId('runs-updated').textContent = '更新于 ' + new Date().toLocaleTimeString('zh-CN',{hour12:false});
+  }
+}
+function syncStatsPolling(loadSettings = false) {
+  const generation = ++pollGeneration;
+  clearTimeout(pollTimer);
+  if (!maintenanceVisible()) return;
+  async function tick() {
+    if (generation !== pollGeneration || !maintenanceVisible()) return;
+    if (!inspectionExecuting && !relationMaintenanceBusy) await refreshRunStats();
+    if (generation === pollGeneration && maintenanceVisible()) pollTimer = setTimeout(tick, 30000);
+  }
+  if (loadSettings) void loadInspectionModel().then(tick);
+  else void tick();
+}
+document.addEventListener('visibilitychange',()=>syncStatsPolling());
 function selectTab(active) {
   for (const tab of tabs) {
     const selected = tab === active;
@@ -1186,7 +1206,7 @@ function selectTab(active) {
     tab.setAttribute('aria-selected', String(selected));
     byId(tab.getAttribute('aria-controls')).hidden = !selected;
   }
-  if (active.id === 'memory-maintenance-tab') { loadRelationMaintenance(); loadInspectionModel().then(loadInspectionRuns); }
+  syncStatsPolling(true);
   if (active.id === 'backup-tab') {
     loadBackup().then(checkBackupDirectory);
     loadRestore();
@@ -1221,7 +1241,7 @@ function selectSettingsFromHash() {
 selectSettingsFromHash();
 addEventListener('hashchange', selectSettingsFromHash);
 function refreshVisibleRelationMaintenance() {
-  if (!byId('memory-maintenance-panel').hidden && !relationMaintenanceBusy) loadRelationMaintenance();
+  if (maintenanceVisible() && !relationMaintenanceBusy) void refreshRunStats();
 }
 relationMaintenanceUpdates?.addEventListener('message', refreshVisibleRelationMaintenance);
 addEventListener('pageshow', event => {
