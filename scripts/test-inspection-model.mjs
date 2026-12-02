@@ -50,7 +50,11 @@ test('configuration, credential privacy, fixed probe and separate opt-in',async 
   assert.ok(!fs.readFileSync(path.join(dataRoot,'nebula.sqlite3')).includes('secret-model-test'))
   assert.doesNotMatch(JSON.stringify(runner.settings()),/secret-model-test/)
   assert.equal(new InspectionModel(options).settings().model,'test-model')
-  runner.configure({base_url:'https://example.org/v1'})
+  runner.configure({base_url:'https://example.org/v1',api_key:'new-secret',enabled:true})
+  const restored=new InspectionModel({...options,secretRoot:path.join(dataRoot,'..','other-machine')})
+  assert.match(restored.status().paused_reason,/凭据|API Key/)
+  assert.equal((await restored.run()).status,'paused')
+  runner.configure({base_url:'https://other.example.org/v1'})
   assert.equal(runner.settings().has_key,false)
   assert.throws(()=>runner.configure({enabled:true}))
 })
@@ -84,6 +88,19 @@ test('401 pauses requests, retry receipt and connection probe resumes',async t=>
   await runner.probe()
   assert.equal((await runner.run()).status,'skipped')
   assert.equal(requests.length,3)
+})
+
+test('upgrade prompt requests source authority and excludes internal metadata',async t=>{
+  const {config,options,requests}=await fixture(t)
+  const model=new InspectionModel({...options,claim:()=>({task:'promote_workspace',id:'p',lease:'l',
+    scope:{workspace_id:'w',project_id:'p'},target_layer:'workspace',sources:[{id:'a',project_id:'p',body:'原文',secret:'hidden-marker'}],
+    existing_targets:[],projects:[{id:'p',name:'甲'}]})})
+  model.configure({...config,enabled:true})
+  await model.run()
+  const instructions=JSON.parse(requests[0].body.messages.at(-1).content)
+  assert.match(instructions.instruction,/authority_quote/)
+  assert.match(instructions.instruction,/conflict/)
+  assert.doesNotMatch(JSON.stringify(instructions),/hidden-marker/)
 })
 
 test('out-of-scope jobs are never sent to the model',async t=>{

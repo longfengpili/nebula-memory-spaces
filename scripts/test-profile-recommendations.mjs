@@ -35,8 +35,9 @@ test('画像推荐按范围和版本去重，只有人工可启用，并拦截�
   m.configure({enabled:true})
   m.configureAi({enabled:true})
   assert.throws(()=>recommendations.queue({...scope,context_id:'C999'}),/绑定/)
-  assert.equal(recommendations.queue(scope).queued,1)
+  assert.equal(recommendations.queue({workspace_id,project_id,record_ids:['rule']}).queued,1)
   assert.equal(recommendations.queue(scope).queued,0)
+  assert.equal(recommendations.entries({workspace_id,project_id,context_id:''}).some(row=>row.path==='native/rule'),false)
   assert.equal(m.claimAiInstance(),null)
   const claim=()=>m.claimAiInstance(Date.now(),recommendations)
   const job=claim()
@@ -62,6 +63,10 @@ test('画像推荐按范围和版本去重，只有人工可启用，并拦截�
   assert.equal(review(accepted.candidate_id).review_state,'confirmed')
   assert.equal(review(accepted.candidate_id).review_state,'confirmed')
   assert.equal(service.analysisProfile(scope).project[0].definition,'使用新观察窗口')
+  service.database.db.prepare('DELETE FROM project_bindings WHERE workspace_id=? AND project_id=? AND context_id=?').run(workspace_id,project_id,scope.context_id)
+  assert.equal(recommendations.queue({workspace_id,project_id}).queued,0)
+  assert.equal(recommendations.current({...scope,context_id:''},next,false),undefined)
+  assert.equal(recommendations.current(scope,next,false),undefined)
 })
 
 test('个人与空间记忆进入实例队列并分别审核启用，无须绑定目录', t=>{
