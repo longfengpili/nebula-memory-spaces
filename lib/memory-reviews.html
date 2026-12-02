@@ -71,15 +71,37 @@ textarea{resize:vertical}
 .promotion-fields label{display:grid;gap:4px}
 .promotion-fields textarea{min-height:6em;min-width:0;resize:vertical}
 .promotion-checks{display:flex;flex-wrap:wrap;gap:6px 14px}.promotion-checks label,.promotion-consent{display:flex;align-items:start;gap:6px}.promotion-checks input,.promotion-consent input{width:auto;flex:none}
+.scope-card{align-items:center;margin:0 0 12px;gap:8px 16px}
+.scope-card label{display:flex;align-items:center;gap:6px;min-width:0}
+.scope-card button{margin-left:auto}.list-tools h2{margin:0;white-space:nowrap}
+.list-tools{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.list-tools input{flex:1;min-width:0;width:100%}#review-status:empty{display:none}
+#review-queue{max-height:65vh;overflow:auto}#review-queue button{display:flex;align-items:center;gap:10px}
+.review-row-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#review-queue small{flex:none;white-space:nowrap}
+@media(max-width:650px){.scope-card{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 10px}.scope-card select{width:100%;min-width:0}.scope-card label{white-space:nowrap}.scope-card button{justify-self:start;margin-left:0}#review-queue{max-height:60vh}}
+
+.mobile-back{display:none}
+@media(min-width:651px){main{max-width:1400px}.grid{grid-template-columns:minmax(260px,1fr) minmax(0,1.85fr);gap:12px}}
+@media(max-width:650px){
+  .mobile-back{display:inline-flex;align-items:center;min-height:44px;margin-bottom:12px}
+  main .grid{grid-template-columns:minmax(0,1fr)}
+  main .grid:not(.is-single):not(.detail-open)>section:last-child,
+  main .grid.detail-open:not(.is-single)>section:first-child,
+  main .grid.is-single .mobile-back{display:none}
+  main:has(.detail-open) :is(.scope-card,#profile-scopes){display:none}
+  #profile-list button,#review-queue button{min-height:44px}
+}
 </style>
 </head>
 <body class="site-document">
 <!-- SITE_NAVIGATION -->
 <main>
 <h1>记忆审核</h1>
-<div class="filters">
+<section class="panel filters scope-card" aria-label="审核筛选">
   <label>空间<select id="review-workspace" disabled><option value="">全部空间</option></select></label>
   <label>项目<select id="review-project" disabled><option value="">全部项目</option></select></label>
+
   <label>状态<select id="review-state">
     <option value="pending">待处理</option><option value="review_failed">审核未通过</option><option value="confirmed">已收录</option>
     <option value="rejected">未收录</option><option value="superseded">已替代</option>
@@ -93,13 +115,13 @@ textarea{resize:vertical}
     <option value="">全部巡检事项</option><option value="issues">未解决问题</option><option value="candidates">待确认候选</option>
   </select></label>
   <button id="review-refresh" type="button">刷新</button>
-</div>
-<p id="review-status" class="muted status" role="status"></p>
+</section>
 <div class="grid" id="review-memory-records">
   <section class="panel" aria-labelledby="review-queue-title">
-    <h2 id="review-queue-title">审核队列</h2><div id="review-queue"></div>
+    <div class="list-tools"><h2 id="review-queue-title">审核队列</h2><input id="review-query" aria-label="搜索审核队列" type="search" placeholder="搜索标题或正文"></div>
+    <p id="review-status" class="muted status" role="status"></p><div id="review-queue"></div>
   </section>
-  <section class="panel" id="review-detail" aria-label="审核详情"><p class="muted">选择一条记忆查看审核详情。</p></section>
+  <section class="panel" id="review-pane" aria-label="审核详情"><button class="mobile-back" type="button">返回审核队列</button><div id="review-detail"><p class="muted">选择一条记忆查看审核详情。</p></div></section>
 </div>
 </main>
 <dialog id="review-confirm" aria-labelledby="review-confirm-title">
