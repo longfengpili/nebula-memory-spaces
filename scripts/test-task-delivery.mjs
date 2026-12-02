@@ -1,3 +1,4 @@
+import './test-support/isolated-data-agent.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -70,7 +71,16 @@ test('签发后的原始证据独立于本地变更，未归档的变更只报�
   fs.writeFileSync(index,JSON.stringify({schema_version:1,projects:[{work_directory,project_path}]}))
   fs.writeFileSync(path.join(project_path,'memory-binding.json'),JSON.stringify({schema_version:1,project_id,context_id,nebula:{workspace_id,port:8898}}))
   service.registerDataAgent({data_agent_root:root, data_agent_index:index, work_directory})
-  assert.equal(service.bindings(workspace_id)[0].data_agent_index,index)
+  const registered = service.bindings(workspace_id)[0]
+  assert.equal(registered.data_agent_index,index)
+  const unrelatedIndex = path.join(root,'another-user-index.json')
+  fs.writeFileSync(unrelatedIndex,JSON.stringify({schema_version:2,projects:[]}))
+  const previousIndex = process.env.NEBULA_DATA_AGENT_INDEX
+  process.env.NEBULA_DATA_AGENT_INDEX = unrelatedIndex
+  t.after(()=>{process.env.NEBULA_DATA_AGENT_INDEX = previousIndex})
+  const space = service.workspace(workspace_id)
+  assert.equal(service.registrationIndex(space,registered),index)
+  assert.equal(service.bindingStatus(space,registered),'local_valid')
   const otherIndex = path.join(root,'project-index.json')
   fs.copyFileSync(index,otherIndex)
   assert.throws(()=>service.registerDataAgent({data_agent_root:root, data_agent_index:otherIndex, work_directory}),/其他 data-agent 索引/)
