@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { createHash } from 'node:crypto'
+import { createHash, randomUUID } from 'node:crypto'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { deliverySourceId } from '../lib/source-archive.mjs'
@@ -94,4 +94,56 @@ test('签发后的原始证据独立于本地变更，未归档的变更只报�
   for (const f of files) fs.writeFileSync(f.source,'变化后的字节')
   assert.equal(Buffer.from(deliveryDetail(service,key,'analysis.sql').data,'base64').toString(),'SELECT 1')
   assert.throws(()=>deliveryDetail(service,key,'result.md'),/与星域签发版本不同/)
+})
+
+test('旧绑定按原工作目录核验迁入用户索引的项目身份，重登后固定 UUID', t=>{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-migrated-index-'))
+  const home = path.join(root,'registry')
+  const platform = path.join(root,'platform')
+  const work_directory = path.join(root,'business')
+  const project_path = path.join(work_directory,'.data-agent')
+  const file = path.join(project_path,'project.json')
+  const index = path.join(home,'project-index.json')
+  const legacy = path.join(platform,'project-index.json')
+  const write = (target,data)=>fs.writeFileSync(target,JSON.stringify(data))
+  for (const folder of [home,platform,project_path]) fs.mkdirSync(folder,{recursive:true})
+  const original = process.env.NEBULA_DATA_AGENT_INDEX
+  process.env.NEBULA_DATA_AGENT_INDEX = index
+  MemoryDatabase.prepare(root).close()
+  const service = new ProjectMemory(root)
+  t.after(()=>{
+    service.database.close()
+    if (original === undefined) delete process.env.NEBULA_DATA_AGENT_INDEX
+    else process.env.NEBULA_DATA_AGENT_INDEX = original
+    fs.rmSync(root,{recursive:true,force:true})
+  })
+  const {workspace_id} = service.management.createWorkspace({name:'隔离空间'})
+  const {project_id} = service.management.createProject({workspace_id,name:'隔离产品',project_type:'product'})
+  const context_id = 'C001'
+  write(path.join(project_path,'memory-binding.json'),{schema_version:1,project_id,context_id,nebula:{workspace_id,port:8898}})
+  write(legacy,{schema_version:1,projects:[{work_directory,project_path}]})
+  const input = {data_agent_root:platform,work_directory}
+  service.registerDataAgent(input)
+  fs.renameSync(legacy,legacy+'.old')
+  const local_project_id = randomUUID()
+  const entry = {local_project_id,work_directory}
+  const marker = {schema_version:1,local_project_id,name:'最初名称'}
+  const space = service.workspace(workspace_id)
+  const old = service.bindings(workspace_id)[0]
+  write(file,marker)
+  write(index,{schema_version:2,projects:[entry]})
+  assert.equal(service.verifyBinding(space,old).localId,local_project_id)
+  write(index,{schema_version:2,projects:[entry,{...entry,work_directory:platform}]})
+  assert.throws(()=>service.verifyBinding(space,old),/身份/)
+  write(index,{schema_version:2,projects:[entry]})
+  service.registerDataAgent({...input,data_agent_index:index})
+  const bound = service.bindings(workspace_id)[0]
+  assert.equal(bound.local_project_id,local_project_id)
+  assert.equal(bound.data_agent_index,index)
+  const other = randomUUID()
+  write(file,{...marker,local_project_id:other})
+  assert.throws(()=>service.verifyBinding(space,bound),/身份/)
+  write(index,{schema_version:2,projects:[{...entry,local_project_id:other}]})
+  assert.throws(()=>service.verifyBinding(space,bound),/身份/)
+  assert.throws(()=>service.registerDataAgent({...input,data_agent_index:index}),/身份/)
 })
