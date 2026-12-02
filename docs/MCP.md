@@ -24,10 +24,9 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 
 | 工具 | 行为 |
 |---|---|
-| `search_memories` | 默认搜索当前可见记忆。传入 `workspace_id` 可限定工作空间，另传 `project_id` 可限定项目。有目录绑定时也可传 `work_directory`，或同时传 `project_id`、`context_id`。 |
+| `search_memories` | 返回与 HTTP 完全一致的结构化检索结果，包括命中顺序、各路召回明细及可用性。`scope` 支持 `global/personal/workspace/project/context`。省略时按已给范围推断。支持 `top_k`、`mode`、`version`、`as_of`、`recent`、`updated_after`、`layered`、`include_personal`；目录范围可用绑定目录或项目与上下文 ID 定位。 |
 | `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
-| `stats` | 统计星云可见目录的条目和关系。 |
-| `search_project_memories` | 按已绑定上下文返回结构化项目检索结果，四路模式下包含四路召回明细，命中条目可能附 `profile_kind`。 |
+| `get_memory_stats` | 统计星云可见目录的条目和关系。 |
 | `create_profile` | 仅创建个人文本画像，传 `layer=personal`、`source_type=text`、`title`、`text`。可附 `tags` 和 `importance`。 |
 | `get_applicable_profiles` | 统一读取个人、空间及项目适用画像。见下方范围与参数。 |
 | `get_inspection_queue` | 查看已授权星域实例的巡检队列。 |
@@ -36,8 +35,8 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 
 | `submit_memory.scope` | 补充字段 | 保存位置 |
 |---|---|---|
-| `personal_knowledge` | `title` | 个人知识 |
-| `business_knowledge` | `title`、`concept_key`、`applicability` 和已绑定的项目范围 | 项目待确认列表，确认后可召回 |
+| `personal` | `title` | 个人知识 |
+| `project` | `title`、`concept_key`、`applicability` 和已绑定的项目范围 | 项目待确认列表，确认后可召回 |
 
 业务知识提交要有项目收录授权。空间记忆候选经独立审核和用户确认后发布。
 

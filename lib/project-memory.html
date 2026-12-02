@@ -55,7 +55,7 @@ byId('overview-open-applicable-profiles').addEventListener('click',()=>{
   } else NebulaApplicableProfiles.open({ profile_access:applicableProfileResults })
 })
 async function api(operation, args = {}) {
-  if (['global-recall','ordinary-recall','search','overview-search'].includes(operation)) args = { ...args, client_source:'web' }
+  if (['global-recall','search','overview-search'].includes(operation)) args = { ...args, client_source:'web' }
   const reply = await fetch(nebulaMemoryRequest(operation, args), { cache: 'no-store' })
   const data = await reply.json()
   if (!reply.ok) throw new Error(data.error)
@@ -108,10 +108,11 @@ async function openBusinessSource(entry, selected) {
       openOverviewSource({ ...entry, id })
       return
     }
-    const data = await api('source', {
+    const sourceContext=selected.context_id ?? entry.access_context_id ?? entry.source_context_id
+    const data = await api('catalog-source', {
+      id:'business:'+JSON.stringify([selected.workspace_id,entry.path]),scope:sourceContext?'context':'project',
       ...selected, project_id:entry.source_project_id ?? selected.project_id,
-      context_id:selected.context_id ?? entry.access_context_id ?? entry.source_context_id,
-      path:entry.path, layered:true,
+      context_id:sourceContext, layered:true,
       include_personal:entry.level === 'personal'
     })
     if (before !== generation) return
@@ -256,8 +257,8 @@ async function loadWorkspaceProjects() {
   if (!projectScope()) return
   try {
     const args = { workspace_id:workspace.value }
-    const [connections, settings] = await Promise.all([
-      api('projects', args), nativeWorkspaces.has(workspace.value) ? api('settings-projects', args) : null
+    const [{items:connections}, settings] = await Promise.all([
+      api('bindings', args), nativeWorkspaces.has(workspace.value) ? api('settings-projects', args) : null
     ])
     if (before !== generation) return
     const items = new Map(connections.map(item => [item.project_id, item]))

@@ -123,7 +123,7 @@ test('MCP 阻止未迁移旧库的读写，保留旧命名空间及其原文', {
   }
   try {
     assert.match((await call('search_memories', { query:'可追溯的记忆' })).error.message, /仍有记录.*迁移/)
-    assert.match((await call('submit_memory', { scope:'personal_knowledge', text:'新记录' })).error.message, /仍有记录.*迁移/)
+    assert.match((await call('submit_memory', { scope:'personal', text:'新记录' })).error.message, /仍有记录.*迁移/)
     assert.match((await call('forget', { id:'old' })).error.message, /已停用/)
     assert.equal(fs.readFileSync(ledger, 'utf8'), original)
     assert.deepEqual(fs.readdirSync(namespaceDir), ['nodes.jsonl'])

@@ -59,7 +59,7 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 
 | 操作 | 接口 |
 | --- | --- |
-| 写入个人知识 | `POST /api/personal/memories`，可附一份 PDF 原件 |
+| 写入个人知识 | `POST /api/memories`，必传 `scope=personal`，可附一份 PDF 原件 |
 | 导入已确认的项目资料 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/imports`，支持未绑定目录的项目 |
 | 收录分析交付 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/captures`，核对绑定、授权和交付证据 |
 | 提交项目记忆候选 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/memory-candidates` |
@@ -67,7 +67,7 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | 查询审核队列 | `GET /api/reviews`，支持 `kind=profile/relation/workspace/project/conflict`、状态、空间、项目和目录筛选 |
 | 读取审核详情或来源 | `GET /api/reviews/{review_id}`、`GET /api/reviews/{review_id}/source` |
 | 提交审核决定 | `POST /api/reviews/{review_id}/decisions`，使用队列返回的带类型编号和 `allowed_actions` 中的决定 |
-| API 审核空间记忆候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`、`POST /api/project-contexts/candidates/review` |
+| API 审核空间记忆候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`、`POST /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}/candidates/{id}/reviews` |
 | 发布历史上审核通过的空间候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` |
 
 空间候选提交通过结论即发布，提交不通过结论须填写原因，候选移出待处理队列并归入「审核未通过」。服务端记录审核途径、结论和时间。各接口的请求字段和资料归档约定见[项目记忆与 HTTP 使用指南](project-memory-spaces.md#http-接口)。
@@ -92,20 +92,25 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 
 | 用途 | 入口 |
 | --- | --- |
-| 记忆目录及正文 | `GET /api/memories`、`GET /api/memories/source` |
-| 记忆修订 | `GET /api/memories/revisions?id=...` 返回修订列表。附加列表中的 `entry`、`track`、`version` 读取该版全文和可比较的上一版。替代历史以当前可见条目为入口。 |
-| 已绑定项目的记忆来源 | `GET /api/project-contexts/memory-source` |
-| 下载原件 | `GET /api/sources/files`。常用参数为归档 `id` 和文件序号 `file` |
-| 星图与记忆关系 | `GET /api/memories/diagram`、`GET /api/memories/relations` |
-| 空间、项目和目录绑定 | `GET /api/workspaces`、`GET /api/workspaces/{workspace_id}/projects`、`GET /api/workspaces/{workspace_id}/project-bindings` |
-| 检索历史及重跑 | `GET /api/search-history`、`POST /api/search-history/rerun` |
+| 记忆目录及正文 | `GET /api/memories`、`GET /api/memories/{id}`。目录上下文读取需同时提供 `scope=context`、空间、项目和上下文编号 |
+| 来源与证据 | `GET /api/memories/{id}/sources`。与正文共用范围校验，跨目录证据返回授权状态 |
+| 记忆修订 | `GET /api/memories/{id}/revisions` 列出修订及各自的 `revision_id`。通过 `GET /api/memories/{id}/revisions/{revision_id}` 读取指定版本及上一版。修订编号同时标识条目、修订轨道和版本，保留替代链 |
+| 下载原件 | `GET /api/sources/{archive_id}/files/{file}`，文件序号从 0 开始。待审文件须带所属候选或审核记录和空间编号。旧链接 `GET /api/sources/files` 保留读取能力 |
+| 星图 | `GET /api/graph` 返回全局星图，使用 `scope=context` 和绑定信息读取目录关系图 |
+| 记忆关系 | `GET /api/memories/{id}/relations` 返回已关联记忆和建议。`POST /api/relations` 确认关系，`POST /api/relations/{relation_id}/annotations` 保存说明 |
+| 空间、项目和目录绑定 | `GET /api/workspaces`、`GET /api/workspaces/{workspace_id}/projects`、`GET /api/workspaces/{workspace_id}/bindings` |
+| 修改空间或项目 | `PATCH /api/workspaces/{workspace_id}`、`PATCH /api/workspaces/{workspace_id}/projects/{project_id}`。可用 `settings.automatic_memory` 布尔值与名称一起原子保存。改项目类型须提供有效目录上下文；项目关联写入项目下的 `POST links`。 |
+| 项目自动收录 | 项目下 `GET/PATCH settings/automatic-memory`，用布尔值 `enabled` 控制项目总开关。 |
+| 目录采集授权 | 项目的 `bindings/{context_id}/capture-authorization` 支持 GET 查看、PUT 授权、DELETE 撤回。返回 `project_enabled`、`binding_enabled`（无覆盖时为 null）、`mode` 及有效状态 `enabled`。 |
+| 解绑目录 | `DELETE /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}`。建立绑定继续使用 data-agent 本地登记命令。 |
+| 检索历史及重跑 | `GET /api/search-history` 列出记录，`GET /api/search-history/{id}` 读取快照。使用 `POST /api/search-history/{id}/reruns` 重跑，`DELETE /api/search-history/{id}` 删除单条。清空使用 `DELETE /api/search-history`，正文必传 `{"confirm":true}` |
 | 全局记忆行为 | `GET /api/settings/memory-behavior`、`POST /api/settings/memory-behavior` |
 | 服务探测、运行状态、实时事件 | `GET /healthz`、`GET /state`、`GET /events` |
 
 ## 调用方的区别
 
 - **网页**直接调用 HTTP。普通关键词检索默认按全局、空间或项目范围，设置页另有画像配置和目录管理。
-- **MCP**通过 stdio 接入。`search_memories` 返回便于助手阅读的结果，`search_project_memories` 返回已绑定上下文的结构化结果。`get_applicable_profiles` 按个人、空间或项目范围读取适用画像，`create_profile` 创建画像，`submit_memory` 提交知识记忆，`stats` 返回目录统计。详见 [MCP 接入说明](MCP.md)。
+- **MCP**通过 stdio 接入。`search_memories` 返回所选范围的结构化命中、召回明细和查询诊断。`get_applicable_profiles` 按个人、空间或项目范围读取适用画像，`create_profile` 创建画像，`submit_memory` 提交知识记忆，`get_memory_stats` 返回目录统计。详见 [MCP 接入说明](MCP.md)。
 - **data-agent**读写通过本机 HTTP。首次绑定由 data-agent 调用星域 CLI `scripts/project-memory.mjs register`。正式任务首次检索前自动加载三类画像并保存快照。普通业务检索使用绑定文件确定 `context` 范围。
 - **导入脚本**直接指定归属空间和项目，或写入个人知识，可按任务需要使用资料导入接口。
 

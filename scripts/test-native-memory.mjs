@@ -3,7 +3,45 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
+
+test('SQLite 目录授权在重启后保留，项目关闭后所有目录均停止收录',t=>{
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-binding-authorization-'))
+  MemoryDatabase.prepare(root).close()
+  let service = new ProjectMemory(root)
+  t.after(()=>{service.database.close();fs.rmSync(root,{recursive:true,force:true})})
+  const {workspace_id} = service.management.createWorkspace({name:'绑定授权测试空间'})
+  const {project_id} = service.management.createProject({workspace_id,name:'项目',project_type:'product'})
+  const platform = path.join(root,'platform')
+  const scopes = ['C001','C002'].map(context_id=>({workspace_id,project_id,context_id}))
+  const projects = scopes.map(({context_id})=>{
+    const work_directory = path.join(platform,context_id), project_path = path.join(work_directory,'.data-agent')
+    fs.mkdirSync(project_path,{recursive:true})
+    fs.writeFileSync(path.join(project_path,'memory-binding.json'),JSON.stringify({
+      schema_version:1,project_id,context_id,nebula:{workspace_id,port:8898}
+    }))
+    return {work_directory,project_path}
+  })
+  fs.writeFileSync(path.join(platform,'project-index.json'),JSON.stringify({schema_version:1,projects}))
+  for (const {work_directory} of projects) service.registerDataAgent({data_agent_root:platform,work_directory})
+  const policy = scope=>service.workflow('policy',scope)
+  assert.equal(policy(scopes[0]).mode,'inherited')
+  assert.equal(policy(scopes[1]).binding_enabled,null)
+  service.workflow('revoke',scopes[0])
+  service.workflow('authorize',{...scopes[1],authorization_ref:'第二目录单独授权'})
+  service.database.close()
+  service = new ProjectMemory(root)
+  assert.equal(policy(scopes[0]).enabled,false)
+  assert.equal(policy(scopes[1]).enabled,true)
+  assert.equal(policy(scopes[1]).mode,'override')
+  assert.throws(()=>service.workflow('capture',{...scopes[0],items:[]}),/授权/)
+  assert.equal(service.workflow('capture',{...scopes[1],items:[]}).added,0)
+  service.management.setAutomatic({workspace_id,project_id,enabled:false})
+  assert.equal(policy(scopes[1]).binding_enabled,true)
+  assert.equal(policy(scopes[1]).enabled,false)
+  assert.throws(()=>service.workflow('capture',{...scopes[1],items:[]}),/授权/)
+})
 
 test('native workspace keeps delivery, confirmation and upgrades without a knowledge vault', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-native-'))
@@ -44,7 +82,20 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   const execute = (action, input) => service.workflow(action, { ...scope, ...input })
   const query = { ...scope, query: '关卡漏斗', layered: true }
   assert.throws(() => execute('capture', { items: [item] }), /授权/)
-  execute('authorize', { authorization_ref: '测试授权' })
+  const explicit = execute('authorize', { authorization_ref: '测试授权' })
+  assert.equal(explicit.enabled,false)
+  assert.equal(explicit.binding_enabled,true)
+  assert.equal(explicit.project_enabled,false)
+  service.management.setAutomatic({...scope,enabled:true})
+  const secondPolicy = (action,input={})=>service.workflow(action,{...secondContext,...input})
+  assert.equal(secondPolicy('policy').mode,'inherited')
+  assert.equal(secondPolicy('revoke').enabled,false)
+  assert.equal(execute('policy',{}).enabled,true)
+  const restarted = new ProjectMemory(service.root)
+  assert.equal(restarted.workflow('policy',secondContext).enabled,false)
+  assert.equal(restarted.workflow('policy',scope).authorization_ref,'测试授权')
+  assert.throws(()=>secondPolicy('capture',{items:[{...item,context_id:secondContext.context_id}]}),/授权/)
+  assert.equal(secondPolicy('authorize',{authorization_ref:'第二目录授权'}).enabled,true)
   assert.deepEqual(execute('capture', { items: [item] }), { added: 1, existing: 0, published: 1 })
   assert.deepEqual(execute('capture', { items: [item] }), { added: 0, existing: 1, published: 1 })
   assert.throws(() => execute('capture', { items: [{ ...item, definition: '变更' }] }), /冲突/)
@@ -87,6 +138,7 @@ test('native workspace keeps delivery, confirmation and upgrades without a knowl
   execute('promote', { id: personal.id, confirmation_ref: '确认', portable: true })
   const reopened = new ProjectMemory(service.root)
   const foreign = (action, args) => service.workflow(action, { ...other, ...args })
+  service.management.setAutomatic({...other,enabled:true})
   foreign('authorize', { authorization_ref: '隔离公司测试授权' })
   foreign('capture', { items: [
     { ...item, project_id: other.project_id, task_id: 'foreign', concept_key: 'another-project' }

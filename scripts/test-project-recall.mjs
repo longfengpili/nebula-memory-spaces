@@ -186,6 +186,7 @@ test('星图按最近正式收录和最近空间检索去重展开，零命中�
 test('自动记忆隔离冲突候选，替代需确认并保留旧版本可复算', t => {
   const { service, scope } = setup(t)
   const execute = (action, values) => service.workflow(action, { ...scope, ...values })
+  service.management.setAutomatic({...scope,enabled:true})
   execute('authorize', { authorization_ref:'隔离验收授权' })
   const candidate = { project_id:scope.project_id, context_id:scope.context_id, task_id:'revised',
     concept_key:'metric', scope:'漏斗业务', definition:'正式改用新分母', review_status:'self_checked',
@@ -229,6 +230,7 @@ test('同一项目不同目录的冲突须确认，并存保留各目录口径',
   const { service, scope } = setup(t)
   const target = { ...scope, context_id:'C002' }
   const execute = (action, values) => service.workflow(action, { ...target, ...values })
+  service.management.setAutomatic({...scope,enabled:true})
   execute('authorize', { authorization_ref:'隔离验收授权' })
   const row = { project_id:target.project_id, context_id:target.context_id,
     task_id:'cross-context', concept_key:'metric', scope:'另一目录指标口径',

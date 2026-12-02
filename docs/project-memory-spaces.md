@@ -56,8 +56,7 @@ data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文
 只含提炼后的可携带内容。新空间从空库启用。正式业务记忆不会参与普通记忆的自动强化或遗忘。
 
 新建项目默认开启自动记忆，可在创建时取消勾选。通过接口创建项目时，省略 `auto_memory` 也会默认开启。
-已有项目沿用各自的设置，可在「项目设置」调整，或在 data-agent 执行
-`tools/knowledge_memory_capture.py authorize`。data-agent 在分析交付收尾时从已保存的任务证据提取可复用口径，
+已登记项目沿用原项目开关。有效绑定默认继承该开关。data-agent 的 `tools/knowledge_memory_capture.py authorize` 和 `revoke` 只调整当前目录。自动收录须同时满足项目开关已开启、绑定有效、目录已授权或继承。data-agent 在分析交付收尾时从已保存的任务证据提取可复用口径，
 使用 `tools/knowledge_memory_capture.py delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
 条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选可在记忆总览的「业务记忆」处理。
 
@@ -174,7 +173,7 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
   Python 入口为 `python -X utf8 scripts/knowledge_memory_search.py`，后续参数相同。需要主动重建索引时添加 `--rebuild`；
   日常查询会根据当前 Markdown 文件变化自动刷新。
 - MCP 客户端以 `node <工程目录>/mcp-server.mjs` 启动本地源码。使用 `get_applicable_profiles` 按个人、空间和项目范围查看适用画像，可用 `layer` 只看一层。
-  调用 `search_project_memories` 或读取项目范围画像时，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
+  调用 `search_memories` 或读取项目范围画像时，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
   经固定空间的客户端可配置 `NEBULA_WORKSPACE_ID`。默认未配置该变量时，普通工具使用原来的默认库。
 - HTTP 通过同源本地 `/api` 提供空间、项目、画像、搜索、关系及原文查询。
   JSON 接口只接收登记过的逻辑 ID。支持 `mode=lexical`、`version` 和 `recent=true`。
@@ -197,7 +196,7 @@ data-agent 在正式任务首次带任务编号检索前，按项目绑定读取
 | `project` | `workspace_id`、`project_id` |
 | `context` | `workspace_id`、`project_id`、`context_id` |
 
-读取正文使用 `GET /api/memories/source?id=...`，下载原件使用 `GET /api/sources/files?id=...&file=0`。导入已确认的项目资料使用 `POST /api/workspaces/{workspace_id}/projects/{project_id}/imports`，分析交付自动记忆使用同一项目资源下的 `POST .../captures`。
+读取正文使用 `GET /api/memories/{id}`，下载原件使用 `GET /api/sources/{archive_id}/files/0`。导入已确认的项目资料使用 `POST /api/workspaces/{workspace_id}/projects/{project_id}/imports`，分析交付自动记忆使用同一项目资源下的 `POST .../captures`。
 
 ### 画像接口
 
@@ -228,7 +227,7 @@ API 新增使用 `POST /api/profiles`。`layer` 取 `personal`、`workspace` 或
 
 ## 个人知识与空间记忆候选的直接导入
 
-个人资料可通过本机 `POST /api/personal/memories` 写入。传入 `title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。
+个人资料可通过本机 `POST /api/memories` 写入。传入 `scope=personal`、`title` 和 `text`。可附加 `original`（`filename`、`base64`、`sha256`）归档一份 PDF。正文用于阅读和检索，PDF 原件可单独下载，整个 JSON 请求上限为 1 MiB。
 
 没有业务目录绑定的跨项目资料，可通过本机 `POST /api/workspaces/{workspace_id}/memory-candidates` 提交。请求使用 JSON，包含 `import_key`、`concept_key`、`title`、`scope`、`definition`、`proposer` 和 `original`（含 `filename`、`base64`、`sha256`）。原件支持 Markdown、Excel、PDF 和 Word（.docx）。PDF 和 Word 原件可以下载，候选正文使用提炼后的内容。相同批次重复提交返回原候选。修改待审核或审核未通过的固定稿时，用新批次和同一概念标识，并传入旧稿的 `supersedes_id`。旧稿及审核记录保留，新稿单独送审。data-agent 从项目提炼空间候选时，也可以在提交流程中传入 `supersedes_id`，标记替换当前上下文中同一概念的旧稿。
 
@@ -239,7 +238,7 @@ API 新增使用 `POST /api/profiles`。`layer` 取 `personal`、`workspace` 或
 - `selected_projects` 传入非空 `targets`，只接受本空间登记的项目 ID。省略 `target_scope` 时默认使用此模式。
 
 - `GET /api/workspaces/{workspace_id}/memory-candidates` 查看待审核及待发布候选。原件可从「记忆审核」页下载，也可通过候选资源的 `GET .../{id}/source` 查询。
-- 网页使用 `POST /api/reviews/{review_id}/decisions`，提交 `workspace_id` 和 `decision`。API 提交审核使用 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`；项目提炼的候选使用 `POST /api/project-contexts/candidates/review`。审核途径由服务端登记为网页或 API。`FAIL` 须提供 `evidence_ref`（不通过原因），`PASS` 可省略。
+- 网页使用 `POST /api/reviews/{review_id}/decisions`，提交 `workspace_id` 和 `decision`。API 提交审核使用 `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`；项目提炼的候选使用 `POST /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}/candidates/{id}/reviews`。审核途径由服务端登记为网页或 API。`FAIL` 须提供 `evidence_ref`（不通过原因），`PASS` 可省略。
 - 提交 `PASS` 后，同一次写入保存审核记录和发布状态，正式条目进入星图及适用范围的检索。`FAIL` 会移出待处理队列，审核状态为 `review_failed`。可通过「记忆审核」页的「审核未通过」查看。`POST .../{id}/publish` 可发布已有审核通过记录的历史待发布候选。
 
 ## 空间记忆与个人经验
@@ -276,7 +275,7 @@ npm.cmd run check:encoding:all
 
 初版从已绑定项目的正式记忆登记生效区间，登记需提供业务证据。生效日包含在区间内，失效日为区间结束边界。没有有效区间证据的匹配项在 `validity_unverified` 返回。历史重查使用当时的业务时点条件和当前可见数据。
 
-使用项目记忆 CLI 的 `annotate --valid-from 2026-10-01 --validity-ref "<依据>"` 登记证据，可带 `--valid-to` 或使用 `--clear-validity` 清除登记。查询使用 `search --mode hybrid --as-of 2026-10-01`。已绑定上下文的 MCP 工具 `search_project_memories` 也接收 `as_of`。
+使用项目记忆 CLI 的 `annotate --valid-from 2026-10-01 --validity-ref "<依据>"` 登记证据，可带 `--valid-to` 或使用 `--clear-validity` 清除登记。查询使用 `search --mode hybrid --as-of 2026-10-01`。已绑定上下文的 MCP 工具 `search_memories` 也接收 `as_of`。
 
 ## 备份完整记忆库
 

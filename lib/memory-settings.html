@@ -958,7 +958,7 @@ async function loadDirectories(notice = '') {
   if (!hasProject) return;
   report('directories-status', '正在读取已绑定目录…');
   try {
-    const { items } = await api('settings-directories', {query:selection});
+    const { items } = await api('bindings', {query:selection});
     if (sequence !== directorySequence) return;
     for (const item of items) {
       const row = text('li', '', 'project-row');
@@ -1025,7 +1025,7 @@ workspaceForm.addEventListener('submit', async event => {
   const editing = workspaceEdit;
   busyWorkspace(true);
   try {
-    const result = await api(editing ? 'settings-workspace-rename' : 'settings-workspace', {
+    const result = await api(editing ? 'update-workspace' : 'settings-workspace', {
       body: editing ? {workspace_id:editing, name} : {name}
     });
     workspaceDialog.close();
@@ -1038,7 +1038,7 @@ workspaceForm.addEventListener('submit', async event => {
 
 function openProject(item) {
   const autoMemory = !item || item.auto_memory === true;
-  projectEdit = {workspace_id:workspace.value, project_id:item?.project_id, autoMemory};
+  projectEdit = {workspace_id:workspace.value, project_id:item?.project_id, name:item?.name, autoMemory};
   byId('project-dialog-title').textContent = item ? '项目设置' : '新建项目';
   byId('project-name').value = item?.name ?? '';
   byId('project-type').value = 'product';
@@ -1077,12 +1077,18 @@ projectForm.addEventListener('submit', async event => {
     const body = {workspace_id, name};
     if (project_id) {
       body.project_id = project_id;
-      if (auto_memory !== autoMemory) body.auto_memory = auto_memory;
     } else {
       body.project_type = byId('project-type').value;
       body.auto_memory = auto_memory;
     }
-    const result = await api(project_id ? 'settings-project-rename' : 'settings-project', {body});
+    let result;
+    if (project_id && name === projectEdit.name && auto_memory !== autoMemory) {
+      await api('settings-auto-memory',{body:{workspace_id,project_id,enabled:auto_memory}});
+      result = {project_id};
+    } else {
+      if (project_id && auto_memory !== autoMemory) body.settings = {automatic_memory:auto_memory};
+      result = await api(project_id ? 'update-project' : 'settings-project', {body});
+    }
     projectDialog.close();
     await loadProjects(result.project_id);
     const created = result.auto_memory ? '已新建项目并开启自动记忆。' : '已新建项目。';

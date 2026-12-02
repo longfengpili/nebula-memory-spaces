@@ -1,6 +1,6 @@
 # 星域 HTTP 契约索引
 
-本页由 `node scripts/http-contract-index.mjs` 生成。运行 `node scripts/http-contract-index.mjs --check` 校验。
+本页由 `node scripts/http-contract-index.mjs` 生成。运行 `node scripts/http-contract-index.mjs --check` 校验，使用 `--json` 输出机器可读的接口清单。
 
 业务表按客户端操作列出，共用搜索路径的三个操作由 scope 区分。本机同源指仅接受回环连接和本机 Host，并核验浏览器来源。提供记忆根目录指纹时必须匹配。调用方列中的 HTTP 包括网页及直接 HTTP 客户端。存储列标明处理该请求的数据或服务，不表示每次请求都会写入。
 
@@ -9,13 +9,14 @@
 | 操作 | 方法 | 路径 | 范围 | 访问条件 | 存储或服务 | 调用方 |
 | --- | --- | --- | --- | --- | --- | --- |
 | `workspaces` | GET | `/api/workspaces` | 实例 | 本机同源 | 空间登记 | HTTP |
-| `projects` | GET | `/api/workspaces/:workspace_id/project-bindings` | 空间 | 本机同源 | 空间、项目及绑定登记 | HTTP、data-agent |
+| `bindings` | GET | `/api/workspaces/:workspace_id/bindings` | 空间 | 本机同源 | 空间、项目及绑定登记 | HTTP、data-agent |
 | `settings-projects` | GET | `/api/workspaces/:workspace_id/projects` | 空间 | 本机同源 | 空间、项目及绑定登记 | HTTP、data-agent |
 | `settings-workspace` | POST | `/api/workspaces` | 实例 | 本机同源 | 空间登记 | HTTP |
-| `settings-workspace-rename` | POST | `/api/workspaces/:workspace_id/rename` | 空间 | 本机同源 | 空间、项目及绑定登记 | HTTP |
+| `update-workspace` | PATCH | `/api/workspaces/:workspace_id` | 空间 | 本机同源 | 空间、项目及绑定登记 | HTTP |
 | `settings-project` | POST | `/api/workspaces/:workspace_id/projects` | 空间 | 本机同源 | 空间、项目及绑定登记 | HTTP |
-| `settings-project-rename` | POST | `/api/workspaces/:workspace_id/projects/:project_id/rename` | 项目 | 本机同源 | 项目设置 | HTTP |
-| `settings-auto-memory` | POST | `/api/workspaces/:workspace_id/projects/:project_id/automatic-memory` | 项目 | 本机同源 | 项目设置 | HTTP |
+| `update-project` | PATCH | `/api/workspaces/:workspace_id/projects/:project_id` | 项目 | 本机同源 | 项目设置 | HTTP、data-agent |
+| `settings-auto-memory` | GET | `/api/workspaces/:workspace_id/projects/:project_id/settings/automatic-memory` | 项目 | 本机同源 | 项目设置 | HTTP |
+| `settings-auto-memory` | PATCH | `/api/workspaces/:workspace_id/projects/:project_id/settings/automatic-memory` | 项目 | 本机同源 | 项目设置 | HTTP |
 | `settings-recall` | GET | `/api/settings/recall` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
 | `settings-recall` | POST | `/api/settings/recall` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
 | `settings-backup` | GET | `/api/settings/memory-backup` | 实例 | 本机同源 | SQLite、备份目录及 Git 快照 | HTTP |
@@ -41,12 +42,10 @@
 | `relation-inspector-finish` | POST | `/api/inspections/tasks/:id/results` | 实例 | 本机同源 + 实例 ID、Bearer 巡检授权 | SQLite 巡检凭据与任务队列 | HTTP、MCP、data-agent |
 | `relation-maintenance-queue` | GET | `/api/settings/relation-maintenance/queue` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
 | `create-inspection-run` | POST | `/api/inspections/runs` | 实例或指定项目 | 本机同源；画像推荐须网页同源凭据 | SQLite 关系维护设置与任务队列 | HTTP |
-| `settings-directories` | GET | `/api/project-contexts/bindings` | 目录绑定 | 本机同源 | 绑定登记及 data-agent 项目记录 | HTTP |
-| `settings-unbind` | POST | `/api/project-contexts/unbind` | 目录绑定 | 本机同源 | 绑定登记及 data-agent 项目记录 | HTTP |
+| `settings-unbind` | DELETE | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id` | 目录绑定 | 本机同源 | 绑定登记及 data-agent 项目记录 | HTTP |
 | `global-recall` | GET | `/api/memories/search` | 全局或个人 | 本机同源 | 记忆目录、召回索引与检索历史 | HTTP、MCP |
 | `overview-search` | GET | `/api/memories/search` | 空间或项目 | 本机同源 | 业务记忆、召回索引与检索历史 | HTTP、MCP |
 | `search` | GET | `/api/memories/search` | 项目上下文 | 本机同源 | 业务记忆、召回索引与检索历史 | HTTP、MCP、data-agent |
-| `ordinary-recall` | GET | `/api/memories/ordinary/search` | 普通记忆库 | 本机同源，仅兼容普通记忆库（SQLite 返回 404） | 普通引擎与检索历史 | HTTP |
 | `list-profiles` | GET | `/api/profiles` | 个人、空间或项目 | 本机同源 | 画像条目、来源、历史修订与适用范围 | HTTP |
 | `create-profile` | POST | `/api/profiles` | 个人、空间或项目 | 本机同源 | 画像条目、来源、历史修订与适用范围 | HTTP、MCP |
 | `applicable-profiles` | GET | `/api/profiles/applicable` | 个人、空间或项目 | 本机同源 | 画像条目、来源、历史修订与适用范围 | HTTP、MCP、data-agent |
@@ -54,26 +53,24 @@
 | `profile-revisions` | GET | `/api/profiles/:profile_id/revisions` | 个人、空间或项目 | 本机同源 | 画像条目、来源、历史修订与适用范围 | HTTP |
 | `applicable-profile-scopes` | GET | `/api/profiles/scopes` | 项目或其目录上下文 | 本机同源 | 画像适用范围与总览 | HTTP |
 | `overview-profile` | GET | `/api/profiles/overview` | 项目或其目录上下文 | 本机同源 | 画像适用范围与总览 | HTTP |
-| `source` | GET | `/api/project-contexts/memory-source` | 项目上下文 | 本机同源 | 项目记忆、来源与关联 | HTTP、data-agent |
-| `graph` | GET | `/api/project-contexts/graph` | 项目上下文 | 本机同源 | 项目记忆、来源与关联 | HTTP |
-| `policy` | GET | `/api/project-contexts/automatic-memory` | 项目上下文 | 本机同源 | 自动记忆策略及授权记录 | HTTP、data-agent |
-| `authorize` | POST | `/api/project-contexts/automatic-memory/authorize` | 项目上下文 | 本机同源 | 自动记忆策略及授权记录 | HTTP、data-agent |
-| `revoke` | POST | `/api/project-contexts/automatic-memory/revoke` | 项目上下文 | 本机同源 | 自动记忆策略及授权记录 | HTTP、data-agent |
-| `candidates` | GET | `/api/project-contexts/candidates` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
-| `history` | GET | `/api/project-contexts/memory-history` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
-| `relation-pair` | GET | `/api/project-contexts/relations/pair` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
-| `relation-advice` | POST | `/api/project-contexts/relations/advice` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
-| `relation-ai-status` | GET | `/api/project-contexts/:context_id/inspections/queue` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
-| `relation-ai-claim` | POST | `/api/project-contexts/:context_id/inspections/claims` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
-| `relation-ai-finish` | POST | `/api/project-contexts/:context_id/inspections/tasks/:id/results` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
-| `propose` | POST | `/api/project-contexts/candidates/propose` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
-| `review` | POST | `/api/project-contexts/candidates/review` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
-| `promote` | POST | `/api/project-contexts/candidates/publish` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
-| `project-type` | POST | `/api/project-contexts/project-type` | 项目上下文 | 本机同源 | 项目记忆、来源与关联 | HTTP、data-agent |
-| `link` | POST | `/api/project-contexts/project-links` | 项目上下文 | 本机同源 | 项目记忆、来源与关联 | HTTP、data-agent |
+| `graph` | GET | `/api/graph` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
+| `policy` | GET | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/capture-authorization` | 项目上下文 | 本机同源 | 自动记忆策略及授权记录 | HTTP、data-agent |
+| `authorize` | PUT | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/capture-authorization` | 项目上下文 | 本机同源 | 自动记忆策略及授权记录 | HTTP、data-agent |
+| `revoke` | DELETE | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/capture-authorization` | 项目上下文 | 本机同源 | 自动记忆策略及授权记录 | HTTP、data-agent |
+| `candidates` | GET | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/candidates` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
+| `history` | GET | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/memory-history` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
+| `relation-pair` | GET | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/relations/pair` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
+| `relation-advice` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/relations/advice` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
+| `relation-ai-status` | GET | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/inspections/queue` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
+| `relation-ai-claim` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/inspections/claims` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
+| `relation-ai-finish` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/inspections/tasks/:id/results` | 项目上下文 | 本机同源 + 原生空间目录绑定 | SQLite 关系维护与 AI 任务 | HTTP、data-agent |
+| `propose` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/proposals` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
+| `review` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/candidates/:id/reviews` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
+| `promote` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/candidates/:id/publications` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
+| `link` | POST | `/api/workspaces/:workspace_id/projects/:project_id/links` | 项目上下文 | 本机同源 | 项目记忆、来源与关联 | HTTP、data-agent |
 | `capture` | POST | `/api/workspaces/:workspace_id/projects/:project_id/captures` | 项目上下文 | 本机同源 + 绑定核验与 data-agent 交付证据 | data-agent 交付证据、归档及候选 | HTTP、data-agent |
 | `import-project-knowledge` | POST | `/api/workspaces/:workspace_id/projects/:project_id/imports` | 项目 | 本机同源 | 业务记忆和原件归档 | HTTP |
-| `save-personal-memory` | POST | `/api/personal/memories` | 个人 | 本机同源 | 个人知识及原件归档 | HTTP、MCP |
+| `save-personal-memory` | POST | `/api/memories` | 个人 | 本机同源 | 个人知识及原件归档 | HTTP、MCP |
 | `submit-project-note` | POST | `/api/workspaces/:workspace_id/projects/:project_id/memory-candidates` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、MCP |
 | `reviews` | GET | `/api/reviews` | 可见审核记录 | 本机同源 | 审核队列、来源及审核决定 | HTTP、关系维护 CLI |
 | `review-detail` | GET | `/api/reviews/:review_id` | 可见审核记录 | 本机同源 | 审核队列、来源及审核决定 | HTTP、关系维护 CLI |
@@ -84,21 +81,22 @@
 | `workspace-candidate-source` | GET | `/api/workspaces/:workspace_id/memory-candidates/:id/source` | 空间 | 本机同源 | 空间候选、来源、审核及发布记录 | HTTP |
 | `review-workspace-candidate` | POST | `/api/workspaces/:workspace_id/memory-candidates/:id/reviews` | 空间 | 本机同源 | 空间候选、来源、审核及发布记录 | HTTP |
 | `publish-workspace-candidate` | POST | `/api/workspaces/:workspace_id/memory-candidates/:id/publish` | 空间 | 本机同源 | 空间候选、来源、审核及发布记录 | HTTP |
-| `archive-file` | GET | `/api/sources/files` | 可见归档 | 本机同源 + 归档可见性 | 归档元数据和原件文件 | HTTP |
+| `archive-file` | GET | `/api/sources/:archive_id/files/:file` | 可见归档 | 本机同源 + 归档可见性 | 归档元数据和原件文件 | HTTP |
+| `legacy-archive-file` | GET | `/api/sources/files` | 可见归档 | 仅历史归档链接；仍校验可见性 | 归档元数据和原件文件 | HTTP |
 | `catalog` | GET | `/api/memories` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP、MCP |
 | `memory-updates` | GET | `/api/memories/updates` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
-| `catalog-source` | GET | `/api/memories/source` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP、MCP |
-| `memory-revisions` | GET | `/api/memories/revisions` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
-| `memory-relations` | GET | `/api/memories/relations` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |
-| `confirm-relation` | POST | `/api/memories/relations/confirm` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |
-| `relation-reason` | POST | `/api/memories/relations/reason` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |
-| `diagram` | GET | `/api/memories/diagram` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
-| `diagram-personal-source` | GET | `/api/personal/memory-source` | 个人 | 本机同源 | 个人记忆来源 | HTTP |
+| `catalog-source` | GET | `/api/memories/:id` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP、MCP、data-agent |
+| `memory-sources` | GET | `/api/memories/:id/sources` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
+| `memory-revisions` | GET | `/api/memories/:id/revisions` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
+| `memory-revision` | GET | `/api/memories/:id/revisions/:revision_id` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
+| `memory-relations` | GET | `/api/memories/:id/relations` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |
+| `confirm-relation` | POST | `/api/relations` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |
+| `relation-reason` | POST | `/api/relations/:relation_id/annotations` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |
 | `search-history` | GET | `/api/search-history` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
-| `search-history-entry` | GET | `/api/search-history/entry` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
-| `search-history-remove` | POST | `/api/search-history/remove` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
-| `search-history-clear` | POST | `/api/search-history/clear` | 实例 | 本机同源 + confirm=true | 检索历史、快照及重跑目标库 | HTTP |
-| `search-history-rerun` | POST | `/api/search-history/rerun` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
+| `search-history-entry` | GET | `/api/search-history/:id` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
+| `search-history-remove` | DELETE | `/api/search-history/:id` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
+| `search-history-clear` | DELETE | `/api/search-history` | 实例 | 本机同源 + confirm=true | 检索历史、快照及重跑目标库 | HTTP |
+| `search-history-rerun` | POST | `/api/search-history/:id/reruns` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `recent-hit-queries` | GET | `/api/search-history/recent-hits` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `recall-queries` | GET | `/api/search-history/suggestions` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `homepage-summary` | GET | `/api/home/summary` | 实例 | 本机同源 | 空间目录与首页汇总 | HTTP |

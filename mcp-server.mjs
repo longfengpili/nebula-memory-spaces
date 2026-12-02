@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { memoryRequest } from './lib/memory-http-routes.mjs'
+import { memoryRequest, selectMemorySearch } from './lib/memory-http-routes.mjs'
 // 星云 MCP stdio 兼容入口。默认连接本机 MEMORY_NEBULA_PORT（8898）。
 // 项目工具沿用已登记的绑定，统一召回和分类写入由同一个本机星云服务处理。
 
@@ -18,7 +18,7 @@ const projectScopeFields = {
   context_id:{ type:'string', description:'当前上下文 ID' }
 }
 const retiredNamespace = { type:'string', description:'旧库参数已停用，请使用记忆分类或项目范围' }
-const writeScopes = ['personal_knowledge', 'business_knowledge']
+const writeScopes = ['personal', 'project']
 
 const SERVER_INFO = {
   name: 'agent-memory',
@@ -37,7 +37,9 @@ function assertLegacyMcpReady() {
 }
 
 function scopedArgs(args) {
-  const input = { ...args, workspace_id:args.workspace_id ?? process.env.NEBULA_WORKSPACE_ID }
+  const input = { ...args }
+  const workspace=args.workspace_id ?? process.env.NEBULA_WORKSPACE_ID
+  if (workspace !== undefined) input.workspace_id=workspace
   if (input.workspace_id === 'default') delete input.workspace_id
   return input
 }
@@ -135,12 +137,14 @@ const TOOLS = [
     annotations:{ destructiveHint:false,idempotentHint:true,openWorldHint:false }
   },
   {
-    name: 'search_project_memories',
-    description: '在已绑定的项目上下文中只读检索正式业务记忆。',
+    name: 'search_memories',
+    description: '按全库、个人、空间、项目或已绑定目录上下文检索，返回 HTTP 搜索的完整结构化结果。',
     inputSchema: {
       type: 'object',
       properties: {
-        ...projectScopeFields, query: { type: 'string' }, version: { type: 'string' },
+        ...projectScopeFields, scope:{type:'string',enum:['global','personal','workspace','project','context']},
+        limit:{type:'number',description:'兼容旧调用的数量上限，优先使用 top_k'},namespace:retiredNamespace,
+        query: { type: 'string' }, version: { type: 'string' },
         as_of: { type: 'string', description: '在指定 YYYY-MM-DD 业务时点有效的口径' },
         recent: { type: 'boolean', description: '在同一业务层级内优先最近收录的相关记忆' },
         updated_after: { type: 'string', description: '只检索该 ISO 8601 时间起正式更新的条目' },
@@ -192,17 +196,7 @@ const TOOLS = [
     }
   },
   {
-    name:'search_memories',
-    description:'通过星云统一检索可见记忆。指定工作空间或绑定时按相应范围检索。',
-    inputSchema:{
-      type:'object',
-      properties:{ ...projectScopeFields, query:{ type:'string' }, limit:{ type:'number' },
-        namespace:retiredNamespace },
-      required:['query']
-    }
-  },
-  {
-    name:'stats',
+    name:'get_memory_stats',
     description:'统计星云当前可见目录的条目和关系。',
     inputSchema:{ type:'object', properties:{ workspace_id:workspaceField, namespace:retiredNamespace } }
   }
@@ -249,11 +243,6 @@ async function callTool(name, args) {
     return reply(response)
   }
   const input = scopedArgs(args)
-  if (name === 'search_project_memories') {
-    const { scope } = projectMemory.resolve(input)
-    const { work_directory, ...parameters } = input
-    return reply(await nebula(memoryRequest('search', { ...parameters, ...scope, client_source:'mcp' })))
-  }
   if (name === 'get_applicable_profiles') return reply(await getProfiles(args,input))
   if (args.namespace != null && String(args.namespace).trim()) throw new Error('旧 MCP 命名空间已停用')
   if (name === 'create_profile') {
@@ -270,7 +259,7 @@ async function callTool(name, args) {
       throw new Error('记忆正文无效或超出长度限制')
     }
     assertLegacyMcpReady()
-    if (input.scope === 'business_knowledge') {
+    if (input.scope === 'project') {
       if (!input.workspace_id) throw new Error('业务知识须指定已绑定的工作空间和业务目录')
       const { scope } = projectMemory.resolve(input)
       return reply(await nebula(memoryRequest('submit-project-note', scope, true), { body:{ ...input, ...scope } }))
@@ -278,36 +267,32 @@ async function callTool(name, args) {
     if (args.workspace_id && args.workspace_id !== 'default' || args.project_id || args.context_id || args.work_directory) {
       throw new Error('个人记忆请直接选择个人分类，清除项目范围')
     }
-    return reply(await nebula(memoryRequest('save-personal-memory', {}, true), { body:input }))
+    return reply(await nebula(memoryRequest('save-personal-memory', {}, true), { body:{scope:'personal',title:input.title,text:input.text} }))
   }
   if (name === 'search_memories') {
     if (typeof input.query !== 'string' || !input.query.trim() || input.query.length > 2000) {
       throw new Error('查询须为 1 至 2000 字')
     }
     assertLegacyMcpReady()
-    const query = { query:input.query, top_k:Math.max(1, Math.min(30, Math.trunc(Number(input.limit) || 6))),
-      client_source:'mcp' }
-    let operation = 'global-recall'
-    if (input.work_directory || input.context_id) {
-      const { scope } = projectMemory.resolve(input)
-      Object.assign(query, scope, { mode:'hybrid' })
-      operation = 'search'
-    } else if (input.workspace_id) {
-      Object.assign(query, { workspace_id:input.workspace_id, project_id:input.project_id })
-      operation = 'overview-search'
-    } else if (input.project_id) {
-      throw new Error('项目检索须指定已绑定的工作空间')
+    const {query,version,as_of,recent,updated_after,mode,layered,include_personal,top_k,limit}=input
+    const defaultRange=input.work_directory || input.context_id ? 'context' : input.project_id ? 'project' :
+      input.workspace_id ? 'workspace' : 'global'
+    const scope=input.scope ?? defaultRange
+    const target=(scope==='global' || scope==='personal') && input.scope!==undefined
+      ? scopedArgs({...args,workspace_id:args.workspace_id ?? 'default'}) : input
+    if (input.work_directory!==undefined && scope!=='context') throw new Error('业务目录仅用于上下文检索')
+    for (const key of ['workspace_id','project_id','context_id','work_directory']) {
+      if (target[key]!==undefined && (typeof target[key]!=='string' || !target[key].trim())) throw new Error('检索范围无效')
     }
-    const { hits } = await nebula(memoryRequest(operation, query))
-    const lines = await Promise.all(hits.map(async (hit, i) => {
-      const text = operation === 'global-recall'
-        ? (await nebula(memoryRequest('catalog-source', { id:hit.id }))).text
-        : hit.definition
-      return `${i + 1}. [${hit.level}] ${text || hit.title} (score ${hit.score ?? 0})`
-    }))
-    return reply(lines.join('\n') || '(无匹配记忆)')
+    const ids=scope==='context' ? projectMemory.resolve(target).scope : {
+      workspace_id:target.workspace_id,project_id:target.project_id,context_id:target.context_id
+    }
+    const selected=selectMemorySearch({scope,...ids,query,version,as_of,recent,updated_after,mode,layered,include_personal,
+      top_k:top_k ?? (limit!==undefined ? Math.max(1,Math.min(30,Math.trunc(Number(limit) || 6))) : undefined),
+      client_source:'mcp'})
+    return reply(await nebula(memoryRequest(selected.operation,selected.args)))
   }
-  if (name === 'stats') {
+  if (name === 'get_memory_stats') {
     assertLegacyMcpReady()
     const { items, edges } = await nebula(memoryRequest('catalog'))
     if (input.workspace_id) projectMemory.workspace(input.workspace_id)
