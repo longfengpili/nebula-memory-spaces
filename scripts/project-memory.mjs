@@ -1,3 +1,5 @@
+import os from 'node:os'
+import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 
@@ -6,7 +8,7 @@ const usage = `用法：node scripts/project-memory.mjs <命令> [选项]
   create --workspace <id> --name <名称> [--native] [--data-agent-root <绝对路径>]
   rename --workspace <id> --name <名称>
   attach --workspace <id> --data-agent-root <绝对路径>
-  register --data-agent-root <绝对路径> --work-directory <绝对路径>[--native] [--reattach-platform] [--claim-device]（由 data-agent 调用）
+  register --data-agent-root <绝对路径> [--index <索引绝对路径>] --work-directory <绝对路径>[--native] [--reattach-platform] [--claim-device]（由 data-agent 调用）
   bind --workspace <id> --work-directory <绝对路径>
   projects --workspace <id>
   annotate --workspace <id> --work-directory <绝对路径> --page <原文相对路径> [--profile|--no-profile] [--alias <别名>] [--version <版本>] [--valid-from <日期> --validity-ref <依据> [--valid-to <日期>]]
@@ -18,7 +20,7 @@ try {
   const { values: v, positionals } = parseArgs({
     allowPositionals: true,
     options: {
-      native: { type: 'boolean' }, 'reattach-platform': { type: 'boolean' }, 'claim-device': { type: 'boolean' }, workspace: { type: 'string' }, name: { type: 'string' }, 'data-agent-root': { type: 'string' },
+      index: { type:'string' }, native: { type: 'boolean' }, 'reattach-platform': { type: 'boolean' }, 'claim-device': { type: 'boolean' }, workspace: { type: 'string' }, name: { type: 'string' }, 'data-agent-root': { type: 'string' },
       'work-directory': { type: 'string' }, 'project-id': { type: 'string' }, 'context-id': { type: 'string' },
       query: { type: 'string' }, version: { type: 'string', multiple: true }, 'top-k': { type: 'string' },
       recent: { type: 'boolean' }, mode: { type: 'string' }, 'as-of': { type: 'string' },
@@ -56,6 +58,9 @@ try {
   const [command] = positionals
   if (v.help || !command) console.log(usage)
   else {
+    if (v.index !== undefined && command !== 'register') throw new Error('仅注册命令可指定登记索引')
+    if (command === 'register') input.data_agent_index = v.index ?? path.join(
+      process.env.DATA_AGENT_HOME || path.join(os.homedir(), '.data-agent'), 'project-index.json')
     if (command !== 'register' && (v['reattach-platform'] || v['claim-device'])) throw new Error('仅注册命令可更新平台路径')
     if (command === 'register' && v.workspace) throw new Error('注册工作空间以 data-agent 绑定为准')
     if ((validityFlags || v['clear-validity']) && command !== 'annotate') throw new Error('仅记忆标记命令可登记生效区间')
