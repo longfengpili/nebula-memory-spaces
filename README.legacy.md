@@ -267,7 +267,7 @@ await memory.close()
 
 ### 2. 作为独立 HTTP 服务
 
-在仓库根目录运行 `node server.js`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/api/engine/recall`、`/api/profiles`、`/state`、`/graph`）和 SSE 实时推流。默认 `/api/profiles` 通过 `layer` 和 `source_type` 指定画像归属和来源；要检索所有可见记忆，使用 `/api/memories/search?scope=global`。
+在仓库根目录运行 `node server.js`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/api/engine/recall`、`/api/profiles`、`/api/runtime/state`、`/api/runtime/events`）和 SSE 实时推流。默认 `/api/profiles` 通过 `layer` 和 `source_type` 指定画像归属和来源；要检索所有可见记忆，使用 `/api/memories/search?scope=global`。
 
 ### 3. 作为 MCP Server（接入 Claude / Cursor / ChatGPT / Grok / Gemini 等）
 
@@ -702,7 +702,7 @@ L3 画像摘要节点在内容未变时仍会被重写追加，而服务每 1.5 
 **怎么清理**：升级到 1.3.11 后，三选一——
 
 - 面板里的「🧹 压缩库」按钮
-- `POST http://127.0.0.1:8898/compact`
+- `POST http://127.0.0.1:8898/api/engine/compactions`
 - 重启服务（会自动比较行数与存活数，差距过大时压缩）
 
 压缩是安全的：它遍历内存中的节点表，**同一个 id 只保留最新状态**（含访问计数与时间戳都不会倒退）。

@@ -15,8 +15,8 @@ const businessGroups = [
   ['实例', '召回设置或行为设置', 'settings-recall settings-behavior'],
   ['实例', 'SQLite、备份目录及 Git 快照', 'settings-backup backup-inspect backup-initialize backup-run'],
   ['实例', '恢复状态、暂存快照和目标数据库', 'backup-restore-status backup-restore-snapshots backup-restore-download backup-restore-cancel backup-restore-apply'],
-  ['实例或指定项目', 'SQLite 关系维护设置与任务队列', 'settings-relation-maintenance settings-relation-ai relation-maintenance-queue create-inspection-run'],
-  ['实例', 'SQLite 巡检凭据与任务队列', 'settings-relation-inspector relation-inspector-status relation-inspector-claim relation-inspector-finish'],
+  ['实例或指定项目', 'SQLite 关系维护设置与任务队列', 'settings-relation-maintenance settings-relation-ai inspection-findings create-inspection-run'],
+  ['实例', 'SQLite 巡检凭据与任务队列', 'inspection-authorization issue-inspection-authorization revoke-inspection-authorization relation-inspector-status relation-inspector-claim relation-inspector-finish'],
   ['目录绑定', '绑定登记及 data-agent 项目记录', 'settings-unbind'],
   ['全局或个人', '记忆目录、召回索引与检索历史', 'global-recall'],
   ['空间或项目', '业务记忆、召回索引与检索历史', 'overview-search'],
@@ -41,15 +41,15 @@ const businessGroups = [
 
 const runtimeGroups = [
   ['页面资源', '面板 HTML 与图标文件', '/ /index.html /icon.svg'],
-  ['实例', '进程与引擎状态', '/healthz /version /state /engine-status /events'],
+  ['实例', '进程与引擎状态', '/healthz /api/runtime/version /api/runtime/state /api/runtime/engine /api/runtime/events'],
   ['实例', '本地引擎、可选 Hindsight 与检索历史', '/api/engine/recall'],
-  ['实例', '进程内近期查询与内置建议', '/queries'],
-  ['实例', 'worker-window.json 与本机调度', '/worker-settings'],
-  ['实例', '本机调度与 Hindsight 任务状态', '/worker-status'],
-  ['实例', 'cost-guard.state.json', '/quota-status'],
-  ['本地引擎', '引擎记忆库', '/compact /observe /consolidate'],
-  ['实例', 'Hindsight 探测（凭据仅用于本次请求）', '/hindsight-probe'],
-  ['实例', '连接配置与凭据存储', '/connection-settings']
+  ['实例', '进程内近期查询与内置建议', '/api/runtime/queries'],
+  ['实例', 'worker-window.json 与本机调度', '/api/settings/worker'],
+  ['实例', '本机调度与 Hindsight 任务状态', '/api/runtime/worker'],
+  ['实例', 'cost-guard.state.json', '/api/runtime/quota'],
+  ['本地引擎', '引擎记忆库', '/api/engine/compactions /api/engine/observations /api/engine/consolidations'],
+  ['实例', 'Hindsight 探测（凭据仅用于本次请求）', '/api/integrations/hindsight/probes'],
+  ['实例', '连接配置与凭据存储', '/api/settings/connections']
 ]
 
 function expandGroups(groups, keys) {
@@ -72,7 +72,7 @@ function businessAccess(operation, method) {
   if (operation === 'create-inspection-run') return '本机同源；画像推荐须网页同源凭据'
   if (operation === 'review-decision') return '按审核类型核对网页来源、项目绑定或关系范围'
   if (operation.startsWith('relation-inspector-')) return '本机同源 + 实例 ID、Bearer 巡检授权'
-  if (method === 'POST' && (operation.includes('backup') || operation === 'settings-relation-inspector')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
+  if (method !== 'GET' && (operation.includes('backup') || ['issue-inspection-authorization','revoke-inspection-authorization'].includes(operation))) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'capture') return '本机同源 + 绑定核验与 data-agent 交付证据'
   if (['relation-pair','relation-advice','relation-ai-status','relation-ai-claim','relation-ai-finish'].includes(operation)) return '本机同源 + 原生空间目录绑定'
   if (operation === 'legacy-archive-file') return '仅历史归档链接；仍校验可见性'
@@ -103,8 +103,8 @@ export function contractEntries(business = routes, runtime = runtimeRoutes) {
     const { scope, storage } = runtimeMeta.get(pathname)
     for (const method of methods) {
       let access = '服务监听范围'
-      if (method === 'POST' && ['/connection-settings','/hindsight-probe'].includes(pathname)) access = '服务监听范围，核验已提供的 Origin'
-      if (['/observe','/consolidate'].includes(pathname)) access = '普通引擎模式'
+      if (method !== 'GET' && ['/api/settings/connections','/api/settings/worker','/api/integrations/hindsight/probes'].includes(pathname)) access = '服务监听范围，核验已提供的 Origin'
+      if (['/api/engine/observations','/api/engine/consolidations'].includes(pathname)) access = '普通引擎模式'
       const client = pathname === '/healthz' ? 'HTTP、DSH 插件' : 'HTTP'
       entries.push({ handler:'runtime', method, path:pathname, scope, access, storage, clients:client })
     }

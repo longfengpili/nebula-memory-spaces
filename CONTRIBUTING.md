@@ -55,7 +55,7 @@ PowerShell 编码、性能测量、评测数据落盘等场景下踩过的坑与
 ```bash
 node server.js
 curl http://127.0.0.1:8898/healthz        # 应返回 service: dsh-nebula-memory
-curl http://127.0.0.1:8898/state          # 应返回合法 JSON
+curl http://127.0.0.1:8898/api/runtime/state          # 应返回合法 JSON
 ```
 
 改动涉及 Hindsight 叠加层时，请**同时验证无 Hindsight 的场景**——降级到 `local` 模式必须依然正常工作，这是本项目的核心契约。

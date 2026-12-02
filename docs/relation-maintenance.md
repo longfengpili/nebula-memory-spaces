@@ -52,6 +52,8 @@ python -X utf8 tools/nebula_memory.py workflow relation-advice --work-directory 
 
 项目客户端在 `/api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}/inspections/` 下调用 `queue`、`claims`、`tasks/{id}/results`，逐次核对空间、项目和目录绑定。
 
+同源设置页通过 `POST /api/inspections/authorization` 签发或轮换巡检授权，通过 `DELETE` 撤回。该资源的 `GET` 返回实例授权状态。运维问题和候选清单可在 `GET /api/inspections/findings` 按 `kind=issues/candidates` 查看。
+
 实例 HTTP 巡检 API 提供 `GET /api/inspections/queue`、`POST /api/inspections/claims` 和 `POST /api/inspections/tasks/{id}/results`，要求 `Authorization: Bearer` 凭证和 `X-Nebula-Inspector-Instance` 实例标识。MCP 的 `get_inspection_queue`、`claim_inspection_task`、`submit_inspection_result` 和 data-agent 共用此队列。领取通过 `capabilities` 声明任务类型，可选 `match_new`、`discover_existing`、`review_existing`、`recommend_profile`。关系任务随租约提交 `action`、`type`、`reason`、`quotes`，画像推荐提交 `reason` 和连续原文 `quote`。两类任务均可 `skip` 或 `retry`。
 
 巡检开关、实例授权摘要和任务状态按表保存。待确认建议和历次处理决定保存在 `candidates`。[关系维护表与字段](sqlite-memory.md#关系维护表与字段)

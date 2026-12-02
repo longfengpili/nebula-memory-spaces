@@ -147,7 +147,7 @@
 "use strict";
 /* ============================================================
    类脑记忆引擎 · 实时面板
-   数据源：本机 8898 面板服务的 /events (SSE)
+   数据源：本机 8898 面板服务的 /api/runtime/events (SSE)
    （native 由 Hindsight HTTP API + DSH 会话文件聚合；legacy 转发旧版 live_server.py）
    ============================================================ */
 const W = 1600;
@@ -419,7 +419,7 @@ const S = {
   compacting: false,    // 压缩进行中（防重复触发）
   anim: null,          // 最近一次召回
   connected: false,
-  booted: false,      // 首帧数据（hello / 首次 /state）到达前为 false，驱动加载覆盖层
+  booted: false,      // 首帧数据（hello / 首次 /api/runtime/state）到达前为 false，驱动加载覆盖层
   db: true,
   version: '',
   mode: 'legacy',
@@ -658,8 +658,8 @@ function connect() {
   setInterval(refreshHomepage, 30000);
   refreshLatestRecall();
   setInterval(refreshLatestRecall, 5000);
-  // 首帧先把 /state 拉一遍，避免 SSE 首包到达前左栏是 0
-  fetch('/state').then(r => r.json()).then(st => {
+  // 首帧先把 /api/runtime/state 拉一遍，避免 SSE 首包到达前左栏是 0
+  fetch('/api/runtime/state').then(r => r.json()).then(st => {
     if (typeof st.db === 'boolean') S.db = st.db;
     window.NebulaEngineStatus?.applyState(st);
     if (st.version) S.version = st.version;
@@ -678,7 +678,7 @@ function connect() {
     const selfBuild = String(window.__PANEL_BUILD__ || '');
     if (!selfBuild) return;
     setInterval(() => {
-      fetch('/version', { cache: 'no-store' })
+      fetch('/api/runtime/version', { cache: 'no-store' })
         .then((r) => (r.ok ? r.json() : null))
         .then((j) => {
           if (!j || !j.panelBuild || j.panelBuild === selfBuild) return;
@@ -691,7 +691,7 @@ function connect() {
   })();
   // 定时补齐服务端计数。
   setInterval(() => {
-    fetch('/state').then(r => r.json()).then(st => {
+    fetch('/api/runtime/state').then(r => r.json()).then(st => {
       if (st.counts) S.counts = st.counts;
     }).catch(() => {});
   }, 30000);
@@ -700,7 +700,7 @@ function connect() {
   // 表现就是「左栏不再闪、召回卡片停在旧值」——不是渲染没跑，是根本没新数据进来。
   function openES() {
     try { if (es) es.close(); } catch { }
-    es = new EventSource('/events?rev=__BUILD__&t=' + Date.now());
+    es = new EventSource('/api/runtime/events?rev=__BUILD__&t=' + Date.now());
   es.onopen = () => { S.connected = true; };
   es.onerror = () => { S.connected = false; };
   es.onmessage = ev => {
@@ -752,7 +752,7 @@ function connect() {
   openES();
 
   // SSE 看门狗：15 秒收不到任何帧（服务端 refreshMs≈1.5s），或连接标记为断开，
-  // 就重建连接并补拉一次 /state；再失败就整页重载兜底。
+  // 就重建连接并补拉一次 /api/runtime/state；再失败就整页重载兜底。
   let esStaleTries = 0;
   setInterval(() => {
     const now = performance.now();
@@ -760,7 +760,7 @@ function connect() {
     const stale = !S.connected || !last || (now - last > 15000);
     if (!stale) { esStaleTries = 0; return; }
     esStaleTries++;
-    fetch('/state', { cache: 'no-store' })
+    fetch('/api/runtime/state', { cache: 'no-store' })
       .then((r) => (r.ok ? r.json() : null))
       .then((st) => {
         if (!st) return;
@@ -768,7 +768,7 @@ function connect() {
         if (st.layers) S.layers = st.layers;
         if (st.layerStats) S.layerStats = st.layerStats;
         S.personalProfileStore = st.personalProfileStore === true;
-        // 只有在「服务端明明活着（/state 能拉到）、SSE 却连了 4 次还卡死」时才整页重载。
+        // 只有在「服务端明明活着（/api/runtime/state 能拉到）、SSE 却连了 4 次还卡死」时才整页重载。
         // 服务端本来就挂着的时候绝不重载，否则页面会停在错误页、服务恢复后也不会自己回来。
         if (esStaleTries >= 4) { esStaleTries = 0; try { location.reload(); } catch { } }
       })
@@ -1499,7 +1499,7 @@ function pipeline(t) {
   // 试一次召回（标题行右端；小的 query 芯片在 drawBoardLinks 里画）
   S.qbtn = { x: x + w - 202, y: yc + 8, w: 90, h: 24 };
   const pend = !!S.pendingAt && performance.now() - S.pendingAt < 60000;
-  const busy = !!S.recalling || pend;                 // 请求进行中（recalling 覆盖 /queries 取池那几毫秒的空档）
+  const busy = !!S.recalling || pend;                 // 请求进行中（recalling 覆盖 /api/runtime/queries 取池那几毫秒的空档）
   const cool = !busy && performance.now() < (S.recallCoolUntil || 0);   // 冷却态：刚跑完，短暂置灰
   rr(S.qbtn.x, S.qbtn.y, S.qbtn.w, S.qbtn.h, 6);
   ctx.fillStyle = hexA(C.violet, pend ? .26 : busy ? .20 : cool ? .07 : .14); ctx.fill();
@@ -1765,7 +1765,7 @@ function cards(t) {
 }
 
 /* 数据链卡片：右栏顶部独立一块（排在召回片段卡之上）。
-   数据全部来自 /state 已有的 counts / layerStats / counts.bySource，不发新请求。 */
+   数据全部来自 /api/runtime/state 已有的 counts / layerStats / counts.bySource，不发新请求。 */
 /* 数据链 4 行小卡的几何（行中心 y + 连线锚点 x）。
    drawChainLinksEarly 与 chainCards 共用，保证线端和卡片里的锚点永远对得上。
    锚点 x 放在「标签文字右侧的空档」，不再贴着字。 */
@@ -2942,7 +2942,7 @@ cv.addEventListener('click', async ev => {
   if (px > qb.x && px < qb.x + qb.w && py > qb.y && py < qb.y + qb.h) {
     runOneRecall();
   }
-  // 点「🧹 压缩库」按钮：POST /compact
+  // 点「🧹 压缩库」按钮：POST /api/engine/compactions
   const cb = S.cbtn;
   if (cb && px > cb.x && px < cb.x + cb.w && py > cb.y && py < cb.y + cb.h) {
     runCompact();
@@ -2996,16 +2996,16 @@ async function runOneRecall() {
   }
 }
 
-/* 手动压缩：POST /compact。旧版服务没有该路由（404）时提示重启插件生效。
+/* 手动压缩：POST /api/engine/compactions。旧版服务没有该路由（404）时提示重启插件生效。
    另外引擎自带自动压缩（追加行数超过存活×2.5 时延迟 5s 自动清理），按钮只是手动兜底。 */
 async function runCompact() {
   if (S.compacting) return;
   if (!confirm('压缩记忆库文件？\n\n清理追加历史：磁盘显著变小、下次启动明显变快。\n压缩只重写存活集（亚秒级），期间读写不受影响。')) return;
   S.compacting = true;
   try {
-    const resp = await fetch('/compact', { method: 'POST' });
+    const resp = await fetch('/api/engine/compactions', { method: 'POST' });
     if (resp.status === 404) {
-      alert('当前运行的服务还是旧版本，没有 /compact 接口。\n请更新并重启星云服务后重试。');
+      alert('当前运行的服务还是旧版本，没有 /api/engine/compactions 接口。\n请更新并重启星云服务后重试。');
       return;
     }
     if (!resp.ok) throw new Error(await resp.text());

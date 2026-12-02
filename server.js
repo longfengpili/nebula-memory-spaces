@@ -19,6 +19,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
 import { spawn } from 'node:child_process'
+import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
@@ -131,7 +132,7 @@ function readWorkerEnabledFlag() {
 
 const CORS = {
   'access-control-allow-origin': '*',
-  'access-control-allow-methods': 'GET,POST,OPTIONS',
+  'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS',
   'access-control-allow-headers': 'content-type,accept,authorization',
   'cache-control': 'no-store',
 }
@@ -265,7 +266,7 @@ export class MemoryNebulaServer {
     this.graphBusy = true
     try {
       const g = await this.engine.graph()
-      // 节点数受 cfg.graphNodes 限制：全量节点会让 /state 膨胀到数 MB，
+      // 节点数受 cfg.graphNodes 限制：全量节点会让 /api/runtime/state 膨胀到数 MB，
       // 浏览器渲染星图时直接卡死白屏（实测 2.8 万节点 -> 8.5 MB）。
       //
       // 取样分两步，缺一不可：
@@ -823,25 +824,44 @@ export class MemoryNebulaServer {
     if (!canScheduleWorker()) {
       throw new Error('未检测到可操作的 Hindsight 部署（需要 worker-window.ps1 与 run-hindsight.ps1/.vbs），无法修改 worker 调度')
     }
-    const cur = await this.readWorkerSettings()
-    const next = {
-      // schedulerEnabled：缺省 true（只在显式传 false 时停用）
-      schedulerEnabled: input.schedulerEnabled === false ? false : true,
-      mode: input.mode === 'auto' ? 'auto' : 'manual',
-      on: /^\d{1,2}:\d{2}$/.test(String(input.on || '')) ? String(input.on) : (cur.on || '23:00'),
-      off: /^\d{1,2}:\d{2}$/.test(String(input.off || '')) ? String(input.off) : (cur.off || '08:00'),
-      autoThreshold: Number.isInteger(Number(input.autoThreshold)) && Number(input.autoThreshold) > 0 ? Number(input.autoThreshold) : (cur.autoThreshold || 20),
+    const fields = ['schedulerEnabled','mode','on','off','autoThreshold']
+    if (!input || typeof input !== 'object' || Array.isArray(input) ||
+        Object.keys(input).some(key=>!fields.includes(key))) throw new Error('worker 设置只接受已知字段的 JSON 对象')
+    if ('schedulerEnabled' in input && typeof input.schedulerEnabled !== 'boolean') throw new Error('schedulerEnabled 须为布尔值')
+    if ('mode' in input && !['auto','manual'].includes(input.mode)) throw new Error('mode 须为 auto 或 manual')
+    for (const field of ['on','off']) {
+      if (field in input && (typeof input[field] !== 'string' || !/^(?:[01]?\d|2[0-3]):[0-5]\d$/.test(input[field]))) {
+        throw new Error('时段须为 00:00 至 23:59')
+      }
     }
-    // 写设置文件（UTF-8 无 BOM，worker-window.ps1 读它）
-    fs.writeFileSync(WORKER_WINDOW_JSON, JSON.stringify(next, null, 2) + '\n', 'utf8')
+    if ('autoThreshold' in input && (!Number.isSafeInteger(input.autoThreshold) || input.autoThreshold <= 0)) {
+      throw new Error('autoThreshold 须为正整数')
+    }
 
-    // 触发：停用 → -Mode Off（关掉 worker 一次，之后早退冻结）；启用 → -Mode Auto（重新进入调度）
-    if (next.schedulerEnabled === false) {
-      this._triggerWorker('Off')
-    } else {
-      this._triggerWorker('Auto')
+    // 只合并传入的字段。整个读改写过程同步完成，其他请求无法插入旧配置。
+    let current = {}
+    try {
+      current = JSON.parse(fs.readFileSync(WORKER_WINDOW_JSON,'utf8'))
+      if (!current || typeof current !== 'object' || Array.isArray(current)) throw new Error()
+    } catch (error) {
+      if (error.code !== 'ENOENT') throw new Error('无法读取当前 worker 设置，已保留原文件')
     }
-    return next
+    const next = {...current,...input}
+    if (Object.keys(input).some(key=>next[key] !== current[key])) {
+      const temporary = WORKER_WINDOW_JSON + '.' + randomUUID() + '.tmp'
+      try {
+        fs.writeFileSync(temporary,JSON.stringify(next,null,2)+'\n',{encoding:'utf8',flag:'wx'})
+        fs.renameSync(temporary,WORKER_WINDOW_JSON)
+      } finally {
+        if (fs.existsSync(temporary)) fs.unlinkSync(temporary)
+      }
+      if (next.schedulerEnabled === false) {
+        if (input.schedulerEnabled === false && current.schedulerEnabled !== false) this._triggerWorker('Off')
+      } else if (next.schedulerEnabled === true || Object.keys(current).length && current.schedulerEnabled === undefined) {
+        this._triggerWorker('Auto')
+      }
+    }
+    return {...next,available:true}
   }
 
   _triggerWorker(mode = 'Auto') {
@@ -864,7 +884,7 @@ export class MemoryNebulaServer {
 
   async handle(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
-    if (this.restoreClosing && url.pathname!=='/healthz' && url.pathname!=='/api/settings/memory-backup/restore') {
+    if (this.restoreClosing && !(req.method==='GET' && ['/healthz','/api/restores/status'].includes(url.pathname))) {
       sendJson(res,503,{error:'记忆库正在切换，请稍候'})
       return
     }
@@ -885,9 +905,9 @@ export class MemoryNebulaServer {
       return
     }
 
-    if (req.method === 'POST' && ['/connection-settings', '/hindsight-probe'].includes(pathname)
+    if (req.method !== 'GET' && ['/api/settings/connections', '/api/settings/worker', '/api/integrations/hindsight/probes'].includes(pathname)
       && req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) {
-      sendJson(res, 403, { error:'请从记忆星域页面修改或检测连接设置' })
+      sendJson(res, 403, { error:'请从记忆星域页面修改设置或检测连接' })
       return
     }
 
@@ -898,29 +918,29 @@ export class MemoryNebulaServer {
       return
     }
     // 面板自更新检查：返回当前 panel.html 的 build，页面拿它和自己启动时的比对
-    if (pathname === '/version') {
+    if (pathname === '/api/runtime/version') {
       sendJson(res, 200, { service: SERVICE, version: VERSION, panelBuild: this.panelBuild() })
       return
     }
-    if (pathname === '/state') { sendJson(res, 200, await this.currentState()); return }
-    if (pathname === '/engine-status') {
+    if (pathname === '/api/runtime/state') { sendJson(res, 200, await this.currentState()); return }
+    if (pathname === '/api/runtime/engine') {
       const { version, mode, hindsightAvailable, bank, layers } = await this.currentState()
       sendJson(res, 200, { version, mode, hindsightAvailable, bank, layers })
       return
     }
-    if (pathname === '/events') { this.serveEvents(res); return }
+    if (pathname === '/api/runtime/events') { this.serveEvents(res); return }
     if (pathname === '/api/engine/recall') { await this.handleRecall(url, res); return }
-    if (pathname === '/queries') {
+    if (pathname === '/api/runtime/queries') {
       const queries = this.recentQueries.length ? this.recentQueries : fallbackRecallQueries
       sendJson(res, 200, { queries, history: this.recentQueries.length })
       return
     }
-    if (pathname === '/worker-settings') {
+    if (pathname === '/api/settings/worker') {
       if (req.method === 'GET') {
         sendJson(res, 200, await this.readWorkerSettings())
         return
       }
-      if (req.method === 'POST') {
+      if (req.method === 'PATCH') {
         let body = ''
         for await (const chunk of req) body += chunk
         try {
@@ -933,15 +953,15 @@ export class MemoryNebulaServer {
         return
       }
     }
-    if (pathname === '/worker-status') {
+    if (pathname === '/api/runtime/worker') {
       sendJson(res, 200, await this.readWorkerRuntime())
       return
     }
-    if (pathname === '/quota-status') {
+    if (pathname === '/api/runtime/quota') {
       sendJson(res, 200, await this.readQuotaStatus())
       return
     }
-    if (pathname === '/compact' && req.method === 'POST') {
+    if (pathname === '/api/engine/compactions' && req.method === 'POST') {
       // 手动压缩本地库：清理追加历史（磁盘变小、下次启动变快）。实例保持可用。
       if (this._compacting) { sendJson(res, 409, { error: '已有一次压缩在进行中' }); return }
       const mem = this.engine?.local?.mem
@@ -962,26 +982,24 @@ export class MemoryNebulaServer {
     // 第③步用官方 dry-run-extract 端点做一次最小抽取（不落库），
     // 是唯一能证明「LLM 现在真的可用」的判据。实测 1.2.0 上 health/llm
     // 端点 feature flag 为 false（404），不能依赖它。
-    if (pathname === '/hindsight-probe') {
+    if (pathname === '/api/integrations/hindsight/probes') {
       let base = String(this.cfg.hindsightUrl || '').replace(/\/+$/, '')
       // 可选：本次探测用的临时 key。只作用于这一次请求，不写 cfg、不落盘。
       // 用途是让面板的「检测」成为纯只读操作 —— 用户想测一下手里的 key 能不能用，
       // 不该顺带把明文存到磁盘。缺省时回落到已保存的 cfg.hindsightKey。
       let probeKey = this.cfg.hindsightKey
-      if (req.method === 'POST') {
-        let probeBody = ''
-        for await (const chunk of req) probeBody += chunk
-        try {
-          const input = JSON.parse(probeBody || '{}')
-          const probeUrl = typeof input.hindsightUrl === 'string' && input.hindsightUrl.trim()
-            ? normalizeHindsightUrl(input.hindsightUrl.trim()) : base
-          const tmpKey = typeof input.hindsightKey === 'string' ? input.hindsightKey.trim() : ''
-          probeKey = tmpKey || (probeUrl === base ? probeKey : '')
-          base = probeUrl
-        } catch (error) {
-          sendJson(res, 400, { error:error.message })
-          return
-        }
+      let probeBody = ''
+      for await (const chunk of req) probeBody += chunk
+      try {
+        const input = JSON.parse(probeBody || '{}')
+        const probeUrl = typeof input.hindsightUrl === 'string' && input.hindsightUrl.trim()
+          ? normalizeHindsightUrl(input.hindsightUrl.trim()) : base
+        const tmpKey = typeof input.hindsightKey === 'string' ? input.hindsightKey.trim() : ''
+        probeKey = tmpKey || (probeUrl === base ? probeKey : '')
+        base = probeUrl
+      } catch (error) {
+        sendJson(res, 400, { error:error.message })
+        return
       }
       const out = {
         url: base,
@@ -1093,7 +1111,7 @@ export class MemoryNebulaServer {
       sendJson(res, 200, out)
       return
     }
-    if (pathname === '/connection-settings') {
+    if (pathname === '/api/settings/connections') {
       if (req.method === 'GET') {
         // 只回显是否已配置与脱敏预览，绝不返回明文 key
         const key = String(this.cfg.hindsightKey || '')
@@ -1101,7 +1119,7 @@ export class MemoryNebulaServer {
           hindsightUrl: this.cfg.connectionUrl || this.cfg.hindsightUrl || '',
           hindsightDir: this.cfg.hindsightDir || '',
           hasKey: Boolean(key),
-          keyHint: key ? `${key.slice(0, 3)}***${key.slice(-3)}` : '',
+          keyHint: key.length <= 6 ? (key ? '***' : '') : `${key.slice(0, 3)}***${key.slice(-3)}`,
           source: this.keySource || 'none',
           vaultSupported: keyVault.supported,
           // 是否已持久化（重启后会自动恢复），面板据此提示"已保存"
@@ -1110,7 +1128,7 @@ export class MemoryNebulaServer {
         })
         return
       }
-      if (req.method === 'POST') {
+      if (req.method === 'PATCH') {
         let body = ''
         for await (const chunk of req) body += chunk
         try {
@@ -1164,7 +1182,7 @@ export class MemoryNebulaServer {
         return
       }
     }
-    if (pathname === '/observe' && req.method === 'POST') {
+    if (pathname === '/api/engine/observations' && req.method === 'POST') {
       if (this.cfg.personalProfileStore) {
         sendJson(res, 410, { error:'网页默认库已停用，个人画像请通过 /api/profiles 明确写入' })
         return
@@ -1180,7 +1198,7 @@ export class MemoryNebulaServer {
       }
       return
     }
-    if (pathname === '/consolidate' && req.method === 'POST') {
+    if (pathname === '/api/engine/consolidations' && req.method === 'POST') {
       if (this.cfg.personalProfileStore) {
         sendJson(res, 410, { error:'个人画像库不执行普通记忆巩固' })
         return

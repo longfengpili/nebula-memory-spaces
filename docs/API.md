@@ -82,6 +82,9 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | 查看画像推荐 | `GET /api/reviews?kind=profile` | 支持空间、项目和审核状态筛选。 |
 | 审核画像推荐 | `POST /api/reviews/{review_id}/decisions` | 网页按条目层级提交 `decision=PASS/FAIL`。通过后启用为对应层级画像。 |
 | 手动巡检关系 | `POST /api/inspections/runs` | 提交 `task_type=relation_audit`，范围参数沿用关系维护设置。 |
+| 巡检配置 | `GET/PATCH /api/settings/inspections`、`GET/PATCH /api/settings/inspections/ai` | 修改自动巡检或 AI 开关、AI 任务配对上限。 |
+| 巡检发现 | `GET /api/inspections/findings` | 按 `kind=issues/candidates` 查询运维清单，可过滤空间及项目。 |
+| 实例巡检授权 | `GET/POST/DELETE /api/inspections/authorization` | GET 查看状态，同源网页通过 POST 签发或轮换、DELETE 撤回。 |
 | 查看巡检队列 | `GET /api/inspections/queue` | 使用实例标识及巡检授权。 |
 | 领取巡检任务 | `POST /api/inspections/claims` | `capabilities` 声明可处理的任务类型。 |
 | 回传巡检结果 | `POST /api/inspections/tasks/{id}/results` | 带 `id`、`lease` 及 `result`，或请求重试。画像建议用 `reason` 和原文 `quote`。 |
@@ -104,8 +107,40 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | 目录采集授权 | 项目的 `bindings/{context_id}/capture-authorization` 支持 GET 查看、PUT 授权、DELETE 撤回。返回 `project_enabled`、`binding_enabled`（无覆盖时为 null）、`mode` 及有效状态 `enabled`。 |
 | 解绑目录 | `DELETE /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}`。建立绑定继续使用 data-agent 本地登记命令。 |
 | 检索历史及重跑 | `GET /api/search-history` 列出记录，`GET /api/search-history/{id}` 读取快照。使用 `POST /api/search-history/{id}/reruns` 重跑，`DELETE /api/search-history/{id}` 删除单条。清空使用 `DELETE /api/search-history`，正文必传 `{"confirm":true}` |
-| 全局记忆行为 | `GET /api/settings/memory-behavior`、`POST /api/settings/memory-behavior` |
-| 服务探测、运行状态、实时事件 | `GET /healthz`、`GET /state`、`GET /events` |
+| 四路召回配置 | `GET/PATCH /api/settings/recall`，可仅提交要变更的召回开关或图扩散跳数。 |
+| 全局记忆行为 | `GET /api/settings/memory-behavior`、`PATCH /api/settings/memory-behavior` |
+| 服务探测与运行状态 | `GET /healthz`。`/api/runtime/` 下的 `version`、`state`、`engine`、`events`（SSE）、`worker`、`quota` 和 `queries` 均使用 GET。 |
+| 后台任务与连接 | `GET/PATCH /api/settings/worker`、`GET/PATCH /api/settings/connections`。连接设置仅读取密钥配置状态与掩码。 |
+| 探测 Hindsight | `POST /api/integrations/hindsight/probes`。可选请求体传临时地址和密钥，本次检测结束后舍弃。 |
+| 底层引擎 | `GET /api/engine/recall` 召回，`POST /api/engine/compactions` 整理日志。普通库支持 `POST /api/engine/observations` 和 `POST /api/engine/consolidations`。 |
+
+## 备份与恢复
+
+| 操作 | 方法与路径 | 请求说明 |
+| --- | --- | --- |
+| 查看或修改备份设置 | `GET /api/settings/backup`、`PATCH /api/settings/backup` | PATCH 只提交需要修改的字段。GET 同时返回运行状态与最近快照 |
+| 检查或初始化备份目录 | `POST /api/backups/directories/inspect`、`POST /api/backups/directories/initialize` | 指定 `directory`。在空目录中初始化 Git 仓库 |
+| 执行备份或推送 | `POST /api/backups/runs` | 手动操作 `action` 可选 `backup`、`backup-push`、`push` |
+| 查询远端快照 | `POST /api/restores/snapshots` | 从已保存的私库和分支读取提交清单，登记本次可下载的提交 |
+| 下载与校验 | `POST /api/restores/downloads`、`GET /api/restores/status` | 提交所选 `commit`，轮询状态，等到 `ready` 后可应用 |
+| 取消或应用 | `DELETE /api/restores/{id}`、`POST /api/restores/{id}/apply` | 取消时通过路径定位恢复任务。应用须确认 `clients_closed=true`，覆盖已有数据还须确认 `replace_existing=true` |
+
+设置页发起的写请求必须来自同源网页。带正文时使用 JSON，取消恢复支持空正文。服务切换记忆库期间，仅接受 `GET /healthz` 和 `GET /api/restores/status`。其他请求返回 503。恢复状态包含阶段、任务编号和失败原因，重启完成后可读取最终回执。
+
+## 已接入客户端的切换
+
+星域服务、MCP 进程和 data-agent 客户端应使用配套的接口版本。更换服务后重启长期运行的 MCP 进程，刷新已打开的网页。数据文件沿用现有结构。
+
+| 原调用 | 现行调用及调用方需要调整的内容 |
+| --- | --- |
+| MCP `get_profiles`、通过 `submit_memory` 写画像 | 使用 `get_applicable_profiles` 读取适用背景，使用 `create_profile` 写个人文本画像。知识提交的 `scope` 使用 `personal` 或 `project`。 |
+| MCP `search_project_memories`、`stats` | 使用 `search_memories` 并指定范围。结果为结构化对象，可读取命中与四路明细。目录统计使用 `get_memory_stats`。 |
+| 按层级分别获取或维护画像 | 用 `GET /api/profiles?scope=...` 加载管理列表。正式分析使用 `GET /api/profiles/applicable`。更新画像使用 PATCH 并携带当前修订号。 |
+| 分别向画像、冲突或关系候选提交决定 | 从 `GET /api/reviews` 取 `review_id` 和 `allowed_actions`，对该审核资源提交决定。旧表中的条目 ID 无法直接作为审核编号使用。 |
+| 在巡检路径尾部调用 `status`、`claim`、`finish` | 实例巡检分别使用 `/api/inspections/queue`、`/api/inspections/claims`、`/api/inspections/tasks/{id}/results`。保留实例授权和任务租约。 |
+| 通过查询参数传记忆或历史记录 ID | 使用 `/api/memories/{id}`、`/api/search-history/{id}`。将完整 ID 编码为单个路径段。新原件链接包含归档编号和文件序号，已保存的历史下载链接仍校验来源可见性。 |
+| 目录授权与项目开关混用 | 项目自动收录配置使用项目的 `settings/automatic-memory`，目录交付授权使用绑定的 `capture-authorization`。检查响应的项目开关、目录覆盖和最终有效值。 |
+| 把运行、备份、恢复动作发给设置接口 | 配置放在 `/api/settings`，运行状态放在 `/api/runtime`，备份与恢复分别使用 `/api/backups` 和 `/api/restores`。探活继续使用 `GET /healthz`。 |
 
 ## 调用方的区别
 

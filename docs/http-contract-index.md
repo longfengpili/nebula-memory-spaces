@@ -18,29 +18,30 @@
 | `settings-auto-memory` | GET | `/api/workspaces/:workspace_id/projects/:project_id/settings/automatic-memory` | 项目 | 本机同源 | 项目设置 | HTTP |
 | `settings-auto-memory` | PATCH | `/api/workspaces/:workspace_id/projects/:project_id/settings/automatic-memory` | 项目 | 本机同源 | 项目设置 | HTTP |
 | `settings-recall` | GET | `/api/settings/recall` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
-| `settings-recall` | POST | `/api/settings/recall` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
-| `settings-backup` | GET | `/api/settings/memory-backup` | 实例 | 本机同源 | SQLite、备份目录及 Git 快照 | HTTP |
-| `settings-backup` | POST | `/api/settings/memory-backup` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite、备份目录及 Git 快照 | HTTP |
-| `backup-inspect` | POST | `/api/settings/memory-backup/inspect` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite、备份目录及 Git 快照 | HTTP |
-| `backup-initialize` | POST | `/api/settings/memory-backup/initialize` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite、备份目录及 Git 快照 | HTTP |
-| `backup-run` | POST | `/api/settings/memory-backup/run` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite、备份目录及 Git 快照 | HTTP |
-| `backup-restore-status` | GET | `/api/settings/memory-backup/restore` | 实例 | 本机同源 | 恢复状态、暂存快照和目标数据库 | HTTP |
-| `backup-restore-snapshots` | POST | `/api/settings/memory-backup/restore/snapshots` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
-| `backup-restore-download` | POST | `/api/settings/memory-backup/restore/download` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
-| `backup-restore-cancel` | POST | `/api/settings/memory-backup/restore/cancel` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
-| `backup-restore-apply` | POST | `/api/settings/memory-backup/restore/apply` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
+| `settings-recall` | PATCH | `/api/settings/recall` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
+| `settings-backup` | GET | `/api/settings/backup` | 实例 | 本机同源 | SQLite、备份目录及 Git 快照 | HTTP |
+| `settings-backup` | PATCH | `/api/settings/backup` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite、备份目录及 Git 快照 | HTTP |
+| `backup-inspect` | POST | `/api/backups/directories/inspect` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite、备份目录及 Git 快照 | HTTP |
+| `backup-initialize` | POST | `/api/backups/directories/initialize` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite、备份目录及 Git 快照 | HTTP |
+| `backup-run` | POST | `/api/backups/runs` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite、备份目录及 Git 快照 | HTTP |
+| `backup-restore-status` | GET | `/api/restores/status` | 实例 | 本机同源 | 恢复状态、暂存快照和目标数据库 | HTTP |
+| `backup-restore-snapshots` | POST | `/api/restores/snapshots` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
+| `backup-restore-download` | POST | `/api/restores/downloads` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
+| `backup-restore-cancel` | DELETE | `/api/restores/:id` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
+| `backup-restore-apply` | POST | `/api/restores/:id/apply` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
 | `settings-behavior` | GET | `/api/settings/memory-behavior` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
-| `settings-behavior` | POST | `/api/settings/memory-behavior` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
-| `settings-relation-maintenance` | GET | `/api/settings/relation-maintenance` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
-| `settings-relation-maintenance` | POST | `/api/settings/relation-maintenance` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
-| `settings-relation-ai` | GET | `/api/settings/relation-maintenance/ai` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
-| `settings-relation-ai` | POST | `/api/settings/relation-maintenance/ai` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
-| `settings-relation-inspector` | GET | `/api/settings/relation-maintenance/inspector` | 实例 | 本机同源 | SQLite 巡检凭据与任务队列 | HTTP |
-| `settings-relation-inspector` | POST | `/api/settings/relation-maintenance/inspector` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite 巡检凭据与任务队列 | HTTP |
+| `settings-behavior` | PATCH | `/api/settings/memory-behavior` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
+| `settings-relation-maintenance` | GET | `/api/settings/inspections` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
+| `settings-relation-maintenance` | PATCH | `/api/settings/inspections` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
+| `settings-relation-ai` | GET | `/api/settings/inspections/ai` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
+| `settings-relation-ai` | PATCH | `/api/settings/inspections/ai` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
+| `inspection-authorization` | GET | `/api/inspections/authorization` | 实例 | 本机同源 | SQLite 巡检凭据与任务队列 | HTTP |
+| `issue-inspection-authorization` | POST | `/api/inspections/authorization` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite 巡检凭据与任务队列 | HTTP |
+| `revoke-inspection-authorization` | DELETE | `/api/inspections/authorization` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | SQLite 巡检凭据与任务队列 | HTTP |
 | `relation-inspector-status` | GET | `/api/inspections/queue` | 实例 | 本机同源 + 实例 ID、Bearer 巡检授权 | SQLite 巡检凭据与任务队列 | HTTP、MCP、data-agent |
 | `relation-inspector-claim` | POST | `/api/inspections/claims` | 实例 | 本机同源 + 实例 ID、Bearer 巡检授权 | SQLite 巡检凭据与任务队列 | HTTP、MCP、data-agent |
 | `relation-inspector-finish` | POST | `/api/inspections/tasks/:id/results` | 实例 | 本机同源 + 实例 ID、Bearer 巡检授权 | SQLite 巡检凭据与任务队列 | HTTP、MCP、data-agent |
-| `relation-maintenance-queue` | GET | `/api/settings/relation-maintenance/queue` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
+| `inspection-findings` | GET | `/api/inspections/findings` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
 | `create-inspection-run` | POST | `/api/inspections/runs` | 实例或指定项目 | 本机同源；画像推荐须网页同源凭据 | SQLite 关系维护设置与任务队列 | HTTP |
 | `settings-unbind` | DELETE | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id` | 目录绑定 | 本机同源 | 绑定登记及 data-agent 项目记录 | HTTP |
 | `global-recall` | GET | `/api/memories/search` | 全局或个人 | 本机同源 | 记忆目录、召回索引与检索历史 | HTTP、MCP |
@@ -112,20 +113,19 @@
 | `/index.html` | GET | 页面资源 | 服务监听范围 | 面板 HTML 与图标文件 | HTTP |
 | `/icon.svg` | GET | 页面资源 | 服务监听范围 | 面板 HTML 与图标文件 | HTTP |
 | `/healthz` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP、DSH 插件 |
-| `/version` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP |
-| `/state` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP |
-| `/engine-status` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP |
-| `/events` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP |
+| `/api/runtime/version` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP |
+| `/api/runtime/state` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP |
+| `/api/runtime/engine` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP |
+| `/api/runtime/events` | GET | 实例 | 服务监听范围 | 进程与引擎状态 | HTTP |
 | `/api/engine/recall` | GET | 实例 | 服务监听范围 | 本地引擎、可选 Hindsight 与检索历史 | HTTP |
-| `/queries` | GET | 实例 | 服务监听范围 | 进程内近期查询与内置建议 | HTTP |
-| `/worker-settings` | GET | 实例 | 服务监听范围 | worker-window.json 与本机调度 | HTTP |
-| `/worker-settings` | POST | 实例 | 服务监听范围 | worker-window.json 与本机调度 | HTTP |
-| `/worker-status` | GET | 实例 | 服务监听范围 | 本机调度与 Hindsight 任务状态 | HTTP |
-| `/quota-status` | GET | 实例 | 服务监听范围 | cost-guard.state.json | HTTP |
-| `/compact` | POST | 本地引擎 | 服务监听范围 | 引擎记忆库 | HTTP |
-| `/hindsight-probe` | GET | 实例 | 服务监听范围 | Hindsight 探测（凭据仅用于本次请求） | HTTP |
-| `/hindsight-probe` | POST | 实例 | 服务监听范围，核验已提供的 Origin | Hindsight 探测（凭据仅用于本次请求） | HTTP |
-| `/connection-settings` | GET | 实例 | 服务监听范围 | 连接配置与凭据存储 | HTTP |
-| `/connection-settings` | POST | 实例 | 服务监听范围，核验已提供的 Origin | 连接配置与凭据存储 | HTTP |
-| `/observe` | POST | 本地引擎 | 普通引擎模式 | 引擎记忆库 | HTTP |
-| `/consolidate` | POST | 本地引擎 | 普通引擎模式 | 引擎记忆库 | HTTP |
+| `/api/runtime/queries` | GET | 实例 | 服务监听范围 | 进程内近期查询与内置建议 | HTTP |
+| `/api/settings/worker` | GET | 实例 | 服务监听范围 | worker-window.json 与本机调度 | HTTP |
+| `/api/settings/worker` | PATCH | 实例 | 服务监听范围，核验已提供的 Origin | worker-window.json 与本机调度 | HTTP |
+| `/api/runtime/worker` | GET | 实例 | 服务监听范围 | 本机调度与 Hindsight 任务状态 | HTTP |
+| `/api/runtime/quota` | GET | 实例 | 服务监听范围 | cost-guard.state.json | HTTP |
+| `/api/engine/compactions` | POST | 本地引擎 | 服务监听范围 | 引擎记忆库 | HTTP |
+| `/api/integrations/hindsight/probes` | POST | 实例 | 服务监听范围，核验已提供的 Origin | Hindsight 探测（凭据仅用于本次请求） | HTTP |
+| `/api/settings/connections` | GET | 实例 | 服务监听范围 | 连接配置与凭据存储 | HTTP |
+| `/api/settings/connections` | PATCH | 实例 | 服务监听范围，核验已提供的 Origin | 连接配置与凭据存储 | HTTP |
+| `/api/engine/observations` | POST | 本地引擎 | 普通引擎模式 | 引擎记忆库 | HTTP |
+| `/api/engine/consolidations` | POST | 本地引擎 | 普通引擎模式 | 引擎记忆库 | HTTP |

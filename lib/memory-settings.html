@@ -639,7 +639,7 @@ function renderInspectorAuthorization(data) {
 }
 async function loadInspectorAuthorization() {
   try {
-    renderInspectorAuthorization(await api('settings-relation-inspector'));
+    renderInspectorAuthorization(await api('inspection-authorization'));
   } catch (error) {
     report('relation-inspector-status','读取授权状态失败。' + error.message,true);
   }
@@ -648,7 +648,7 @@ async function updateInspectorAuthorization(action) {
   inspectorIssue.disabled = true;
   inspectorRevoke.disabled = true;
   try {
-    const response = await api('settings-relation-inspector',{body:{action}});
+    const response = await api(action==='issue' ? 'issue-inspection-authorization' : 'revoke-inspection-authorization',{body:{}});
     const { authorization,...status } = response;
     renderInspectorAuthorization(status);
     if (authorization) {

@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import os from 'node:os'
+import http from 'node:http'
+import { once } from 'node:events'
 import path from 'node:path'
 import { execFileSync } from 'node:child_process'
 import { randomUUID, createHash } from 'node:crypto'
@@ -13,6 +15,8 @@ import { inspectRestoredDatabase } from '../lib/restore-archive.mjs'
 import { MemoryRestore } from '../lib/memory-restore.mjs'
 import { switchMemoryRestore } from '../lib/restore-worker.mjs'
 import { readRestoreReport, restorePaths } from '../lib/restore-journal.mjs'
+
+import { MemoryBackup } from '../lib/memory-backup.mjs'
 
 const commit='a'.repeat(40)
 const remote='https://github.com/example/private.git'
@@ -32,6 +36,9 @@ async function fixture(t){
   const workspace=original.management.createWorkspace({name:'恢复后的空间'})
   original.management.createProject({workspace_id:workspace.workspace_id,name:'恢复后的项目',project_type:'product'})
   await fs.writeFile(path.join(source,'README.md'),'源说明\r\n')
+  const inputFile=path.join(dir,'input.md')
+  await fs.writeFile(inputFile,'恢复验证用归档原件\n')
+  original.sourceArchive.save({id:'S000111',version:'v001',title:'原件',files:[{name:'evidence.md',source:inputFile}]})
   original.database.close()
   const snapshot=path.join(dir,'archive-data')
   const manifest=await captureMemoryBackup(source,snapshot)
@@ -79,6 +86,13 @@ test('restore into an empty database keeps checksum-verified originals and recon
   assert.equal(await switchMemoryRestore(ticket,{start:()=>({}),isReady:async()=>true,stop:async()=>{}}),true)
   assert.equal(readRestoreReport(live).commit,commit)
   assert.equal(inspectRestoredDatabase(live,manifest).projects,1)
+  const reopened=new ProjectMemory(live)
+  try {
+    const restoredFile=reopened.sourceArchive.file('source-archive:S000111:v001','0')
+    const bytes=await fs.readFile(restoredFile.path)
+    assert.equal(bytes.toString(),'恢复验证用归档原件\n')
+    assert.equal(sha(bytes),restoredFile.sha256)
+  } finally {reopened.database.close()}
   assert.equal(sha(await fs.readFile(path.join(live,'README.md'))),manifest.files.find(file=>file.path==='README.md').sha256)
   await assert.rejects(fs.stat(restorePaths(live).lock),{code:'ENOENT'})
 })
@@ -146,4 +160,50 @@ test('restore uses only the saved backup target and rejects a selection after th
   assert.equal(snapshots.branch,branch)
   settings={remote,branch:'another-branch'}
   await assert.rejects(restore.download({commit}),/重新查询/)
+})
+
+test('backup settings and restore HTTP resources enforce origin, job identity and switch availability',async t=>{
+  const temp=await fs.mkdtemp(path.join(os.tmpdir(),'nebula-backup-routes-'))
+  const root=path.join(temp,'data'),directory=path.join(temp,'backup')
+  const old=process.env.NEBULA_SPACES_DIR
+  process.env.NEBULA_SPACES_DIR=root
+  MemoryDatabase.prepare(root).close()
+  const {activateSqliteProjectMemory}=await import('../lib/project-memory-http.mjs')
+  const {MemoryNebulaServer}=await import('../server.js')
+  const service=activateSqliteProjectMemory()
+  service.backup=new MemoryBackup(root,service.database.db,{stateDirectory:path.join(temp,'state'),defaultDirectory:directory})
+  service.restore=new MemoryRestore(root,service.database.db,{backup:service.backup})
+  const panel=Object.create(MemoryNebulaServer.prototype)
+  panel.cfg={dataDir:root}
+  panel.currentState=async()=>({ready:true})
+  const server=http.createServer((req,res)=>panel.handle(req,res))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(async()=>{
+    server.closeAllConnections()
+    await new Promise(resolve=>server.close(resolve))
+    service.database.close()
+    if(old===undefined) delete process.env.NEBULA_SPACES_DIR
+    else process.env.NEBULA_SPACES_DIR=old
+    await fs.rm(temp,{recursive:true,force:true,maxRetries:3})
+  })
+  const origin='http://127.0.0.1:'+server.address().port
+  const request=(method,endpoint,body,web=true)=>fetch(origin+endpoint,{method,
+    headers:{...(web?{origin,'sec-fetch-site':'same-origin'}:{}),...(body?{'content-type':'application/json'}:{})},
+    ...(body?{body:JSON.stringify(body)}:{})})
+  assert.equal((await request('PATCH','/api/settings/backup',{auto_backup:true},false)).status,403)
+  const saved=await request('PATCH','/api/settings/backup',{auto_backup:true})
+  assert.equal(saved.status,200,await saved.clone().text())
+  assert.equal((await saved.json()).settings.directory,directory)
+  assert.equal((await request('POST','/api/settings/backup',{auto_backup:false})).status,405)
+  service.restore.job={id:'restore-1',phase:'failed'}
+  assert.equal((await request('DELETE','/api/restores/restore-1',{id:'another'})).status,400)
+  assert.equal((await request('DELETE','/api/restores/restore-1')).status,200)
+  assert.equal((await (await request('GET','/api/restores/status')).json()).phase,'idle')
+  panel.restoreClosing=true
+  for(const [method,endpoint,status] of [
+    ['GET','/healthz',200],['GET','/api/restores/status',200],
+    ['POST','/api/restores/status',503],['GET','/api/settings/memory-backup/restore',503],
+    ['GET','/api/settings/backup',503],['POST','/api/restores/restore-1/apply',503]
+  ]) assert.equal((await request(method,endpoint)).status,status)
 })
