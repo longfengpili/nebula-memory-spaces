@@ -40,7 +40,8 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
 }
 @media(max-width:610px){main{padding:12px}.grid{grid-template-columns:minmax(0,1fr)}#profile-list{max-height:38vh}}
 .profile-scope-actions{margin:0}
-#profile-recommendation-status a{margin-inline-start:8px}
+#profile-ai-state{padding:2px 8px;border:1px solid #42566b;border-radius:999px;color:#bdcbd8;font-size:.8rem}
+#profile-ai-state[data-enabled]{border-color:#398881;color:#89e5d7;background:#123333}
 #profile-content.is-single{grid-template-columns:minmax(0,1fr)}
 #profile-views{margin-bottom:12px}
 .profile-detail-card{min-width:0;--quiet:#b8cdde;--cyan:#38e1ff;--edge:#293f55}
@@ -87,7 +88,7 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
 <body class="site-document">
 <!-- SITE_NAVIGATION -->
 <main>
-<header class="profile-header"><h1>画像管理</h1></header>
+<header class="profile-header"><h1>画像管理</h1><span id="profile-ai-state" role="status">AI 推荐状态读取中</span></header>
 <section class="card" id="profile-scopes" aria-label="画像范围">
   <div class="profile-scope-fields">
     <label>层级<select id="profile-layer"><option value="personal">个人画像</option><option value="workspace">空间画像</option><option value="project">项目画像</option></select></label>
@@ -96,11 +97,9 @@ details{margin:12px 0}summary{cursor:pointer}.revision{border-top:1px solid #293
     <label id="context-choice" hidden>目录上下文<select id="profile-context"></select></label>
   </div>
     <div class="actions profile-scope-actions">
-      <button id="queue-profile-recommendations" type="button" hidden>AI 推荐画像</button>
       <button id="profile-preview" type="button" aria-pressed="false" hidden>实际加载</button>
     </div>
 </section>
-<p id="profile-recommendation-status" class="muted" role="status" hidden></p>
 <section class="card profile-workbench" aria-label="画像内容">
 <div id="profile-views" class="actions" role="tablist" aria-label="画像管理视图">
   <button type="button" role="tab" id="tab-profiles" aria-controls="profile-content" tabindex="0" data-view="profiles" aria-selected="true">已有画像</button>
