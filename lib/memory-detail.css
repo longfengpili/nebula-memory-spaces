@@ -119,11 +119,14 @@ body:has(dialog[open]:not([data-inline])){overflow:hidden}
 .relation-candidate .relation-row{margin-bottom:0}
 .relation-legacy h4{margin:12px 0 4px}
 #related button{display:block;text-align:left;margin-top:6px;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:860px){
+  .history-dialog{width:92vw}
+}
 @media(max-width:600px),(max-height:520px){
-  .memory-dialog{--dialog-gap:12px;--dialog-pad:12px}
+  .memory-dialog,.history-dialog{--dialog-gap:12px;--dialog-pad:12px}
 }
 @media(max-width:600px){
-  .memory-dialog{width:calc(100vw - 24px)}
+  .memory-dialog,.history-dialog{width:calc(100vw - 24px)}
   #detail{width:calc(100vw - 16px);max-width:calc(100vw - 16px)}
 }
 

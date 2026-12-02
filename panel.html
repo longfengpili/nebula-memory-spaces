@@ -35,7 +35,12 @@
   #home-recall-scroll:focus-visible{outline:1px solid #9fe1ef;outline-offset:-1px}
   #home-recall-scroll ol{list-style:none;display:flex;flex-direction:column;gap:var(--recall-card-gap);margin:0;padding:0}
   #home-recall-scroll li{position:relative;min-height:var(--recall-card-height)}
-  #home-recall-scroll li span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .recall-card-control{position:absolute;display:block;background:transparent;border:0;border-radius:4px;padding:0;cursor:pointer}
+  .recall-card-control:focus-visible{outline:2px solid #9fe1ef;outline-offset:-2px}
+  .recall-card-locate{inset:0 var(--recall-card-inset)}
+  .recall-card-open{left:var(--recall-card-title-left);bottom:0;cursor:pointer}
+  #recall-card-status{position:absolute;z-index:3;margin:0;padding:6px 9px;border:1px solid #496076;
+    border-radius:6px;background:#101c2a;color:#dbe7f3;font-size:12px;pointer-events:none}
   .home-records{--home-status-width:5em;position:absolute;box-sizing:border-box;display:flex;flex-direction:column;gap:1px;overflow:auto;
     scrollbar-color:#466174 transparent;scrollbar-width:thin;scrollbar-gutter:stable;overscroll-behavior:contain;color:#c4d4e2;
     font-size:var(--record-size,10px);line-height:1.3}
@@ -101,7 +106,7 @@
   #home-record-dialog header,#home-usage-unavailable header{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
   #home-record-dialog h2,#home-usage-unavailable h2{margin:0;font-size:17px}
   #home-record-dialog .home-records{position:static;font-size:13px}
-  #home-recall-detail-dialog{width:min(780px,calc(100vw - 24px));max-height:85dvh}
+  #home-recall-detail-dialog{max-height:85dvh}
   #home-recall-detail-status:not(:empty){padding:8px var(--dialog-pad);color:#ffce95;border-bottom:1px solid var(--edge)}
 /* 冷启动加载态：首帧数据到达前盖在画布上，明确告诉用户在干什么，
    数据一到就淡出（不阻塞、不抢焦点）。 */
@@ -131,6 +136,7 @@
     <div id="home-recall-out-scroll" role="region" aria-label="本次召回命中" tabindex="0"><ol></ol></div>
   </div>
   <div id="home-recall-scroll" role="region" aria-label="召回片段" tabindex="0" hidden><ol></ol></div>
+  <p id="recall-card-status" role="status" hidden></p>
   <div id="home-task-rows" class="home-records" aria-label="分析与交付任务"></div>
   <div id="home-task-actions" class="home-title-position home-recall-actions">
     <button type="button" id="home-task-all" class="home-title-action" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
@@ -160,7 +166,7 @@
   <header><h2 id="home-record-title"></h2><form method="dialog"><button class="tb-btn" autofocus>关闭</button></form></header>
   <div id="home-record-full" class="home-records"></div>
 </dialog>
-<dialog class="memory-dialog" id="home-recall-detail-dialog" aria-labelledby="home-recall-detail-title" closedby="any">
+<dialog class="memory-dialog history-dialog" id="home-recall-detail-dialog" aria-labelledby="home-recall-detail-title" closedby="any">
   <header class="detail-head"><h2 id="home-recall-detail-title">检索详情</h2><form method="dialog"><button autofocus>关闭</button></form></header>
   <p id="home-recall-detail-status" role="status"></p>
   <div id="home-recall-detail" class="dialog-scroll recall-detail" role="region" aria-labelledby="home-recall-detail-title" tabindex="0"></div>
@@ -193,7 +199,7 @@ const cv = document.getElementById('c');
 const ctx = cv.getContext('2d');
 const recallOut = document.getElementById('home-recall-out');
 const recallOutScroll = document.getElementById('home-recall-out-scroll');
-const recallOutReducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let recallOutPlayback;
 const recallPreview = document.getElementById('home-recall-preview');
 const recallDetailDialog = document.getElementById('home-recall-detail-dialog');
@@ -201,6 +207,8 @@ const recallDetail = document.getElementById('home-recall-detail');
 const recallDetailStatus = document.getElementById('home-recall-detail-status');
 let recallDetailRequest;
 const recallScroll = document.getElementById('home-recall-scroll');
+const recallCardStatus = document.getElementById('recall-card-status');
+let recallCardStatusTimer;
 let recallScrollScale = 1;
 const FOOTER_H = 62, RAIL_W = 380, RAIL_X = 24, GAP = 14;
 // 右栏一屏预留的召回卡数量（数据链卡另占顶部固定高度）
@@ -293,7 +301,8 @@ const NEB = {
   halfLife: 45, grace: 7, minWeight: .08,
   coreRadius: 26
 };
-const VIEW = { yaw: 0, pitch: 0, zoom: 1, drag: null, hover: null, pick: null, mouse: null };
+const VIEW = { yaw: 0, pitch: 0, zoom: 1, drag: null, hover: null, pick: null, mouse: null,
+  recallFocus:null, recallCamera:{x:0,y:0,scale:1,at:0} };
 
 const C = {
   bg: '#05070c', panel: 'rgba(11,18,28,.72)', panel2: 'rgba(15,24,36,.85)',
@@ -572,11 +581,11 @@ const memoryDetail = createMemoryDetail({
   refreshCatalog: refreshCatalogGraph
 });
 
-function openMemoryNode(node) {
-  const item = catalogGraph?.items.find(entry => entry.id === node.id);
+function openMemoryNode(node, opener = cv) {
+  const item = catalogGraph?.items.find(entry => entry.id === node?.id);
   if (!item) return;
   hideRecallTooltip();
-  if (!document.getElementById('detail').open) cv.focus({ preventScroll:true });
+  if (!document.getElementById('detail').open) opener.focus({ preventScroll:true });
   return memoryDetail.open(item);
 }
 
@@ -696,6 +705,7 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
     }
     VIEW.pick = best;
     if (best) openMemoryNode(best);
+    else clearRecallFocus();
   });
 })();
 
@@ -856,7 +866,7 @@ function verifiedRecallPath(result, target) {
 
 function updateRecallGraph() {
   const visible = new Set(), seeds = new Set(), edges = new Map(), hop = new Map();
-  const paths = new Map();
+  const paths = new Map(), routes = new Map();
   let unresolved = 0;
   for (const result of S.anim?.results ?? []) {
     const target = recallNode(result.id);
@@ -868,6 +878,7 @@ function updateRecallGraph() {
     if (!arms.includes('graph')) continue;
     const route = verifiedRecallPath(result, target);
     if (!route) { unresolved++; continue; }
+    routes.set(result, route);
     seeds.add(route[0]);
     route.forEach((node, i) => {
       visible.add(node);
@@ -880,7 +891,7 @@ function updateRecallGraph() {
     });
   }
   for (const seed of seeds) hop.set(seed.id, 0);
-  S.recallGraph = {nodes:[...visible], seeds:[...seeds], edges:[...edges.values()], paths, unresolved};
+  S.recallGraph = {nodes:[...visible], seeds:[...seeds], edges:[...edges.values()], paths, routes, unresolved};
   // 点亮节点的最大基准半径：落点圈在 0.89·rMax，点亮节点必须留在它里面并留出间距
   let baseMaxR = 1;
   for (const n of nodes) {
@@ -1035,6 +1046,7 @@ function returnToLatestRecall() {
   if (latestRecall) showRecallSnapshot(latestRecall, false);
   else {
     S.anim = null;
+    clearRecallFocus();
     renderRecallScroll([]);
     renderRecallOut([]);
     updateRecallGraph();
@@ -1075,6 +1087,7 @@ function showRecallSnapshot(snapshot, sample, latency, historyId) {
 
 function onRecall(m, replay) {
   hideRecallTooltip();
+  clearRecallFocus();
   // 真实数据链：服务端已按 score 降序排好、并保留 source/arm/layer/kind 等字段。
   const results = m.results ?? [];
   renderRecallScroll(results);
@@ -1152,7 +1165,7 @@ function recallPointTip(x, y) {
     }
   }
   if (node) return recallResultTip(S.anim?.results.find(result => recallNode(result.id) === node), node);
-  if (Math.hypot(x - NET.cx, y - NET.cy) < 9) {
+  if (Math.hypot(x - NET.cx - VIEW.recallCamera.x, y - NET.cy - VIEW.recallCamera.y) < 9) {
     return { title:'召回中心', detail:'实线连接直接命中的记忆和关系扩展起点。', color:C.cyan };
   }
   let pin;
@@ -1207,7 +1220,11 @@ cv.addEventListener('pointerdown', hideRecallTooltip);
 recallScroll.addEventListener('pointermove', updateRecallTooltip);
 recallScroll.addEventListener('pointerleave', hideRecallTooltip);
 recallScroll.addEventListener('scroll', hideRecallTooltip, {passive:true});
-addEventListener('keydown', event => { if (event.key === 'Escape') hideRecallTooltip(); });
+addEventListener('keydown', event => {
+  if (event.key !== 'Escape') return;
+  hideRecallTooltip();
+  if (!document.querySelector('dialog[open]')) clearRecallFocus();
+});
 
 /* 显示用分数：排序已经用 RRF（score = 1/(60+rank)，量级 0.016~0.033，可读性差），
    这里展示原始相关度分 rawScore（0~1 或 Hindsight 语义分），缺少时使用 score。 */
@@ -1811,17 +1828,75 @@ function layoutRecallScroll(scale,left,top) {
   recallScroll.style.height = g.height * scale + 'px';
   recallScroll.style.setProperty('--recall-card-height',g.chh * scale + 'px');
   recallScroll.style.setProperty('--recall-card-gap',g.gap * scale + 'px');
+  recallScroll.style.setProperty('--recall-card-inset',12 * scale + 'px');
+  recallScroll.style.setProperty('--recall-card-title-left',22 * scale + 'px');
+  recallCardStatus.style.left = left + (CARDS.x + 18) * scale + 'px';
+  recallCardStatus.style.top = top + (g.top + 8) * scale + 'px';
+  layoutRecallTitleControls(S.anim?.results ?? []);
   recallScroll.scrollTop = offset * scale;
 }
 
+function recallCardTitle(result, width = CARDS.w, height = CARD_GEOM.chh) {
+  const font = F(400, 13), maxWidth = width - 56;
+  const title = result.text || '未命名记忆';
+  return { font, lines:height >= 92 ? wrapText(title, maxWidth, font, 2) : [fitText(title, maxWidth, font)] };
+}
+
+function layoutRecallTitleControls(results) {
+  const buttons = recallScroll.querySelectorAll('.recall-card-open');
+  results.forEach((result,index) => {
+    const {font,lines} = recallCardTitle(result);
+    buttons[index].style.width = (Math.max(...lines.map(line => measure(line,font))) + 8) * recallScrollScale + 'px';
+    buttons[index].style.height = (lines.length * 15 + 6) * recallScrollScale + 'px';
+  });
+}
+
+function showRecallCardNotice(message) {
+  clearTimeout(recallCardStatusTimer);
+  recallCardStatus.hidden = false;
+  recallCardStatus.textContent = message;
+  recallCardStatusTimer = setTimeout(() => { recallCardStatus.hidden = true; }, 3000);
+}
+
+function clearRecallFocus() {
+  VIEW.recallFocus = null;
+  recallScroll.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed','false');
+}
+
 function renderRecallScroll(results) {
+  recallCardStatus.hidden = true;
   recallScroll.querySelector('ol').replaceChildren(...results.map(result => {
     const row = document.createElement('li');
-    const label = document.createElement('span');
-    label.textContent = result.text || '未命名记忆';
-    row.append(label);
+    const title = result.text || '未命名记忆';
+    const locate = document.createElement('button'), open = document.createElement('button');
+    locate.type = open.type = 'button';
+    locate.className = 'recall-card-control recall-card-locate';
+    open.className = 'recall-card-control recall-card-open';
+    locate.setAttribute('aria-label', '在动力学层定位：' + title);
+    locate.setAttribute('aria-pressed', 'false');
+    open.setAttribute('aria-label', '查看记忆：' + title);
+    open.title = title;
+    locate.addEventListener('click', () => {
+      hideRecallTooltip();
+      if (!recallNode(result.id)) {
+        showRecallCardNotice('这条记忆暂无可定位节点。');
+        return;
+      }
+      const alreadySelected = VIEW.recallFocus === result;
+      clearRecallFocus();
+      if (alreadySelected) return;
+      recallCardStatus.hidden = true;
+      VIEW.recallFocus = result;
+      locate.setAttribute('aria-pressed','true');
+    });
+    open.addEventListener('click', () => {
+      hideRecallTooltip();
+      if (!openMemoryNode(recallNode(result.id), open)) showRecallCardNotice('当前记忆目录无法定位原文。');
+    });
+    row.append(locate,open);
     return row;
   }));
+  layoutRecallTitleControls(results);
   recallScroll.hidden = !results.length;
   recallScroll.scrollTop = 0;
 }
@@ -1831,7 +1906,7 @@ function recallOutGeometry() {
 }
 
 function advanceRecallOut() {
-  if (document.hidden || recallOutReducedMotion.matches || recallOut.matches(':hover') ||
+  if (document.hidden || reducedMotion.matches || recallOut.matches(':hover') ||
       recallOut.querySelector(':focus-visible') || document.querySelector('dialog[open]')) return;
   const { height } = recallOutScroll.getBoundingClientRect();
   if (!height) return;
@@ -1980,14 +2055,13 @@ function cards(t) {
     // 第二行：真实文本（按臂着色的细分数条）
     // 卡片变高（chh≥92）时用两行正文 + 一行「为什么命中」，把多出来的高度用掉，
     // 免得卡片中间留一片空白；矮卡仍然单行截断。
-    const f1 = F(400, 13);
-    const maxTW = w - 24 - 32;
+    const {font:f1,lines} = recallCardTitle(r,w,chh);
+    const maxTW = w - 56;
     const twoLine = chh >= 92;
     const why = String(r.why || '').trim();
     if (twoLine && why && why !== String(r.kind || '')) {
       txt(fitText(why, maxTW, F(400, 10.5)), x + 24, cy + 32, F(400, 10.5), hexA(C.dim, .85));
     }
-    const lines = twoLine ? wrapText(r.text, maxTW, f1, 2) : [fitText(r.text, maxTW, f1)];
     const lineH = 15;
     const lastY = cy + chh - 6;
     lines.forEach((ln, k) => txt(ln, x + 24, lastY - (lines.length - 1 - k) * lineH, f1, hexA('#e6f0f7', .95)));
@@ -2000,7 +2074,11 @@ function cards(t) {
 
     // 正被轮换点亮的那一片：加一层很弱的底光 + 描边，与球体呼吸同相位；
     // 亮度由 SPOT.level（0.6s 淡入 / 0.6s 淡出，缓动）控制，所以换片是渐变不是跳变。
-    if (i === SPOT.cur && SPOT.level > .02) {
+    if (VIEW.recallFocus === r) {
+      rr(x + 12, cy, w - 24, chh, 7);
+      ctx.strokeStyle = hexA(col, .95); ctx.lineWidth = 2; ctx.stroke();
+    }
+    if (!VIEW.recallFocus && i === SPOT.cur && SPOT.level > .02) {
       const ph = breath(t, i * .9);
       const k = SPOT.level * (.30 + .70 * ph);
       rr(x + 12, cy, w - 24, chh, 7);
@@ -2221,6 +2299,41 @@ function context(t) {
   return y + h;
 }
 
+function updateRecallCamera(target, route) {
+  const {x,y,w,h,cx,cy} = NET;
+  const camera = VIEW.recallCamera;
+  let scale = 1, dx = 0, dy = 0;
+  if (target) {
+    const points = route || [target];
+    const xs = [0, ...points.map(node => node.sx - cx)];
+    const ys = [0, ...points.map(node => node.sy - cy)];
+    const left = x + 44, right = x + w - 44, top = y + 86, bottom = y + h - 44;
+    const minX = Math.min(...xs), maxX = Math.max(...xs), minY = Math.min(...ys), maxY = Math.max(...ys);
+    scale = Math.min(1.36, (right-left)/Math.max(1,maxX-minX), (bottom-top)/Math.max(1,maxY-minY));
+    dx = clamp(x + w*.60 - cx - (target.sx-cx)*scale, left-cx-minX*scale, right-cx-maxX*scale);
+    dy = clamp((top+bottom)/2 - cy - (target.sy-cy)*scale, top-cy-minY*scale, bottom-cy-maxY*scale);
+  }
+  const now = performance.now();
+  const step = reducedMotion.matches ? 1 : 1 - Math.exp(-(now-camera.at)/85);
+  camera.at = now;
+  const approach = (value, goal, threshold) => Math.abs(value-goal) < threshold ? goal : lerp(value, goal, step);
+  camera.x = approach(camera.x, dx, .25);
+  camera.y = approach(camera.y, dy, .25);
+  camera.scale = approach(camera.scale, scale, .001);
+  return camera;
+}
+
+function recallFocusLabel(title, px, py, color) {
+  const font = F(600, 10.5);
+  const label = fitText(title, Math.min(290, NET.w - 52), font);
+  const width = measure(label,font) + 16;
+  const left = clamp(px, NET.x + 10, NET.x + NET.w - width - 10);
+  rr(left,py,width,23,5);
+  ctx.fillStyle = '#101c2a'; ctx.fill();
+  ctx.strokeStyle = hexA(color,.65); ctx.lineWidth = 1; ctx.stroke();
+  txt(label,left+8,py+16,font,hexA(color,.98));
+}
+
 function dynamics(t) {
   const { x, y, w, h, cx, cy } = NET;
   const a = S.anim;
@@ -2301,6 +2414,15 @@ function dynamics(t) {
     const sc = FOC / (CAM + z2) * 1.02;
     n.sx = cx + x1 * sc; n.sy = cy + y1 * sc; n.z2 = z2; n.rel = sc * CAM / FOC;
   }
+  const target = VIEW.recallFocus && recallNode(VIEW.recallFocus.id);
+  const route = S.recallGraph?.routes.get(VIEW.recallFocus);
+  const focusNodes = route || (target ? [target] : []);
+  const camera = updateRecallCamera(target, route);
+  const originX = cx + camera.x, originY = cy + camera.y;
+  for (const node of visibleNodes) {
+    node.sx = originX + (node.sx - cx) * camera.scale;
+    node.sy = originY + (node.sy - cy) * camera.scale;
+  }
   const dA = dz => clamp(1.12 - (dz + 260) / 520 * .72, .32, 1);   // 深度衰减
 
   // 背景星尘：远景细点缓慢漂移，营造星云纵深
@@ -2317,21 +2439,26 @@ function dynamics(t) {
     const da = clamp(1.05 - (z2 + 300) / 600 * .85, .12, 1);
     const sz = (h % 3 === 0 ? 1.5 : 1) * clamp(sc * 1.1, .5, 1.8);
     ctx.fillStyle = hexA('#9fc2dd', .20 * da);
-    ctx.fillRect(cx + x1 * sc, cy + y1 * sc, sz, sz);
+    ctx.fillRect(originX + x1 * sc * camera.scale, originY + y1 * sc * camera.scale, sz, sz);
   }
   // 星图中心
   {
-    const cg = ctx.createRadialGradient(cx, cy, 0, cx, cy, NEB.coreRadius * 2.1);
+    const cg = ctx.createRadialGradient(originX, originY, 0, originX, originY, NEB.coreRadius * 2.1);
     cg.addColorStop(0, hexA(C.cyan, .20)); cg.addColorStop(.5, hexA(C.violet, .07)); cg.addColorStop(1, hexA(C.violet, 0));
-    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(cx, cy, NEB.coreRadius * 2.1, 0, 6.3); ctx.fill();
+    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(originX, originY, NEB.coreRadius * 2.1, 0, 6.3); ctx.fill();
     ctx.fillStyle = hexA('#eaf6ff', .85);
-    ctx.beginPath(); ctx.arc(cx, cy, 3.4, 0, 6.3); ctx.fill();
+    ctx.beginPath(); ctx.arc(originX, originY, 3.4, 0, 6.3); ctx.fill();
   }
   // 实线只绘制核验过的扩展路径；中心只指向直接命中点或记录中的扩展起点。
-  const seedSegments = (S.recallGraph?.seeds ?? []).map(seed => [cx, cy, seed.sx, seed.sy]);
-  const graphSegments = (S.recallGraph?.edges ?? []).map(([from, to]) => [from.sx, from.sy, to.sx, to.sy]);
-  for (const segment of seedSegments) line(...segment, C.amber, 1, .28);
-  for (const segment of graphSegments) line(...segment, C.lime, 1.3, .65);
+  const seeds = S.recallGraph?.seeds ?? [];
+  for (const seed of seeds) line(originX, originY, seed.sx, seed.sy, C.amber, 1, target ? .12 : .28);
+  for (const [from,to] of S.recallGraph?.edges ?? []) line(from.sx, from.sy, to.sx, to.sy, C.lime, 1.3, target ? .17 : .65);
+  const focusSeed = route?.[0] ?? (seeds.includes(target) ? target : null);
+  if (focusSeed) line(originX, originY, focusSeed.sx, focusSeed.sy, C.amber, 2, .88);
+  route?.slice(1).forEach((node,index) => {
+    const parent = route[index];
+    line(parent.sx, parent.sy, node.sx, node.sy, C.lime, 2.3, .93);
+  });
   // 扩散波
   if (a && el > .9 && el < 4.2) {
     for (let k = 0; k < 3; k++) {
@@ -2340,7 +2467,7 @@ function dynamics(t) {
       if (r > 2) {
         ctx.strokeStyle = hexA([C.amber, C.violet, C.blue][k], .13 * (1 - r / rMax));
         ctx.lineWidth = 2 - k * .5;
-        ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.3); ctx.stroke();
+        ctx.beginPath(); ctx.arc(originX, originY, r * camera.scale, 0, 6.3); ctx.stroke();
       }
     }
   }
@@ -2358,7 +2485,7 @@ function dynamics(t) {
     const arm = S.recallGraph.paths.get(n.id) ?? (n.hop === 1 ? 'graph' : 'unknown');
     const col = recallPath(arm).color;
     const act = asleep ? 0 : n.act * (a ? clamp((el - .9 - n.hop * .4) / .4) : 1);
-    const da = dA(n.z2);
+    const da = dA(n.z2) * (target && !focusNodes.includes(n) ? .43 : 1);
     const rel = clamp(n.rel, .55, 1.35);
     // 小而亮的光点：光晕只到 2.5~7px，靠高对比而非大面积发亮
     // 自身亮度呼吸：点本体（填充 + 白芯 + 尺寸）随相位明暗，而不是只让外圈动
@@ -2409,7 +2536,12 @@ function dynamics(t) {
     }
     // 轮换点亮：当前那张召回片段对应的本地节点加一圈白环 + 外晕，
     // 呼吸相位与落点辉光一致（breath(t,0)），亮度走 SPOT.level 的淡入淡出。
-    if (SPOT.nodeId && n.id === SPOT.nodeId && SPOT.level > .02) {
+    if (focusNodes.includes(n)) {
+      ctx.strokeStyle = hexA(n === target ? '#eaf6ff' : C.lime, n === target ? .96 : .62);
+      ctx.lineWidth = n === target ? 2 : 1.2;
+      ctx.beginPath(); ctx.arc(n.sx, n.sy, core + (n === target ? 8 : 5), 0, 6.3); ctx.stroke();
+    }
+    if (!target && SPOT.nodeId && n.id === SPOT.nodeId && SPOT.level > .02) {
       const ph = breath(t, 0);
       const k = SPOT.level * (.35 + .65 * ph);
       const haloR = core + 5.5 + 2.6 * ph;
@@ -2423,6 +2555,10 @@ function dynamics(t) {
       ctx.lineWidth = 1.1;
       ctx.beginPath(); ctx.arc(n.sx, n.sy, haloR, 0, 6.3); ctx.stroke();
     }
+  }
+  if (target) {
+    recallFocusLabel('本次检索',originX-42,originY+10,C.cyan);
+    recallFocusLabel(target.text,target.sx+12,target.sy-32,recallPath(VIEW.recallFocus.arm).color);
   }
   ctx.restore(); // 结束裁切
   // 悬停命中：取离鼠标最近的投影点
@@ -3144,8 +3280,10 @@ function frame() {
     }
   };
   // 召回片段轮换点亮：先推进状态，dynamics/cards 都在同一帧读到同一 level
-  if (S.anim) { try { updateSpotlight(performance.now()); } catch (e) { SPOT.level = 0; } }
-  else { SPOT.level = 0; SPOT.cur = -1; }
+  const camera = VIEW.recallCamera;
+  if (S.anim && !VIEW.recallFocus && camera.scale === 1 && camera.x === 0 && camera.y === 0) {
+    try { updateSpotlight(performance.now()); } catch (e) { SPOT.level = 0; }
+  } else { SPOT.level = 0; SPOT.cur = -1; }
   safe(header, 'header');
   safe(storage, 'storage');
   safe(dynamics, 'dynamics');

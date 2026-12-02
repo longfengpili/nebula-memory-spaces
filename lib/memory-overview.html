@@ -129,18 +129,11 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #history-pages{flex:none;margin:0;padding:8px var(--dialog-pad);border-top:1px solid var(--edge)}
 #history-back-list{display:none}
 @media(max-width:860px){
-  .history-dialog{width:92vw}
   #history-layout{grid-template-columns:minmax(0,1fr)}
   #history-list-pane{border:0}
   #history-dialog[data-view="list"] #history-reading,
   #history-dialog[data-view="detail"] #history-list-pane{display:none}
   #history-back-list{display:block;align-self:start;margin:8px var(--dialog-pad) 0}
-}
-@media(max-width:600px),(max-height:520px){
-  .history-dialog{--dialog-gap:12px;--dialog-pad:12px}
-}
-@media(max-width:600px){
-  .history-dialog{width:calc(100vw - 24px)}
 }
 [hidden]{display:none}
 #search-form{flex-wrap:wrap}
