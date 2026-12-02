@@ -59,7 +59,49 @@ test('SQLite 目录授权在重启后保留，项目关闭后所有目录均停�
   assert.equal(policy(scopes[1]).mode,'override')
   assert.throws(()=>service.workflow('capture',{...scopes[0],items:[]}),/授权/)
   assert.equal(service.workflow('capture',{...scopes[1],items:[]}).added,0)
+  assert.equal(policy(scopes[1]).receipt_version,1)
+  const scope = scopes[1], task_id = 'T001'
+  const item = (concept_key,definition) => ({...scope,task_id,concept_key,definition,scope:'本项目',
+    review_status:'self_checked',review_ref:'calculations/T001/result.md',evidence_refs:['calculations/T001/result.md']})
+  const target = hits.at(-1)
+  const targetFields = {target_id:target.id,target_concept_key:target.concept_key,target_revision:target.revision}
+  const decisions = [
+    {candidate:'original',action:'new',concept_key:'new-key',reason:'新定义'},
+    {candidate:'disputed',action:'conflict',concept_key:target.concept_key,reason:'统计范围变化',...targetFields},
+    {candidate:'identical',action:'reuse',reason:'与原定义相同',...targetFields},
+    {candidate:'irrelevant',action:'skip',reason:'不作为知识收录'}
+  ]
+  const request = { ...scope,task_id,kind:'calculation',receipt_version:1,
+    task_summary:{task_id,kind:'calculation'},decisions,items:[item('new-key','新定义'),item(target.concept_key,'另一种定义')] }
+  const submit = (input,archive) => service.workflow('capture',input,archive)
+  const receiptCount = () => service.database.db.prepare('SELECT count(*) AS n FROM capture_receipts').get().n
+  assert.throws(()=>submit(request,()=>{ throw new Error('原件写入失败') }),/原件/)
+  assert.equal(receiptCount(),0)
+  assert.equal(service.native.load(workspace_id).items.filter(row=>row.task_id===task_id).length,0)
+  const receipt = submit(request)
+  assert.equal(receipt.kind,'calculation')
+  assert.ok(Date.parse(receipt.issued_at))
+  assert.deepEqual(receipt.outcomes.map(row=>row.status),['published','conflict_pending','reused','skipped'])
+  assert.equal(new Set(receipt.outcomes.map(row=>row.outcome_id)).size,4)
+  assert.ok(receipt.outcomes.every(row=>row.outcome_id))
+  assert.equal(receipt.pending_conflicts[0].id,receipt.outcomes[1].review_candidate_id)
+  assert.equal(receipt.outcomes[2].memory_id,target.id)
+  assert.equal(receipt.outcomes[2].target_revision,target.revision)
+  assert.deepEqual(submit(request,()=>assert.fail('重试不应再次执行归档')),receipt)
+  assert.throws(()=>submit({...request,decisions:[]}),/发生变化/)
+  const formal = {...request,kind:'formal',task_summary:{task_id,kind:'formal'}}
+  const separate = submit(formal)
+  assert.notEqual(separate.receipt_id,receipt.receipt_id)
+  assert.notEqual(separate.outcomes[0].memory_id,receipt.outcomes[0].memory_id)
+  const reuse = { ...request,task_id:'reuse',task_summary:{task_id:'reuse',kind:'calculation'},
+    items:[],decisions:[decisions[2]] }
+  assert.throws(()=>submit({...reuse,decisions:[{...decisions[2],target_revision:'old'}]}),/版本/)
+  assert.equal(submit(reuse).outcomes[0].status,'reused')
+  service.database.close()
+  service = new ProjectMemory(root)
+  assert.deepEqual(submit(request),receipt)
   service.management.setAutomatic({workspace_id,project_id,enabled:false})
+  assert.throws(()=>submit(request),/授权/)
   assert.equal(policy(scopes[1]).binding_enabled,true)
   assert.equal(policy(scopes[1]).enabled,false)
   assert.throws(()=>service.workflow('capture',{...scopes[1],items:[]}),/授权/)
