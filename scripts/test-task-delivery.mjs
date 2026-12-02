@@ -4,6 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { createHash } from 'node:crypto'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { ProjectMemory } from '../lib/project-memory.mjs'
+import { deliverySourceId } from '../lib/source-archive.mjs'
+import { homepageSummary } from '../lib/homepage-summary.mjs'
 import { calculations, deliveryDetail } from '../lib/task-delivery.mjs'
 
 test('交付详情只读取当前绑定任务列出的证据，保留未知、逐候选结果和实际交付副本', t => {
@@ -47,4 +51,40 @@ test('交付详情只读取当前绑定任务列出的证据，保留未知、�
   assert.throws(()=>read('calculation','artifacts/analyst/check.sql'))
   verified=false
   assert.throws(()=>read('formal',out),/已撤销/)
+})
+
+test('签发后的原始证据独立于本地变更，未归档的变更只报告版本不一致', t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'signed-task-detail-'))
+  MemoryDatabase.prepare(root).close()
+  const service=new ProjectMemory(root)
+  t.after(()=>{service.database.close();fs.rmSync(root,{recursive:true,force:true})})
+  const {workspace_id}=service.management.createWorkspace({name:'测试空间'})
+  const {project_id}=service.management.createProject({workspace_id,name:'测试项目',project_type:'product'})
+  const context_id='C001', scope={workspace_id,project_id,context_id}, task_id='T077', kind='calculation'
+  const work_directory=path.join(root,'project'), project_path=path.join(work_directory,'.data-agent')
+  const relative='calculations/'+task_id+'/', folder=path.join(project_path,relative)
+  fs.mkdirSync(folder,{recursive:true})
+  fs.writeFileSync(path.join(root,'project-index.json'),JSON.stringify({schema_version:1,projects:[{work_directory,project_path}]}))
+  fs.writeFileSync(path.join(project_path,'memory-binding.json'),JSON.stringify({schema_version:1,project_id,context_id,nebula:{workspace_id,port:8898}}))
+  service.registerDataAgent({data_agent_root:root,work_directory})
+  service.management.setAutomatic({...scope,enabled:true})
+  const files=[['result.md','- 状态：已自检，未独立审核'],['analysis.sql','SELECT 1']].map(([name,body])=>{
+    const source=path.join(folder,name)
+    fs.writeFileSync(source,body)
+    return {name:relative+name,source,expected_sha256:createHash('sha256').update(body).digest('hex')}
+  })
+  const task_summary={kind,task_id,request:'签发的计算问题',memory_usage:[],deliverables:[files[0].name],
+    evidence:files.map(f=>({ref:f.name,sha256:f.expected_sha256}))}
+  service.workflow('capture',{...scope,kind,task_id,receipt_version:1,task_summary,decisions:[],items:[]},()=>
+    service.sourceArchive.save({id:deliverySourceId(scope,task_id,kind),version:'v001',title:'测试原件',scope,files:[files[1]]}))
+  const list=homepageSummary(service)
+  assert.deepEqual(list.tasks[0].captureStatuses,['none'])
+  assert.equal(list.tasks[0].request,task_summary.request)
+  assert.equal(list.tasks[0].usageCount,0)
+  const key=list.tasks[0].key
+  assert.equal(deliveryDetail(service,key).receiptSource,'nebula')
+  assert.equal(Buffer.from(deliveryDetail(service,key,'result.md').data,'base64').toString(),'- 状态：已自检，未独立审核')
+  for (const f of files) fs.writeFileSync(f.source,'变化后的字节')
+  assert.equal(Buffer.from(deliveryDetail(service,key,'analysis.sql').data,'base64').toString(),'SELECT 1')
+  assert.throws(()=>deliveryDetail(service,key,'result.md'),/与星域签发版本不同/)
 })

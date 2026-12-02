@@ -38,6 +38,8 @@ const businessGroups = [
   ['可见记忆', '记忆目录、正文、修订及星图', 'catalog memory-updates catalog-source memory-sources memory-revisions publish-memory-revision memory-revision graph'],
   ['可见记忆对', '记忆关系和关系说明', 'memory-relations confirm-relation relation-reason'],
   ['实例', '检索历史、快照及重跑目标库', 'search-history search-history-entry search-history-remove search-history-clear search-history-rerun recent-hit-queries recall-queries homepage-recall'],
+  ['已绑定任务', '交付物、引用记忆、候选与回执', 'homepage-delivery'],
+  ['项目上下文', 'SQLite 交付回执、审核与记忆版本', 'capture-receipt'],
   ['实例', '空间目录与首页汇总', 'homepage-summary']
 ]
 
@@ -68,7 +70,7 @@ function expandGroups(groups, keys) {
 }
 
 const mcp = new Set('global-recall overview-search search applicable-profiles submit-project-note create-profile save-personal-memory catalog-source catalog relation-inspector-status relation-inspector-claim relation-inspector-finish'.split(' '))
-const dataAgent = new Set('bindings settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search compare-memory-candidate applicable-profiles catalog-source policy candidates history authorize revoke capture review-decision propose review promote update-project link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
+const dataAgent = new Set('bindings settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search compare-memory-candidate applicable-profiles catalog-source policy candidates history authorize revoke capture capture-receipt review-decision propose review promote update-project link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
 
 function businessAccess(operation, method) {
   if (method !== 'GET' && operation.includes('inspection-model')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
@@ -78,6 +80,7 @@ function businessAccess(operation, method) {
   if (operation.startsWith('relation-inspector-')) return '本机同源 + 实例 ID、Bearer 巡检授权'
   if (method !== 'GET' && (operation.includes('backup') || ['issue-inspection-authorization','revoke-inspection-authorization'].includes(operation))) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'compare-memory-candidate') return '本机同源；项目须核验绑定与收录授权'
+  if (['capture-receipt','homepage-delivery'].includes(operation)) return '本机同源 + 目录绑定核验'
   if (operation === 'capture') return '本机同源 + 绑定核验与 data-agent 交付证据'
   if (['relation-pair','relation-advice','relation-ai-status','relation-ai-claim','relation-ai-finish'].includes(operation)) return '本机同源 + 原生空间目录绑定'
   if (operation === 'legacy-archive-file') return '仅历史归档链接；仍校验可见性'

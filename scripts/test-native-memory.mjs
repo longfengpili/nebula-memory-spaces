@@ -3,6 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { readCaptureReceipt, listCaptureReceipts } from '../lib/capture-receipts.mjs'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 
@@ -100,11 +101,62 @@ test('SQLite 目录授权在重启后保留，项目关闭后所有目录均停�
   service.database.close()
   service = new ProjectMemory(root)
   assert.deepEqual(submit(request),receipt)
+  const view = overrides => readCaptureReceipt(service,{...scope,kind:'calculation',task_id,...overrides})
+  assert.equal(view({task_id:'unknown'}),null)
+  assert.throws(()=>view({receipt_id:separate.receipt_id}),/编号/)
+  assert.equal(view({...scopes[0]}),null)
+  const before = view({receipt_id:receipt.receipt_id})
+  assert.deepEqual(before.outcomes.map(row=>row.current_status),['published','conflict_pending','reused','skipped'])
+  assert.equal(before.outcomes[0].current_version,1)
+  assert.equal(before.outcomes[1].current_memory_id,null)
+  const batch = listCaptureReceipts(service,scope,[{kind:'formal',task_id},{kind:'calculation',task_id}])
+  assert.equal(batch.size,2)
+  const decide = (row,decision) => service.workflow('resolve-conflict',{...scope,id:row.review_candidate_id,
+    decision,confirmation_ref:'复核两项定义后决定',title:'核定口径',
+    expected_conflict_ids:service.workflow('candidates',scope).items.find(item=>item.id===row.review_candidate_id)
+      .conflicts.map(item=>item.id)})
+  assert.throws(()=>service.database.transaction(()=>{
+    decide(receipt.outcomes[1],'reject')
+    assert.equal(view().outcomes[1].current_status,'rejected')
+    throw new Error('撤销事务')
+  }),/撤销事务/)
+  assert.equal(view().outcomes[1].current_status,'conflict_pending')
+  decide(receipt.outcomes[1],'reject')
+  decide(separate.outcomes[1],'coexist')
+  const rejected = view().outcomes[1], approved = view({kind:'formal'}).outcomes[1]
+  assert.deepEqual([rejected.status,rejected.current_status,rejected.review_decision,rejected.review_reason],
+    ['conflict_pending','rejected','reject','复核两项定义后决定'])
+  assert.ok(Date.parse(rejected.reviewed_at))
+  assert.equal(approved.current_status,'published')
+  assert.equal(approved.current_version,1)
+  assert.equal(approved.review_decision,'coexist')
+  assert.equal(approved.current_memory_id,'business:'+JSON.stringify([workspace_id,'native/'+approved.review_candidate_id]))
+  const replacement = {...request,task_id:'replace',task_summary:{task_id:'replace',kind:'calculation'},
+    items:[{...item('new-key','更新定义'),task_id:'replace'}],
+    decisions:[{candidate:'update-key',concept_key:'new-key',action:'new',reason:'新增定义'}]}
+  const replaceReceipt = submit(replacement)
+  decide(replaceReceipt.outcomes[0],'replace')
+  const replaced = view().outcomes[0]
+  assert.equal(replaced.current_status,'superseded')
+  assert.equal(replaced.memory_id,receipt.outcomes[0].memory_id)
+  assert.equal(replaced.current_memory_id,view({task_id:'replace'}).outcomes[0].current_memory_id)
+  assert.notEqual(replaced.current_memory_id,replaced.memory_id)
+  assert.equal(replaced.current_version,1)
+  assert.deepEqual(submit(request),receipt)
   service.management.setAutomatic({workspace_id,project_id,enabled:false})
+  assert.equal(view().receipt_id,receipt.receipt_id)
+  service.workflow('revoke',scope)
+  assert.equal(view().outcomes[1].review_decision,'reject')
   assert.throws(()=>submit(request),/授权/)
-  assert.equal(policy(scopes[1]).binding_enabled,true)
+  assert.equal(policy(scopes[1]).binding_enabled,false)
   assert.equal(policy(scopes[1]).enabled,false)
   assert.throws(()=>service.workflow('capture',{...scopes[1],items:[]}),/授权/)
+  assert.throws(()=>view({context_id:'C999'}),/未登记/)
+  const revokedFile = path.join(projects[1].project_path,'memory-binding.json')
+  const revoked = JSON.parse(fs.readFileSync(revokedFile,'utf8'))
+  delete revoked.nebula
+  fs.writeFileSync(revokedFile,JSON.stringify(revoked))
+  assert.throws(()=>view(),/绑定/)
 })
 
 test('native workspace keeps delivery, confirmation and upgrades without a knowledge vault', t => {

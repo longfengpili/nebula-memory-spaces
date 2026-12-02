@@ -74,6 +74,7 @@
 | `review` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/candidates/:id/reviews` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
 | `promote` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/candidates/:id/publications` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、data-agent |
 | `link` | POST | `/api/workspaces/:workspace_id/projects/:project_id/links` | 项目上下文 | 本机同源 | 项目记忆、来源与关联 | HTTP、data-agent |
+| `capture-receipt` | GET | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/captures/:kind/:task_id` | 项目上下文 | 本机同源 + 目录绑定核验 | SQLite 交付回执、审核与记忆版本 | HTTP、data-agent |
 | `capture` | POST | `/api/workspaces/:workspace_id/projects/:project_id/captures` | 项目上下文 | 本机同源 + 绑定核验与 data-agent 交付证据 | data-agent 交付证据、归档及候选 | HTTP、data-agent |
 | `import-project-knowledge` | POST | `/api/workspaces/:workspace_id/projects/:project_id/imports` | 项目 | 本机同源 | 业务记忆和原件归档 | HTTP |
 | `compare-memory-candidate` | POST | `/api/memories/comparisons` | 个人或项目上下文 | 本机同源；项目须核验绑定与收录授权 | 已收录口径与入库比对结果 | HTTP、data-agent |
@@ -107,6 +108,7 @@
 | `search-history-rerun` | POST | `/api/search-history/:id/reruns` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `recent-hit-queries` | GET | `/api/search-history/recent-hits` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `recall-queries` | GET | `/api/search-history/suggestions` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
+| `homepage-delivery` | GET | `/api/home/delivery` | 已绑定任务 | 本机同源 + 目录绑定核验 | 交付物、引用记忆、候选与回执 | HTTP |
 | `homepage-summary` | GET | `/api/home/summary` | 实例 | 本机同源 | 空间目录与首页汇总 | HTTP |
 | `homepage-recall` | GET | `/api/home/latest-search` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 
