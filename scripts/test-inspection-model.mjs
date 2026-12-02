@@ -148,3 +148,19 @@ test('capture comparison is opt-in, checks every source, and shares the daily bu
   assert.equal(message.endpoints[0].body,'已有正文')
   assert.doesNotMatch(JSON.stringify(message),/SECRET_PATH/)
 })
+
+test('configuration status gates both built-in features with the same credential rules',async t=>{
+  const {runner,config}=await fixture(t)
+  assert.equal(runner.settings().model_configured,false)
+  assert.throws(()=>runner.configure({enabled:true}))
+  assert.throws(()=>runner.configure({capture_comparison:true}))
+  assert.equal(runner.configure(config).model_configured,true)
+  const remote={...config,base_url:'https://example.invalid/v1'}
+  assert.equal(runner.configure(remote).model_configured,false)
+  const activated=runner.configure({api_key:'fixture',enabled:true,capture_comparison:true})
+  assert.equal(activated.model_configured,true)
+  const cleared=runner.configure({clear_key:true})
+  assert.equal(cleared.model_configured,false)
+  assert.equal(cleared.enabled,false)
+  assert.equal(cleared.capture_comparison,false)
+})
