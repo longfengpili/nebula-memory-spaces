@@ -123,3 +123,28 @@ test('concurrent executions share a lease and stop waits for the active operatio
   assert.equal((await runner.run()).status,'paused')
   runner.resume()
 })
+
+test('capture comparison is opt-in, checks every source, and shares the daily budget',async t=>{
+  const {runner,config,requests,claims}=await fixture(t)
+  const job={task:'capture_comparison',id:'one',scope:{workspace_id:'w',project_id:'p'},
+    candidate:{id:'candidate',title:'输入',body:'候选正文',file_path:'SECRET_PATH'},
+    endpoints:[{id:'existing',workspace_id:'w',title:'已有空间口径',body:'已有正文'}]}
+  assert.equal((await runner.compareCapture(job)).status,'disabled')
+  assert.equal(requests.length,0)
+  assert.throws(()=>runner.configure({capture_comparison:true}))
+  runner.configure({...config,capture_comparison:true,daily_limit:1,
+    scopes:{all:false,personal:false,workspaces:[],projects:[{workspace_id:'w',project_id:'p'}]}})
+  assert.equal((await runner.compareCapture(job)).status,'out_of_scope')
+  assert.equal(requests.length,0)
+  runner.configure({scopes:{all:false,personal:false,workspaces:['w'],projects:[]}})
+  assert.equal((await runner.compareCapture(job)).status,'ok')
+  assert.equal((await runner.compareCapture(job)).status,'budget')
+  assert.equal(requests.length,1)
+  assert.equal(runner.status().daily_calls,1)
+  assert.equal(runner.status().recent[0].status,'compared')
+  assert.equal(claims.length,0)
+  const message=JSON.parse(requests[0].body.messages.at(-1).content)
+  assert.equal(message.candidate.body,'候选正文')
+  assert.equal(message.endpoints[0].body,'已有正文')
+  assert.doesNotMatch(JSON.stringify(message),/SECRET_PATH/)
+})

@@ -61,6 +61,7 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 
 | 操作 | 接口 |
 | --- | --- |
+| 比对入库候选 | `POST /api/memories/comparisons`，支持个人或已授权的项目上下文 |
 | 写入个人知识 | `POST /api/memories`，必传 `scope=personal`，可附一份 PDF 原件 |
 | 导入已确认的项目资料 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/imports`，支持未绑定目录的项目 |
 | 收录分析交付 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/captures`，核对绑定、授权和交付证据 |
@@ -72,11 +73,17 @@ SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式�
 | API 审核空间记忆候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`、`POST /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}/candidates/{id}/reviews` |
 | 发布历史上审核通过的空间候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/publish` |
 
+入库比对返回 `comparison`（写入回执）或同结构的顶层结果（单独比对）。`status` 为 `reuse`、`new`、`conflict` 或 `confirmation_pending`，`mode` 为 `rules` 或 `ai`。结果包含依据、命中条目和修订标识，AI 建议还带两段正文引文。匹配从项目和适用空间查找同一 `concept_key` 的全部条目，再按字段、计算规则和同义词补查。个人查询只读个人知识。
+
+比对请求通用字段为 `scope`、`definition` 和可选的 `use_ai`。个人须提供 `title`。项目须提供 `workspace_id`、`project_id`、`context_id`、`concept_key` 和 `applicability`。项目可传 `terms`，键为 `fields`、`rules`、`aliases`。此接口不写入记忆。已绑定的 data-agent 可以从原精确比对响应的 `ai_capture` 字段发现该开关。
+
+MCP 的 `submit_memory` 和 HTTP 写入共用同一套比对。等价口径返回已有记忆。`POST /api/memories` 可在用户确认按新条目保存后重提同一候选，将回执的 `comparison.fingerprint` 填入 `confirm_comparison`。匹配版本变化后需重新确认。项目候选继续走记忆审核。AI 入库比对默认关闭，沿用模型发送范围及共享每日预算，失败时回退本地规则。
+
 内置巡检模型通过以下本机网页接口配置。保存和执行均校验网页同源。设置响应只返回凭据状态。
 
 | 方法与路径 | 用途 |
 | --- | --- |
-| `GET /api/settings/inspections/model`、`PATCH /api/settings/inspections/model` | 查看或修改模型地址、凭据、发送范围、任务开关、存量策略和预算 |
+| `GET /api/settings/inspections/model`、`PATCH /api/settings/inspections/model` | 查看或修改模型地址、凭据、发送范围、任务开关、入库比对开关（`capture_comparison`）、存量策略和预算 |
 | `POST /api/inspections/model/probes` | 用固定文本检查已保存的连接 |
 | `GET /api/inspections/model/runs` | 最近执行结果、分类待领取数、额度和暂停原因 |
 | `POST /api/inspections/model/runs` | 传 `{}` 执行下一项；传 `retry_job_id` 重新排队一项已失败的内置任务 |

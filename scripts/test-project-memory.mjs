@@ -557,7 +557,20 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   }
   const saved = JSON.parse(await call('submit_memory', knowledge))
   assert.equal(saved.scope,'personal')
-  assert.equal(JSON.parse(await call('submit_memory', knowledge)).id, saved.id)
+  const reused = JSON.parse(await call('submit_memory',knowledge))
+  assert.equal(reused.id,saved.id)
+  assert.equal(reused.status,'reused')
+  const variant = {...knowledge,text:'同标题的另一套本地索引处理方式'}
+  const preview = await (await post('/api/memories/comparisons',variant)).json()
+  const held = JSON.parse(await call('submit_memory',variant))
+  assert.equal(held.status,'confirmation_pending')
+  const direct = await (await post('/api/memories',variant)).json()
+  assert.deepEqual(held,direct)
+  assert.equal(held.comparison.fingerprint,preview.fingerprint)
+  assert.equal(held.comparison.matches[0].id,saved.id)
+  const confirmed = JSON.parse(await call('submit_memory',{...variant,confirm_comparison:held.comparison.fingerprint}))
+  assert.equal(confirmed.status,'published')
+  assert.notEqual(confirmed.id,saved.id)
   assert(JSON.parse(await call('search_memories',{query:'unifiedfixture'})).hits.some(hit=>hit.id===saved.id))
   assert.equal(fs.readFileSync(legacyLedger, 'utf8'), '')
   assert.equal(fs.readdirSync(env.NEBULA_DATA_DIR).length, 1)
@@ -589,7 +602,12 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.deepEqual(weakBefore,{query:'样本量输入',queries:['样本量估算','样本量输入'],
     reason:'弱命中补查：两组均值比较 · 样本量输入',returned:0,added:0})
   for (const text of ['均值比较用于验证输入甲。','均值比较用于验证输入乙。']) {
-    assert.equal((await post('/api/memories',{scope:'personal',title:'样本量估算',text})).status,200)
+    const input = {scope:'personal',title:'样本量估算',text}
+    const receipt = await (await post('/api/memories',input)).json()
+    if (receipt.status==='confirmation_pending') {
+      const saved = await (await post('/api/memories',{...input,confirm_comparison:receipt.comparison.fingerprint})).json()
+      assert.equal(saved.status,'published')
+    } else assert.equal(receipt.status,'published')
   }
   const weakAfter = await (await fetch(weakUrl)).json()
   assert.deepEqual(weakAfter.recall_run.lexical.retry,{query:'样本量估算',queries:['样本量估算'],

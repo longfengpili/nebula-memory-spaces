@@ -320,6 +320,8 @@ body:has(#runs-drawer[open]){overflow:hidden}
             </fieldset>
           </div>
           <p id="inspection-first-run" class="muted"></p>
+          <label class="toggle"><input type="checkbox" id="inspection-capture-comparison">AI 入库比对</label>
+          <p class="muted">独立于后台巡检。口径存疑时发送候选和已有记忆的摘录，沿用下方允许范围和每日调用上限。</p>
           <div class="picker">
             <label>允许发送至模型的范围<select id="inspection-scope-mode">
               <option value="all">全部可访问的个人、空间和项目记忆</option>
@@ -332,7 +334,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
             <label>历史积压<select id="inspection-backlog">
               <option value="new">只处理今后变化</option><option value="all">分批补查现有记忆</option>
             </select></label>
-            <label>每日自动巡检调用上限<input id="inspection-limit" type="number" min="1" max="1000" step="1" required></label>
+            <label>模型每日调用上限<input id="inspection-limit" type="number" min="1" max="1000" step="1" required></label>
           </div>
           <button type="submit" id="inspection-tasks-save" class="primary">保存执行设置</button>
         </fieldset>
@@ -661,17 +663,17 @@ async function api(operation, {query, body} = {}) {
 }
 
 const inspectionFlags = {
-  enabled:'inspection-model-enabled', relations:'inspection-relations', profiles:'inspection-profiles',
+  enabled:'inspection-model-enabled', capture_comparison:'inspection-capture-comparison', relations:'inspection-relations', profiles:'inspection-profiles',
   project_upgrades:'inspection-project-upgrades', personal_upgrades:'inspection-personal-upgrades'
 };
 const inspectionTaskLabels = {
   match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
-  recommend_profile:'画像推荐', promote_workspace:'项目升空间', promote_personal:'空间升个人'
+  capture_comparison:'AI 入库比对', recommend_profile:'画像推荐', promote_workspace:'项目升空间', promote_personal:'空间升个人'
 };
 const inspectionRunLabels = {
   disabled:'内置执行已关闭', busy:'已有任务执行中', paused:'执行已暂停', budget:'今日调用已达上限',
   idle:'没有符合当前设置的待执行任务', suggested:'已生成建议', skipped:'无建议', stale:'来源已变化',
-  failed:'执行失败', running:'执行中', retry:'等待重试', queued:'已重新排队'
+  failed:'执行失败', compared:'已返回比对', comparison_failed:'比对失败，已回退本地规则', running:'执行中', retry:'等待重试', queued:'已重新排队'
 };
 let inspectionSettings, inspectionProjects, inspectionLoad, inspectionRunsSequence = 0, inspectionExecuting = false;
 function setInspectionModel(value) {

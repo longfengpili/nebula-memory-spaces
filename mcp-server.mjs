@@ -180,7 +180,7 @@ const TOOLS = [
   },
   {
     name:'submit_memory',
-    description:'写入明确分类的记忆。业务知识需要项目授权，提交后等待确认。',
+    description:'比对已有口径并提交记忆。业务知识需要项目授权，新候选由星域审核；相似个人知识可确认后重提。',
     inputSchema:{
       type:'object',
       properties:{
@@ -190,6 +190,7 @@ const TOOLS = [
         title:{ type:'string', description:'个人知识或业务知识的标题' },
         applicability:{ type:'string', description:'业务知识的适用范围' },
         concept_key:{ type:'string', description:'业务知识概念标识，使用字母、数字、下划线或连字符' },
+        confirm_comparison:{ type:'string', description:'用户确认按新条目保存个人知识后，传入上次回执的 comparison.fingerprint' },
         namespace:retiredNamespace
       },
       required:['scope', 'text']
@@ -271,7 +272,7 @@ async function callTool(name, args) {
     if (args.workspace_id && args.workspace_id !== 'default' || args.project_id || args.context_id || args.work_directory) {
       throw new Error('个人记忆请直接选择个人分类，清除项目范围')
     }
-    return reply(await nebula(memoryRequest('save-personal-memory', {}, true), { body:{scope:'personal',title:input.title,text:input.text} }))
+    return reply(await nebula(memoryRequest('save-personal-memory', {}, true), { body:{scope:'personal',title:input.title,text:input.text,confirm_comparison:input.confirm_comparison} }))
   }
   if (name === 'search_memories') {
     if (typeof input.query !== 'string' || !input.query.trim() || input.query.length > 2000) {

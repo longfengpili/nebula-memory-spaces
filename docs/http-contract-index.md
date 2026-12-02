@@ -76,6 +76,7 @@
 | `link` | POST | `/api/workspaces/:workspace_id/projects/:project_id/links` | 项目上下文 | 本机同源 | 项目记忆、来源与关联 | HTTP、data-agent |
 | `capture` | POST | `/api/workspaces/:workspace_id/projects/:project_id/captures` | 项目上下文 | 本机同源 + 绑定核验与 data-agent 交付证据 | data-agent 交付证据、归档及候选 | HTTP、data-agent |
 | `import-project-knowledge` | POST | `/api/workspaces/:workspace_id/projects/:project_id/imports` | 项目 | 本机同源 | 业务记忆和原件归档 | HTTP |
+| `compare-memory-candidate` | POST | `/api/memories/comparisons` | 个人或项目上下文 | 本机同源；项目须核验绑定与收录授权 | 已收录口径与入库比对结果 | HTTP、data-agent |
 | `save-personal-memory` | POST | `/api/memories` | 个人 | 本机同源 | 个人知识及原件归档 | HTTP、MCP |
 | `submit-project-note` | POST | `/api/workspaces/:workspace_id/projects/:project_id/memory-candidates` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、MCP |
 | `reviews` | GET | `/api/reviews` | 可见审核记录 | 本机同源 | 审核队列、来源及审核决定 | HTTP、关系维护 CLI |

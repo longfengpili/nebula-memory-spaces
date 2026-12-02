@@ -9,9 +9,11 @@ const reviews = read('memory-reviews.js')
 test('巡检独立分块，并分开保存模型凭据与执行授权', () => {
   const cards = [...settings.split('id="memory-maintenance-panel" role=')[1].split('id="galaxy-panel"')[0]
     .matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(match => match[1])
-  assert.deepEqual(cards, ['AI 模型','巡检任务','运行记录'])
+  assert.deepEqual(cards, ['AI 模型','巡检任务','巡检运行'])
   assert.match(settings, /id="inspection-model-key"[^>]*type="password"/)
   assert.match(settings, /id="inspection-model-enabled"/)
+  assert.match(settings, /id="inspection-capture-comparison"/)
+  assert.match(settings, /capture_comparison:'inspection-capture-comparison'/)
   assert.match(settings, /id="inspection-model-save"/)
   assert.match(settings, /id="inspection-tasks-save"/)
 })

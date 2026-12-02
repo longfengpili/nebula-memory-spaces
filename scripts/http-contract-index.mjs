@@ -30,6 +30,7 @@ const businessGroups = [
   ['项目上下文', 'SQLite 关系维护与 AI 任务', 'relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'],
   ['项目上下文', 'data-agent 交付证据、归档及候选', 'capture'],
   ['项目', '业务记忆和原件归档', 'import-project-knowledge'],
+  ['个人或项目上下文', '已收录口径与入库比对结果', 'compare-memory-candidate'],
   ['个人', '个人知识及原件归档', 'save-personal-memory'],
   ['可见审核记录', '审核队列、来源及审核决定', 'reviews review-detail review-source review-decision'],
   ['空间', '空间候选、来源、审核及发布记录', 'workspace-candidates import-workspace-candidate workspace-candidate-source review-workspace-candidate publish-workspace-candidate'],
@@ -67,7 +68,7 @@ function expandGroups(groups, keys) {
 }
 
 const mcp = new Set('global-recall overview-search search applicable-profiles submit-project-note create-profile save-personal-memory catalog-source catalog relation-inspector-status relation-inspector-claim relation-inspector-finish'.split(' '))
-const dataAgent = new Set('bindings settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search applicable-profiles catalog-source policy candidates history authorize revoke capture review-decision propose review promote update-project link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
+const dataAgent = new Set('bindings settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search compare-memory-candidate applicable-profiles catalog-source policy candidates history authorize revoke capture review-decision propose review promote update-project link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
 
 function businessAccess(operation, method) {
   if (method !== 'GET' && operation.includes('inspection-model')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
@@ -76,6 +77,7 @@ function businessAccess(operation, method) {
   if (operation === 'review-decision') return '按审核类型核对网页来源、项目绑定或关系范围'
   if (operation.startsWith('relation-inspector-')) return '本机同源 + 实例 ID、Bearer 巡检授权'
   if (method !== 'GET' && (operation.includes('backup') || ['issue-inspection-authorization','revoke-inspection-authorization'].includes(operation))) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
+  if (operation === 'compare-memory-candidate') return '本机同源；项目须核验绑定与收录授权'
   if (operation === 'capture') return '本机同源 + 绑定核验与 data-agent 交付证据'
   if (['relation-pair','relation-advice','relation-ai-status','relation-ai-claim','relation-ai-finish'].includes(operation)) return '本机同源 + 原生空间目录绑定'
   if (operation === 'legacy-archive-file') return '仅历史归档链接；仍校验可见性'
