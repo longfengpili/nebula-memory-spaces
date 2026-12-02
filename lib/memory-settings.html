@@ -345,9 +345,19 @@ body:has(#runs-drawer[open]){overflow:hidden}
           <button id="relation-inspector-issue" type="button" disabled>签发并下载授权文件</button>
           <button id="relation-inspector-revoke" type="button" disabled>撤销授权</button>
         </div>
-        <p>首次使用时，在 data-agent 工作区导入授权文件。以后打开「星域巡检」Codex 窗口，输入「处理星域待巡检任务，本次最多 10 项」。</p>
-        <p><code>python -B -X utf8 -m tools.nebula_inspector connect --input "授权文件的完整路径"</code></p>
-        <p class="muted">授权文件供外部 Agent 使用。内置执行器使用上方的模型配置。</p>
+        <p class="muted">仅通过 Codex 手动巡检时需要导入授权文件。使用「星域自动执行」无需导入。</p>
+        <h4>首次接入</h4>
+        <ol>
+          <li>在本机新建或选择一个文件夹，用 Codex 打开并新建「星域巡检」聊天。要登记为 data-agent 项目，可先说「初始化 data-agent，暂不绑定星域」。仅做巡检可跳过初始化。</li>
+          <li>点击上方「签发并下载授权文件」，记下下载文件的完整路径。已有有效授权可直接使用；重新签发会使旧授权失效。</li>
+          <li>把下面的话发给 Codex，将尖括号部分换成实际路径。<strong>只发授权文件的本机路径，不要上传授权文件或粘贴文件内容。</strong>
+            <blockquote>请从已登记的 data-agent 平台目录读取 config/roles/nebula-inspector.toml，在平台根目录运行巡检工具。请用 tools.nebula_inspector 的 connect --input 导入「&lt;授权文件完整路径&gt;」，再用 status 核对实例、端口和待处理数量。本次只核验，不领取任务。</blockquote>
+          </li>
+        </ol>
+        <h4>每次巡检</h4>
+        <p>核对 Codex 回报的实例和端口与本页一致后，在该聊天发送：</p>
+        <blockquote>处理星域待巡检任务，本次最多 10 项。完成后报告领取数、建议数、跳过数、失败数和剩余待办。</blockquote>
+        <p>在星域「记忆审核」查看建议。下次可复用此聊天和已导入的授权。data-agent 当前可领取关系巡检和画像推荐任务。</p>
       </details>
     </section>
     <section class="card" aria-labelledby="inspection-runs-title">
