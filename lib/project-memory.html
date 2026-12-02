@@ -213,7 +213,16 @@ function renderRecall(data, selected) {
 function markMatches(ids = [], query = '') {
   document.dispatchEvent(new CustomEvent('overview-search-matches', {detail:{ids, query}}))
 }
+function setSearchLayout(active) {
+  const layout = document.querySelector('.layout')
+  if (layout.classList.contains('searching') === active) return
+  layout.classList.toggle('searching', active)
+  const cards = layout.querySelector('.cards')
+  if (active) layout.prepend(cards)
+  else layout.append(cards)
+}
 function resetResults(message = '输入关键词查找记忆，留空搜索可按更新时间浏览。') {
+  setSearchLayout(false)
   byId('recall-count').hidden = true
   byId('results-query').hidden = true
   results.replaceChildren(text('p', message, 'muted'))
@@ -357,16 +366,30 @@ function recallRow(item, selected, showUpdated = false) {
   const profile = {workspace:'空间画像', project:'项目画像', personal:'个人画像'}[item.profile_kind]
   const origin = [...new Set([category, profile, usage, item.workspace, item.project_name].filter(Boolean))].join(' · ')
   button.append(text('strong', item.title))
+  const id = resultId(item, selected)
+  const catalogItem = byKey.get(id)
+  const body = item.excerpt || item.definition || item.body || catalogItem?.definition
+  if (!showUpdated && typeof body === 'string') {
+    const start = Math.max(0, body.toLowerCase().indexOf(queryBox.value.trim().toLowerCase()) - 36)
+    button.append(text('span', (start ? '…' : '') + body.slice(start, start + 150) +
+      (body.length > start + 150 ? '…' : '')))
+  }
   if (origin) button.append(text('span', origin, 'muted'))
-  const updated = showUpdated ? Date.parse(item.updated_at) : NaN
+  const updated = Date.parse(item.updated_at || catalogItem?.updated_at)
   if (Number.isFinite(updated)) {
     const time = text('time', updateDate.format(updated), 'muted')
-    time.dateTime = item.updated_at
+    time.dateTime = item.updated_at || catalogItem.updated_at
     button.append(time)
   }
   if (item.reason) button.append(text('span', item.reason, 'recall-reason'))
   button.addEventListener('click', () => openRecallItem(item,selected))
-  return button
+  if (showUpdated || !catalogItem) return button
+  const row = text('div', '', 'result-entry')
+  const locate = text('button', '在星图中查看', 'map-result')
+  locate.type = 'button'
+  locate.addEventListener('click', () => locateResult(id))
+  row.append(button, locate)
+  return row
 }
 function updateScope() {
   if (!projectScope()) return { scope:personalKnowledge() ? 'personal' : 'global' }
@@ -414,6 +437,7 @@ searchForm.addEventListener('submit', async event => {
   const updated_after = updatedSince()
   browsing = !query
   resetResults(query ? '正在检索…' : '正在读取更新记录…')
+  setSearchLayout(true)
   try {
     const data = !query ? await api('memory-updates', { ...updateScope(), updated_after, limit:30 })
       : projectScope() ? await api('overview-search', {
@@ -432,6 +456,12 @@ searchForm.addEventListener('submit', async event => {
     count.textContent = data.hits.length + (query ? ' 条命中' : ' 条记录')
     count.hidden = false
     results.replaceChildren()
+    if (!data.hits.length && updatedWindow.value) {
+      const clear = text('button', '清除时间筛选')
+      clear.type = 'button'
+      clear.onclick = () => { updatedWindow.value = ''; searchForm.requestSubmit() }
+      results.append(clear)
+    }
     if (!query) {
       markMatches(data.hits.map(item => item.id))
       results.append(...(data.hits.length

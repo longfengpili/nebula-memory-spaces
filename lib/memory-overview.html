@@ -201,6 +201,11 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   #field{height:clamp(300px,50vh,430px)}
   .card{padding:11px}
 }
+.layout.searching{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}
+.searching .browse-column{display:none}
+#results .map-result{width:auto;min-height:40px;margin-top:3px}
+#results .result-entry{padding-bottom:8px;border-bottom:1px solid var(--edge)}
+@media(max-width:760px){.layout.searching{grid-template-columns:minmax(0,1fr)}}
 </style>
 <script src="/assets/katex.min.js"></script>
 <script src="/assets/markdown.js"></script>
@@ -271,7 +276,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   </section>
   <section class="card" id="recall-section" aria-labelledby="recall-title" hidden>
     <h2 id="recall-title">四路召回明细</h2>
-    <details id="overview-recall-inspect" open>
+    <details id="overview-recall-inspect">
       <summary>本次参数</summary>
       <div id="overview-recall-parameters"></div>
     </details>
@@ -929,6 +934,26 @@ const memoryDetail = createMemoryDetail({
   },
   onClose: schedule
 });
+
+function locateResult(id) {
+  const item = byKey.get(id);
+  if (!item) return;
+  const owner = byKey.get(sourceAnchors[id]) ?? item;
+  const next = owner.project_id ? {kind:'project', space:owner.workspace_id, project:owner.project_id}
+    : owner.workspace_id && galaxies.systems.some(space => space.workspace_id === owner.workspace_id)
+      ? {kind:'workspace', space:owner.workspace_id}
+      : {kind:NebulaGalaxy.matchesOverviewFilter(owner, 'profile') ? 'profile'
+        : owner.level === 'source' ? 'unassigned' : 'personal'};
+  changeView(next);
+  const point = position.get(id);
+  if (!point) return;
+  motion = undefined;
+  camera.target = [...point];
+  selected = focused = id;
+  field.focus();
+  field.scrollIntoView({block:'center'});
+  schedule();
+}
 
 function openItem(item) {
   document.dispatchEvent(new CustomEvent('overview-inspect-recall', {detail:item}));
