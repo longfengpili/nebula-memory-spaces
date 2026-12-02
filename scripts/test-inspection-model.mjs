@@ -1,0 +1,108 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { createServer } from 'node:http'
+import { InspectionModel } from '../lib/inspection-model.mjs'
+
+async function fixture(t, handler) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-model-test-'))
+  const dataRoot = path.join(root, 'data')
+  fs.mkdirSync(dataRoot)
+  const requests = []
+  const server = createServer(async (req,res)=>{
+    let raw=''
+    for await (const chunk of req) raw+=chunk
+    requests.push({body:JSON.parse(raw),headers:req.headers})
+    if (handler) return handler(res,requests)
+    res.setHeader('Content-Type','application/json')
+    res.end(JSON.stringify({choices:[{message:{content:'{"skip":true}'}}]}))
+  })
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve))
+  t.after(async ()=>{
+    server.closeAllConnections()
+    await new Promise(resolve=>server.close(resolve))
+    fs.rmSync(root,{recursive:true,force:true})
+  })
+  const claims=[],finishes=[]
+  const options = {dataRoot,secretRoot:path.join(root,'keys'),
+    claim:input=>{
+      claims.push(input)
+      return {id:'test',task:'recommend_profile',scope:{workspace_id:'w',project_id:'p'},
+        source:{title:'口径',body:'原文摘录',file_path:'PRIVATE_PATH'},lease:'private-lease'}
+    },finish:input=>{finishes.push(input);return {status:input.retry?'pending':'done'}}}
+  const runner=new InspectionModel(options)
+  const config={model:'test-model',base_url:'http://127.0.0.1:'+server.address().port+'/v1'}
+  return {root,dataRoot,requests,claims,finishes,runner,config,options}
+}
+
+test('configuration, credential privacy, fixed probe and separate opt-in',async t=>{
+  const {runner,config,requests,dataRoot,options}=await fixture(t)
+  assert.equal(runner.settings().enabled,false)
+  assert.throws(()=>runner.configure({base_url:'http://example.org/v1'}))
+  runner.configure({...config,api_key:'secret-model-test'})
+  assert.equal(runner.configure({api_key:''}).has_key,true)
+  assert.equal((await runner.run()).status,'disabled')
+  assert.equal((await runner.probe()).ok,true)
+  assert.equal(requests[0].headers.authorization,'Bearer secret-model-test')
+  assert.doesNotMatch(JSON.stringify(requests[0].body),/原文摘录|private-lease/)
+  assert.ok(!fs.readFileSync(path.join(dataRoot,'nebula.sqlite3')).includes('secret-model-test'))
+  assert.doesNotMatch(JSON.stringify(runner.settings()),/secret-model-test/)
+  assert.equal(new InspectionModel(options).settings().model,'test-model')
+  runner.configure({base_url:'https://example.org/v1'})
+  assert.equal(runner.settings().has_key,false)
+  assert.throws(()=>runner.configure({enabled:true}))
+})
+
+test('daily budget, enabled capabilities, minimal request and persisted outcomes',async t=>{
+  const {runner,config,options,requests,finishes,claims}=await fixture(t)
+  runner.configure({...config,enabled:true,daily_limit:1,relations:false,project_upgrades:false})
+  assert.equal((await runner.run()).status,'skipped')
+  assert.deepEqual(claims[0].capabilities,['recommend_profile'])
+  assert.ok(claims[0].since>0)
+  assert.deepEqual(finishes[0],{id:'test',lease:'private-lease',result:{skip:true}})
+  assert.doesNotMatch(JSON.stringify(requests[0].body),/PRIVATE_PATH|private-lease/)
+  assert.match(JSON.stringify(requests[0].body),/原文摘录/)
+  const again=new InspectionModel(options)
+  assert.equal((await again.run()).status,'budget')
+  assert.equal(requests.length,1)
+  assert.equal(again.status().counts.skipped,1)
+  assert.equal(again.status().recent[0].executor,'builtin')
+})
+
+test('401 pauses requests, retry receipt and connection probe resumes',async t=>{
+  const {runner,config,finishes,requests}=await fixture(t,(res,seen)=>{
+    if(seen.length===1){res.statusCode=401;res.end('secret-error');return}
+    res.end(JSON.stringify({choices:[{message:{content:'{"skip":true}'}}]}))
+  })
+  runner.configure({...config,enabled:true})
+  assert.equal((await runner.run()).status,'failed')
+  assert.equal(finishes[0].retry,true)
+  assert.equal((await runner.run()).status,'paused')
+  assert.doesNotMatch(JSON.stringify(runner.status()),/secret-error/)
+  await runner.probe()
+  assert.equal((await runner.run()).status,'skipped')
+  assert.equal(requests.length,3)
+})
+
+test('out-of-scope jobs are never sent to the model',async t=>{
+  const {runner,config,requests}=await fixture(t)
+  runner.configure({...config,enabled:true,scopes:{all:false,personal:true,workspaces:[],projects:[]}})
+  await runner.run()
+  assert.equal(requests.length,0)
+})
+
+test('concurrent executions share a lease and stop waits for the active operation',async t=>{
+  let received
+  const waiting=new Promise(resolve=>{received=resolve})
+  const {runner,config,options}=await fixture(t,()=>received())
+  runner.configure({...config,enabled:true})
+  const job=runner.run()
+  await waiting
+  assert.equal((await new InspectionModel(options).run()).status,'busy')
+  await runner.stop()
+  await job
+  assert.equal((await runner.run()).status,'paused')
+  runner.resume()
+})
