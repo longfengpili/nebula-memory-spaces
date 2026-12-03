@@ -201,8 +201,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 .browse-column [aria-labelledby="results-title"]{display:none}
 .layout.searching{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}
 .searching .browse-column{display:none}
-#results .map-result{width:auto;min-height:40px;margin-top:3px}
-#results .result-entry{padding-bottom:8px;border-bottom:1px solid var(--edge)}
+#results .result-entry{position:relative;min-width:0}
+#results .result-entry .recall-row{grid-template-columns:minmax(0,1fr)}
+#results .result-entry strong{margin-inline-end:8em;min-height:40px;display:flex;align-items:center}
+#results .map-result{position:absolute;inset-block-start:5px;inset-inline-end:6px;width:auto;min-height:40px;margin:0}
 @media(max-width:760px){.layout.searching{grid-template-columns:minmax(0,1fr)}}
 </style>
 <script src="/assets/katex.min.js"></script>
