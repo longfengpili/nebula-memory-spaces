@@ -316,50 +316,43 @@ async function openHomeDelivery(quiet = false) {
     deliveryBody.replaceChildren();
     document.getElementById('home-delivery-title').textContent = detail.taskSummary?.request ?? task.request ?? task.id;
     note(deliveryBody, [task.project,task.id,detail.kind === 'formal' ? '正式分析' : '计算专项'].join(' · '));
-    note(deliveryBody, '交付状态  ' + (taskStatuses.get(task.status) ?? task.status));
-    if (detail.taskSummary?.review_status) note(deliveryBody, '交付审核  ' + ({self_checked:'已自检，未独立审核',independent_reviewed:'独立复核通过'}[detail.taskSummary.review_status] ?? detail.taskSummary.review_status));
-    const counts = task.knowledge;
-    const uses = section('记忆检索与使用');
-    const recallTitle = homepage?.taskFilter?.recallMode === 'task' ? '任务检索' : '目录同期检索';
-    note(uses, recallTitle + '  ' + (task.recallCount == null ? '未记录' : task.recallCount + ' 次') +
-      '　检索命中  ' + (task.hitCount == null ? '未记录' : task.hitCount + ' 条次') + '　采用或部分采用  ' + (counts == null ? '未记录' : (counts.adopted + counts.partial) + ' 条'));
-    for (const item of counts?.items ?? []) {
-      const row = homeText('div','');
-      uses.append(row);
-      const title = catalogGraph?.items.find(record=>record.id===item.memoryId)?.title ?? item.title;
-      deliveryButton(row,title + ' · ' + knowledgeDispositions[item.disposition],()=>openHomeUsage({...item,project:task.project,taskId:task.id}));
-      if (item.revision) deliveryButton(row,'使用时版本 '+item.revision,()=>showUsageRevision(row,item));
-      else row.append(homeText('span',' 使用时版本未记录'));
+    const result = section('交付结果');
+    function renderFile(target,file) {
+      if (!file.readable) { note(target, file.ref + '（'+(file.issue ?? '超过预览大小')+'）'); return; }
+      deliveryButton(target, file.ref, async () => {
+        try {
+          const {name,data} = await deliveryRead(task.key,file.ref);
+          const bytes = Uint8Array.from(atob(data), ch=>ch.charCodeAt(0));
+          let preview = target.querySelector('pre');
+          if (!preview) { preview = homeText('pre',''); target.append(preview); }
+          preview.style.whiteSpace = 'pre-wrap';
+          preview.style.overflowWrap = 'anywhere';
+          if (/\.(md|sql|json|txt|csv)$/i.test(name)) preview.textContent = new TextDecoder().decode(bytes);
+          else {
+            const url = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
+            const link = homeText('a',name);
+            link.href = url;
+            link.download = name;
+            preview.replaceChildren(link);
+            deliveryDialog.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
+            link.click();
+          }
+        } catch (error) { note(target,error.message || '记录当前不可读取'); }
+      });
     }
-    for (const group of ['交付物','报告稿','审核证据','原始记录','原始证据'].filter(group=>group !== '报告稿' || detail.kind === 'formal')) {
-      const target = section(group);
-      const files = detail.files.filter(file => file.group === group);
-      if (!files.length) note(target, '未记录');
-      for (const file of files) {
-        if (!file.readable) { note(target, file.ref + '（'+(file.issue ?? '超过预览大小')+'）'); continue; }
-        deliveryButton(target, file.ref, async () => {
-          try {
-            const {name,data} = await deliveryRead(task.key,file.ref);
-            const bytes = Uint8Array.from(atob(data), ch=>ch.charCodeAt(0));
-            let preview = target.querySelector('pre');
-            if (!preview) { preview = homeText('pre',''); target.append(preview); }
-            preview.style.whiteSpace = 'pre-wrap';
-            preview.style.overflowWrap = 'anywhere';
-            if (/\.(md|sql|json|txt|csv)$/i.test(name)) preview.textContent = new TextDecoder().decode(bytes);
-            else {
-              const url = URL.createObjectURL(new Blob([bytes],{type:'application/octet-stream'}));
-              const link = homeText('a',name);
-              link.href = url;
-              link.download = name;
-              preview.replaceChildren(link);
-              deliveryDialog.addEventListener('close',()=>URL.revokeObjectURL(url),{once:true});
-              link.click();
-            }
-          } catch (error) { note(target,error.message || '记录当前不可读取'); }
-        });
-      }
+    function renderFiles(target,group) {
+      const files = detail.files.filter(file=>file.group === group);
+      if (!files.length) note(target,'未记录');
+      for (const file of files) renderFile(target,file);
     }
-    const capture = section('候选收录');
+    renderFiles(result,'交付物');
+    note(result, '交付状态  ' + (taskStatuses.get(task.status) ?? task.status));
+    if (detail.taskSummary?.review_status) note(result, '交付审核  ' + ({self_checked:'已自检，未独立审核',independent_reviewed:'独立复核通过'}[detail.taskSummary.review_status] ?? detail.taskSummary.review_status));
+    if (detail.kind === 'formal') {
+      result.append(homeText('h4','报告稿'));
+      renderFiles(result,'报告稿');
+    }
+    const capture = section(Array.isArray(detail.outcomes) ? '候选收录 · '+detail.outcomes.length+' 条' : '候选收录');
     const statuses = detail.receiptStatuses.map(s=>outcomeNames[s] ?? s).join('、');
     note(capture, '收录状态  ' + statuses);
     if (detail.receiptSource === 'nebula') note(capture,'星域签发  '+summaryTime(Date.parse(detail.issuedAt))+' · '+detail.receiptId);
@@ -367,12 +360,25 @@ async function openHomeDelivery(quiet = false) {
     else if (detail.receiptStatus) note(capture,'本地任务回执  '+(outcomeNames[detail.receiptStatus] ?? detail.receiptStatus));
     if (!detail.outcomes) note(capture,'逐条结果未记录');
     else if (!detail.outcomes.length) note(capture,'0 条候选结果');
+    const table = homeText('table','','delivery-outcomes');
+    if (detail.outcomes?.length) {
+      const header = table.createTHead().insertRow();
+      for (const label of ['候选记忆','处理动作','发布状态']) {
+        const cell = homeText('th',label);
+        cell.scope = 'col';
+        header.append(cell);
+      }
+      capture.append(table);
+    }
     for (const item of detail.outcomes ?? []) {
-      const row = homeText('section','');
-      const issued = item.added && item.status === 'published' ? '新增并已发布' : (outcomeNames[item.status] ?? item.status ?? '未记录');
+      const body = table.createTBody();
+      const summary = body.insertRow();
+      const action = {new:'新增',conflict:'提交冲突审核',coexist:'并存',reuse:'复用',skip:'跳过'}[item.action]
+        ?? item.action ?? (item.added ? '新增' : '未记录');
+      const issued = outcomeNames[item.status] ?? item.status ?? '未记录';
       const current = outcomeNames[item.currentStatus] ?? item.currentStatus;
-      row.append(homeText('strong',item.candidate + ' · ' + (current ?? issued)));
-      capture.append(row);
+      for (const value of [item.candidate,action,current ?? issued]) summary.insertCell().textContent = value;
+      const row = homeText('div','');
       if (item.outcomeId) note(row,'条目编号  '+item.outcomeId);
       if (item.currentStatus && item.status !== item.currentStatus) note(row,'签发时 '+issued+' → 当前 '+current);
       if (item.reason) note(row,'提交理由  '+item.reason);
@@ -395,7 +401,45 @@ async function openHomeDelivery(quiet = false) {
           context:scope.context_id, candidate:item.reviewId});
         row.append(link);
       }
+      if (row.childElementCount) {
+        const cell = body.insertRow().insertCell();
+        cell.colSpan = 3;
+        cell.append(row);
+      }
     }
+    const evidence = section('检索与证据');
+    function subsection(label) {
+      const block = homeText('div','','delivery-evidence');
+      block.append(homeText('h4',label));
+      evidence.append(block);
+      return block;
+    }
+    const counts = task.knowledge;
+    const uses = subsection('记忆检索与使用');
+    const recallTitle = homepage?.taskFilter?.recallMode === 'task' ? '任务检索' : '目录同期检索';
+    note(uses, recallTitle + '  ' + (task.recallCount == null ? '未记录' : task.recallCount + ' 次') +
+      '　检索命中  ' + (task.hitCount == null ? '未记录' : task.hitCount + ' 条次') + '　采用或部分采用  ' + (counts == null ? '未记录' : (counts.adopted + counts.partial) + ' 条'));
+    for (const item of counts?.items ?? []) {
+      const row = homeText('div','');
+      uses.append(row);
+      const title = catalogGraph?.items.find(record=>record.id===item.memoryId)?.title ?? item.title;
+      deliveryButton(row,title + ' · ' + knowledgeDispositions[item.disposition],()=>openHomeUsage({...item,project:task.project,taskId:task.id}));
+      if (item.revision) deliveryButton(row,'使用时版本 '+item.revision,()=>showUsageRevision(row,item));
+      else row.append(homeText('span',' 使用时版本未记录'));
+    }
+    for (const group of ['审核证据','原始记录']) renderFiles(subsection(group),group);
+    const sources = subsection('原始证据');
+    const pairs = new Map();
+    for (const file of detail.files.filter(file=>file.group === '原始证据')) {
+      const key = /^(?:sql|evidence)\/(.+)\.(?:sql|json)$/i.exec(file.ref)?.[1] ?? file.ref;
+      if (!pairs.has(key)) {
+        const line = homeText('div','','delivery-file-row');
+        sources.append(line);
+        pairs.set(key,line);
+      }
+      renderFile(pairs.get(key),file);
+    }
+    if (!pairs.size) note(sources,'未记录');
   } catch { if (generation === deliveryGeneration) deliveryBody.textContent = '任务记录当前不可读取'; }
 }
 deliveryDialog.addEventListener('close',()=>{ deliveryGeneration++; clearInterval(deliveryRefresh); });

@@ -60,6 +60,15 @@
   #home-delivery-dialog .dialog-scroll section{margin:.7em 0}
   #home-delivery-dialog .dialog-scroll button{margin:.2em .4em .2em 0;max-width:100%;overflow-wrap:anywhere}
   #home-delivery-dialog .dialog-scroll{overflow-wrap:anywhere}
+  #home-delivery-body > section{border-top:1px solid #384958;padding-top:.65em}
+  .delivery-outcomes{width:100%;table-layout:fixed;border-collapse:collapse;text-align:left}
+  .delivery-outcomes th,.delivery-outcomes td{padding:.45em .3em;vertical-align:top}
+  .delivery-outcomes th{color:#adc5d5}
+  .delivery-outcomes th:nth-child(n+2){width:18%}
+  .delivery-outcomes tbody{border-top:1px solid #384958}
+  .delivery-evidence h4{margin:.7em 0 .25em}
+  #home-delivery-body .delivery-evidence button{background:transparent;border:0;padding:.25em 0;color:#97d8f5;text-decoration:underline;text-align:left}
+  .delivery-file-row pre{width:100%}
   .home-record-head .home-record-source{flex:none;width:5.7em;text-align:center}
   .home-record-count{flex:none;width:var(--home-status-width);color:#9eb1c1;text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
   .home-record-count[data-hit="true"]{color:#9cecc9}
