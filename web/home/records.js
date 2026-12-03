@@ -87,9 +87,8 @@ function updateRecallStatus() {
   document.getElementById('home-recall-summary').hidden = !S.anim;
   arms.hidden = !S.anim?.global?.arms;
   inspection.hidden = arms.hidden && !S.anim?.recall_run;
-  if (arms.hidden) arms.textContent = '';
   if (!inspection.hidden) {
-    if (!arms.hidden) arms.textContent = '召回通道　' + NebulaRecallDetails.summary(S.anim.global.arms);
+    if (!arms.hidden) document.getElementById('home-recall-arm-values').textContent = NebulaRecallDetails.summary(S.anim.global.arms);
     NebulaRecallDetails.render(document.getElementById('home-recall-parameters'),S.anim.recall_run);
   }
 }

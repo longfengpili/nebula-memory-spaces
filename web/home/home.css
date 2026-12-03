@@ -78,6 +78,8 @@
   .home-recall-actions{display:flex;align-items:center;gap:4px}
   #home-recall-summary:not([hidden]){position:absolute;z-index:4;display:flex;align-items:center;gap:1em;transform:translateY(-50%);color:#bed7ec;white-space:nowrap}
   #home-recall-summary:has(#home-recall-arm-counts[hidden]){justify-content:center}
+  .recall-summary-label{display:inline-block;padding:0 .45em;border:1px solid #365868;border-radius:.35em;background:#142c38;color:#a9e0ee;font-weight:600;line-height:1.35;white-space:nowrap}
+  #home-recall-path-counts .recall-summary-label{border-color:#534969;background:#282237;color:#d6c5f4}
   .mobile-preview-title{display:none}
   #home-recall-inspect{position:relative;margin-left:auto}
   .recall-condition-panel{position:absolute;right:0;bottom:100%;width:max-content;max-width:min(430px,85vw);white-space:normal;padding:8px 12px;border:1px solid #284052;border-radius:8px;background:#0b1423}

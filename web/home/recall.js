@@ -56,8 +56,8 @@ function updateRecallGraph() {
   S.recallGraph = {nodes:[...visible], seeds:[...seeds], edges:[...edges.values()], paths, routes, unresolved};
   const counts = [0,0,0];
   for (const depth of hop.values()) counts[depth]++;
-  document.getElementById('home-recall-path-counts').textContent =
-    `关系路径　起点 ${counts[0]} · 1 跳 ${counts[1]} · 2 跳 ${counts[2]}` +
+  document.getElementById('home-recall-path-values').textContent =
+    `起点 ${counts[0]} · 1 跳 ${counts[1]} · 2 跳 ${counts[2]}` +
     (unresolved ? ' · ' + unresolved + ' 条路径未定位' : '');
   // 点亮节点的最大基准半径：落点圈在 0.89·rMax，点亮节点必须留在它里面并留出间距
   let baseMaxR = 1;
