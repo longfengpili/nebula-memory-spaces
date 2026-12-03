@@ -104,6 +104,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #galaxy-branches{display:flex;align-items:center;gap:6px;min-height:32px;overflow-x:auto;padding:0 14px 5px;white-space:nowrap;
   scrollbar-width:thin;scrollbar-color:#385168 transparent}
 #galaxy-branches button[data-expanded="true"]{border-color:var(--cyan);color:var(--cyan)}
+#galaxy-branches select{min-width:0;max-width:min(24ch,50%);min-height:44px}
 #galaxy-branches span{font-weight:600;color:var(--ink)}
 .history-dialog{height:82dvh}
 .history-tools{display:flex;align-items:center;gap:8px}
@@ -422,13 +423,21 @@ function renderBranches() {
   if (view.kind === 'project') {
     add(space.name, () => changeView({kind:'workspace', space:view.space}));
     label('›');
-    label(space.projects.find(item => item.project_id === view.project)?.name ?? view.project);
   } else {
     label(space.name);
-    for (const project of space.projects) {
-      add(project.name, () => changeView({kind:'project', space:view.space, project:project.project_id}));
-    }
   }
+  const select = document.createElement('select');
+  select.setAttribute('aria-label', '选择项目');
+  select.add(new Option(space.projects.length ? '选择项目' : '暂无项目', ''));
+  select.options[0].disabled = true;
+  for (const project of space.projects) select.add(new Option(project.name, project.project_id));
+  select.value = view.project ?? '';
+  select.disabled = !space.projects.length;
+  select.addEventListener('change', () => {
+    changeView({kind:'project', space:space.workspace_id, project:select.value});
+    target.querySelector('select')?.focus({preventScroll:true});
+  });
+  target.append(select);
 }
 
 function changeView(next, type = 'all') {
