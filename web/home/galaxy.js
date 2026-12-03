@@ -22,17 +22,6 @@ function updateRecallCamera(target, route) {
   return camera;
 }
 
-function recallFocusLabel(title, px, py, color) {
-  const font = F(600, 10.5);
-  const label = fitText(title, Math.min(290, NET.w - 52), font);
-  const width = measure(label,font) + 16;
-  const left = clamp(px, NET.x + 10, NET.x + NET.w - width - 10);
-  rr(left,py,width,23,5);
-  ctx.fillStyle = '#101c2a'; ctx.fill();
-  ctx.strokeStyle = hexA(color,.65); ctx.lineWidth = 1; ctx.stroke();
-  txt(label,left+8,py+16,font,hexA(color,.98));
-}
-
 function dynamics(t) {
   const { x, y, w, h, cx, cy } = NET;
   const a = S.anim;
@@ -199,8 +188,10 @@ function dynamics(t) {
     }
   }
   if (target) {
-    recallFocusLabel('本次检索',originX-42,originY+10,C.cyan);
-    recallFocusLabel(target.text,target.sx+12,target.sy-32,recallPath(VIEW.recallFocus.arm).color);
+    const font = F(400, 10.5);
+    const label = fitText(target.text, Math.min(290, w - 52), font);
+    const left = clamp(target.sx + 12, x + 10, x + w - measure(label, font) - 10);
+    txt(label, left, clamp(target.sy - 10, y + 70, y + h - 24), font, C.dim);
   }
   ctx.restore(); // 结束裁切
   // 悬停命中：取离鼠标最近的投影点
