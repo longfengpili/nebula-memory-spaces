@@ -469,13 +469,13 @@ if ($pkg.name -ne 'dsh-nebula-memory') { throw "package.json 的 name 不是 dsh
 
 # ---- 前置校验：版本号单一真源必须是可用的 -----------------------------------
 # 1.3.14 起版本号只有一处权威来源：package.json 的 version。
-# server.js 在启动时读 package.json 得到 VERSION，不再写死常量。
+# 服务配置在启动时读 package.json 得到 VERSION，不再写死常量。
 # 这从根上消除了 1.3.9/1.3.10 那种「package.json 改了、server.js 常量没改」
 # 导致健康检查判定失败、升级被静默回滚的问题。
 #
 # 这里在**修改任何文件之前**确认两件事：
 #   1. package.json 的 version 是合法的 SemVer；
-#   2. server.js 确实从 package.json 读取版本（而不是残留的写死常量）。
+#   2. 服务配置确实从 package.json 读取版本（而不是残留的写死常量）。
 $pkgVersion = [string]$pkg.version
 if ([string]::IsNullOrWhiteSpace($pkgVersion)) {
     throw "package.json 缺少 version 字段，包不完整。请在官方仓库重新下载发布包。"
@@ -486,18 +486,18 @@ if ($pkgVersion -notmatch $semverPattern) {
     throw "package.json 的 version 不是合法的 SemVer：$pkgVersion。应为 MAJOR.MINOR.PATCH，例如 1.3.14 或 1.4.0-beta.1。"
 }
 
-$serverJsPath = Join-Path $source 'server.js'
-if (-not (Test-Path -LiteralPath $serverJsPath)) {
-    throw "包内缺少 server.js，包不完整。请在官方仓库重新下载发布包。"
+$versionSourcePath = Join-Path $source 'lib/server-config.mjs'
+if (-not (Test-Path -LiteralPath $versionSourcePath)) {
+    throw "包内缺少 lib/server-config.mjs，包不完整。请在官方仓库重新下载发布包。"
 }
-$serverJsText = [System.IO.File]::ReadAllText($serverJsPath, [System.Text.Encoding]::UTF8)
+$versionSourceText = [System.IO.File]::ReadAllText($versionSourcePath, [System.Text.Encoding]::UTF8)
 
 # 不能出现写死的 VERSION 常量（那种双源正是历史问题的来源）
-if ($serverJsText -match "export\s+const\s+VERSION\s*=\s*['`"][0-9]") {
+if ($versionSourceText -match "export\s+const\s+VERSION\s*=\s*['`"][0-9]") {
     $msg = @(
-        '包内 server.js 仍写死 VERSION 常量，与「版本号单一真源」约定冲突，安装已中止（未修改任何文件）。',
+        '包内 lib/server-config.mjs 仍写死 VERSION 常量，与「版本号单一真源」约定冲突，安装已中止（未修改任何文件）。',
         "  package.json version : $pkgVersion",
-        '  1.3.14 起 server.js 应在运行时读取 package.json 的 version。',
+        '  1.3.14 起服务 应在运行时读取 package.json 的 version。',
         '继续安装可能出现健康检查版本不符并回滚。',
         '处理办法：到官方仓库重新下载该版本的发布包（推荐）。'
     ) -join "`n"
@@ -505,9 +505,9 @@ if ($serverJsText -match "export\s+const\s+VERSION\s*=\s*['`"][0-9]") {
 }
 
 # 必须确实从 package.json 取版本
-if ($serverJsText -notmatch 'package\.json') {
+if ($versionSourceText -notmatch 'package\.json') {
     $msg = @(
-        '包内 server.js 未从 package.json 读取版本，包可能已损坏，安装已中止（未修改任何文件）。',
+        '包内 lib/server-config.mjs 未从 package.json 读取版本，包可能已损坏，安装已中止（未修改任何文件）。',
         '处理办法：到官方仓库重新下载该版本的发布包（推荐）。'
     ) -join "`n"
     throw $msg
