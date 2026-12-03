@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import test from 'node:test'
 
 const read = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8')
-const settings = read('lib/memory-settings.html')
+const settings = read('web/settings/memory-settings.html')
 const reviews = read('web/reviews/memory-reviews.js')
 
 test('巡检独立分块，并分开保存模型凭据与执行授权', () => {

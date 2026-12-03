@@ -13,6 +13,9 @@ test('离线交付包含插件、服务和 MCP 入口，排除测试与评测', 
   const files = new Set(pkg.files.map(file => file.path))
   for (const path of ['index.js', 'client.js', 'server.js', 'panel.html', 'cordis.patch.yml',
     'mcp-server.mjs', 'lib/project-memory.mjs', 'scripts/migrate-memory-sqlite.mjs',
+    'web/home/render.mjs', 'web/home/galaxy.js', 'web/home/home.css',
+    'web/overview/memory-overview.html', 'web/settings/memory-settings.html',
+    'web/shared/memory-detail.js', 'web/vendor/katex/katex.min.js',
     'web/reviews/memory-reviews.js', 'web/profiles/profile-management.js',
     'docs/MCP.md', 'install.ps1', 'uninstall.ps1']) assert.ok(files.has(path), path)
   assert.deepEqual([...files].filter(path => /^(tests|evals)\/|^scripts\/(test-|bench)/.test(path)), [])

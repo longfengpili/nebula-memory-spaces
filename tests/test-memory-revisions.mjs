@@ -100,7 +100,7 @@ test('记忆修订读取旧库基线和明确替代链，历史正文需通过�
 test('逐行差异保留未修改行并标记增删，长正文有界', async () => {
   const { readFileSync } = await import('node:fs')
   const { runInNewContext } = await import('node:vm')
-  const source = readFileSync(new URL('../lib/memory-revision-view.js',import.meta.url),'utf8')
+  const source = readFileSync(new URL('../web/shared/memory-revision-view.js',import.meta.url),'utf8')
   const diff = runInNewContext(source+'\nmemoryRevisionDiff')
   assert.deepEqual(Array.from(diff('首行\r\n旧行\n尾行','首行\n新行\n尾行'),row=>row.kind),
     ['same','removed','added','same'])

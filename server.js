@@ -26,7 +26,8 @@ import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { readRestoreJson, restorePaths } from './lib/restore-journal.mjs'
 import { backupInterval } from './lib/memory-backup.mjs'
 import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime, activateSqliteProjectMemory, sqliteProfileFragments } from './lib/project-memory-http.mjs'
-import { includeSiteNavigation, siteNavigationMtime } from './lib/site-navigation.mjs'
+import { readHomePanel, homePanelMtime } from './web/home/render.mjs'
+import { includeSiteNavigation, siteNavigationMtime } from './web/shared/site-navigation.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
 import { MemoryDatabase, memoryDatabaseFile } from './lib/memory-database.mjs'
@@ -37,7 +38,6 @@ import { readHindsightSettings, runtimeHome, saveHindsightSettings } from './lib
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 let searchHistory = new SearchHistory()
-const PANEL = path.join(__dirname, 'panel.html')
 const ICON = path.join(__dirname, 'icon.svg')
 
 // 版本号的唯一权威源是 package.json —— 发布工具（release-it）只改这一处，
@@ -526,7 +526,7 @@ export class MemoryNebulaServer {
     let html
     let build = '0'
     try {
-      html = includeSiteNavigation(includeMemoryDetail(fs.readFileSync(PANEL, 'utf8')), '/')
+      html = includeSiteNavigation(includeMemoryDetail(readHomePanel()), '/')
       build = this.panelBuild()
       html = html.split('__BUILD__').join(build)
     } catch (error) {
@@ -541,7 +541,7 @@ export class MemoryNebulaServer {
 
   /** 面板和共用详情组件的时间戳。页面用它判断自己是否过期。 */
   panelBuild() {
-    try { return String(Math.round(Math.max(fs.statSync(PANEL).mtimeMs, memoryDetailMtime(), siteNavigationMtime()))) } catch { return '0' }
+    try { return String(Math.round(Math.max(homePanelMtime(), memoryDetailMtime(), siteNavigationMtime()))) } catch { return '0' }
   }
 
   serveIcon(res) {

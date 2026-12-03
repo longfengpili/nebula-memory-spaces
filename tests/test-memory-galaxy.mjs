@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import '../lib/memory-galaxy.js'
+import '../web/shared/memory-galaxy.js'
 
 const galaxy = globalThis.NebulaGalaxy
 

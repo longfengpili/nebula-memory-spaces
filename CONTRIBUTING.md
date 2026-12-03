@@ -33,6 +33,10 @@ git config core.hooksPath .githooks
 PowerShell 编码、性能测量、评测数据落盘等场景下踩过的坑与已验证的正确做法，
 能避免重复踩坑。
 
+## 工程目录
+
+页面源码位于 `web/home/`、`web/overview/`、`web/reviews/`、`web/profiles/` 和 `web/settings/`。多页复用的导航、详情与 Markdown 渲染位于 `web/shared/`。根目录的 `panel.html` 是首页模板，`web/home/render.mjs` 负责组装。服务与存储实现位于 `lib/`，引擎位于 `memory/`。
+
 ## 交付入口
 
 | 使用方式 | 入口 | 核对方式 |

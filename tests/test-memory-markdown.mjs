@@ -14,8 +14,8 @@ function node(tag) {
   }
 }
 
-const vendor = fs.readFileSync(new URL('../lib/vendor/katex/katex.min.js', import.meta.url), 'utf8')
-const source = fs.readFileSync(new URL('../lib/memory-markdown.js', import.meta.url), 'utf8')
+const vendor = fs.readFileSync(new URL('../web/vendor/katex/katex.min.js', import.meta.url), 'utf8')
+const source = fs.readFileSync(new URL('../web/shared/memory-markdown.js', import.meta.url), 'utf8')
 const { katex } = vm.runInNewContext(vendor + '\n globalThis')
 function render(text, format, onBlock) {
   const target = node('article')
