@@ -124,11 +124,26 @@
 @keyframes ldspin{to{transform:rotate(360deg)}}
 #loading-text{font-family:'Cascadia Mono',Consolas,monospace;font-size:13px;color:#9fd8ef;letter-spacing:.3px}
 #loading-sub{font-size:11px;color:#5c7a90;font-family:'Cascadia Mono',Consolas,monospace}
-/* MEMORY_DETAIL_STYLE */
+#mobile-recall{display:none}
+  #home-recall-rows{font-size:max(13px,var(--record-size))}
+  .home-record-time{display:block;font-size:.92em;color:#bac7dc}
+  @media(max-width:700px){
+    body{grid-template:"navigation" auto "recent" auto "canvas" minmax(0,1fr) "status" auto / minmax(0,1fr)}
+    #mobile-recall{grid-area:recent;display:block;padding:6px 12px;background:#131b30;color:#edf1f7}
+    #mobile-recall header{display:flex;align-items:center;justify-content:space-between}
+    #mobile-recall h2{margin:0;font-size:16px}
+    #mobile-recall button{font:inherit;color:inherit;background:transparent;border:1px solid #52617d;border-radius:5px;min-height:36px}
+    #mobile-recall #home-recall-rows{position:static;width:100%!important;height:auto!important;max-height:19dvh;font-size:14px}
+    body.galaxy-view #wrap{background:#000}
+    body.galaxy-view #wrap>:not(canvas):not(#loading-overlay){display:none}
+    body.galaxy-view #c{position:absolute;touch-action:none}
+  }
+  /* MEMORY_DETAIL_STYLE */
 </style>
 </head>
 <body>
 <!-- SITE_NAVIGATION -->
+<section id="mobile-recall" aria-label="最近召回"><header><h2>最近召回</h2><button id="toggle-board" type="button">查看完整面板</button></header></section>
 <div id="wrap">
 <div id="loading-overlay">
   <div id="loading-spin"></div>
@@ -272,14 +287,27 @@ function layout() {
   CTX = { x: mainX, y: bottom - ctxH, w: mainW, h: ctxH };
 }
 
+const narrowHome = matchMedia('(max-width:700px)');
+const recallRows = document.getElementById('home-recall-rows');
+const mobileRecall = document.getElementById('mobile-recall');
+const toggleBoard = document.getElementById('toggle-board');
+let showFullBoard = false;
 function fit() {
+  const compact = narrowHome.matches && !showFullBoard;
+  document.body.classList.toggle('galaxy-view', compact);
+  toggleBoard.textContent = compact ? '查看完整面板' : '返回星图';
+  if (compact && recallRows.parentElement !== mobileRecall) mobileRecall.append(recallRows);
+  if (!compact && recallRows.parentElement === mobileRecall) document.getElementById('home-recall-actions').after(recallRows);
   hideRecallTooltip();
   const winW = cv.parentElement.clientWidth, winH = cv.parentElement.clientHeight;
   if (!winW || !winH) return;
   // 画布尺寸以导航和状态栏之间的实际空间为准。
   H = Math.round(clamp(Math.round(W * winH / winW), 820, 1320));
-  const s = Math.min(winW / W, winH / H);
   layout();
+  const s = compact ? Math.min(winW / NET.w, winH / NET.h) : Math.min(winW / W, winH / H);
+  cv.style.left = compact ? (winW / 2 - NET.cx * s) + 'px' : '';
+  cv.style.top = compact ? (winH / 2 - NET.cy * s) + 'px' : '';
+  cv.style.clipPath = compact ? 'inset(' + [NET.y, W-NET.x-NET.w, H-NET.y-NET.h, NET.x].map(v=>v*s+'px').join(' ') + ')' : '';
   const dpr = Math.min(2, window.devicePixelRatio || 1);
   // 超采样：窗口比设计宽小时（DSH 面板 iframe 只有 ~1030px，s≈0.64），
   // 若按 1:1 光栅化，14px 的中文被直接画进 9 个设备像素 —— 笔画互相吃掉，糊成一团。
@@ -300,6 +328,8 @@ function fit() {
   if ('imageSmoothingQuality' in ctx) ctx.imageSmoothingQuality = 'high';
 }
 addEventListener('resize', fit);
+toggleBoard.onclick = () => { showFullBoard = !showFullBoard; fit(); };
+new ResizeObserver(fit).observe(cv.parentElement);
 
 /* 星云视觉参数（对应参考资料里的 minRadius/maxRadius/glowIntensity/lineWidth/particleCount） */
 const NEB = {
@@ -695,6 +725,24 @@ function rnd2() { rndSeed = (rndSeed * 1103515245 + 12345) & 0x7fffffff; return 
     const r = cv.getBoundingClientRect();
     VIEW.mouse = { x: (e.clientX - r.left) / r.width * W, y: (e.clientY - r.top) / r.height * H };
   });
+  let touchStart;
+  const span = touches => touches.length > 1 ? Math.hypot(touches[1].clientX-touches[0].clientX,
+    touches[1].clientY-touches[0].clientY) : 0;
+  const rememberTouch = e => {
+    const point = e.touches[0];
+    touchStart = point && {x:point.clientX,y:point.clientY,span:span(e.touches),yaw:VIEW.yaw,pitch:VIEW.pitch,zoom:VIEW.zoom};
+  };
+  cv.addEventListener('touchstart',rememberTouch,{passive:true});
+  cv.addEventListener('touchend',rememberTouch,{passive:true});
+  cv.addEventListener('touchmove',e=>{
+    if (!touchStart || !document.body.classList.contains('galaxy-view')) return;
+    e.preventDefault();
+    if (touchStart.span && e.touches.length > 1) VIEW.zoom = clamp(touchStart.zoom*span(e.touches)/touchStart.span,.55,2.4);
+    else {
+      VIEW.yaw = touchStart.yaw + (e.touches[0].clientX-touchStart.x)*.006;
+      VIEW.pitch = clamp(touchStart.pitch+(e.touches[0].clientY-touchStart.y)*.004,-1.1,1.1);
+    }
+  },{passive:false});
   cv.addEventListener('wheel', e => {
     e.preventDefault();
     VIEW.zoom = clamp(VIEW.zoom * (e.deltaY > 0 ? .92 : 1.08), .55, 2.4);
@@ -1102,7 +1150,7 @@ function onRecall(m, replay) {
   renderRecallScroll(results);
   renderRecallOut(results);
   const t0 = replay ? performance.now() - 60000 : performance.now();
-  S.anim = { t0, query: m.query || '', results, latency: m.latency_ms, at:m.at, sample:m.sample,
+  S.anim = { t0, pathStarted:m.historyId || m.sample ? performance.now() : null, query: m.query || '', results, latency: m.latency_ms, at:m.at, sample:m.sample,
     historyId:m.historyId, snapshotKey:m.snapshotKey, global:m.global, recall_run:m.recall_run, profileRow:m.profileRow };
   updateRecallStatus();
   updateRecallGraph();
@@ -1707,6 +1755,7 @@ function renderHomeList(target, kind, full = false) {
     else homeNote(target, filter ? filter.recallAvailable ? '目录内同期暂无检索记录' : '暂无可核对的同期召回' : '暂无检索记录');
     for (const item of full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)) {
       const row = homeRow('button', item.query);
+      if (item.at) row.querySelector('.home-record-label').append(homeText('time', summaryTime(item.at), 'home-record-time'));
       const count = homeText('span', item.total + ' 条', 'home-record-count');
       count.dataset.hit = String(item.total > 0);
       row.append(homeBadge(recallClients.get(item.client) ?? item.client, 'source'), count);
@@ -2508,10 +2557,35 @@ function recallFocusLabel(title, px, py, color) {
   txt(label,left+8,py+16,font,hexA(color,.98));
 }
 
+// 星尘只生成一次；画布缩放和召回动画都复用同一张背景。
+const spiralDust = (() => {
+  const layer = document.createElement('canvas');
+  layer.width = 900; layer.height = 600;
+  const dust = layer.getContext('2d');
+  let state = 6173;
+  const random = () => ((state = (Math.imul(state,1664525) + 1013904223) >>> 0) / 4294967296);
+  dust.translate(450,300); dust.rotate(.24); dust.scale(1,.46);
+  const haze = dust.createRadialGradient(0,0,0,0,0,380);
+  haze.addColorStop(0,'rgba(171,121,152,.13)');
+  haze.addColorStop(.44,'rgba(137,96,151,.065)');
+  haze.addColorStop(1,'rgba(137,96,151,0)');
+  dust.fillStyle = haze; dust.fillRect(-400,-400,800,800);
+  for (let i=0; i<18000; i++) {
+    const r = Math.sqrt(random()) * 445;
+    const spread = (random()+random()+random()-1.5) * .45;
+    const angle = (i % 3) * Math.PI*2/3 + r/160 + spread;
+    const px = Math.cos(angle)*r, py = Math.sin(angle)*r;
+    const opacity = (.09 + random()*.25) * Math.sin(Math.PI*r/460);
+    dust.fillStyle = hexA(i%4 ? '#ba87bd' : '#e6afc4',opacity);
+    dust.beginPath(); dust.arc(px,py,.6+random()*2.2,0,Math.PI*2); dust.fill();
+  }
+  return layer;
+})();
+
 function dynamics(t) {
   const { x, y, w, h, cx, cy } = NET;
   const a = S.anim;
-  const el = a ? (performance.now() - a.t0) / 1000 : 99;
+  const el = a && !reducedMotion.matches ? (performance.now() - a.t0) / 1000 : 99;
   panel(x, y, w, h, C.blue, .20);
   borderPulse(x, y, w, h, C.blue, active('dynamics', 2.8), 1.1, 'pulse');
   zoneTitle(x + 16, y + 24, '③', '动力学层', 'DYNAMICS', C.blue);
@@ -2520,19 +2594,6 @@ function dynamics(t) {
     S.recalling ? '正在召回…' : !a ? '等待召回' :
     !a.results.length ? '本次召回没有命中' : '本次召回没有可定位的记忆点';
   txt(displayStatus, x + w - 16, y + 24, MONO(400, 10), hexA(C.dim, .95), 'right');
-
-  // 召回瞬间：一条扫描亮线自上而下扫过星云
-  if (a) {
-    const sp = clamp(el / 1.5, 0, 1);
-    if (sp < 1) {
-      const yy = NET.y + 44 + sp * (NET.h - 70);
-      const g2 = ctx.createLinearGradient(NET.x, 0, NET.x + NET.w, 0);
-      g2.addColorStop(0, hexA(C.cyan, 0));
-      g2.addColorStop(.5, hexA(C.cyan, .26 * (1 - sp)));
-      g2.addColorStop(1, hexA(C.cyan, 0));
-      ctx.fillStyle = g2; ctx.fillRect(NET.x + 10, yy, NET.w - 20, 1.6);
-    }
-  }
 
   const profileText = homeProfileStatus.textContent;
   const profileFont = F(400, 10.5);
@@ -2550,28 +2611,6 @@ function dynamics(t) {
     txt(numTxt, lx + 7 + nameW + 5, y + 47, MONO(600, 10.5), hexA(col, .95));
     lx += 7 + nameW + 5 + measure(numTxt, MONO(600, 10.5)) + 14;
   });
-
-  // 底光
-
-
-  // 刻度环
-  ctx.save();
-  for (let i = 0; i < 2; i++) {
-    const r = 250 + i * 34;
-    ctx.setLineDash([4, 9]); ctx.lineDashOffset = -t * (i ? 14 : -20);
-    ctx.strokeStyle = hexA(i ? C.lime : C.violet, .030); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.arc(cx, cy, r, 0, 6.3); ctx.stroke();
-  }
-  ctx.setLineDash([]);
-  ctx.strokeStyle = hexA(C.cyan, .045);
-  for (let i = 0; i < 48; i++) {
-    const ang = t * .18 + i * 6.283 / 48, r1 = 302, r2 = 302 + (i % 6 === 0 ? 8 : 3);
-    ctx.beginPath();
-    ctx.moveTo(cx + Math.cos(ang) * r1, cy + Math.sin(ang) * r1);
-    ctx.lineTo(cx + Math.cos(ang) * r2, cy + Math.sin(ang) * r2);
-    ctx.stroke();
-  }
-  ctx.restore();
 
   // 裁到面板内，禁止节点/边溢出
   ctx.save();
@@ -2599,30 +2638,9 @@ function dynamics(t) {
   }
   const dA = dz => clamp(1.12 - (dz + 260) / 520 * .72, .32, 1);   // 深度衰减
 
-  // 背景星尘：远景细点缓慢漂移，营造星云纵深
-  for (let i = 0; i < NEB.particleCount; i++) {
-    const h = hash('dust' + i);
-    const a0 = (h % 6283) / 1000, b0 = ((h >>> 9) % 3141) / 1000, rr0 = 420 + ((h >>> 3) % 340);
-    const drift = t * NEB.particleSpeed * (0.4 + ((h >>> 17) % 100) / 160);
-    const x3 = Math.cos(a0 + drift) * Math.sin(b0) * rr0;
-    const y3 = Math.sin(a0 + drift) * Math.sin(b0) * rr0 * .8;
-    const z3 = Math.cos(b0) * rr0;
-    const x1 = x3 * cY - z3 * sY, z1 = x3 * sY + z3 * cY;
-    const y1 = y3 * cX - z1 * sX, z2 = y3 * sX + z1 * cX;
-    const sc = FOC / (CAM + z2);
-    const da = clamp(1.05 - (z2 + 300) / 600 * .85, .12, 1);
-    const sz = (h % 3 === 0 ? 1.5 : 1) * clamp(sc * 1.1, .5, 1.8);
-    ctx.fillStyle = hexA('#9fc2dd', .20 * da);
-    ctx.fillRect(originX + x1 * sc * camera.scale, originY + y1 * sc * camera.scale, sz, sz);
-  }
-  // 星图中心
-  {
-    const cg = ctx.createRadialGradient(originX, originY, 0, originX, originY, NEB.coreRadius * 2.1);
-    cg.addColorStop(0, hexA(C.cyan, .20)); cg.addColorStop(.5, hexA(C.violet, .07)); cg.addColorStop(1, hexA(C.violet, 0));
-    ctx.fillStyle = cg; ctx.beginPath(); ctx.arc(originX, originY, NEB.coreRadius * 2.1, 0, 6.3); ctx.fill();
-    ctx.fillStyle = hexA('#eaf6ff', .85);
-    ctx.beginPath(); ctx.arc(originX, originY, 3.4, 0, 6.3); ctx.fill();
-  }
+  ctx.fillStyle = '#000'; ctx.fillRect(x, y+56, w, h-76);
+  const dustWidth = Math.min(w, (h-76)*1.65);
+  ctx.drawImage(spiralDust, cx-dustWidth/2, cy-dustWidth/3, dustWidth, dustWidth*2/3);
   // 实线只绘制核验过的扩展路径；中心只指向直接命中点或记录中的扩展起点。
   const seeds = S.recallGraph?.seeds ?? [];
   for (const seed of seeds) line(originX, originY, seed.sx, seed.sy, C.amber, 1, target ? .12 : .28);
@@ -2633,16 +2651,17 @@ function dynamics(t) {
     const parent = route[index];
     line(parent.sx, parent.sy, node.sx, node.sy, C.lime, 2.3, .93);
   });
-  // 扩散波
-  if (a && el > .9 && el < 4.2) {
-    for (let k = 0; k < 3; k++) {
-      const rMax = Math.min(NET.w, NET.h) * .42;   // 波面不越过面板边界
-      const r = clamp((el - .9 - k * .35) / 2.2) * rMax;
-      if (r > 2) {
-        ctx.strokeStyle = hexA([C.amber, C.violet, C.blue][k], .13 * (1 - r / rMax));
-        ctx.lineWidth = 2 - k * .5;
-        ctx.beginPath(); ctx.arc(originX, originY, r * camera.scale, 0, 6.3); ctx.stroke();
-      }
+  if (a?.pathStarted != null && !reducedMotion.matches) {
+    const progress = (performance.now() - a.pathStarted) / 1200;
+    if (progress < 1) for (const path of S.recallGraph.routes.values()) {
+      const along = progress * (path.length - 1);
+      const index = Math.floor(along);
+      const u = along - index;
+      const from = path[index], to = path[index+1];
+      ctx.fillStyle = '#ffe5ef';
+      ctx.beginPath();
+      ctx.arc(lerp(from.sx,to.sx,u),lerp(from.sy,to.sy,u),2.5,0,Math.PI*2);
+      ctx.fill();
     }
   }
   // 节点（按深度从远到近绘制，近处更大更亮）
@@ -2657,7 +2676,7 @@ function dynamics(t) {
     const categoryColor = memoryCategoryColors[n.category] ?? C.dim;
     // 结果节点与对应召回片段同色；只出现在路径上的中间点用 GRAPH 色。
     const arm = S.recallGraph.paths.get(n.id) ?? (n.hop === 1 ? 'graph' : 'unknown');
-    const col = recallPath(arm).color;
+    const col = S.recallGraph.paths.has(n.id) ? '#f3a9c4' : recallPath(arm).color;
     const act = asleep ? 0 : n.act * (a ? clamp((el - .9 - n.hop * .4) / .4) : 1);
     const da = dA(n.z2) * (target && !focusNodes.includes(n) ? .43 : 1);
     const rel = clamp(n.rel, .55, 1.35);
@@ -2665,7 +2684,7 @@ function dynamics(t) {
     // 自身亮度呼吸：点本体（填充 + 白芯 + 尺寸）随相位明暗，而不是只让外圈动
     // 命中点的呼吸下限从 .18 提到 .45：原来看不清种子/1跳/2跳的点，
     // 一半原因是它们正处在呼吸最暗相、面板再缩放一档就直接消失。
-    const tw = act > .04 ? (.45 + .55 * Math.pow(.5 + .5 * Math.sin(t * 3.4 + n.ph * 1.9 + n.hop * .9), 1.5)) : 1;
+    const tw = !reducedMotion.matches && act > .04 ? (.45 + .55 * Math.pow(.5 + .5 * Math.sin(t * 3.4 + n.ph * 1.9 + n.hop * .9), 1.5)) : 1;
     const baseR = NEB.minRadius + (NEB.maxRadius - NEB.minRadius) * Math.sqrt(n.wn || .3);
     const hi = (VIEW.hover && VIEW.hover.id === n.id) ? 1.6 : (VIEW.pick && VIEW.pick.id === n.id ? 1.4 : 1);
     const coreBase = (baseR * 0.5 + act * 1.2 * (.82 + .34 * tw)) * hi * (.4 + .6 * pop) * rel;
@@ -2703,7 +2722,7 @@ function dynamics(t) {
     }
     if (a) {
       // 外圈与上方图例共用记忆分类色，路径未知的记忆也保留分类色。
-      const rr2 = core + 2.4 + Math.sin(t * 3.4 + n.ph * 1.9) * .8;
+      const rr2 = core + 2.4;
       ctx.strokeStyle = hexA(categoryColor, .8 * clamp((el - .9) / .4) * da);
       ctx.lineWidth = 1.4;
       ctx.beginPath(); ctx.arc(n.sx, n.sy, rr2, 0, 6.3); ctx.stroke();
@@ -3465,7 +3484,7 @@ function frame() {
   safe(chainCards, 'chain');
   safe(cards, 'cards');
   safe(context, 'context');
-  safe(drawBoardLinks, 'links');
+  if (!document.body.classList.contains('galaxy-view')) safe(drawBoardLinks, 'links');
   // 提示条必须画在星云之后：先前放在 dynamics 之前，会被星图的底色整块盖掉（等于没画）。
   // 注意 S.db 的语义是「Hindsight 可用」，不是「数据库连上了」：
   // 纯本地模式（mode=local）本来就没有 Hindsight，不该弹红色"库未连接"吓人，
