@@ -358,6 +358,7 @@ let level = 'all', query = '', matches = new Set();
 let position = new Map(), groups = [], orbits = [], projected = [], projectedGroups = [], byKey = new Map();
 let width = 1, height = 1, frame = 0, clock = 0, elapsed = 0, motion, placeScene;
 let galaxies = { systems:[], expanded:[] }, view = {kind:'overview'}, sourceAnchors = {};
+let projectLabels = new Map();
 const camera = { yaw:-.22, pitch:.23, zoom:1, target:[0,0,0] };
 const searchInput = byId('query');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -687,7 +688,15 @@ function draw(now) {
   ctx.font = '600 13px ' + tone('sans');
   const priorities = { profile:0, personal:1, system:2, company:3, project:4, unassigned:5 };
   const occupied = [];
-  for (const group of [...spatial].sort((a,b) => priorities[a.kind] - priorities[b.kind] || b.depth - a.depth)) {
+  const labelRank = group => group.kind === 'project' && !group.centerLabel
+    ? (projectLabels.get(group.space) ?? []).indexOf(group.project) : 0;
+  for (const group of [...spatial].sort((a,b) => priorities[a.kind] - priorities[b.kind] ||
+    labelRank(a) - labelRank(b) || b.depth - a.depth)) {
+    const rank = labelRank(group);
+    if (rank < 0) {
+      projectedGroups.push({ group, x:group.x, y:group.y });
+      continue;
+    }
     const widthLimit = group.centerLabel ? Math.min(width * .44, 260) : width < 440 ? 97 : 166;
     const title = fitCaption(group.label, widthLimit);
     const offset = Math.min(66, Math.max(14, group.size * group.unit * group.perspective));
@@ -703,6 +712,9 @@ function draw(now) {
       candidates = [group.y + gap, group.y - gap + 5];
     }
     if (group.labelAnchor) candidates = [anchor.y - 10, anchor.y - 31, anchor.y + 23];
+    if (group.kind === 'project' && rank === 0 && !group.centerLabel) {
+      for (let step = 1; step * 21 < height; step++) candidates.push(top - step * 21, top + step * 21);
+    }
     const y = candidates.find(y =>
       y >= 15 && y < height - 5 && !occupied.some(other =>
         Math.abs(labelX - other.x) < span + other.span + 4 && Math.abs(y - other.y) < 20));
@@ -1095,6 +1107,7 @@ async function loadCatalog() {
     items = catalog.items;
     links = catalog.edges;
     galaxies = data.galaxies;
+    projectLabels = NebulaGalaxy.projectLabels(items, galaxies.systems);
     sourceAnchors = data.sourceAnchors ?? {};
     byKey = new Map(items.map(item => [item.id, item]));
     arrange();

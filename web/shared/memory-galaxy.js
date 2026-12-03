@@ -238,6 +238,25 @@ globalThis.NebulaGalaxy = (() => {
   const categoryLabels = { profile:'个人画像', knowledge:'个人记忆', company:'空间记忆',
     project:'项目记忆', source:'资料原件' }
 
+  function projectLabels(items, systems) {
+    const updates = new Map()
+    for (const item of items) {
+      if (item.level !== 'project' || item.entry_type === 'profile') continue
+      const timestamp = Date.parse(item.updated_at ?? item.confirmed_timestamp ?? item.confirmed_at)
+      if (!Number.isFinite(timestamp)) continue
+      const key = JSON.stringify([item.workspace_id, item.project_id])
+      updates.set(key, Math.max(timestamp, updates.get(key) ?? -Infinity))
+    }
+    return new Map(systems.map(space => {
+      const ranked = space.projects.map(project => ({
+        project, time:updates.get(JSON.stringify([space.workspace_id, project.project_id])) ?? -Infinity
+      })).sort((a,b) => b.time - a.time)
+      const latestProduct = ranked.find(({project,time}) => project.project_type === 'product' && Number.isFinite(time))
+      const ordered = latestProduct ? [latestProduct, ...ranked.filter(item => item !== latestProduct)] : ranked
+      return [space.workspace_id, ordered.slice(0,3).map(({project}) => project.project_id)]
+    }))
+  }
+
   function overviewType(item) {
     const category = memoryCategory(item)
     if (category === 'source') return category
@@ -263,6 +282,6 @@ globalThis.NebulaGalaxy = (() => {
     return category === filter
   }
 
-  return { catalogGraph, overviewType, inOverviewScope, matchesOverviewFilter, memoryCategory, categoryLabels,
+  return { catalogGraph, projectLabels, overviewType, inOverviewScope, matchesOverviewFilter, memoryCategory, categoryLabels,
     layout, projection, orbitPoint, readExpansion, saveExpansion }
 })()

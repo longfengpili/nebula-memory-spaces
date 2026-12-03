@@ -258,3 +258,10 @@ test('总览和空间分别按深度及范围默认展开', () => {
     ['public', 'a-old', 'a-new', 'archive'])
   assert.deepEqual([...scene('project', undefined, {depth:1, scope:'none'}).points.keys()], ['a-old'])
 })
+
+test('空间最多显示三个项目名，最近更新记忆的产品始终保留', () => {
+  const projects = ['A','B','C','D','E'].map((project_id,i)=>({project_id,project_type:i<3?'scene':'product'}))
+  const items = projects.map(({project_id},i)=>({level:'project',workspace_id:'s',project_id,
+    updated_at:'2026-12-0'+(6-i),confirmed_at:'2025-01-01'}))
+  assert.deepEqual(galaxy.projectLabels(items,[{workspace_id:'s',projects}]).get('s'),['D','A','B'])
+})
