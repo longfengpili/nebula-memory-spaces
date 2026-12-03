@@ -213,22 +213,5 @@ function dynamics(t) {
     VIEW.hover = best;
   }
   const foot = y + h - 16;
-  {
-    const lit = visibleNodes.filter(n => n.hop === 0).length;
-    const h1 = visibleNodes.filter(n => n.hop === 1).length;
-    const h2 = visibleNodes.filter(n => n.hop === 2).length;
-    // footer 遮罩：避免连线/粒子从文字上穿过
-    const mg = ctx.createLinearGradient(0, foot - 15, 0, foot + 5);
-    mg.addColorStop(0, 'rgba(8,12,20,0)');
-    mg.addColorStop(.55, 'rgba(8,12,20,.86)');
-    mg.addColorStop(1, 'rgba(8,12,20,.96)');
-    ctx.save(); ctx.fillStyle = mg;
-    ctx.fillRect(x + 10, foot - 15, w - 20, 20); ctx.restore();
-
-    const unresolved = S.recallGraph?.unresolved ?? 0;
-    const summary = a ? `起点 ${lit} · 1 跳 ${h1} · 2 跳 ${h2}` +
-      (unresolved ? ' · ' + unresolved + ' 条路径未定位' : '') : '点击「试一次召回」查看命中';
-    txt(summary, x + 18, foot, MONO(400, 10.5), hexA(C.dim, .85));
-  }
   txt(diffusionFormula, x + w - 18, foot, diffusionFormulaFont, hexA(C.violet, .95), 'right');
 }

@@ -76,8 +76,16 @@
   .home-records .home-record-more{align-self:flex-start;color:#6dddf1}
   .home-title-position{position:absolute;transform:translateY(-50%)}
   .home-recall-actions{display:flex;align-items:center;gap:4px}
-  #home-recall-inspect{position:absolute;z-index:4;right:12px;bottom:12px;max-width:min(430px,calc(100% - 24px));
-    padding:8px 12px;border:1px solid #284052;border-radius:8px;background:#0b1423;color:#bed7ec;font-size:12px}
+  #home-recall-summary:not([hidden]){position:absolute;z-index:4;display:flex;align-items:center;gap:1em;transform:translateY(-50%);color:#bed7ec;white-space:nowrap}
+  #home-recall-summary:has(#home-recall-arm-counts[hidden]){justify-content:center}
+  .mobile-preview-title{display:none}
+  #home-recall-inspect{position:relative;margin-left:auto}
+  .recall-condition-panel{position:absolute;right:0;bottom:100%;width:max-content;max-width:min(430px,85vw);white-space:normal;padding:8px 12px;border:1px solid #284052;border-radius:8px;background:#0b1423}
+  #mobile-recall #home-recall-summary:not([hidden]){position:relative;inset:auto!important;transform:none;width:auto!important;font-size:13px!important;display:grid;grid-template-columns:1fr auto;gap:3px;margin-top:5px;white-space:normal}
+  #mobile-recall .mobile-preview-title{display:block}
+  #mobile-recall #home-recall-summary>span{grid-column:1/-1}
+  #mobile-recall #home-recall-inspect{grid-row:1;grid-column:2}
+  #mobile-recall .recall-condition-panel{bottom:auto;top:100%}
   #home-recall-inspect summary{cursor:pointer;color:#9fe1ef;line-height:1.5}
   #home-recall-inspect dl{display:grid;grid-template-columns:max-content 1fr;gap:4px 10px;margin:8px 0 0}
   #home-recall-inspect dd{margin:0;overflow-wrap:anywhere}

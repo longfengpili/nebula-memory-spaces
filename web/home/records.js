@@ -83,9 +83,13 @@ function updateRecallStatus() {
   returnLatestButton.hidden = !latestRecallKey || !isHistoricalRecall(S.anim);
   document.getElementById('homepage-recall-status').textContent = S.anim ? recallCaption(S.anim) : '暂无有命中的召回';
   const inspection = document.getElementById('home-recall-inspect');
-  inspection.hidden = !S.anim?.global?.arms;
+  const arms = document.getElementById('home-recall-arm-counts');
+  document.getElementById('home-recall-summary').hidden = !S.anim;
+  arms.hidden = !S.anim?.global?.arms;
+  inspection.hidden = arms.hidden && !S.anim?.recall_run;
+  if (arms.hidden) arms.textContent = '';
   if (!inspection.hidden) {
-    document.getElementById('home-recall-arm-counts').textContent = NebulaRecallDetails.summary(S.anim.global.arms);
+    if (!arms.hidden) arms.textContent = '召回通道　' + NebulaRecallDetails.summary(S.anim.global.arms);
     NebulaRecallDetails.render(document.getElementById('home-recall-parameters'),S.anim.recall_run);
   }
 }
@@ -515,6 +519,13 @@ function layoutHomeRecords(scale) {
   const top = cvBox.top - wrapBox.top;
   layoutRecallScroll(scale,left,top);
   const out = recallOutGeometry();
+  const summary = document.getElementById('home-recall-summary');
+  const host = narrowHome.matches ? mobileRecall : cv.parentElement;
+  if (summary.parentElement !== host) host.append(summary);
+  summary.style.left = left + (CTX.x + 100) * scale + 'px';
+  summary.style.top = top + (CTX.y + 19) * scale + 'px';
+  summary.style.width = (CTX.w - 116) * scale + 'px';
+  summary.style.fontSize = Math.min(15, 12 * scale) + 'px';
   const outRow = Math.round(recallOutScroll.scrollTop / (recallOutScroll.clientHeight || 1));
   recallOut.style.left = left + out.x * scale + 'px';
   recallOut.style.top = top + out.y * scale + 'px';

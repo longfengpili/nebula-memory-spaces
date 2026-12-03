@@ -36,11 +36,18 @@
     <button type="button" id="home-recall-latest" class="home-title-action" title="回到最新召回" aria-label="回到最新召回" hidden>↶ 回到最新</button>
   </div>
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
-  <details id="home-recall-inspect" hidden>
-    <summary><span id="home-recall-arm-counts"></span> · 本次参数</summary>
-    <div id="home-recall-parameters"></div>
-    <button id="home-applicable-profiles" type="button" class="home-title-action" hidden>查看项目适用画像</button>
-  </details>
+  <section id="home-recall-summary" aria-label="召回预览" hidden>
+    <strong class="mobile-preview-title">召回预览</strong>
+    <span id="home-recall-arm-counts"></span>
+    <span id="home-recall-path-counts"></span>
+    <details id="home-recall-inspect" hidden>
+      <summary>查看检索条件</summary>
+      <div class="recall-condition-panel">
+        <div id="home-recall-parameters"></div>
+        <button id="home-applicable-profiles" type="button" class="home-title-action" hidden>查看项目适用画像</button>
+      </div>
+    </details>
+  </section>
   <button type="button" id="home-knowledge-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
   <div id="home-knowledge-rows" class="home-records" aria-label="最近记忆使用"></div>
 </div>
