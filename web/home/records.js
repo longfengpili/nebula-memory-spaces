@@ -369,7 +369,7 @@ async function openHomeDelivery(quiet = false) {
     else if (!detail.outcomes.length) note(capture,'0 条候选结果');
     for (const item of detail.outcomes ?? []) {
       const row = homeText('section','');
-      const issued = outcomeNames[item.status] ?? item.status ?? '未记录';
+      const issued = item.added && item.status === 'published' ? '新增并已发布' : (outcomeNames[item.status] ?? item.status ?? '未记录');
       const current = outcomeNames[item.currentStatus] ?? item.currentStatus;
       row.append(homeText('strong',item.candidate + ' · ' + (current ?? issued)));
       capture.append(row);

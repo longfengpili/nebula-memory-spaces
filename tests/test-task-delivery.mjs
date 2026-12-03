@@ -34,6 +34,14 @@ test('交付详情只读取当前绑定任务列出的证据，保留未知、�
   assert.equal(read('calculation').outcomes,null)
   write(calc+'memory-capture.json',{status:'captured',items:[{concept_key:'旧候选'}]})
   assert.deepEqual(read('calculation').outcomes,[{candidate:'旧候选',status:null}])
+  const items = ['甲','乙','丙'].map(concept_key=>({concept_key}))
+  const legacy = {status:'published',items,added:3,existing:0,published:3}
+  write(calc+'memory-capture.json',legacy)
+  assert.deepEqual(read('calculation').outcomes,items.map(item=>({candidate:item.concept_key,status:'published',added:true})))
+  write(calc+'memory-capture.json',{...legacy,added:2,existing:1})
+  assert.deepEqual(read('calculation').outcomes,items.map(item=>({candidate:item.concept_key,status:'published'})))
+  write(calc+'memory-capture.json',{...legacy,published:2})
+  assert.deepEqual(read('calculation').outcomes,items.map(item=>({candidate:item.concept_key,status:null})))
   const report = run+'artifacts/reporter/final-report.md'
   const hash = createHash('sha256').update('报告内容').digest('hex')
   write(project+report,'报告内容')
