@@ -33,31 +33,6 @@ function recallFocusLabel(title, px, py, color) {
   txt(label,left+8,py+16,font,hexA(color,.98));
 }
 
-// 星尘只生成一次；画布缩放和召回动画都复用同一张背景。
-const spiralDust = (() => {
-  const layer = document.createElement('canvas');
-  layer.width = 900; layer.height = 600;
-  const dust = layer.getContext('2d');
-  let state = 6173;
-  const random = () => ((state = (Math.imul(state,1664525) + 1013904223) >>> 0) / 4294967296);
-  dust.translate(450,300); dust.rotate(.24); dust.scale(1,.46);
-  const haze = dust.createRadialGradient(0,0,0,0,0,380);
-  haze.addColorStop(0,'rgba(171,121,152,.13)');
-  haze.addColorStop(.44,'rgba(137,96,151,.065)');
-  haze.addColorStop(1,'rgba(137,96,151,0)');
-  dust.fillStyle = haze; dust.fillRect(-400,-400,800,800);
-  for (let i=0; i<18000; i++) {
-    const r = Math.sqrt(random()) * 445;
-    const spread = (random()+random()+random()-1.5) * .45;
-    const angle = (i % 3) * Math.PI*2/3 + r/160 + spread;
-    const px = Math.cos(angle)*r, py = Math.sin(angle)*r;
-    const opacity = (.09 + random()*.25) * Math.sin(Math.PI*r/460);
-    dust.fillStyle = hexA(i%4 ? '#ba87bd' : '#e6afc4',opacity);
-    dust.beginPath(); dust.arc(px,py,.6+random()*2.2,0,Math.PI*2); dust.fill();
-  }
-  return layer;
-})();
-
 function dynamics(t) {
   const { x, y, w, h, cx, cy } = NET;
   const a = S.anim;
@@ -115,8 +90,6 @@ function dynamics(t) {
   const dA = dz => clamp(1.12 - (dz + 260) / 520 * .72, .32, 1);   // 深度衰减
 
   ctx.fillStyle = '#000'; ctx.fillRect(x, y+56, w, h-76);
-  const dustWidth = Math.min(w, (h-76)*1.65);
-  ctx.drawImage(spiralDust, cx-dustWidth/2, cy-dustWidth/3, dustWidth, dustWidth*2/3);
   // 实线只绘制核验过的扩展路径；中心只指向直接命中点或记录中的扩展起点。
   const seeds = S.recallGraph?.seeds ?? [];
   for (const seed of seeds) line(originX, originY, seed.sx, seed.sy, C.amber, 1, target ? .12 : .28);
