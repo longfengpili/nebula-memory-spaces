@@ -5,9 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>记忆审核 · 记忆星域</title>
 <link rel="icon" href="/icon.svg">
-<link rel="stylesheet" href="/assets/memory-detail.css">
+
 <style>
 /* SITE_NAVIGATION_STYLE */
+/* MEMORY_DETAIL_STYLE */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
 body{margin:0;background:var(--site-ground);color:var(--site-ink);font:16px/1.6 var(--site-font)}
@@ -39,8 +40,8 @@ a{color:#8adef6}
 :root{--edge:#293f55;--cyan:#8adef6;--quiet:#abbfd3}
 .review-body{background:#0c1728;padding:12px;border-radius:7px;overflow-wrap:anywhere}
 .review-originals{padding-inline-start:1.5em;overflow-wrap:anywhere}
-.comparison{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:10px}
-.comparison section,.review-log li{padding:8px;background:#0c1728;border:1px solid #2c4155;border-radius:7px}
+
+.review-log li{padding:8px;background:#0c1728;border:1px solid #2c4155;border-radius:7px}
 .review-log li+li{margin-top:5px}
 dialog{width:min(540px,calc(100% - 24px));padding:16px;color:#e5edf6;background:#111d30;border:1px solid #375169;border-radius:10px}
 dialog::backdrop{background:#040913c2}
@@ -57,12 +58,7 @@ textarea{resize:vertical}
 .relation-queue-content{min-width:0;margin-bottom:10px}
 .relation-queue-content pre{overflow:auto}
 .relation-queue-content table{display:block;max-width:100%;overflow:auto}
-.relation-queue-content .review-markdown-add{background:#17412c;color:#d6ffe2;box-shadow:inset 3px 0 #58d18d}
-.relation-queue-content .review-markdown-remove{background:#542b34;color:#ffe0e4;box-shadow:inset 3px 0 #ee8692}
-.relation-queue-content :is(.review-markdown-add,.review-markdown-remove):not(tr){padding-inline-start:8px}
-.relation-queue-content .review-markdown-add .review-markdown-inline{background:#357c4b;color:#f0fff3}
-.relation-queue-content .review-markdown-remove .review-markdown-inline{background:#a64d58;color:#fff0f2}
-.review-markdown-inline{border-radius:2px}
+
 .relation-review-controls{display:grid;gap:8px;padding:0;border:0;min-width:0}
 .relation-review-controls label{display:grid;gap:4px}
 .relation-review-controls .toggle{display:flex;align-items:center}
@@ -140,6 +136,7 @@ textarea{resize:vertical}
 </dialog>
 <script src="/assets/katex.min.js"></script>
 <script src="/assets/markdown.js"></script>
+<script src="/assets/memory-comparison.js"></script>
 <script src="/assets/memory-reviews.js"></script>
 <!-- ENGINE_STATUS -->
 </body>

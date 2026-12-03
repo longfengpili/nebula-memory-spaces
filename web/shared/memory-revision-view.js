@@ -86,11 +86,11 @@ function createMemoryRevisionView(container, api) {
       if (row) cell.append(element('p',versionLabel(row),'muted'));
       return cell;
     };
-    grid.append(heading(headings?.[0] ?? currentTitle,revision),heading(headings?.[1] ?? '上一版',previous));
+    grid.append(heading(headings?.[1] ?? '上一版',previous),heading(headings?.[0] ?? currentTitle,revision));
     if (!previous) {
       const body = element('div',null,'memory-revision-full');
       renderMemoryMarkdown(body,{...revision.snapshot,text:revision.snapshot.body},{id:revision.snapshot.archive_id ?? item.id,title:revision.snapshot.title});
-      grid.append(body,element('p','没有可对比的上一版。','muted memory-revision-empty'));
+      grid.append(element('p','没有可对比的上一版。','muted memory-revision-empty'),body);
     } else {
       const cell = (line, prefix, kind) => {
         const node = element('div',null,'memory-revision-line'+(kind ? ' memory-revision-'+kind : ''));
@@ -126,8 +126,8 @@ function createMemoryRevisionView(container, api) {
           if (!details.open || details.childElementCount > 1) return;
           const rows = element('div',null,'memory-revision-columns');
           for (const {kind,text} of memoryRevisionDiff(oldBlock?.source,newBlock?.source)) {
-            rows.append(cell(kind==='removed'?null:text,kind==='added'?'+':' ',kind==='added'?'added':''),
-              cell(kind==='added'?null:text,kind==='removed'?'−':' ',kind==='removed'?'removed':''));
+            rows.append(cell(kind==='added'?null:text,kind==='removed'?'−':' ',kind==='removed'?'removed':''),
+              cell(kind==='removed'?null:text,kind==='added'?'+':' ',kind==='added'?'added':''));
           }
           details.append(rows);
         });
@@ -136,8 +136,17 @@ function createMemoryRevisionView(container, api) {
       const added = [], removed = [];
       const flush = ()=>{
         for (let i=0;i<Math.max(added.length,removed.length);i++) {
-          grid.append(paragraph(added[i],added[i]?'added':''),paragraph(removed[i],removed[i]?'removed':''),
-            source(added[i],removed[i]));
+          const left = paragraph(removed[i],removed[i]?'removed':'');
+          const right = paragraph(added[i],added[i]?'added':'');
+          if (removed[i] && added[i]) {
+            const pair = document.createElement('div');
+            pair.append(left,right);
+            markReviewMarkdownChanges(pair,'.markdown-document');
+          } else {
+            const only = (removed[i] ? left : right).querySelector('.markdown-document');
+            only.classList.add(removed[i] ? 'review-markdown-remove' : 'review-markdown-add');
+          }
+          grid.append(left,right,source(added[i],removed[i]));
         }
         added.length = removed.length = 0;
       };
@@ -145,7 +154,7 @@ function createMemoryRevisionView(container, api) {
       for (const {kind} of compare) {
         if (kind==='same') {
           flush();
-          grid.append(paragraph(after[newIndex++]),paragraph(before[oldIndex++]));
+          grid.append(paragraph(before[oldIndex++]),paragraph(after[newIndex++]));
         } else if (kind==='added') {
           added.push(after[newIndex++]);
         } else {
@@ -154,10 +163,30 @@ function createMemoryRevisionView(container, api) {
       }
       flush();
     }
-    for (const row of [revision,previous]) {
-      const files = element('section',null,'memory-revision-files');
-      if (row) renderArchiveFiles(files,row.snapshot);
-      grid.append(files);
+    const oldFiles = previous?.snapshot.files ?? [];
+    const newFiles = revision.snapshot.files ?? [];
+    const remaining = [...newFiles], removedFiles = [], common = [];
+    for (const file of oldFiles) {
+      const index = remaining.findIndex(other => other.name === file.name && (file.sha256
+        ? file.sha256 === other.sha256
+        : previous.snapshot.archive_id && previous.snapshot.archive_id === revision.snapshot.archive_id && other.index === file.index));
+      if (index < 0) removedFiles.push(file);
+      else common.push(remaining.splice(index,1)[0]);
+    }
+    const fileList = (row,files,title) => {
+      const section = element('section',null,'memory-revision-files');
+      if (files.length) {
+        renderArchiveFiles(section,{...row.snapshot,files});
+        if (section.firstChild) section.firstChild.textContent = title;
+      }
+      return section;
+    };
+    if (removedFiles.length || remaining.length) grid.append(fileList(previous,removedFiles,'移除的原始文件'),
+      fileList(revision,remaining,previous?'新增的原始文件':'已保存的原始文件'));
+    if (common.length) {
+      const details = element('details',null,'memory-revision-source');
+      details.append(element('summary','两版相同的原始文件（'+common.length+'）'),fileList(revision,common,'原始文件'));
+      grid.append(details);
     }
     return grid;
   }
@@ -228,7 +257,7 @@ function createMemoryRevisionView(container, api) {
     target.replaceChildren(renderComparison(revision,previous,current,headings));
     const attributes = renderAttributes(revision,previous);
     if (attributes) target.append(attributes);
-    if (revision.reason) target.append(element('p','变更依据 · '+revision.reason,'muted memory-revision-reason'));
+    if (revision.reason) target.prepend(element('p','变更依据 · '+revision.reason,'muted memory-revision-reason'));
     const evidence = revision.snapshot.manual_revision?.evidence;
     if (evidence) target.append(element('p','补充证据 · '+evidence,'muted memory-revision-reason'));
   }
