@@ -361,7 +361,7 @@ let galaxies = { systems:[], expanded:[] }, view = {kind:'overview'}, sourceAnch
 const camera = { yaw:-.22, pitch:.23, zoom:1, target:[0,0,0] };
 const searchInput = byId('query');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
-let paused = reducedMotion, gesture;
+let paused = false, gesture;
 const pointers = new Map();
 
 async function api(operation, args = {}, signal) {
@@ -607,7 +607,9 @@ function draw(now) {
   const rotate = !paused && !reason;
   if (rotate && !motion && placeScene) {
     if (clock) {
-      elapsed += Math.min(now - clock, 50) / 1000;
+      const seconds = Math.min(now - clock, 50) / 1000;
+      elapsed += seconds;
+      camera.yaw += seconds * .035;
       placeScene();
     }
     clock = now;
