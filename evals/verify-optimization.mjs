@@ -15,9 +15,9 @@
  *   它**只适合判断「开销能不能接受」**，不适合产出报告/对外引用的数字。
  *
  *   需要可引用的开销数字（或写进 docs/召回效果实测报告.md §2.4）时，
- *   请改用：node scripts/bench-query-expansion-overhead.mjs
+ *   请改用：node evals/bench-query-expansion-overhead.mjs
  *   该脚本 5 轮 × 每态 200 次、OFF/ON 交替、带预热，结果落盘
- *   scripts/expansion-overhead-results.json。
+ *   evals/expansion-overhead-results.json。
  */
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -177,7 +177,7 @@ async function main() {
   for (let i = 0; i < 500; i++) await mPerf.remember({ text: `记忆条目 ${i} 包含一些常见词汇如数据库服务器配置` })
   // ⚠️ 冒烟级测量：50 次 × 单轮、无预热。1ms 量级下噪声极大，
   // 只用来断言「开销可接受」，产出的数字不要写进报告或对外引用。
-  // 需要可引用的分位数 → scripts/bench-query-expansion-overhead.mjs
+  // 需要可引用的分位数 → evals/bench-query-expansion-overhead.mjs
   const bench = async (opts, label) => {
     const arr = []
     for (let i = 0; i < 50; i++) {

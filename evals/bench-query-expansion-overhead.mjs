@@ -1,14 +1,14 @@
 /**
  * bench-query-expansion-overhead.mjs — 查询扩展的 p50/p90 开销基准
  *
- * 背景：scripts/verify-optimization.mjs 里的性能段只跑 50 次 × 单轮，
+ * 背景：evals/verify-optimization.mjs 里的性能段只跑 50 次 × 单轮，
  * 延迟噪声大（实测会出现「开启反而更快」）。本脚本用更稳的方法复测：
  *   - 每态预热后采样 N 次
  *   - 交替跑 R 轮（ON/OFF 轮换），抵消机器负载漂移
  *   - 报告每轮分位数 + 中位数汇总
  *
  * 用法：
- *   node scripts/bench-query-expansion-overhead.mjs [--rounds=5] [--samples=200] [--nodes=500]
+ *   node evals/bench-query-expansion-overhead.mjs [--rounds=5] [--samples=200] [--nodes=500]
  */
 import { createRequire } from 'node:module'
 import path from 'node:path'
@@ -95,7 +95,7 @@ async function main() {
       overhead: { p50: +dP50.toFixed(3), p90: +dP90.toFixed(3), pct50: +(dP50 / offP50 * 100).toFixed(1) },
     },
   }
-  const outFile = path.join(ROOT, 'scripts', 'expansion-overhead-results.json')
+  const outFile = path.join(ROOT, 'evals', 'expansion-overhead-results.json')
   fs.writeFileSync(outFile, JSON.stringify(out, null, 2))
   console.log(`\n结果: ${outFile}`)
 

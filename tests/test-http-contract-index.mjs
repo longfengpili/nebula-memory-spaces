@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { routes } from '../lib/memory-http-routes.mjs'
-import { renderIndex, verifyGuide, verifyDocument, verifyServerPaths } from './http-contract-index.mjs'
+import { renderIndex, verifyGuide, verifyDocument, verifyServerPaths } from '../scripts/http-contract-index.mjs'
 
 const source = readFileSync(new URL('../server.js', import.meta.url), 'utf8')
 assert.throws(() => renderIndex({ ...routes, future: ['GET', '/api/future'] }), /缺少契约 future/)

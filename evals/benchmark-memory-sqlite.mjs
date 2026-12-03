@@ -8,7 +8,7 @@ import tokens from '../memory/tokenize.cjs'
 
 const options = Object.fromEntries(process.argv.slice(2).map(argument => {
   const match = /^--(rows|samples|tmp-dir)=(.+)$/.exec(argument)
-  if (!match) throw new Error('用法：node scripts/benchmark-memory-sqlite.mjs [--rows=1000,10000,100000,500000] [--samples=20] [--tmp-dir=<目录>]')
+  if (!match) throw new Error('用法：node evals/benchmark-memory-sqlite.mjs [--rows=1000,10000,100000,500000] [--samples=20] [--tmp-dir=<目录>]')
   return match.slice(1)
 }))
 const scales = [...new Set((options.rows ?? '1000,10000,100000,500000').split(',').map(Number))].sort((a,b)=>a-b)

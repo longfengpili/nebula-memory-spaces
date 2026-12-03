@@ -14,8 +14,8 @@
  *   G 小库（新建 100 条）＝ namespace 新子库的规模与路径
  *   H MCP stdio 端到端（spawn mcp-server.mjs，20 次往返）
  *
- * 用法：node scripts/bench.mjs [数据目录]
- * 结果 JSON 写入 scripts/bench-results.json。
+ * 用法：node evals/bench.mjs [数据目录]
+ * 结果 JSON 写入 evals/bench-results.json。
  */
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'

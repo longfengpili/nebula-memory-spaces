@@ -8,8 +8,8 @@
  *   D. 内存边际：每万节点额外占用多少 RSS（规模曲线）
  *
  * 用法：
- *   node scripts/bench-scale.mjs <数据目录> [--label=100k]
- * 结果追加到 scripts/bench-scale-results.json
+ *   node evals/bench-scale.mjs <数据目录> [--label=100k]
+ * 结果追加到 evals/bench-scale-results.json
  */
 import { createRequire } from 'node:module'
 import { fileURLToPath } from 'node:url'

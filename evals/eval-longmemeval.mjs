@@ -13,8 +13,8 @@
  *      - 这就是「auto 模式下新记忆多久能被召回」
  *
  * 用法：
- *   node scripts/eval-longmemeval.mjs --data=<path> --mode=local [--limit=100]
- *   node scripts/eval-longmemeval.mjs --freshness --mode=both
+ *   node evals/eval-longmemeval.mjs --data=<path> --mode=local [--limit=100]
+ *   node evals/eval-longmemeval.mjs --freshness --mode=both
  */
 import { createRequire } from 'node:module'
 import path from 'node:path'

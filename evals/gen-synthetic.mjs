@@ -9,8 +9,8 @@
  * 带专业名词与中英混合，让分词与倒排索引的负载接近真实。
  *
  * 用法：
- *   node scripts/gen-synthetic.mjs <输出目录> --nodes=100000 [--long=0.2] [--seed=42]
- *   node scripts/gen-synthetic.mjs <输出目录> --docs=200 --doclen=20000
+ *   node evals/gen-synthetic.mjs <输出目录> --nodes=100000 [--long=0.2] [--seed=42]
+ *   node evals/gen-synthetic.mjs <输出目录> --docs=200 --doclen=20000
  */
 import fs from 'node:fs'
 import path from 'node:path'

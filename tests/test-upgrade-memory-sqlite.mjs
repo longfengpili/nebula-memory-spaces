@@ -46,7 +46,7 @@ function oldDatabase(t, { unknown=false, sources=true } = {}) {
 }
 
 const upgrade = (source,target)=>spawnSync(process.execPath,
-  [fileURLToPath(new URL('./upgrade-memory-sqlite.mjs',import.meta.url)),
+  [fileURLToPath(new URL('../scripts/upgrade-memory-sqlite.mjs',import.meta.url)),
     '--source',source,'--destination',target],{ encoding:'utf8' })
 
 test('副本迁移保留旧主键、全部来源与引用，新库可全文搜索', t=>{

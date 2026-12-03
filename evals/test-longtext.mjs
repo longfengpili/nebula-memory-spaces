@@ -135,7 +135,7 @@ async function main() {
 
   await mem.close(); await m2.close(); await m3.close()
 
-  const out = process.env.NEBULA_LONGTEXT_REPORT || path.join(ROOT, 'scripts', 'longtext-results.json')
+  const out = process.env.NEBULA_LONGTEXT_REPORT || path.join(ROOT, 'evals', 'longtext-results.json')
   fs.writeFileSync(out, JSON.stringify({ lens: results, supernode: { degree: deg, queries: graphResults }, normal: bs }, null, 2))
   console.log(`\n结果: ${out}`)
   fs.rmSync(SB, { recursive: true, force: true })

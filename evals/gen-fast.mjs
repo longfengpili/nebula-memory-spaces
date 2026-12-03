@@ -6,7 +6,7 @@
  * 数据格式与真实库完全一致（同 _publicNode 结构），可被引擎正常加载。
  *
  * 用法：
- *   node scripts/gen-fast.mjs <输出目录> --nodes=500000 [--long=0.1] [--seed=42]
+ *   node evals/gen-fast.mjs <输出目录> --nodes=500000 [--long=0.1] [--seed=42]
  */
 import fs from 'node:fs'
 import path from 'node:path'

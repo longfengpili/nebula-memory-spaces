@@ -254,7 +254,7 @@ MCP 与 HTTP 可传 `layered: true` 和 `include_personal: true`。
 ## 验证
 
 ```powershell
-node --test scripts/test-project-memory.mjs
+node --test tests/test-project-memory.mjs
 node scripts/self-test.mjs
 npm.cmd run check:encoding:all
 ```

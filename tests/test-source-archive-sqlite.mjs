@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url'
 import { SourceArchive } from '../lib/source-archive.mjs'
 import { readMemoryHistory } from '../lib/memory-revision-history.mjs'
 
-const sourceCli = fileURLToPath(new URL('./source-archive.mjs', import.meta.url))
+const sourceCli = fileURLToPath(new URL('../scripts/source-archive.mjs', import.meta.url))
 
 function fixture(t) {
   const temporary = fs.realpathSync(os.tmpdir())

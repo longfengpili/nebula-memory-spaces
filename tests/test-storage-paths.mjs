@@ -59,7 +59,7 @@ test('网页默认库迁到个人画像后保留正文、关系引用和单一�
   t.after(() => fs.rmSync(root, { recursive:true, force:true }))
   const source = path.join(root, 'ordinary', 'default')
   const target = path.join(root, 'ordinary', 'personal-profile')
-  const script = new URL('migrate-personal-profile.mjs', import.meta.url)
+  const script = new URL('../scripts/migrate-personal-profile.mjs', import.meta.url)
   const run = () => spawnSync(process.execPath, [fileURLToPath(script)],
     { env:{ ...process.env, NEBULA_SPACES_DIR:root }, encoding:'utf8' })
   const store = new NebulaMemory({ dir:source })

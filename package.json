@@ -51,6 +51,7 @@
     "uninstall.cmd"
   ],
   "scripts": {
+    "test": "node --test \"tests/test-*.mjs\"",
     "start": "node server.js",
     "release": "release-it",
     "release:dry": "release-it --dry-run",

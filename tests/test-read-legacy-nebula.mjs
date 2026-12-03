@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { createHash } from 'node:crypto'
 import { test } from 'node:test'
-import { readLegacyMemory } from './lib/read-legacy-nebula.mjs'
+import { readLegacyMemory } from '../scripts/lib/read-legacy-nebula.mjs'
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex')
 
