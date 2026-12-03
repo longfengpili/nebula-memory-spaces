@@ -82,16 +82,46 @@ function updateRecallStatus() {
   recallPreview.disabled = !(S.anim?.profileRow?.id || S.anim?.historyId || S.anim?.sample);
   returnLatestButton.hidden = !latestRecallKey || !isHistoricalRecall(S.anim);
   document.getElementById('homepage-recall-status').textContent = S.anim ? recallCaption(S.anim) : '暂无有命中的召回';
-  const inspection = document.getElementById('home-recall-inspect');
-  const arms = document.getElementById('home-recall-arm-counts');
-  document.getElementById('home-recall-summary').hidden = !S.anim;
-  arms.hidden = !S.anim?.global?.arms;
-  inspection.hidden = arms.hidden && !S.anim?.recall_run;
-  if (!inspection.hidden) {
-    if (!arms.hidden) document.getElementById('home-recall-arm-values').textContent = NebulaRecallDetails.summary(S.anim.global.arms);
-    NebulaRecallDetails.render(document.getElementById('home-recall-parameters'),S.anim.recall_run);
-  }
+  hideFactTip();
+  factSummary.hidden = !S.anim;
+  if (!S.anim) return;
+  const {query,global,recall_run} = S.anim;
+  document.getElementById('home-recall-topic').textContent = query || '未记录检索原句';
+  document.getElementById('home-recall-arm-values').textContent = global?.arms
+    ? NebulaRecallDetails.summary(global.arms) : '未记录通道数';
+  NebulaRecallDetails.render(conditionDetails,recall_run);
+  document.getElementById('home-recall-conditions').textContent = recall_run
+    ? [...conditionDetails.querySelectorAll('dd')].slice(0,2).map(node=>node.textContent).join(' · ') : '未记录';
 }
+
+const factSummary = document.getElementById('home-recall-summary');
+const factTip = document.getElementById('home-recall-fact-tip');
+const conditionDetails = document.createElement('div');
+let tipOwner;
+function hideFactTip() {
+  tipOwner?.removeAttribute('aria-describedby');
+  tipOwner = null;
+  factTip.hidden = true;
+}
+function showFactTip(button) {
+  hideFactTip();
+  tipOwner = button;
+  const value = button.querySelector('span');
+  factTip.replaceChildren(value.id === 'home-recall-conditions' ? conditionDetails : value.textContent);
+  button.setAttribute('aria-describedby',factTip.id);
+  factTip.hidden = false;
+  const rect = button.getBoundingClientRect();
+  factTip.style.left = Math.max(4,Math.min(rect.left,innerWidth-factTip.offsetWidth-4))+'px';
+  factTip.style.top = (rect.top > factTip.offsetHeight+6 ? rect.top-factTip.offsetHeight-4 : rect.bottom+4)+'px';
+}
+for (const button of factSummary.querySelectorAll('.recall-fact')) {
+  for (const event of ['pointerenter','focus','click']) button.addEventListener(event,()=>showFactTip(button));
+  button.addEventListener('pointerleave',hideFactTip);
+  button.addEventListener('blur',hideFactTip);
+}
+document.addEventListener('pointerdown',event=>{if (tipOwner && !tipOwner.contains(event.target)) hideFactTip();});
+document.addEventListener('keydown',event=>{if (event.key==='Escape') hideFactTip();});
+window.addEventListener('resize',hideFactTip);
 
 const knowledgeDispositions = {unused:'未采用', adopted:'采用', partial:'部分采用', unresolved:'待核实'};
 const homeRecordDialog = document.getElementById('home-record-dialog');
@@ -521,9 +551,9 @@ function layoutHomeRecords(scale) {
   const summary = document.getElementById('home-recall-summary');
   const host = narrowHome.matches ? mobileRecall : cv.parentElement;
   if (summary.parentElement !== host) host.append(summary);
-  summary.style.left = left + (CTX.x + 100) * scale + 'px';
-  summary.style.top = top + (CTX.y + 19) * scale + 'px';
-  summary.style.width = (CTX.w - 116) * scale + 'px';
+  summary.style.left = left + (CTX.x + 16) * scale + 'px';
+  summary.style.top = top + (CTX.y + 29) * scale + 'px';
+  summary.style.width = (CTX.w - 32) * scale + 'px';
   summary.style.fontSize = Math.min(15, 12 * scale) + 'px';
   const outRow = Math.round(recallOutScroll.scrollTop / (recallOutScroll.clientHeight || 1));
   recallOut.style.left = left + out.x * scale + 'px';

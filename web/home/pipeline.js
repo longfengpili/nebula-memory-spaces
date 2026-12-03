@@ -592,39 +592,7 @@ function context(t) {
   const onA = nEv ? clamp((el - 2.2) / .5) : 0;
   if (!all) txt(onA > .5 ? '已拼装 ●' : '待输入', x + w - 16, y + 24, F(400, 11), hexA(onA > .5 ? C.lime : C.faint, .95), 'right');
 
-  // 片段芯片：数量与右侧召回卡一致（CARD_COUNT），一条横向串联的装配线：
-  // 4 张卡一字排开，卡与卡之间用「连线规」的实线 + 彗尾粒子连起来（拼装＝写入侧，
-  // 所以用实线、粒子顺流向），最后一张再垂直落进 OUT —— 高度从 2 行压到 1 行。
-  const CN = Math.min(CARD_COUNT, nEv);
-  const GAPX = 26;
-  const cw2 = (w - 32 - GAPX * (CARD_COUNT - 1)) / CARD_COUNT, chh = 22;
-  const chipY = y + 32;
-  const chipX = (i) => x + 16 + i * (cw2 + GAPX);
-  for (let i = 0; i < CN; i++) {
-    const ap = clamp((el - 1.8 - i * .06) / .3);
-    if (ap <= 0) continue;
-    const cx2 = chipX(i);
-    const { label, color:cc } = recallPath(res[i]?.arm);
-    ctx.save(); ctx.globalAlpha = ap;
-    rr(cx2, chipY, cw2, chh, 5); ctx.fillStyle = hexA(cc, .10); ctx.fill();
-    ctx.strokeStyle = hexA(cc, .28); ctx.lineWidth = 1; ctx.stroke();
-    txt(label, cx2 + 8, chipY + 15, MONO(400, 9.5), hexA(cc, .95));
-    if (!all) txt(dispScore(res[i]).toFixed(2), cx2 + cw2 - 8, chipY + 15, MONO(400, 9.5), hexA(C.dim, .9), 'right');
-    ctx.restore();
-    // 卡 → 下一张卡（或 → OUT）：装配线上的串联段
-    if (ap > .5) {
-      const ax = cx2 + cw2, ay = chipY + chh / 2;
-      if (i < Math.min(CN, CARD_COUNT) - 1) {
-        flowLink(ax, ay, ax + GAPX, ay, C.amber, false, t, i);
-      }
-    }
-  }
   const out = recallOutGeometry();
-  if (CN > 0 && el > 2.4) {
-    const lastX = chipX(CN - 1) + cw2 / 2;
-    flowLink(lastX, chipY + chh, lastX, out.y, C.amber, false, t, CN);
-  }
-
   rr(out.x, out.y, out.w, out.h, 6); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.fill();
   ctx.strokeStyle = hexA(C.lime, .22); ctx.lineWidth = 1; ctx.stroke();
   if (recallOut.hidden) {

@@ -38,15 +38,12 @@
   <div id="home-recall-rows" class="home-records" aria-label="最近检索记录"></div>
   <section id="home-recall-summary" aria-label="召回预览" hidden>
     <strong class="mobile-preview-title">召回预览</strong>
-    <span id="home-recall-arm-counts"><span class="recall-summary-label">召回通道</span> <span id="home-recall-arm-values"></span></span>
-    <span id="home-recall-path-counts"><span class="recall-summary-label">关系路径</span> <span id="home-recall-path-values"></span></span>
-    <details id="home-recall-inspect" hidden>
-      <summary>查看检索条件</summary>
-      <div class="recall-condition-panel">
-        <div id="home-recall-parameters"></div>
-        <button id="home-applicable-profiles" type="button" class="home-title-action" hidden>查看项目适用画像</button>
-      </div>
-    </details>
+    <button type="button" id="home-applicable-profiles" class="home-title-action" hidden>查看项目适用画像</button>
+    <button type="button" class="recall-fact"><b>召回主题</b><span id="home-recall-topic"></span></button>
+    <button type="button" class="recall-fact"><b>检索条件</b><span id="home-recall-conditions"></span></button>
+    <button type="button" class="recall-fact"><b>关系路径</b><span id="home-recall-path-values"></span></button>
+    <button type="button" class="recall-fact"><b>召回通道</b><span id="home-recall-arm-values"></span></button>
+    <div id="home-recall-fact-tip" role="tooltip" hidden></div>
   </section>
   <button type="button" id="home-knowledge-all" class="home-title-action home-title-position" aria-haspopup="dialog" aria-controls="home-record-dialog" hidden>查看全部</button>
   <div id="home-knowledge-rows" class="home-records" aria-label="最近记忆使用"></div>
