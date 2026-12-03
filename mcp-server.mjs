@@ -8,21 +8,11 @@ import { memoryRequest, selectMemorySearch } from './lib/memory-http-routes.mjs'
 // 项目工具沿用已登记的绑定，统一召回和分类写入由同一个本机星云服务处理。
 
 import { defaultMcpDirectory, isPersonalProfileDirectory, legacyMcpHasData, mcpMemoryDirectory, memoryRootFingerprint } from './lib/storage-paths.mjs'
-import { ProjectMemory, profileQueryLayers } from './lib/project-memory.mjs'
-const mcpInspectionTasks = ['match_new','discover_existing','review_existing','recommend_profile']
+import { ProjectMemory } from './lib/project-memory.mjs'
+import { mcpInspectionTasks, mcpTools, writeScopes } from './lib/team-mcp-tools.mjs'
 
 const teamConnection = await resolveTeamClient('mcp')
 const projectMemory = teamConnection ? null : new ProjectMemory()
-const workspaceField = { type:'string', description:'指定已登记的工作空间 ID' }
-const projectScopeFields = {
-  workspace_id:workspaceField,
-  work_directory:{ type:'string', description:'已绑定的业务绝对目录。也可同时指定 project_id 和 context_id' },
-  project_id:{ type:'string', description:'当前项目 ID' },
-  context_id:{ type:'string', description:'当前上下文 ID' }
-}
-const retiredNamespace = { type:'string', description:'旧库参数已停用，请使用记忆分类或项目范围' }
-const writeScopes = ['personal', 'project']
-
 const SERVER_INFO = {
   name: 'agent-memory',
   version: '2.0.0',
@@ -99,113 +89,6 @@ function ok(id, result) { send({ jsonrpc: '2.0', id, result }) }
 function err(id, code, message) { send({ jsonrpc: '2.0', id, error: { code, message } }) }
 
 // ── MCP 工具定义 ─────────────────────────────────────────────────────────
-const TOOLS = [
-  {
-    name:'get_inspection_queue',
-    description:'查看已授权星域实例的 AI 巡检队列。返回待处理、处理中、失败和待审核数量。',
-    inputSchema:{ type:'object',properties:{},additionalProperties:false },
-    annotations:{ readOnlyHint:true,openWorldHint:false }
-  },
-  {
-    name:'claim_inspection_task',
-    description:'在用户明确要求处理巡检任务时，领取一项已授权的关系巡检或画像推荐。返回任务类型、范围、记忆证据和领取凭证。',
-    inputSchema:{ type:'object',additionalProperties:false,properties:{
-      capabilities:{type:'array',minItems:1,uniqueItems:true,items:{type:'string',enum:mcpInspectionTasks},
-        description:'可处理的任务类型，省略时可领取所有类型'}
-    } },
-    annotations:{ destructiveHint:false,idempotentHint:false,openWorldHint:false }
-  },
-  {
-    name:'submit_inspection_result',
-    description:'提交一项已领取任务的判断、跳过或重试结果。建议由星域人工审核。',
-    inputSchema:{ type:'object',additionalProperties:false,required:['id','lease'],properties:{
-      id:{ type:'string',description:'已领取的任务编号' },
-      lease:{ type:'string',description:'该次领取凭证' },
-      retry:{ type:'boolean',description:'执行中断时请求重试' },
-      result:{ oneOf:[
-        {type:'object',required:['skip'],additionalProperties:false,properties:{skip:{const:true}}},
-        {type:'object',required:['reason','quote'],additionalProperties:false,properties:{
-          reason:{type:'string',maxLength:600},quote:{type:'string',maxLength:600}
-        }},
-        {type:'object',required:['action','type','reason','quotes'],additionalProperties:false,properties:{
-          action:{type:'string',enum:['add','keep','replace','remove']},
-          type:{type:'string',enum:['same','difference','reference','related','update']},
-          reason:{type:'string',maxLength:1200},
-          quotes:{type:'object',required:['from','to'],additionalProperties:false,properties:{
-            from:{type:'string',maxLength:600},to:{type:'string',maxLength:600}
-          }}
-        }}
-      ] }
-    }},
-    annotations:{ destructiveHint:false,idempotentHint:true,openWorldHint:false }
-  },
-  {
-    name: 'search_memories',
-    description: '按全库、个人、空间、项目或已绑定目录上下文检索，返回 HTTP 搜索的完整结构化结果。',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        ...projectScopeFields, scope:{type:'string',enum:['global','personal','workspace','project','context']},
-        limit:{type:'number',description:'兼容旧调用的数量上限，优先使用 top_k'},namespace:retiredNamespace,
-        query: { type: 'string' }, version: { type: 'string' },
-        as_of: { type: 'string', description: '在指定 YYYY-MM-DD 业务时点有效的口径' },
-        recent: { type: 'boolean', description: '在同一业务层级内优先最近收录的相关记忆' },
-        updated_after: { type: 'string', description: '只检索该 ISO 8601 时间起正式更新的条目' },
-        mode: { type: 'string', enum: ['hybrid', 'lexical'], description: '四路召回或原有词法检索' },
-        layered: { type: 'boolean', description: '检索当前项目、关联场景和空间记忆' },
-        include_personal: { type: 'boolean', description: '分层检索时同时查看个人方法' },
-        top_k: { type: 'integer', minimum: 1, maximum: 30 }
-      },
-      required: ['query']
-    }
-  },
-  {
-    name:'get_applicable_profiles',
-    description:'按个人、空间或项目读取适用画像。项目可选目录上下文，默认分别返回一层、两层或三层。',
-    inputSchema:{
-      type:'object',
-      properties:{
-        ...projectScopeFields,
-        scope:{ type:'string',enum:Object.keys(profileQueryLayers),description:'画像查询范围' },
-        layer:{ type:'string',enum:profileQueryLayers.project,description:'可选，仅展示所选范围内的一层画像' }
-      },
-      required:['scope']
-    }
-  },
-  {
-    name:'create_profile',
-    description:'向个人画像库写入一条文本画像。',
-    inputSchema:{type:'object',additionalProperties:false,properties:{
-      layer:{const:'personal'},source_type:{const:'text'},title:{type:'string'},text:{type:'string'},
-      tags:{type:'array',items:{type:'string'}},importance:{type:'number',minimum:0,maximum:1}
-    },required:['layer','source_type','title','text']}
-
-  },
-  {
-    name:'submit_memory',
-    description:'比对已有口径并提交记忆。业务知识需要项目授权，新候选由星域审核；相似个人知识可确认后重提。',
-    inputSchema:{
-      type:'object',
-      properties:{
-        ...projectScopeFields,
-        scope:{ type:'string', enum:writeScopes },
-        text:{ type:'string', description:'要记住的内容' },
-        title:{ type:'string', description:'个人知识或业务知识的标题' },
-        applicability:{ type:'string', description:'业务知识的适用范围' },
-        concept_key:{ type:'string', description:'业务知识概念标识，使用字母、数字、下划线或连字符' },
-        confirm_comparison:{ type:'string', description:'用户确认按新条目保存个人知识后，传入上次回执的 comparison.fingerprint' },
-        namespace:retiredNamespace
-      },
-      required:['scope', 'text']
-    }
-  },
-  {
-    name:'get_memory_stats',
-    description:'统计星云当前可见目录的条目和关系。',
-    inputSchema:{ type:'object', properties:{ workspace_id:workspaceField, namespace:retiredNamespace } }
-  }
-]
-
 async function getProfiles(args, input) {
   const { scope,layer,work_directory,context_id } = args
   if (context_id!==undefined && (typeof context_id!=='string' || !context_id.trim())) throw new Error('目录上下文无效')
@@ -239,7 +122,7 @@ function inspectionAuthorization() {
 async function callTool(name, args) {
   if (teamConnection) {
     const personalOrGlobal=['personal','global'].includes(args.scope) || args.layer==='personal'
-    const input=personalOrGlobal || !['search_memories','get_applicable_profiles','submit_memory'].includes(name) ? args : scopedArgs(args)
+    const input=personalOrGlobal || !['search_memories','get_applicable_profiles','submit_memory','create_profile'].includes(name) ? args : scopedArgs(args)
     return reply(await teamToolCall(name,input,teamConnection))
   }
   const operation = inspectionTools.get(name)
@@ -337,7 +220,7 @@ async function main() {
           })
           break
         case 'tools/list':
-          ok(id, { tools: TOOLS })
+          ok(id, { tools: mcpTools(Boolean(teamConnection)) })
           break
         case 'tools/call': {
           const { name, arguments: args } = params || {}

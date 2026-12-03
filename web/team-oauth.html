@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>授权连接团队星域</title><main>
+<h1>授权连接团队星域</h1>
+<p>请核对发起连接的客户端及其回调地址。确认后，客户端可以按文件授权的范围访问本星域。</p>
+<dl><dt>客户端自报名称</dt><dd id="client"></dd><dt>回调地址</dt><dd id="redirect"></dd></dl>
+<label>选择管理员签发的 MCP 接入文件 <input id="file" type="file" accept=".nebula"></label>
+<button id="preview" type="button">预览授权</button>
+<pre id="details" aria-live="polite"></pre>
+<button id="approve" type="button" disabled>确认授权并返回客户端</button>
+</main><script nonce="NONCE">
+const config = PAGE_CONFIG
+const el = id => document.getElementById(id)
+el('client').textContent = config.client
+el('redirect').textContent = config.redirect
+async function send(route,data) {
+  const response = await fetch('/oauth/'+route,{method:'POST',headers:{'content-type':'application/json'},
+    body:JSON.stringify({...data,flow:config.flow})})
+  if (!response.ok) throw Error('授权失败，请检查文件类型、有效期和授权状态，或重新发起连接。')
+  return response.json()
+}
+el('file').onchange = () => {el('approve').disabled=true; el('details').textContent=''}
+el('preview').onclick = async () => {
+  el('approve').disabled=true
+  el('file').disabled=true
+  el('preview').disabled=true
+  try {
+    const file=el('file').files[0]
+    if (!file || file.size>65536) throw Error('请选择有效的 .nebula 文件。')
+    const record=await send('preview',{envelope:JSON.parse(await file.text())})
+    el('details').textContent=record.actor_name+' ('+record.actor_id+') · '+record.client+'\n'+JSON.stringify(record.grants,null,2)
+    el('approve').disabled=false
+  } catch(error) {el('details').textContent=error.message}
+  finally {el('file').disabled=false; el('preview').disabled=false}
+}
+el('approve').onclick = async () => {
+  el('approve').disabled=true
+  el('preview').disabled=true
+  el('file').disabled=true
+  try { const result=await send('approve',{}); location.assign(result.redirect) }
+  catch(error) {el('details').textContent=error.message; el('preview').disabled=false; el('file').disabled=false}
+}
+</script></html>

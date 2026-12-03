@@ -1,0 +1,62 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import http from 'node:http'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { once } from 'node:events'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { ProjectMemory } from '../lib/project-memory.mjs'
+import { handleRemoteMcp } from '../lib/team-remote-mcp.mjs'
+import { mcpTools } from '../lib/team-mcp-tools.mjs'
+
+test('Streamable HTTP 协商、通知、团队工具与逐范围授权', async t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-remote-'))
+  MemoryDatabase.prepare(dir).close()
+  const service=new ProjectMemory(dir)
+  const {workspace_id}=service.management.createWorkspace({name:'团队测试空间'})
+  const {project_id}=service.management.createProject({workspace_id,name:'团队测试项目',project_type:'product'})
+  const workspace={layer:'workspace',workspace_id},project={layer:'project',workspace_id,project_id}
+  let principal={id:'test-grant',actor_id:'member',actor_name:'成员',client:'MCP',grants:[
+    {...workspace,permissions:['read_memory','write_memory','write_profile']},{...project,permissions:['write_profile']}
+  ]}
+  const server=http.createServer((req,res)=>handleRemoteMcp({req,res,service,principal,refreshPrincipal:()=>principal}))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(async()=>{
+    await new Promise(resolve=>server.close(resolve))
+    service.database.close()
+    fs.rmSync(dir,{recursive:true,force:true})
+  })
+  const url='http://127.0.0.1:'+server.address().port+'/mcp'
+  const headers={'content-type':'application/json',accept:'application/json, text/event-stream'}
+  const post=(message,extra={})=>fetch(url,{method:'POST',headers:{...headers,...extra},body:JSON.stringify(message)})
+  let seq=0
+  const call=async(method,params)=>(await post({jsonrpc:'2.0',id:++seq,method,params})).json()
+  const tool=async(name,args)=>(await call('tools/call',{name,arguments:args})).result
+  assert.equal((await fetch(url)).status,405)
+  assert.equal((await post({}, {accept:'application/json'})).status,406)
+  assert.equal((await post({}, {'content-type':'application/xml'})).status,415)
+  assert.equal((await post({}, {'mcp-protocol-version':'invalid'})).status,400)
+  assert.equal((await post([])).status,400)
+  const init=await call('initialize',{protocolVersion:'2025-06-18',capabilities:{},clientInfo:{name:'fixture',version:'1'}})
+  assert.equal(init.result.protocolVersion,'2025-06-18')
+  const notification=await post({jsonrpc:'2.0',method:'notifications/initialized'})
+  assert.equal(notification.status,202)
+  assert.equal(await notification.text(),'')
+  assert.deepEqual((await call('tools/list')).result.tools,mcpTools(true))
+  assert.deepEqual(mcpTools(false).find(t=>t.name==='submit_memory').inputSchema.properties.scope.enum,['personal','project'])
+  assert.equal((await call('tools/call',{name:'invalid'})).error.code,-32602)
+  const record=await tool('submit_memory',{scope:'workspace',workspace_id,title:'空间定义',text:'进入审核的定义'})
+  assert.equal(JSON.parse(record.content[0].text).status,'pending')
+  for(const scope of [workspace,project]){
+    const ok=await tool('create_profile',{...scope,source_type:'text',title:'团队规则',text:'团队画像'})
+    assert.deepEqual(JSON.parse(ok.content[0].text).scope,scope)
+  }
+  const denied=await tool('create_profile',{layer:'personal',source_type:'text',title:'拒绝',text:'没有个人写入授权'})
+  assert.equal(denied.isError,true)
+  const limited=await tool('get_inspection_queue',{})
+  assert.equal(limited.isError,true)
+  principal=null
+  assert.equal((await post({jsonrpc:'2.0',id:999,method:'tools/list'})).status,401)
+})

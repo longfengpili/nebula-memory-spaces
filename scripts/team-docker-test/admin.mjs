@@ -23,6 +23,19 @@ if (action === 'issue') {
     const folder = id === 'pending' ? 'private' : 'client-' + id
     fs.writeFileSync('/fixture/' + folder + '/access.nebula', await res.text(), {flag:'wx', mode:0o600})
   }
+} else if (action === 'issue-oauth' || action === 'revoke-oauth') {
+  const actor = 'remote-' + process.argv[3]
+  assert.match(actor, /^remote-[a-f0-9-]{36}$/)
+  if (action === 'issue-oauth') {
+    const body = {actor_id:actor,actor_name:'Remote MCP Docker',client:'Docker OAuth',client_type:'mcp',grants:grants(readers)}
+    const issued = await fetch(api + '/grants', {method:'POST',headers,body:JSON.stringify(body)})
+    assert.equal(issued.status,201)
+    fs.writeFileSync('/fixture/client-b/' + actor + '.nebula',await issued.text(),{flag:'wx',mode:0o600})
+  } else {
+    const record = (await getList()).find(row=>row.actor_id===actor)
+    assert.equal(record?.status,'active')
+    assert.equal((await fetch(api + '/grants/' + record.id,{method:'DELETE',headers})).status,200)
+  }
 } else if (['narrow-b','restore-b','revoke-a'].includes(action)) {
   const actor = action === 'revoke-a' ? 'a' : 'b'
   const record = (await getList()).find(row => row.actor_id === actor)

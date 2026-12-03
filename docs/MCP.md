@@ -2,7 +2,9 @@
 
 MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和记忆总览共享检索与权限规则。指定工作空间、项目或已绑定的业务目录时，使用对应范围。
 
-## 连接
+远程团队成员可在支持 OAuth 的 MCP 客户端填写星域 HTTPS 地址加 `/mcp`，按提示完成成员授权。[远程 MCP 接入](远程MCP授权.md)
+
+## 本机 stdio 连接
 
 先运行星云 `node server.js`，再在 MCP 客户端中配置本地源码入口。例如：
 
@@ -29,7 +31,7 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `search_memories` | 返回与 HTTP 完全一致的结构化检索结果，包括命中顺序、各路召回明细及可用性。`scope` 支持 `global/personal/workspace/project/context`。省略时按已给范围推断。支持 `top_k`、`mode`、`version`、`as_of`、`recent`、`updated_after`、`layered`、`include_personal`；目录范围可用绑定目录或项目与上下文 ID 定位。 |
 | `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
 | `get_memory_stats` | 统计星云可见目录的条目和关系。 |
-| `create_profile` | 仅创建个人文本画像，传 `layer=personal`、`source_type=text`、`title`、`text`。可附 `tags` 和 `importance`。 |
+| `create_profile` | 本机模式创建个人文本画像。团队模式也可在已授权的空间和项目中创建文本画像。个人层传 `layer=personal`、`source_type=text`、`title`、`text`。可附 `tags` 和 `importance`。 |
 | `get_applicable_profiles` | 统一读取个人、空间及项目适用画像。见下方范围与参数。 |
 | `get_inspection_queue` | 查看已授权星域实例的巡检队列。 |
 | `claim_inspection_task` | 领取一项关系巡检或画像推荐，可用 `capabilities` 指定任务类型。 |
@@ -38,6 +40,7 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `submit_memory.scope` | 补充字段 | 保存位置 |
 |---|---|---|
 | `personal` | `title` | 个人知识 |
+| `workspace`（团队模式） | `workspace_id`、`title` | 空间记忆候选，进入审核 |
 | `project` | `title`、`concept_key`、`applicability` 和已绑定的项目范围 | 项目待确认列表，确认后可召回 |
 
 业务知识提交要有项目收录授权。空间记忆候选经独立审核和用户确认后发布。

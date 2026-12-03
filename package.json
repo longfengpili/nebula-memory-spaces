@@ -26,6 +26,7 @@
     "shared/",
     "mcp-server.mjs",
     "docs/MCP.md",
+    "docs/远程MCP授权.md",
     "docs/团队接入.md",
     "scripts/lib/",
     "scripts/check-*.mjs",

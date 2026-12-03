@@ -30,7 +30,7 @@ node server.js
 
 ## 接入 AI 助手和分析项目
 
-[团队接入与授权](docs/团队接入.md)介绍共享星域、管理员登录、客户端凭证和分层权限。
+[团队接入与授权](docs/团队接入.md)介绍共享星域、管理员登录、客户端凭证和分层权限。成员在 MCP 客户端填写星域 URL 即可发起登录。[远程 MCP 接入](docs/远程MCP授权.md)
 
 [API 架构与接口索引](docs/API.md)涵盖 HTTP 路由、三级画像、MCP 和 data-agent 接入。 [交互式接口图解](docs/api-architecture.html)可下载后用浏览器打开。
 

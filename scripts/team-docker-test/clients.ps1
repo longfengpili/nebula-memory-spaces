@@ -49,6 +49,15 @@ if ($Stage -in 'Exercise','Full') {
     Set-TestGrant narrow-b
     Test-B restricted
     Set-TestGrant restore-b
+    $runId = [guid]::NewGuid().ToString()
+    $mcpUrl = 'https://nebula-phase2-server:9443/mcp'
+    Invoke-Docker @('exec','nebula-phase2-server','node','scripts/team-docker-test/admin.mjs','issue-oauth',$runId)
+    try {
+        Invoke-Docker @('exec','-u','0','nebula-phase2-client-b','node','/nebula/scripts/team-docker-test/remote-mcp.mjs','connect',$runId,$mcpUrl)
+    } finally {
+        Invoke-Docker @('exec','nebula-phase2-server','node','scripts/team-docker-test/admin.mjs','revoke-oauth',$runId)
+    }
+    Invoke-Docker @('exec','-u','0','nebula-phase2-client-b','node','/nebula/scripts/team-docker-test/remote-mcp.mjs','revoked',$runId,$mcpUrl)
     Set-TestGrant revoke-a
 }
 if ($Stage -in 'Exercise','Full','Verify') {
