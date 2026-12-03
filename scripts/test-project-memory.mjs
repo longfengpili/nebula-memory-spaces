@@ -153,7 +153,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
       assert.match(html,/id="memory-revisions"[^>]+role="tabpanel"/)
     }
     assert.deepEqual([...nav.matchAll(/href="([^"]+)"[^>]*>([^<]+)<\/a>/g)].map(match => match.slice(1)), [
-      ['/', '首页'], ['/memories', '记忆'], ['/memory-profiles', '画像'], ['/memory-reviews', '审核'], ['/memory-settings', '设置'],
+      ['/', '首页'], ['/memories', '记忆总览'], ['/memory-profiles', '画像管理'], ['/memory-reviews', '记忆审核'], ['/memory-settings', '设置'],
     ])
     assert.deepEqual([...nav.matchAll(/href="([^"]+)" aria-current="page"/g)].map(match => match[1]), [current])
     const header = html.match(/<header class="site-header">([\s\S]*?)<\/header>/)?.[1]

@@ -10,7 +10,7 @@
 /* SITE_NAVIGATION_STYLE */
 *{box-sizing:border-box}
 [hidden]{display:none!important}
-body{margin:0;background:#0a1120;color:#e5edf6;font:14px/1.6 "Microsoft YaHei","Segoe UI",sans-serif}
+body{margin:0;background:var(--site-ground);color:var(--site-ink);font:16px/1.6 var(--site-font)}
 main{max-width:1260px;margin:auto;padding:18px}
 h1{font-size:24px;margin:0 0 12px}
 h2{font-size:18px;margin:0 0 10px}
@@ -19,7 +19,7 @@ p{margin:4px 0 10px;overflow-wrap:anywhere}
 button,select,input,textarea{font:inherit;color:inherit;background:#102035;border:1px solid #375169;border-radius:7px;padding:6px 10px;min-height:36px}
 button{cursor:pointer}
 button:disabled{cursor:default;opacity:.55}
-button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid #79e1ff;outline-offset:2px}
+button:focus-visible,a:focus-visible,select:focus-visible,textarea:focus-visible,input:focus-visible{outline:2px solid var(--site-focus);outline-offset:2px}
 button.primary{background:#103747;color:#b8f1ff;border-color:#4292a9}
 a{color:#8adef6}
 .filters,.actions{display:flex;align-items:end;gap:8px;flex-wrap:wrap}
@@ -27,7 +27,7 @@ a{color:#8adef6}
 .filters select{min-width:144px;max-width:100%}
 .status{min-height:1.5em}
 .grid{display:grid;grid-template-columns:clamp(196px,24%,300px) minmax(0,1fr);gap:14px;align-items:start}
-.panel{min-width:0;padding:14px;background:#111d30;border:1px solid #293f55;border-radius:10px}
+.panel{min-width:0;padding:14px;background:var(--site-panel);border:1px solid #293f55;border-radius:10px}
 #review-queue ol,.review-log{list-style:none;margin:0;padding:0}
 #review-queue li+li{margin-top:5px}
 #review-queue button{display:block;width:100%;text-align:left;overflow-wrap:anywhere}

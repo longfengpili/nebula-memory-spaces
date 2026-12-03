@@ -9,14 +9,14 @@
 /* SITE_NAVIGATION_STYLE */
 /* MEMORY_DETAIL_STYLE */
 *{box-sizing:border-box}
-body{margin:0;background:#0a1120;color:#e5edf6;font:14px/1.6 "Microsoft YaHei","Segoe UI",sans-serif}
+body{margin:0;background:var(--site-ground);color:var(--site-ink);font:16px/1.6 var(--site-font)}
 main{max-width:1400px;margin:auto;padding:18px}
 header.profile-header{display:flex;align-items:center;gap:14px;margin-bottom:12px}
 h1,h2,h3,p{margin:0 0 8px;overflow-wrap:anywhere}
 h1{font-size:24px;margin:0}h2{font-size:18px}h3{font-size:15px}
 a{color:#8adef6}
 .grid{display:grid;grid-template-columns:minmax(220px,1fr) minmax(300px,1.65fr);gap:12px;align-items:start}
-.card{min-width:0;background:#111d30;border:1px solid #293f55;border-radius:10px;padding:14px}
+.card{min-width:0;background:var(--site-panel);border:1px solid #293f55;border-radius:10px;padding:14px}
 #profile-scopes{--profile-layer-width:136px;margin-bottom:12px}
 .profile-scope-fields{display:grid;grid-template-columns:var(--profile-layer-width) repeat(3,minmax(0,220px));grid-template-rows:64px;gap:8px 12px}
 .profile-scope-fields label{display:grid;gap:4px;align-content:start;min-width:0}
@@ -26,7 +26,7 @@ form label{display:grid;gap:4px;margin-bottom:9px}
 button,select,input,textarea{font:inherit;min-height:36px;color:inherit;background:#0b1726;border:1px solid #375169;border-radius:7px;padding:6px 10px}
 button{cursor:pointer}button:disabled{opacity:.5;cursor:default}
 [aria-pressed=true],.primary,#profile-list button[aria-current=true]{color:#b9f4ff;background:#123548;border-color:#59abbe}
-:focus-visible{outline:2px solid #79e1ff;outline-offset:2px}
+:focus-visible{outline:2px solid var(--site-focus);outline-offset:2px}
 select,input,textarea{min-width:0;width:100%}textarea{resize:vertical}
 .actions{display:flex;gap:7px;flex-wrap:wrap;margin-bottom:9px}
 .muted{color:#a8bfd3}.warning{color:#ffd090}#profile-status{min-height:1.5em;margin-top:8px}

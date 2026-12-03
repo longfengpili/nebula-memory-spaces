@@ -9,9 +9,9 @@
 .applicable-profiles select{max-width:100%;margin:4px;background:#112235;color:#e1eef9;padding:6px}
 .applicable-profiles-body p{overflow-wrap:anywhere}
 .applicable-profile-content{white-space:pre-wrap}
-.memory-dialog{color-scheme:dark;--ink:#dbe7f3;--quiet:#b8cdde;--cyan:#38e1ff;
+.memory-dialog{color-scheme:dark;--ink:var(--site-ink);--quiet:var(--site-muted);--cyan:var(--site-focus);
   --edge:rgba(120,180,220,.18);--surface:rgba(13,21,32,.9);
-  font:14px/1.55 "Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif}
+  font:16px/1.55 var(--site-font)}
 .memory-dialog,.memory-dialog *{box-sizing:border-box}
 .memory-dialog :is(h2,p){margin:0}
 .memory-dialog :is(input,select,button){font:inherit;color:var(--ink);background:var(--surface);
@@ -21,11 +21,11 @@
 .memory-dialog button:hover{border-color:rgba(56,225,255,.52)}
 .memory-dialog :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
 .memory-dialog a{color:var(--cyan);text-underline-offset:4px}
-.memory-dialog .muted{color:var(--quiet);font-size:12px}
+.memory-dialog .muted{color:var(--quiet);font-size:14px}
 .memory-dialog [hidden]{display:none}
 .memory-dialog,.history-dialog{--dialog-gap:24px;--dialog-pad:20px;
   max-width:calc(100vw - 2 * var(--dialog-gap));max-height:calc(100dvh - 2 * var(--dialog-gap));
-  padding:0;overflow:hidden;color:var(--ink);background:#101b29;
+  padding:0;overflow:hidden;color:var(--ink);background:var(--site-panel);
   border:1px solid #42627e;border-radius:12px;box-shadow:0 20px 80px #0008}
 .memory-dialog{width:min(90vw,880px)}
 #detail,.history-dialog{width:min(60vw,1400px);max-height:min(82dvh,calc(100dvh - 2 * var(--dialog-gap)))}

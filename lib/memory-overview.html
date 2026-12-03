@@ -7,17 +7,15 @@
 <link rel="icon" href="/icon.svg">
 <style>
 :root{color-scheme:dark;
-  --ground:#05070c;--surface:rgba(13,21,32,.9);--panel:linear-gradient(180deg,rgba(13,21,32,.96),rgba(6,10,16,.96));
-  --edge:rgba(120,180,220,.18);--ink:#dbe7f3;--quiet:#b8cdde;--faint:#8ba3b8;
-  --cyan:#38e1ff;--blue:#60a5fa;--violet:#a78bfa;--amber:#fbbf24;--mint:#5eead4;
+  --ground:var(--site-ground);--surface:#142035;--panel:var(--site-panel);
+  --edge:rgba(120,180,220,.18);--ink:var(--site-ink);--quiet:var(--site-muted);--faint:#8ba3b8;
+  --cyan:var(--site-focus);--blue:#60a5fa;--violet:#a78bfa;--amber:#fbbf24;--mint:#5eead4;
   --personal:#f4a261;--company:#98ed6c;--project:#4be5ee;--ordinary:#748da5;
   --mono:"Cascadia Mono",Consolas,ui-monospace,monospace;
   --sans:"Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif;
-  font:14px/1.55 var(--sans)}
+  font:16px/1.55 var(--sans)}
 *{box-sizing:border-box}
-body{margin:0;color:var(--ink);background:
-  linear-gradient(#17243936 1px,transparent 1px),
-  linear-gradient(90deg,#17243936 1px,transparent 1px),var(--ground);background-size:32px 32px}
+body{margin:0;color:var(--ink);background:var(--ground)}
 main{min-width:0;padding:12px clamp(12px,1.4vw,24px) 24px}
 /* SITE_NAVIGATION_STYLE */
 a{color:var(--cyan);text-underline-offset:4px}
@@ -76,7 +74,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #profile-heart.highlighted{filter:brightness(1.18) drop-shadow(0 2px 6px #f9a8d49c)}
 .map-foot{color:var(--quiet);padding:7px 13px;border-top:1px solid var(--edge);font-size:12px}
 #count{font-family:var(--mono);font-variant-numeric:tabular-nums}
-.muted{color:var(--quiet);font-size:12px}
+.muted{color:var(--quiet);font-size:14px}
 #status{margin-bottom:8px;color:var(--quiet);overflow-wrap:anywhere}
 #status:empty,#business-status:empty{display:none}
 #results p{margin-bottom:4px}

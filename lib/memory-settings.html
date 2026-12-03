@@ -3,12 +3,12 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>记忆管理 · 记忆星云</title>
+<title>设置 · 记忆星域</title>
 <link rel="icon" href="/icon.svg">
 <style>
-:root{color-scheme:dark;--background:#05070c;--panel:#0d1520;--field:#070d16;--edge:#26384c;
-  --ink:#dbe7f3;--muted:#a5bbcf;--cyan:#38e1ff;--warm:#ffd09a;
-  font:14px/1.55 "Microsoft YaHei","PingFang SC","Segoe UI",system-ui,sans-serif}
+:root{color-scheme:dark;--background:var(--site-ground);--panel:var(--site-panel);--field:#070d16;--edge:#26384c;
+  --ink:var(--site-ink);--muted:var(--site-muted);--cyan:var(--site-focus);--warm:#ffd09a;
+  font:16px/1.55 var(--site-font)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--background);color:var(--ink)}
 [hidden]{display:none!important}
@@ -53,7 +53,7 @@ button:hover:not(:disabled){border-color:var(--cyan)}
 button:disabled,input:disabled,select:disabled{opacity:.55;cursor:default}
 button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-.muted,.status{color:var(--muted);font-size:13px}
+.muted,.status{color:var(--muted);font-size:14px}
 .status{margin-top:7px}
 .error{color:var(--warm)}
 .project-list{list-style:none;padding:0;margin:0 0 12px}
