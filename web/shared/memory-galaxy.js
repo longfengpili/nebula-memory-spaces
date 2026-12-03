@@ -80,7 +80,8 @@ globalThis.NebulaGalaxy = (() => {
     const anchors = new Set(Object.values(sourceAnchors))
     const anchoredSpaces = new Set(items.filter(item => anchors.has(item.id)).map(item => item.workspace_id))
     const unassigned = sources.filter(item => !Object.hasOwn(sourceAnchors, item.id))
-    const archiveZone = [-.29, -.23, -.11]
+    const archiveOrbit = orbit(origin, .66, .55, -.14, 'archive')
+    const archiveZone = orbitPoint(archiveOrbit, Math.PI + phase(180))
     let target = origin
     let zoom = 1
 
@@ -106,6 +107,7 @@ globalThis.NebulaGalaxy = (() => {
         labelAnchor:includeAll ? orbitPoint(inner, -.40) : undefined })
     }
     if (includeAll || view.kind === 'unassigned') {
+      if (includeAll && unassigned.length) orbits.push(archiveOrbit)
       cloud(unassigned, archiveZone, .064)
       if (unassigned.length || !includeAll) clusters.push({ id:'unassigned', kind:'unassigned',
         label:'独立资料', centre:archiveZone, size:.078, count:unassigned.length })

@@ -471,7 +471,7 @@ function resize() {
 }
 
 function renderOrbit(orbit, project) {
-  const color = { system:'#687faf', knowledge:'#c79165', company:'#75d9b4', project:'#61b0c5' }[orbit.color];
+  const color = { archive:'#7499bf', system:'#687faf', knowledge:'#c79165', company:'#75d9b4', project:'#61b0c5' }[orbit.color];
   ctx.strokeStyle = color;
   ctx.lineWidth = 1;
   ctx.setLineDash([2, 5]);
@@ -622,7 +622,8 @@ function draw(now) {
     if (t >= 1) motion = undefined;
   }
   ctx.clearRect(0, 0, width, height);
-  const fit = view.kind === 'overview' && width < 540 ? .79 : 1;
+  const fit = view.kind === 'overview' && orbits.some(orbit => orbit.color === 'archive') ? .69
+    : view.kind === 'overview' && width < 540 ? .79 : 1;
   const project = NebulaGalaxy.projection(width, height, { ...camera, zoom:camera.zoom * fit });
   for (const orbit of orbits) renderOrbit(orbit, project);
   projected = visible.map(item => ({ item, ...project(position.get(item.id)) })).sort((a, b) => a.depth - b.depth);

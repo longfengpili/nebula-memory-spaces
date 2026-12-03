@@ -190,7 +190,7 @@ test('轨道按各自速度运行，中心与资料关系保持稳定', () => {
     {id:'personal',level:'personal_knowledge'},
     {id:'public',level:'company',workspace_id:'s0'},
     {id:'project',level:'project',workspace_id:'s0',project_id:'p1',confirmed_at:'2026-11-28'},
-    {id:'personal-file',level:'source'}, {id:'project-file',level:'source'}
+    {id:'personal-file',level:'source'}, {id:'project-file',level:'source'}, {id:'independent',level:'source'}
   ]
   const anchors={'personal-file':'personal','project-file':'project'}
   const scene=(view, elapsed)=>galaxy.layout(items,systems,new Set(['s0']),view,'all',new Set(),anchors,elapsed)
@@ -207,6 +207,8 @@ test('轨道按各自速度运行，中心与资料关系保持稳定', () => {
   const spaces=s=>s.clusters.filter(group=>group.kind==='system').map(group=>group.centre)
   spaces(before).forEach((centre,i)=>moving(centre,spaces(after)[i]))
   const outer=after.orbits.filter(orbit=>orbit.color==='system')
+  moving(before.points.get('independent'),after.points.get('independent'))
+  assert.ok(after.orbits.find(orbit=>orbit.color==='archive').radius > Math.max(...outer.map(orbit=>orbit.radius)))
   assert.equal(outer.length,systems.length)
   assert.equal(new Set(outer.map(orbit=>orbit.radius)).size,systems.length)
 
