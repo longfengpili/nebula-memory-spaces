@@ -1,0 +1,26 @@
+name: nebula-phase2
+services:
+  server:
+    image: node:24-bookworm-slim
+    container_name: nebula-phase2-server
+    init: true
+    working_dir: /app
+    command: ["node","scripts/team-docker-test/launch.mjs"]
+    environment:
+      NEBULA_SPACES_DIR: /data/memory
+      NEBULA_TEAM_MODE: "1"
+      NEBULA_TEAM_ORIGIN: https://nebula-phase2-server:9443
+      MEMORY_NEBULA_DISABLE_HINDSIGHT: "1"
+      NODE_EXTRA_CA_CERTS: /fixture/client-a/ca.pem
+    volumes:
+      - ${PHASE2_FIXTURE:?}/app:/app:ro
+      - ${PHASE2_FIXTURE:?}/private:/fixture/private
+      - ${PHASE2_FIXTURE:?}/client-a:/fixture/client-a
+      - ${PHASE2_FIXTURE:?}/client-b:/fixture/client-b
+      - ${PHASE2_FIXTURE:?}/scope.json:/fixture/scope.json
+      - ${PHASE2_DATA:?}:/data
+    networks: [phase2]
+networks:
+  phase2:
+    name: nebula-phase2-net
+    internal: true
