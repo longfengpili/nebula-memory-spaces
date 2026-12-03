@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
@@ -11,7 +11,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { resolveTeamClient, teamApiRequest } from '../lib/team-client.mjs'
 
 async function fixture(t, type) {
-  const home = await mkdtemp(path.join(os.tmpdir(), 'nebula-client-'))
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nebula-client-')))
   t.after(() => rm(home, { recursive:true, force:true }))
   const dir = path.join(home, '.nebula-memory', 'connections')
   await mkdir(dir, { recursive:true })
@@ -63,7 +63,7 @@ test('缺失配置保留本机入口，异常配置或不可用的凭据库拒�
   await assert.rejects(teamApiRequest('../outside'), /路径/)
 })
 
-test('真实客户端入口使用当前 Windows 用户凭据，第二次调用无需激活码', { skip:process.platform !== 'win32' }, async t => {
+test('真实客户端入口使用当前系统用户凭据，第二次调用无需激活码', { skip:!['win32','darwin'].includes(process.platform) }, async t => {
   for (const type of ['mcp', 'api']) {
     const { home, file, config, calls } = await fixture(t, type)
     const env = { ...process.env, HOME:home, USERPROFILE:home }
@@ -72,7 +72,12 @@ test('真实客户端入口使用当前 Windows 用户凭据，第二次调用�
     const hash = createHash('sha256').update(config.server_url + '\n' + config.credential_id).digest('hex')
     const target = 'NebulaMemory/' + type + '/' + hash
     t.after(async () => {
-      await promisify(execFile)('cmdkey.exe', ['/delete:' + target], { windowsHide:true }).catch(() => {})
+      const run = promisify(execFile)
+      if (process.platform === 'darwin') {
+        await run('/usr/bin/security', ['delete-generic-password', '-s', 'NebulaMemory', '-a', target]).catch(() => {})
+      } else {
+        await run('cmdkey.exe', ['/delete:' + target], { windowsHide:true }).catch(() => {})
+      }
     })
     async function invokeClient() {
       const args = type === 'mcp' ? ['mcp-server.mjs'] : ['--input-type=module', '-e',

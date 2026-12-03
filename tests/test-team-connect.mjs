@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
 import { createHash, randomUUID } from 'node:crypto'
 import { execFile } from 'node:child_process'
 import http from 'node:http'
@@ -11,7 +11,7 @@ import path from 'node:path'
 import { importTeamConnection } from '../lib/team-client.mjs'
 
 async function fixture(t, type = 'api') {
-  const home = await mkdtemp(path.join(os.tmpdir(), 'nebula-import-'))
+  const home = await realpath(await mkdtemp(path.join(os.tmpdir(), 'nebula-import-')))
   t.after(() => rm(home, {recursive:true, force:true}))
   const input = path.join(home, 'issued.json')
   const spec = {version:2, server_url:'https://example.org', key_id:'test-key', ciphertext:'sealed-1'}
@@ -72,7 +72,7 @@ test('拒绝环境覆盖、误替换和身份不一致，保留既有文件', as
   assert.equal(JSON.parse(await readFile(file)).credential_id, 'id2')
 })
 
-test('Windows 用户通过命令行实际导入 data-agent 文件', {skip:process.platform !== 'win32'}, async t => {
+test('当前系统用户通过命令行实际导入 data-agent 文件', {skip:!['win32','darwin'].includes(process.platform)}, async t => {
   const {input, options, spec, identity, file} = await fixture(t, 'data-agent')
   const server = http.createServer((req, res) => {
     if (req.url === '/api/team/activation-preview') res.end(JSON.stringify({client_type:'data-agent', credential_id:identity.credential_id}))
@@ -88,7 +88,9 @@ test('Windows 用户通过命令行实际导入 data-agent 文件', {skip:proces
   const material = '["' + spec.server_url + '", "data-agent", "' + identity.credential_id + '"]'
   const ref = 'NebulaMemory/data-agent/' + createHash('sha256').update(material).digest('hex')
   const run = promisify(execFile)
-  t.after(() => run('cmdkey.exe', ['/delete:' + ref], {windowsHide:true}).catch(() => {}))
+  t.after(() => process.platform === 'darwin' ?
+    run('/usr/bin/security', ['delete-generic-password', '-s', 'NebulaMemory', '-a', ref]).catch(() => {}) :
+    run('cmdkey.exe', ['/delete:' + ref], {windowsHide:true}).catch(() => {}))
   const env = {...process.env, HOME:options.home, USERPROFILE:options.home}
   delete env.NEBULA_TEAM_TOKEN
   delete env.NEBULA_TEAM_URL
