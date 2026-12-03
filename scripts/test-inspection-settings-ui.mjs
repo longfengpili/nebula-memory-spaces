@@ -2,9 +2,9 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import test from 'node:test'
 
-const read = name => fs.readFileSync(new URL('../lib/' + name, import.meta.url), 'utf8')
-const settings = read('memory-settings.html')
-const reviews = read('memory-reviews.js')
+const read = name => fs.readFileSync(new URL('../' + name, import.meta.url), 'utf8')
+const settings = read('lib/memory-settings.html')
+const reviews = read('web/reviews/memory-reviews.js')
 
 test('巡检独立分块，并分开保存模型凭据与执行授权', () => {
   const cards = [...settings.split('id="memory-maintenance-panel" role=')[1].split('id="galaxy-panel"')[0]
@@ -49,7 +49,7 @@ test('后台任务配置随自动领取隐藏，手动授权和入库比对各�
 })
 
 test('记忆升级有独立筛选，个人发布需要显式确认跨公司保留', () => {
-  assert.match(read('memory-reviews.html'), /<option value="promotion">记忆升级<\/option>/)
+  assert.match(read('web/reviews/memory-reviews.html'), /<option value="promotion">记忆升级<\/option>/)
   assert.match(reviews, /允许跨公司保留/)
   assert.match(reviews, /payload\.portable=consent\.checked/)
 })
