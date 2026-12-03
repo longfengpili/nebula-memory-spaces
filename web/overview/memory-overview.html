@@ -361,6 +361,7 @@ let position = new Map(), groups = [], orbits = [], projected = [], projectedGro
 let width = 1, height = 1, frame = 0, clock = 0, elapsed = 0, motion, placeScene;
 let galaxies = { systems:[], expanded:[] }, view = {kind:'overview'}, sourceAnchors = {};
 let projectLabels = new Map();
+let itemLabels = [];
 const camera = { yaw:-.22, pitch:.23, zoom:1, target:[0,0,0] };
 const searchInput = byId('query');
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -603,7 +604,7 @@ function draw(now) {
   const reason = pointers.size ? '拖动时暂停轨道'
     : document.querySelector('dialog[open]') ? '打开窗口时暂停轨道'
     : searchInput.value.trim() || document.activeElement === searchInput ? '搜索时暂停轨道'
-    : hovered ? '查看星点时暂停轨道' : '';
+    : !nodeTip.hidden ? '查看星图提示时暂停轨道' : '';
   const rotateButton = byId('rotate');
   const hint = paused ? '已手动暂停轨道' : reason;
   if (rotateButton.title !== hint) rotateButton.title = hint;
@@ -743,6 +744,7 @@ function fitCaption(text, maxWidth) {
 }
 
 function drawLabels() {
+  itemLabels = [];
   ctx.font = '12px ' + tone('sans');
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
@@ -774,6 +776,7 @@ function drawLabels() {
     if (!position) continue;
     const [anchor, top] = position;
     placed.push({ left:anchor, right:anchor + size, y:top });
+    itemLabels.push({ item, left:anchor - 3, right:anchor + size + 3, y:top });
     ctx.fillStyle = 'rgba(6,10,16,.92)';
     ctx.fillRect(anchor - 3, top - 8, size + 6, 16);
     ctx.fillStyle = active ? tone('ink') : tone('quiet');
@@ -847,11 +850,10 @@ function hideTip() {
   schedule();
 }
 
-function nearestPoint(event) {
-  const box = field.getBoundingClientRect();
+function nearestPoint(x, y) {
   let nearest = null, limit = Infinity;
   for (const node of projected) {
-    const distance = Math.hypot(node.x - event.clientX + box.left, node.y - event.clientY + box.top);
+    const distance = Math.hypot(node.x - x, node.y - y);
     const radius = (view.kind === 'overview' || view.kind === 'profile') &&
       NebulaGalaxy.matchesOverviewFilter(node.item, 'profile') ? profileHeartRadius() * 1.25 + 2 : 15;
     if (distance < radius && distance < limit) { nearest = node.item; limit = distance; }
@@ -859,14 +861,35 @@ function nearestPoint(event) {
   return nearest;
 }
 
+function hitTarget(event) {
+  const box = field.getBoundingClientRect();
+  const x = event.clientX - box.left, y = event.clientY - box.top;
+  const caption = itemLabels.findLast(label =>
+    x >= label.left && x <= label.right && Math.abs(y - label.y) <= 8);
+  if (caption) return caption;
+  const label = projectedGroups.findLast(point => point.span &&
+    Math.abs(x - point.labelX) <= point.span && y >= point.labelY - 9 && y <= point.labelY + 12);
+  if (label) return label;
+  const item = nearestPoint(x, y);
+  if (item) return { item };
+  return projectedGroups.findLast(point => Math.hypot(x - point.x, y - point.y) <
+    (point.group.kind === 'profile' ? profileHeartRadius() * 1.25 + 2 : 16));
+}
+
 function showTip(event) {
-  const item = nearestPoint(event);
-  if (!item) { hideTip(); return; }
-  if (hovered !== item.id) {
-    hovered = item.id;
-    byId('tip-title').textContent = item.title;
-    const mark = {workspace:'空间画像', project:'项目画像'}[item.profile_kind];
-    byId('tip-meta').textContent = [describeMemoryItem(item), mark].filter(Boolean).join(' · ');
+  const target = hitTarget(event);
+  if (!target) { hideTip(); return; }
+  const {item, group} = target;
+  const title = item ? item.title : group.label;
+  const kind = group && {system:'工作空间',project:'项目',company:'空间记忆',personal:'个人记忆',
+    profile:'个人画像',unassigned:'独立资料'}[group.kind];
+  const meta = item ? describeMemoryItem(item) : [kind === title ? '' : kind,
+    Number.isFinite(group.count) ? group.count+' 个记忆点' : ''].filter(Boolean).join(' · ');
+  if (nodeTip.hidden || hovered !== item?.id || byId('tip-title').textContent !== title ||
+      byId('tip-meta').textContent !== meta) {
+    hovered = item?.id;
+    byId('tip-title').textContent = title;
+    byId('tip-meta').textContent = meta;
     nodeTip.hidden = false;
     schedule();
   }
@@ -1045,19 +1068,11 @@ field.addEventListener('pointerup', event => {
   const tap = gesture && !gesture.moved;
   gesture = undefined;
   if (tap) {
-    const box = field.getBoundingClientRect();
-    const x = event.clientX - box.left, y = event.clientY - box.top;
-    const label = projectedGroups.slice().reverse().find(point =>
-      point.span && Math.abs(x - point.labelX) < point.span && Math.abs(y - point.labelY) < 13);
-    const node = nearestPoint(event);
-    const cluster = projectedGroups.slice().reverse().find(point =>
-      Math.hypot(x - point.x, y - point.y) < (point.group.kind === 'profile' ? profileHeartRadius() * 1.25 + 2 : 16));
-    if (label) openCluster(label.group);
-    else if (node) {
+    const target = hitTarget(event);
+    if (target?.item) {
       // 等当前点击结束再打开详情，避免触发对话框的点击外部关闭。
-      requestAnimationFrame(() => openItem(node));
-    }
-    else if (cluster) openCluster(cluster.group);
+      requestAnimationFrame(() => openItem(target.item));
+    } else if (target?.group) openCluster(target.group);
   }
   clock = 0;
   schedule();
