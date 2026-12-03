@@ -139,7 +139,8 @@ function homeProjectRow(tag, project, detail, status) {
 
 function appendHomeHeading(target, title, status, source) {
   const row = homeRow('div', title);
-  row.classList.add('home-record-head');
+  row.classList.add('home-record-head', 'home-recall-line');
+  row.append(homeText('span', '时间', 'home-time-heading'));
   if (source) row.append(homeText('span', source, 'home-record-source'));
   row.append(homeText('span', status, 'home-record-status'));
   target.append(row);
@@ -463,7 +464,8 @@ function renderHomeList(target, kind, full = false) {
     else homeNote(target, filter ? filter.recallAvailable ? '目录内同期暂无检索记录' : '暂无可核对的同期召回' : '暂无检索记录');
     for (const item of full ? rows : rows.slice(0, HOME_PREVIEW_LIMIT)) {
       const row = homeRow('button', item.query);
-      if (item.at) row.querySelector('.home-record-label').append(homeText('time', summaryTime(item.at), 'home-record-time'));
+      row.classList.add('home-recall-line');
+      row.append(homeText('time', item.at ? summaryTime(item.at) : '—', 'home-record-time'));
       const count = homeText('span', item.total + ' 条', 'home-record-count');
       count.dataset.hit = String(item.total > 0);
       row.append(homeBadge(recallClients.get(item.client) ?? item.client, 'source'), count);
