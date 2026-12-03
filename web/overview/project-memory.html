@@ -219,7 +219,7 @@ function setSearchLayout(active) {
   layout.classList.toggle('searching', active)
   const cards = layout.querySelector('.cards')
   if (active) layout.prepend(cards)
-  else layout.append(cards)
+  else layout.querySelector('.browse-column').append(cards)
 }
 function resetResults(message = '输入关键词查找记忆，留空搜索可按更新时间浏览。') {
   setSearchLayout(false)

@@ -33,7 +33,7 @@ button{padding:5px 10px;cursor:pointer}
 button:hover,button[aria-pressed="true"]{border-color:rgba(56,225,255,.52)}
 button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,225,255,.08);border-color:rgba(56,225,255,.34)}
 :focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
-.layout{display:grid;grid-template-columns:clamp(150px,13vw,196px) minmax(0,1fr) clamp(260px,23vw,330px);
+.layout{display:grid;grid-template-columns:clamp(260px,24vw,320px) minmax(0,1fr);
   gap:12px;align-items:start}
 .browse-column,.cards{min-width:0;display:grid;gap:10px;align-content:start}
 .card{background:var(--panel);border:1px solid rgba(56,225,255,.22);border-radius:10px;padding:13px;min-width:0}
@@ -172,8 +172,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   body{display:grid;grid-template-rows:auto minmax(0,1fr);height:100dvh;overflow:hidden}
   main{min-height:0;display:flex;flex-direction:column;padding-block:12px}
   main>h1,main>form,#status{flex:none}
-  .layout{flex:1;min-height:0;align-items:stretch;grid-template-rows:minmax(0,1fr);
-    grid-template-columns:clamp(154px,14vw,196px) minmax(0,1fr) clamp(226px,22vw,320px)}
+  .layout{flex:1;min-height:0;align-items:stretch;grid-template-rows:minmax(0,1fr)}
   .browse-column,.cards{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin}
   .cards{align-content:start;gap:0;border:1px solid #5d4927;border-radius:10px;background:var(--panel)}
   .cards>.card{border:0;border-radius:0;background:none}
@@ -184,8 +183,6 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   #field{height:100%;min-height:0}
 }
 @media(max-width:899px){
-  .layout{grid-template-columns:minmax(0,1fr) minmax(222px,35%)}
-  .browse-column{grid-column:1/-1}
   #recent-updates{max-height:min(24rem,48vh);overflow:auto;scrollbar-width:thin}
   #levels,#source-filter{display:flex;flex-wrap:wrap;gap:6px}
   #levels button,#source-filter button{width:auto}
@@ -199,6 +196,8 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   #field{height:clamp(300px,50vh,430px)}
   .card{padding:11px}
 }
+.browse-column .cards{display:contents}
+.browse-column [aria-labelledby="results-title"]{display:none}
 .layout.searching{grid-template-columns:minmax(0,1.7fr) minmax(260px,1fr)}
 .searching .browse-column{display:none}
 #results .map-result{width:auto;min-height:40px;margin-top:3px}
@@ -250,18 +249,6 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   <summary><h2 id="recent-updates-title">最近更新</h2></summary>
   <div id="recent-updates" aria-live="polite"><p class="muted">正在读取最近更新…</p></div>
 </details>
-</div>
-<section class="map" aria-labelledby="map-title">
-  <div class="map-head"><div><h2 id="map-title">记忆星图</h2><p id="count" class="muted" aria-live="polite">正在加载记忆…</p></div>
-    <div class="tools"><button type="button" id="rotate" aria-pressed="false">暂停轨道</button><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
-  </div>
-  <div id="galaxy-branches" aria-label="星图导航"></div>
-  <canvas id="field" tabindex="0" aria-label="立体记忆星图，用方向键选择记忆，按 Enter 查看正文"></canvas>
-  <svg id="profile-heart" viewBox="-1.35 -1.35 2.7 2.7" stroke-width=".024" stroke-linejoin="round" aria-hidden="true" hidden>
-    <defs><path d="M32 56s-22-12.6-22-28a12 12 0 0 1 22-6.4A12 12 0 0 1 54 28c0 15.4-22 28-22 28z"/></defs>
-  </svg>
-  <p class="map-foot">拖动调整视角 · 滚轮或双指缩放 · 点击星团进入 · 虚线表示轨道</p>
-</section>
 <aside class="cards" aria-label="召回信息">
   <section class="card" aria-labelledby="results-title">
     <div class="recall-header"><h2 id="results-title">召回结果</h2><span id="recall-count" class="recall-count" hidden></span></div>
@@ -286,6 +273,18 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   </section>
   <!-- BUSINESS_MEMORY -->
 </aside>
+</div>
+<section class="map" aria-labelledby="map-title">
+  <div class="map-head"><div><h2 id="map-title">记忆星图</h2><p id="count" class="muted" aria-live="polite">正在加载记忆…</p></div>
+    <div class="tools"><button type="button" id="rotate" aria-pressed="false">暂停轨道</button><button type="button" id="out" aria-label="缩小">−</button><button type="button" id="in" aria-label="放大">+</button><button type="button" id="reset">复位</button></div>
+  </div>
+  <div id="galaxy-branches" aria-label="星图导航"></div>
+  <canvas id="field" tabindex="0" aria-label="立体记忆星图，用方向键选择记忆，按 Enter 查看正文"></canvas>
+  <svg id="profile-heart" viewBox="-1.35 -1.35 2.7 2.7" stroke-width=".024" stroke-linejoin="round" aria-hidden="true" hidden>
+    <defs><path d="M32 56s-22-12.6-22-28a12 12 0 0 1 22-6.4A12 12 0 0 1 54 28c0 15.4-22 28-22 28z"/></defs>
+  </svg>
+  <p class="map-foot">拖动调整视角 · 滚轮或双指缩放 · 点击星团进入 · 虚线表示轨道</p>
+</section>
 </div>
 <dialog class="history-dialog" id="history-dialog" aria-labelledby="history-title" closedby="any" data-view="list">
   <header class="detail-head">
