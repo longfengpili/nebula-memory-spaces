@@ -1,3 +1,5 @@
+import { resolveTeamClient } from './lib/team-client.mjs'
+import { teamToolCall } from './lib/team-mcp.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -9,7 +11,8 @@ import { defaultMcpDirectory, isPersonalProfileDirectory, legacyMcpHasData, mcpM
 import { ProjectMemory, profileQueryLayers } from './lib/project-memory.mjs'
 const mcpInspectionTasks = ['match_new','discover_existing','review_existing','recommend_profile']
 
-const projectMemory = new ProjectMemory()
+const teamConnection = await resolveTeamClient('mcp')
+const projectMemory = teamConnection ? null : new ProjectMemory()
 const workspaceField = { type:'string', description:'指定已登记的工作空间 ID' }
 const projectScopeFields = {
   workspace_id:workspaceField,
@@ -234,6 +237,11 @@ function inspectionAuthorization() {
 }
 
 async function callTool(name, args) {
+  if (teamConnection) {
+    const personalOrGlobal=['personal','global'].includes(args.scope) || args.layer==='personal'
+    const input=personalOrGlobal || !['search_memories','get_applicable_profiles','submit_memory'].includes(name) ? args : scopedArgs(args)
+    return reply(await teamToolCall(name,input,teamConnection))
+  }
   const operation = inspectionTools.get(name)
   if (operation) {
     if (operation==='relation-inspector-claim' && args.capabilities!==undefined &&

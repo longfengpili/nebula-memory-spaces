@@ -28,6 +28,8 @@ flowchart TB
     Read --> Data
 ```
 
+共享实例的成员入口、认证方式与权限见[团队接入与授权](团队接入.md)。下文原有接口在团队模式下供管理员使用。
+
 ## 搜索与画像读取
 
 关键词使用 `GET /api/memories/search`。请求包含 `query` 和 `scope`，按范围附上对应的 ID。

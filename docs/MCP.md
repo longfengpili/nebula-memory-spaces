@@ -20,6 +20,8 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 
 `MEMORY_NEBULA_PORT` 默认为 8898。星云使用自定义记忆根目录时，MCP 和星云都需要设置相同的 `NEBULA_SPACES_DIR`。如设置了 `NEBULA_WORKSPACE_ID`，则为项目操作提供默认工作空间。
 
+团队模式可为每个 MCP 客户端签发独立凭证，使用服务端授予的范围查询和提交。[团队接入与授权](团队接入.md)
+
 ## 工具
 
 | 工具 | 行为 |

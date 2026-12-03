@@ -477,6 +477,18 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
         ]));
         tags.hidden=false;
       }
+      if (data.team_events) {
+        const heading=document.createElement('h3')
+        heading.textContent='提交与审核'
+        byId('detail-ref').append(heading)
+        if (!data.team_events.length) byId('detail-ref').append('历史记录未登记提交人')
+        const actions={created:'首次提交',submitted:'提交候选',reused:'复用',revised:'修订',revision_submitted:'提交修订',reviewed:'审核'}
+        for (const event of data.team_events) {
+          const line=document.createElement('p')
+          line.textContent=[actions[event.action]||event.action,event.actor_name,event.client,event.action==='reviewed'?event.revision:null,new Date(event.at).toLocaleString()].filter(Boolean).join(' · ')
+          byId('detail-ref').append(line)
+        }
+      }
       if (data.confirmation_ref) {
         const heading = document.createElement('h3');
         heading.textContent = '确认依据';

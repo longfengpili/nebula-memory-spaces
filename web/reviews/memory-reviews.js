@@ -30,7 +30,7 @@
   const initial=new URLSearchParams(location.search)
   const states={pending:'待处理',review_failed:'审核未通过',confirmed:'已收录',rejected:'未收录',superseded:'已替代'}
   const reviewChannels={web:'网页手动审核',api:'API 审核'}
-  const kinds={project:'项目候选',conflict:'口径冲突',company:'空间候选',profile:'画像推荐',promotion:'记忆升级'}
+  const kinds={personal:'个人候选',project:'项目候选',conflict:'口径冲突',company:'空间候选',profile:'画像推荐',promotion:'记忆升级'}
   const stamp=item=>item.conflict_resolved_at ?? item.review_decided_at ?? item.superseded_at ?? item.confirmed_at ?? item.created_at
   const date=value=>Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('zh-CN') : ''
   let generation=0, workspaceRequest=0, items=[], selected, action
@@ -331,7 +331,7 @@
     }
   }
 
-  const itemKind=item=>item.review_type==='promotion'?'promotion':item.kind==='profile'?'profile':item.level==='company'?'company':
+  const itemKind=item=>item.review_type==='personal'?'personal':item.review_type==='promotion'?'promotion':item.kind==='profile'?'profile':item.level==='company'?'company':
     item.requires_conflict_review || item.conflict_decision ? 'conflict':'project'
   function statusLabel(item) {
     if (item.review_type==='promotion') return ({pending:'待审核',confirmed:'已发布',rejected:'已驳回',superseded:'来源已变化'})[item.review_state] ?? states[item.review_state]
@@ -622,6 +622,10 @@
       markReviewMarkdownChanges(compare,'.review-body')
       detail.append(compare)
     } else detail.append(node('h3','正文'),markdown(item.definition,'review-body'))
+    if (item.review_type==='personal' && item.matches?.length) {
+      detail.append(node('h3','待对照的个人记忆'))
+      for(const match of item.matches) detail.append(node('p',[match.title,match.definition||match.text].filter(Boolean).join(' · ')))
+    }
     const evidence=[item.review_ref,...(item.evidence_refs ?? []),item.confirmation_ref].filter(Boolean)
     detail.append(node('h3','原件与依据'))
     if(evidence.length) detail.append(node('p',[...new Set(evidence)].join(' · '),'muted'))

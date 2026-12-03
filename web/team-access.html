@@ -1,0 +1,92 @@
+<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="referrer" content="no-referrer"><title>接入授权 · 记忆星域</title><style>:root{color-scheme:dark;font:15px/1.5 system-ui,"Microsoft YaHei",sans-serif;color:#edf3fc;background:#080e18}*{box-sizing:border-box}body{margin:0}main{max-width:1050px;margin:5vh auto;padding:0 20px}header,.actions{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}h1{font-size:1.55rem}h2{font-size:1.12rem;margin:0 0 12px}h3{font-size:1rem}section,fieldset{background:#101c2c;border:1px solid #304359;border-radius:10px;padding:18px;margin:12px 0}fieldset{margin:8px 0;padding:12px}a{color:#73e2ec}button,input,select,textarea{font:inherit;background:#0a1421;color:inherit;border:1px solid #536b81;border-radius:6px;padding:7px 10px}button{cursor:pointer}button.primary{background:#72e1ec;color:#06131d;font-weight:650}button:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid #78dfea;outline-offset:2px}.fields,.perms{display:flex;gap:12px;flex-wrap:wrap;align-items:end}.fields label{display:grid;gap:4px;min-width:145px}.perms{padding:10px 0 0}.perms label{white-space:nowrap}input[type=checkbox]{accent-color:#74e5f0}p,.hint{color:#b8c9d8}output{display:block;overflow-wrap:anywhere}#error{color:#ffd198}article{border-top:1px solid #304359;padding:12px 0}article p{margin:4px 0}code{overflow-wrap:anywhere}textarea{width:100%}[hidden]{display:none!important}@media(max-width:640px){main{margin:16px auto;padding:0 10px}.fields label{flex:1;min-width:110px}section{padding:14px}}.table-scroll{overflow:auto}table{width:100%;border-collapse:collapse;text-align:left}th,td{padding:10px 8px;border-bottom:1px solid #304359;vertical-align:top}th{font-weight:550;color:#b8c9d8}td button{margin:0 4px 4px 0}.status{display:inline-block;padding:1px 8px;border:1px solid #536b81;border-radius:12px;white-space:nowrap}.active{color:#92ecc4}.pending{color:#9cdeff}.expired,.revoked{color:#c5bdc0}small{display:block;color:#aec3d7}details p{margin:4px 0}summary{cursor:pointer}#issued{border-top:1px solid #304359;margin-top:12px}#ttlrow{margin:14px 0}
+</style></head><body><main><header><div><a href="/memory-settings">设置</a><h1>接入授权</h1></div><button id="logout">退出登录</button></header><section><div class="actions"><h2>接入授权</h2><button id="refresh">刷新</button></div><div id="list" aria-live="polite">正在加载…</div></section><section><h2 id="heading">下载激活文件</h2><form id="editor"><div class="fields"><label>成员标识<input id="actor" list="members" required maxlength="160"></label><datalist id="members"></datalist><label>显示姓名<input id="name" required maxlength="160"></label><label>客户端类型<select id="type"><option value="data-agent">data-agent</option><option value="mcp">MCP</option><option value="api">API 脚本</option></select></label><label>接入名称<input id="client" required maxlength="160" placeholder="例如 小王的 data-agent"></label></div><div class="fields" id="ttlrow"><label>激活有效期<select id="ttl"><option value="10">10 分钟</option><option value="30" selected>30 分钟</option><option value="60">1 小时</option><option value="1440">24 小时</option><option value="custom">自定义</option></select></label><label id="customlabel" hidden>分钟数<input id="minutes" type="number" step="1" min="1" max="525600" value="30"></label><span id="deadline"></span></div><h3>授权范围</h3><div id="ranges"></div><div class="actions"><button type="button" id="add">添加范围</button><div><button type="button" id="cancel" hidden>取消修改</button> <button id="save" class="primary">下载激活文件</button></div></div></form><div id="issued" hidden><p>接入文件已生成。成员可将 .nebula 附件交给 Codex 并说「连接星域，显示我的身份和权限」。也可提供文件的本机路径。</p><a id="download">再次下载本次文件</a> <button id="dismiss">关闭</button></div></section><output id="error" role="status"></output></main><script>
+const el=id=>document.getElementById(id)
+const perms={read_memory:'查记忆',read_profile:'查画像',write_memory:'提交记忆',write_profile:'提交画像',read_source:'读取原件',read_receipt:'查看团队回执',inspect:'执行巡检'}
+const labels={personal:'个人层（共用）',workspace:'空间层',project:'项目层'}
+let spaces=[], projects=new Map()
+function label(text,node){const l=document.createElement('label');l.append(text,node);return l}
+function button(text,action){const b=document.createElement('button');b.type='button';b.textContent=text;b.onclick=action;return b}
+async function api(url,method='GET',payload){const r=await fetch(url,{method,headers:payload?{'content-type':'application/json'}:{},body:payload?JSON.stringify(payload):undefined});const result=await r.json();if(!r.ok)throw Error(result.error||'请求失败');return result}
+function report(e){el('error').textContent=e.message}
+function range(g={layer:'personal',permissions:[]}){const box=document.createElement('fieldset'),fields=document.createElement('div'),checks=document.createElement('div')
+ fields.className='fields';checks.className='perms';const layer=document.createElement('select'),space=document.createElement('select'),project=document.createElement('select')
+ for(const [key,text] of Object.entries(labels)) layer.add(new Option(text,key)); layer.value=g.layer
+ for(const s of spaces)space.add(new Option(s.name,s.workspace_id));if(g.workspace_id){if(!spaces.some(s=>s.workspace_id===g.workspace_id))space.add(new Option(g.workspace_id,g.workspace_id));space.value=g.workspace_id}
+ const sl=label('空间',space),pl=label('项目',project)
+ function refresh(){sl.hidden=layer.value==='personal';pl.hidden=layer.value!=='project';space.required=!sl.hidden;project.required=!pl.hidden;project.replaceChildren();for(const p of projects.get(space.value)||[])project.add(new Option(p.name,p.project_id));if(g.project_id && space.value===g.workspace_id && ![...project.options].some(o=>o.value===g.project_id))project.add(new Option(g.project_id,g.project_id))}
+ layer.onchange=refresh;space.onchange=refresh;refresh();if(g.project_id)project.value=g.project_id
+ fields.append(label('层级',layer),sl,pl,button('移除范围',()=>box.remove()));box.append(fields,checks)
+ for(const [key,text] of Object.entries(perms)){const c=document.createElement('input');c.type='checkbox';c.value=key;c.checked=g.permissions.includes(key);const l=document.createElement('label');l.append(c,text);checks.append(l)}
+ box.grant=()=>{const permissions=[...checks.querySelectorAll(':checked')].map(c=>c.value);if(!permissions.length)throw Error('请为每行范围至少选择一项权限');return {layer:layer.value,...(layer.value!=='personal'?{workspace_id:space.value}:{}),...(layer.value==='project'?{project_id:project.value}:{}),permissions}}
+ el('ranges').append(box)
+}
+function clearSecret(){const link=el('download');if(link.hasAttribute('href'))URL.revokeObjectURL(link.href);link.removeAttribute('href');el('issued').hidden=true}
+const statuses={pending:'待激活',active:'已激活',expired:'已过期',revoked:'已撤销'}
+const formatTime=t=>new Date(t).toLocaleString('zh-CN',{hour12:false})
+let action='issue', selected=null, members=new Map()
+function lifetime(){return Number(el('ttl').value==='custom'?el('minutes').value:el('ttl').value)}
+function preview(){
+ const custom=el('ttl').value==='custom'
+ el('customlabel').hidden=!custom;el('minutes').disabled=!custom||action==='edit'
+ const n=lifetime()
+ el('deadline').textContent=Number.isInteger(n)&&n>=1&&n<=525600?'预计激活截止 '+formatTime(Date.now()+n*60000):'请输入 1 至 525600 分钟'
+}
+function edit(item=null,mode='issue'){
+ action=mode;selected=item;clearSecret();el('error').textContent=''
+ el('heading').textContent={issue:'签发接入文件',edit:'调整权限',reissue:'重新签发接入文件'}[mode]
+ el('save').textContent={issue:'生成并下载',edit:'保存权限',reissue:'重新签发并下载'}[mode];el('cancel').hidden=!item
+ for(const [id,k] of [['actor','actor_id'],['name','actor_name'],['client','client']]){el(id).value=item?.[k]||'';el(id).disabled=!!item}
+ el('type').value=item?.client_type||'data-agent';el('type').disabled=!!item
+ el('ttlrow').hidden=mode==='edit';el('ttl').value='30';el('minutes').value='30';preview()
+ el('ranges').replaceChildren();for(const g of item?.grants||[{layer:'personal',permissions:[]}])range(g)
+ el('add').hidden=mode==='reissue';for(const box of el('ranges').children)box.disabled=mode==='reissue'
+ if(item)el('heading').scrollIntoView({block:'nearest'})
+}
+function cell(row,text){const td=row.insertCell();td.textContent=text||'';return td}
+async function load(){
+ const {items}=await api('/api/team/grants')
+ members=new Map(items.map(i=>[i.actor_id,i.actor_name]));el('members').replaceChildren()
+ for(const [id,name] of members)el('members').append(new Option(name,id))
+ const list=el('list');list.replaceChildren()
+ if(!items.length){list.textContent='尚无接入授权。';return}
+ const wrap=document.createElement('div');wrap.className='table-scroll';const table=document.createElement('table');wrap.append(table);list.append(wrap)
+ const head=table.createTHead().insertRow();for(const name of ['成员','接入端','授权范围','状态','操作']){const th=document.createElement('th');th.textContent=name;head.append(th)}
+ const body=table.createTBody()
+ for(const i of items){
+  const row=body.insertRow();cell(row,i.actor_name);cell(row,[i.client,i.client_type].filter(Boolean).join(' · '))
+  const scope=cell(row), details=document.createElement('details'),summary=document.createElement('summary');const scopeNames=[];details.append(summary);scope.append(details)
+  for(const g of i.grants){const p=document.createElement('p');const scopeName=[labels[g.layer],spaces.find(s=>s.workspace_id===g.workspace_id)?.name||g.workspace_id,(projects.get(g.workspace_id)||[]).find(s=>s.project_id===g.project_id)?.name||g.project_id].filter(Boolean).join(' / ');scopeNames.push(scopeName);p.textContent=scopeName+' · '+g.permissions.map(k=>perms[k]).join('、');details.append(p)}
+  summary.textContent=scopeNames.length>1?scopeNames[0]+' 等 '+scopeNames.length+' 项':scopeNames[0]
+  const state=cell(row),badge=document.createElement('span');badge.className='status '+i.status;badge.textContent=statuses[i.status];state.append(badge)
+  const [prefix,time]=i.status==='active'?['激活于',i.activated_at]:i.status==='revoked'?['撤销于',i.revoked_at]:['截止',i.expires_at]
+  if(time){const small=document.createElement('small');small.textContent=prefix+' '+formatTime(time);state.append(small)}
+  const ops=cell(row)
+  if(['pending','active'].includes(i.status))ops.append(button('调整权限',()=>edit(i,'edit')))
+  if(i.status!=='revoked'&&i.client_type)ops.append(button('重新签发',()=>edit(i,'reissue')))
+  if(i.status!=='revoked')ops.append(button('撤销',async()=>{if(!confirm('撤销 '+i.client+' 的授权？已激活的连接也会停止。'))return;try{await api('/api/team/grants/'+i.id,'DELETE');edit();await load()}catch(e){report(e)}}))
+ }
+}
+el('editor').onsubmit=async e=>{
+ e.preventDefault();el('save').disabled=true
+ try{
+  const minutes=lifetime(),grants=[...el('ranges').children].map(b=>b.grant())
+  if(!grants.length)throw Error('请至少添加一行范围')
+  if(action!=='edit'&&(!Number.isInteger(minutes)||minutes<1||minutes>525600))throw Error('激活有效期无效')
+  let result
+  if(action==='edit')await api('/api/team/grants/'+selected.id,'PATCH',{grants})
+  else if(action==='reissue'){
+   const active=selected.status==='active'
+   if(!confirm(active?'继续换发会立即断开「'+selected.client+'」的当前连接。确认断开并生成新文件？':'重新签发后旧文件立即失效。继续？'))return
+   result=await api('/api/team/grants/'+selected.id+'/reissue','POST',{valid_minutes:minutes,expected_status:selected.status,confirm_disconnect:active})
+  }else result=await api('/api/team/grants','POST',{actor_id:el('actor').value.trim(),actor_name:el('name').value.trim(),client:el('client').value.trim(),client_type:el('type').value,valid_minutes:minutes,grants})
+  edit()
+  if(result){const link=el('download');link.download='星域接入.nebula';link.href=URL.createObjectURL(new Blob([JSON.stringify(result)],{type:'application/octet-stream'}));el('issued').hidden=false;link.click()}
+  await load()
+ }catch(err){report(err)}finally{el('save').disabled=false}
+}
+el('ttl').onchange=preview;el('minutes').oninput=preview;el('refresh').onclick=()=>load().catch(report)
+el('actor').onchange=()=>{const name=members.get(el('actor').value);if(name)el('name').value=name}
+setInterval(()=>{if(!document.hidden)preview()},30000)
+el('cancel').onclick=()=>edit();el('add').onclick=()=>range();el('dismiss').onclick=clearSecret;el('logout').onclick=async()=>{try{await api('/api/team/logout','POST',{});location.replace('/team-login')}catch(e){report(e)}}
+async function init(){spaces=(await api('/api/workspaces')).filter(s=>s.storage==='native');await Promise.all(spaces.map(async s=>{const data=await api('/api/workspaces/'+encodeURIComponent(s.workspace_id)+'/projects');projects.set(s.workspace_id,data.items)}));edit();await load()}init().catch(report)
+</script></body></html>

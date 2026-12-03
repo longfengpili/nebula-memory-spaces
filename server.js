@@ -26,14 +26,15 @@ import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { backupInterval } from './lib/memory-backup.mjs'
-import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime, sqliteProfileFragments } from './lib/project-memory-http.mjs'
+import { activateSqliteProjectMemory, handleProjectMemory, includeMemoryDetail, memoryDetailMtime, sqliteProfileFragments } from './lib/project-memory-http.mjs'
+import { TeamGateway } from './lib/team-access-gateway.mjs'
 import { readHomePanel, homePanelMtime } from './web/home/render.mjs'
 import { includeSiteNavigation, siteNavigationMtime } from './web/shared/site-navigation.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
 import { prepareServerResources } from './lib/server-resources.mjs'
 import { memoryDatabaseFile } from './lib/memory-database.mjs'
-import { assertPersonalProfileReady } from './lib/storage-paths.mjs'
+import { assertPersonalProfileReady, memoryDataRoot } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 import { readHindsightSettings, runtimeHome, saveHindsightSettings } from './lib/hindsight-settings.mjs'
@@ -110,6 +111,11 @@ export class MemoryNebulaServer extends ServerLifecycle {
   constructor(cfg) {
     super()
     this.cfg = cfg
+    if (process.env.NEBULA_TEAM_MODE === '1') {
+      const service = activateSqliteProjectMemory()
+      if (!service.database) throw new Error('团队模式须使用 SQLite 记忆库')
+      this.teamGateway = new TeamGateway(memoryDataRoot(), service)
+    }
     cfg.hindsightKey = keyVault.decryptKey(readHindsightSettings().keyCiphertext)
     this.keySource = cfg.hindsightKey ? 'vault' : 'none'
     this.engine = new MemoryEngine(cfg, (m) => console.log(m))
@@ -733,6 +739,7 @@ export class MemoryNebulaServer extends ServerLifecycle {
 
   async handle(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
+    if (this.teamGateway && await this.teamGateway.handle(req, res, url, this.restoreClosing)) return
     if (this.restoreClosing && !(req.method==='GET' && ['/healthz','/api/restores/status'].includes(url.pathname))) {
       sendJson(res,503,{error:'记忆库正在切换，请稍候'})
       return
@@ -744,7 +751,8 @@ export class MemoryNebulaServer extends ServerLifecycle {
         again.searchParams.set('q', query)
         return this.handleRecall(again, res, options)
       }, this.allowRestore ? ticket=>this.afterRestoreResponse(res,ticket) : undefined,
-      this.cfg.personalProfileStore ? input=>this.remember({...input,kind:'profile',layer:'fragment'}) : undefined)) return
+      this.cfg.personalProfileStore ? input=>this.remember({...input,kind:'profile',layer:'fragment'}) : undefined,
+      Boolean(this.teamGateway))) return
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
 
     const pathname = url.pathname
@@ -755,7 +763,7 @@ export class MemoryNebulaServer extends ServerLifecycle {
     }
 
     if (req.method !== 'GET' && ['/api/settings/connections', '/api/settings/worker', '/api/integrations/hindsight/probes'].includes(pathname)
-      && req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) {
+      && !this.teamGateway && req.headers.origin && req.headers.origin !== 'http://' + req.headers.host) {
       sendJson(res, 403, { error:'请从记忆星域页面修改设置或检测连接' })
       return
     }
@@ -1059,6 +1067,10 @@ export class MemoryNebulaServer extends ServerLifecycle {
     sendJson(res, 404, { error: 'not found', path: pathname })
   }
 
+  stop() {
+    this.teamGateway?.close()
+    super.stop()
+  }
 
 }
 
@@ -1082,6 +1094,9 @@ export async function start(overrides = {}) {
   // 交给插件宿主（DSH）决定是否重启。一个插件只应有一个实例。
   const existing = await probeService(firstPort, 3000)
   if (existing && existing.service === SERVICE) {
+    if (process.env.NEBULA_TEAM_MODE === '1' || existing.mode === 'team') {
+      throw new Error('目标端口已存在实例，请明确选择对应团队服务或单机服务')
+    }
     console.log(`[memory-nebula] reusing server on 127.0.0.1:${firstPort} (${existing.mode})`)
     return { port: firstPort, mode: existing.mode, reused: true, stop() {} }
   }
