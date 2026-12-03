@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import test from 'node:test'
+
+test('离线交付包含插件、服务和 MCP 入口，排除测试与评测', () => {
+  const cwd = fileURLToPath(new URL('../', import.meta.url))
+  const windows = process.platform === 'win32'
+  const command = windows ? 'cmd.exe' : 'npm'
+  const args = windows ? ['/d', '/c', 'npm.cmd pack --dry-run --ignore-scripts --json'] :
+    ['pack', '--dry-run', '--ignore-scripts', '--json']
+  const [pkg] = JSON.parse(execFileSync(command, args, {cwd, encoding:'utf8'}))
+  const files = new Set(pkg.files.map(file => file.path))
+  for (const path of ['index.js', 'client.js', 'server.js', 'panel.html', 'cordis.patch.yml',
+    'mcp-server.mjs', 'lib/project-memory.mjs', 'scripts/migrate-memory-sqlite.mjs',
+    'docs/MCP.md', 'install.ps1', 'uninstall.ps1']) assert.ok(files.has(path), path)
+  assert.deepEqual([...files].filter(path => /^(tests|evals)\/|^scripts\/(test-|bench)/.test(path)), [])
+})

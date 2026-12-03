@@ -33,6 +33,16 @@ git config core.hooksPath .githooks
 PowerShell 编码、性能测量、评测数据落盘等场景下踩过的坑与已验证的正确做法，
 能避免重复踩坑。
 
+## 交付入口
+
+| 使用方式 | 入口 | 核对方式 |
+|---|---|---|
+| 源码工作台 | `node server.js` | 打开本机首页与记忆总览 |
+| DSH 插件 | `install.ps1` 安装源码树，宿主加载 `index.js`、`client.js` 和 `cordis.patch.yml` | 检查离线包中的宿主入口与页面资源 |
+| MCP 客户端 | 启动本机服务后使用 `node mcp-server.mjs` | 通过 stdio 执行 initialize，配置见 `docs/MCP.md` |
+
+`package.json` 的 `files` 定义 npm 离线包内容。更改入口后运行 `node --test tests/test-package.mjs`。
+
 ## 硬性约束
 
 1. **不引入运行时依赖。**`package.json` 的 `dependencies` 必须保持为空。插件要能「解压即用、离线可跑」。
