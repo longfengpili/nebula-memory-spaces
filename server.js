@@ -17,7 +17,8 @@ import http from 'node:http'
 import { runtimeRoutes } from './lib/runtime-http-routes.mjs'
 import fs from 'node:fs'
 import path from 'node:path'
-import os from 'node:os'
+import { VERSION, DSH_HOME, expandHindsightDirectory, loadConfig } from './lib/server-config.mjs'
+export { VERSION, loadConfig }
 import { spawn } from 'node:child_process'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
@@ -25,13 +26,14 @@ import { fileURLToPath } from 'node:url'
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { readRestoreJson, restorePaths } from './lib/restore-journal.mjs'
 import { backupInterval } from './lib/memory-backup.mjs'
-import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime, activateSqliteProjectMemory, sqliteProfileFragments } from './lib/project-memory-http.mjs'
+import { handleProjectMemory, includeMemoryDetail, memoryDetailMtime, sqliteProfileFragments } from './lib/project-memory-http.mjs'
 import { readHomePanel, homePanelMtime } from './web/home/render.mjs'
 import { includeSiteNavigation, siteNavigationMtime } from './web/shared/site-navigation.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
-import { MemoryDatabase, memoryDatabaseFile } from './lib/memory-database.mjs'
-import { assertPersonalProfileReady, isPersonalProfileDirectory, memoryDataRoot, memoryRootFingerprint, webMemoryDirectory } from './lib/storage-paths.mjs'
+import { prepareServerResources } from './lib/server-resources.mjs'
+import { memoryDatabaseFile } from './lib/memory-database.mjs'
+import { assertPersonalProfileReady } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
 import * as keyVault from './lib/key-vault.mjs'
 import { readHindsightSettings, runtimeHome, saveHindsightSettings } from './lib/hindsight-settings.mjs'
@@ -40,35 +42,9 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url))
 let searchHistory = new SearchHistory()
 const ICON = path.join(__dirname, 'icon.svg')
 
-// 版本号的唯一权威源是 package.json —— 发布工具（release-it）只改这一处，
-// 避免再出现「package.json 改了、server.js 常量忘了改」导致的升级回滚（见 1.3.9/1.3.10）。
-function readPackageVersion() {
-  try {
-    const raw = fs.readFileSync(path.join(__dirname, 'package.json'), 'utf8')
-    const v = JSON.parse(raw).version
-    if (typeof v === 'string' && v.trim()) return v.trim()
-  } catch {
-    /* 读不到时退化为 unknown，不阻断服务启动 */
-  }
-  return 'unknown'
-}
-
-export const VERSION = readPackageVersion()
 const SERVICE = 'dsh-nebula-memory'
 // 本进程启动时刻（epoch ms）：旧面板用它对比 state.ts 判断是否连到了旧进程
 const STARTED_AT = Date.now()
-
-const PREFIX = 'MEMORY_NEBULA_'
-
-// 插件入口与安装器显式设置 DSH_HOME，用于宿主统计。
-const DSH_HOME = process.env.DSH_HOME || ''
-
-function expandHindsightDirectory(value) {
-  const directory = String(value || '').trim()
-    .replace(/^~(?=[\\/]|$)/, os.homedir())
-    .replace(/%([^%]+)%/g, (m, name) => process.env[name] ?? m)
-  return path.isAbsolute(directory) ? path.resolve(directory) : directory
-}
 
 function normalizeHindsightUrl(value) {
   const url = URL.canParse(value) ? new URL(value) : null
@@ -135,56 +111,6 @@ const CORS = {
   'access-control-allow-methods': 'GET,POST,PATCH,OPTIONS',
   'access-control-allow-headers': 'content-type,accept,authorization',
   'cache-control': 'no-store',
-}
-
-export function loadConfig(overrides = {}) {
-  const root = memoryDataRoot()
-  const sqlite = fs.existsSync(memoryDatabaseFile(root))
-  const home = sqlite ? path.join(runtimeHome,'engine',memoryRootFingerprint(root)) : webMemoryDirectory(overrides.dataDir)
-  const env = (k) => process.env[`${PREFIX}${k}`]
-  const hindsight = readHindsightSettings()
-  const connectionUrl = String(hindsight.url || 'http://127.0.0.1:8888').replace(/\/+$/, '')
-
-  const cfg = {
-    version: VERSION,
-    port: Number(env('PORT') || overrides.port || 8898) || 8898,
-    host: '127.0.0.1',
-    hostProfile: DSH_HOME ? process.env.DSH_PROFILE || '' : '',
-    dataDir: home,
-    sqliteMemory:sqlite,
-    personalProfileStore: sqlite || isPersonalProfileDirectory(home),
-    connectionUrl,
-    hindsightUrl: connectionUrl,
-    hindsightDir: expandHindsightDirectory(hindsight.directory),
-    bank: String(env('BANK') || overrides.bank || '').trim(),
-    disableHindsight: env('DISABLE_HINDSIGHT') === '1' || overrides.disableHindsight === true,
-    // 旧全功能面板需要饱满星图：每类多拉节点（三类合计）、边上限相应提高。
-    // 可用 MEMORY_NEBULA_GRAPH_NODES / MAX_EDGES 覆盖；轻量场景可调小。
-    graphNodes: clampInt(env('GRAPH_NODES') || overrides.graphNodes, 6000, 10, 20000),
-    maxEdges: clampInt(env('MAX_EDGES') || overrides.maxEdges, 12000, 500, 40000),
-    refreshMs: clampInt(env('REFRESH_MS') || overrides.refreshMs, 1500, 700, 10000),
-    graphRefreshMs: clampInt(env('GRAPH_REFRESH_MS') || overrides.graphRefreshMs, 60000, 10000, 3600000),
-    requestTimeoutMs: clampInt(env('REQUEST_TIMEOUT_MS') || overrides.requestTimeoutMs, 8000, 1000, 60000),
-    // Hindsight 召回的独立硬超时：比通用 requestTimeoutMs 更严（默认 3s），
-    // 超过 3s 就放弃 Hindsight、纯本地出结果 —— 避免外脑慢时拖住对话首字延迟。
-    hindsightRecallTimeoutMs: clampInt(env('HINDSIGHT_RECALL_TIMEOUT_MS') || overrides.hindsightRecallTimeoutMs, 3000, 500, 15000),
-    recallTopK: clampInt(overrides.recallTopK, 8, 1, 24),
-    budgetChars: clampInt(overrides.budgetChars, 1400, 200, 4000),
-    // 写入时清洗正文（剔除思考标签、丢弃纯 JSON 工具输出）。默认开；
-    // 设 MEMORY_NEBULA_SANITIZE_CONTENT=0 可关闭，让正文原样存储。
-    sanitizeContent: env('SANITIZE_CONTENT') !== '0' && overrides.sanitizeContent !== false,
-  }
-
-  // Hindsight 叠加默认开，除非显式禁用
-  if (cfg.disableHindsight) cfg.hindsightUrl = ''
-
-  return cfg
-}
-
-function clampInt(v, fb, lo, hi) {
-  const n = Number(v)
-  if (!Number.isFinite(n)) return fb
-  return Math.max(lo, Math.min(hi, n))
 }
 
 function sendJson(res, status, value) {
@@ -1268,17 +1194,8 @@ function req_on_close(res, fn) {
 }
 
 export async function start(overrides = {}) {
-  const root = memoryDataRoot()
-  let relationMaintenance, memoryBackup, memoryRestore, inspectionModel
-  if (fs.existsSync(memoryDatabaseFile(root)) || (!overrides.dataDir && !process.env.MEMORY_NEBULA_DATA_DIR)) {
-    MemoryDatabase.prepare(root).close()
-    const projectMemory = activateSqliteProjectMemory()
-    searchHistory = projectMemory.searchHistory
-    relationMaintenance = projectMemory.database?.relationMaintenance
-    memoryBackup = projectMemory.backup
-    memoryRestore = projectMemory.restore
-    inspectionModel = projectMemory.inspectionModel
-  }
+  const { root, history, relationMaintenance, memoryBackup, memoryRestore, inspectionModel } = prepareServerResources(overrides)
+  if (history) searchHistory = history
   const cfg = loadConfig(overrides)
   const firstPort = cfg.port
 
