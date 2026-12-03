@@ -2,12 +2,6 @@
 <p id="business-status" class="muted" role="status"></p>
 <section id="workspace-profile-section" hidden aria-labelledby="workspace-profile-title"><h2 id="workspace-profile-title">空间画像</h2><div id="workspace-profile"></div></section>
 <section id="profile-section" hidden aria-labelledby="project-profile-title"><h2 id="project-profile-title">项目画像</h2><div id="profile"></div></section>
-<section id="connections" hidden aria-labelledby="connection-title">
-<h2 id="connection-title">项目接入状态</h2>
-<p class="muted">这里显示所选空间的接入状态。请从 data-agent 发起绑定，在星云的「设置 → 记忆管理」选择项目后解除绑定。</p>
-<button type="button" id="refresh-connections" disabled>刷新接入状态</button>
-<div id="connection-list" aria-live="polite"><p class="muted">请选择工作空间。</p></div>
-</section>
 <dialog class="memory-dialog" id="source" aria-labelledby="source-title" closedby="any">
   <header class="detail-head">
     <div class="detail-title-group"><h2 id="source-title"></h2><p class="muted" id="source-review"></p></div>
@@ -32,9 +26,6 @@ const results = byId('results')
 const queryBox = byId('query')
 const searchForm = byId('search-form')
 const updatedWindow = byId('updated-window')
-const connectionList = byId('connection-list')
-const refreshConnections = byId('refresh-connections')
-refreshConnections.addEventListener('click', () => workspace.dispatchEvent(new Event('change')))
 let generation = 0
 let contextsByProject = new Map()
 const nativeWorkspaces = new Set()
@@ -257,11 +248,8 @@ async function loadWorkspaceProjects() {
   byId('search-version').value = ''
   byId('search-as-of').value = ''
   byId('project-setting').hidden = !projectScope()
-  byId('connections').hidden = !projectScope()
   contextsByProject = new Map()
   report('')
-  refreshConnections.disabled = !projectScope()
-  connectionList.replaceChildren(text('p', projectScope() ? '正在读取接入状态…' : '请选择工作空间。', 'muted'))
   refreshScopedResults()
   if (!projectScope()) return
   try {
@@ -278,15 +266,11 @@ async function loadWorkspaceProjects() {
       contexts.push(context_id)
       contextsByProject.set(project_id, contexts)
     }
-    connectionList.replaceChildren()
     for (const { project_id, name } of items.values()) {
       const count = contextsByProject.get(project_id)?.length ?? 0
       const option = new Option(count ? name : name + '（未绑定目录）', project_id)
       option.disabled = !count && !nativeWorkspaces.has(workspace.value)
       project.add(option)
-      const card = document.createElement('article')
-      card.append(text('h3', name), text('p', count ? '已接入' : '暂无可检索的接入', 'muted'))
-      connectionList.append(card)
     }
     const canSelectPrevious = [...project.options].some(option => option.value === previous && !option.disabled && previous)
     project.disabled = ![...project.options].some(option => option.value && !option.disabled)
@@ -295,10 +279,8 @@ async function loadWorkspaceProjects() {
       project.value = canSelectPrevious ? previous : contextsByProject.keys().next().value
       project.dispatchEvent(new Event('change'))
     } else loadProfiles(before, scope())
-    if (!items.size) connectionList.append(text('p', '此空间暂无项目。', 'muted'))
   } catch (error) {
     if (before !== generation) return
-    connectionList.replaceChildren(text('p', error.message, 'warning'))
     report(error.message)
   }
 }
@@ -492,6 +474,9 @@ searchForm.addEventListener('submit', async event => {
     markMatches(data.hits.map(item => item.id ?? 'business:' + JSON.stringify([
       item.level === 'personal' ? 'personal' : selected.workspace_id, item.path
     ])), query)
+    if (selected.project_id && data.unavailable_directory_count > 0) {
+      results.append(text('p', '本次检索未包含 '+data.unavailable_directory_count+' 个需重新接入的项目目录。可在「设置 → 记忆管理」查看。', 'warning'))
+    }
     for (const item of data.review_required ?? []) {
       results.append(text('p', '待复核：' + item.concept_key + ' · ' + item.path, 'warning'))
     }

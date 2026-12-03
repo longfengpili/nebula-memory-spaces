@@ -706,3 +706,15 @@ test('专用画像按上下文核对适用性和冲突，版本限定不阻断�
   assert.equal(overview.hits.find(item => item.path === 'native/hidden').profile_kind, 'project')
   assert.ok(!service.analysisProfile(scope).project.some(item => item.path === 'native/hidden'))
 })
+
+test('项目检索仅提示本项目需要重新接入的目录', t => {
+  const { service, scope } = setup(t)
+  const input = { workspace_id:scope.workspace_id, project_id:scope.project_id, query:'匹配专用词', compare_directories:true }
+  assert.equal(service.overviewSearch(input).unavailable_directory_count, undefined)
+  const binding = service.bindings(scope.workspace_id).find(row => row.context_id === 'C002')
+  fs.writeFileSync(path.join(binding.work_directory,'.data-agent','memory-binding.json'), '{}')
+  const result = service.overviewSearch(input)
+  assert.equal(result.unavailable_directory_count, 1)
+  assert.deepEqual(result.directory_results.map(row=>row.result.scope.context_id), ['C001'])
+  assert.equal(service.overviewSearch({...input,project_id:undefined}).unavailable_directory_count, undefined)
+})

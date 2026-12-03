@@ -221,8 +221,9 @@ body:has(#runs-drawer[open]){overflow:hidden}
       <p id="projects-status" class="status" role="status"></p>
     </section>
     <section class="card" id="project-directories" aria-labelledby="directories-title" hidden>
-      <h2 id="directories-title">已绑定的业务目录</h2>
-      <p class="muted">请从 data-agent 发起绑定。同一项目可以绑定多个目录。</p>
+      <h2 id="directories-title">项目接入状态</h2>
+      <p class="muted">请从 data-agent 发起绑定。同一项目可以绑定多个目录，可在下方查看状态或解绑。</p>
+      <button id="refresh-connections" type="button">刷新接入状态</button>
       <ul id="directory-list" class="project-list" aria-label="已绑定的业务目录"></ul>
       <p id="directories-status" class="status" role="status"></p>
     </section>
@@ -1438,6 +1439,7 @@ async function loadDirectories(notice = '') {
     if (sequence === directorySequence) report('directories-status', error.message, true);
   }
 }
+byId('refresh-connections').addEventListener('click', () => loadProjects(bindProject.value));
 workspace.addEventListener('change', () => {
   sessionStorage.setItem('nebula-settings-workspace', workspace.value);
   loadProjects('');
