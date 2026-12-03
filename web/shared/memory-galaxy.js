@@ -75,7 +75,7 @@ globalThis.NebulaGalaxy = (() => {
     const includeAll = view.kind === 'overview'
     const overview = normalizeExpansion('overview', expansion.overview)
     const workspace = normalizeExpansion('workspace', expansion.workspace)
-    const businessFilter = ['business', 'company', 'project'].includes(level)
+    const businessFilter = ['business', 'company', 'project', 'workspace_profile', 'project_profile'].includes(level)
     const sources = items.filter(item => matchesOverviewFilter(item, 'source'))
     const anchors = new Set(Object.values(sourceAnchors))
     const anchoredSpaces = new Set(items.filter(item => anchors.has(item.id)).map(item => item.workspace_id))
@@ -210,6 +210,11 @@ globalThis.NebulaGalaxy = (() => {
       }
       if (view.kind === 'project' && placed.size) zoom = 5.1
     }
+    if (!includeAll && (view.kind === 'workspace' || view.kind === 'project')) {
+      const detached = sources.filter(source => !points.has(source.id) && source.workspace_id &&
+        inOverviewScope(source, view) && (!sourceAnchors[source.id] || level === 'source'))
+      cloud(detached, plus(target, [.11, -.06, .02]), .035)
+    }
     return { points, clusters, orbits, target, zoom }
   }
 
@@ -231,6 +236,21 @@ globalThis.NebulaGalaxy = (() => {
   const categoryLabels = { profile:'个人画像', knowledge:'个人记忆', company:'空间记忆',
     project:'项目记忆', source:'资料原件' }
 
+  function overviewType(item) {
+    const category = memoryCategory(item)
+    if (category === 'source') return category
+    const kind = item.profile_kind ?? (item.entry_type === 'profile' ? item.owner_level : undefined)
+    if (kind === 'workspace' || kind === 'project') return kind + '_profile'
+    return kind === 'personal' ? 'profile' : category
+  }
+
+  function inOverviewScope(item, view, anchor) {
+    if (view.kind === 'overview') return true
+    const owner = item.workspace_id && memoryCategory(item) === 'source' ? item : anchor ?? item
+    if (view.kind === 'workspace') return owner.workspace_id === view.space
+    return owner.workspace_id === view.space && owner.project_id === view.project && owner.level !== 'company'
+  }
+
   function matchesOverviewFilter(item, filter) {
     if (filter === 'all') return true
     const category = memoryCategory(item)
@@ -241,6 +261,6 @@ globalThis.NebulaGalaxy = (() => {
     return category === filter
   }
 
-  return { catalogGraph, matchesOverviewFilter, memoryCategory, categoryLabels,
+  return { catalogGraph, overviewType, inOverviewScope, matchesOverviewFilter, memoryCategory, categoryLabels,
     layout, projection, orbitPoint, readExpansion, saveExpansion }
 })()
