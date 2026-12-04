@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>本人远程连接</title><main><a href="/memory-settings">返回设置</a><h1>本人远程连接</h1>
+<p>撤销后，该客户端须重新登录才能使用星域。</p><ul id="items"></ul><p id="status" role="status"></p></main>
+<script>
+const items=document.querySelector('#items'),statusLine=document.querySelector('#status')
+async function load() {
+  const response=await fetch('/api/owner-connections')
+  if(!response.ok) throw Error('读取失败，请重新登录。')
+  const data=await response.json()
+  items.replaceChildren()
+  statusLine.textContent=data.items.length?'':'暂无本人远程连接。'
+  for(const item of data.items) {
+    const row=document.createElement('li')
+    row.textContent=item.client+' · '+item.client_type+' · '+new Date(item.issued_at).toLocaleString()+' '
+    if(item.revoked_at) row.append('已撤销')
+    else {
+      const button=document.createElement('button')
+      button.textContent='撤销'
+      button.onclick=async()=>{
+        if(!confirm('撤销 '+item.client+' 的连接？'))return
+        const result=await fetch('/api/owner-connections/'+encodeURIComponent(item.id),{method:'DELETE'})
+        if(result.ok) await load()
+        else statusLine.textContent='撤销失败，请刷新后重试。'
+      }
+      row.append(button)
+    }
+    items.append(row)
+  }
+}
+load().catch(error=>statusLine.textContent=error.message)
+</script></html>

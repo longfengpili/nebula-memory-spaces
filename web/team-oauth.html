@@ -1,18 +1,41 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>授权连接团队星域</title><main>
-<h1>授权连接团队星域</h1>
-<p>请核对发起连接的客户端及其回调地址。确认后，客户端可以按文件授权的范围访问本星域。</p>
+<title>授权连接星域</title><main>
+<h1>授权连接星域</h1>
+<p>请核对发起连接的客户端及其回调地址。</p>
 <dl><dt>客户端自报名称</dt><dd id="client"></dd><dt>回调地址</dt><dd id="redirect"></dd></dl>
+<section><h2>以实例本人身份连接</h2>
+<p>确认后，此客户端可访问本人的记忆、画像、原件和回执。可在设置中撤销连接。</p>
+<form id="ownerForm"><label id="passLabel">管理员密码 <input id="password" type="password" autocomplete="current-password"></label>
+<button>确认本人授权并返回客户端</button></form><p id="ownerStatus" role="status"></p></section>
+<section id="member"><h2>以成员身份连接</h2>
 <label>选择管理员签发的 MCP 接入文件 <input id="file" type="file" accept=".nebula"></label>
 <button id="preview" type="button">预览授权</button>
 <pre id="details" aria-live="polite"></pre>
 <button id="approve" type="button" disabled>确认授权并返回客户端</button>
-</main><script nonce="NONCE">
+</section></main><script nonce="NONCE">
 const config = PAGE_CONFIG
 const el = id => document.getElementById(id)
 el('client').textContent = config.client
 el('redirect').textContent = config.redirect
+el('member').hidden = !config.member
+el('passLabel').hidden = config.signedIn
+el('ownerForm').onsubmit = async event => {
+  event.preventDefault()
+  const button = event.currentTarget.querySelector('button')
+  button.disabled = true
+  try {
+    if (!config.signedIn) {
+      const token = el('password').value
+      el('password').value = ''
+      const response = await fetch('/api/team/login',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({token})})
+      if (!response.ok) throw Error('管理员登录失败。')
+      config.signedIn = true
+      el('passLabel').hidden = true
+    }
+    location.assign((await send('approve-owner',{})).redirect)
+  } catch(error) {el('ownerStatus').textContent = error.message; button.disabled=false}
+}
 async function send(route,data) {
   const response = await fetch('/oauth/'+route,{method:'POST',headers:{'content-type':'application/json'},
     body:JSON.stringify({...data,flow:config.flow})})

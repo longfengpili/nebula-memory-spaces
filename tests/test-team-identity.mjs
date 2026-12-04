@@ -48,7 +48,7 @@ test('成员身份只展示当前凭据的范围，修改或撤销后立即生�
   gate.access.revoke(credential_id)
   assert.equal((await request(token)).status, 401)
   assert.equal((await request()).status, 401)
-  assert.equal((await request(admin)).status, 403)
+  assert.equal((await request(admin)).status, 401)
   const old = gate.access.issue({...identity, grants:[grants[0]]})
   assert.equal((await (await request(old.token)).json()).client_type, null)
 })
