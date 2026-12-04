@@ -57,6 +57,7 @@
     "uninstall.cmd"
   ],
   "scripts": {
+    "check:package-browser": "node tests/package-browser-smoke.mjs",
     "test": "node --test \"tests/test-*.mjs\"",
     "start": "node server.js",
     "team:connect": "node scripts/team-connect.mjs",

@@ -142,6 +142,10 @@ npm run release:major           # 不兼容变更发版
 
 发版时按变更内容选择发布级别，并在预演中核对 CHANGELOG 是否覆盖本次变更。
 
+### 离线交付包验收
+
+交付离线包前运行 `npm run check:package-browser`。验收机需要 Node.js 24 或更高版本、tar、Playwright 和可启动的 Chromium 浏览器。使用外部安装的驱动时，将 `NEBULA_TEST_PLAYWRIGHT` 设置为 Playwright 模块路径；使用 Edge 时设置 `NEBULA_TEST_BROWSER=msedge`。命令会实际打包、解压，在隔离目录启动服务，并验证登录、搜索和打开记忆正文。
+
 ### 推送前先自检，发现问题就停下
 
 **推送是不可逆的公开动作。** 发现任何问题，先停下来修好、验证通过，再推。

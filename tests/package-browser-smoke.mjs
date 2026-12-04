@@ -1,0 +1,85 @@
+import assert from 'node:assert/strict'
+import {execFileSync} from 'node:child_process'
+import {randomBytes,createHash} from 'node:crypto'
+import {once} from 'node:events'
+import fs from 'node:fs/promises'
+import net from 'node:net'
+import os from 'node:os'
+import path from 'node:path'
+import {fileURLToPath,pathToFileURL} from 'node:url'
+import {createRequire} from 'node:module'
+
+// 浏览器驱动由验收环境提供，可用 NEBULA_TEST_PLAYWRIGHT 指向本机安装。
+const require = createRequire(import.meta.url)
+const {chromium} = require(process.env.NEBULA_TEST_PLAYWRIGHT || 'playwright')
+async function verify(root) {
+  let browser, server
+  try {
+    const dest = path.join(root,'package')
+    process.chdir(dest)
+    const load = name=>import(pathToFileURL(path.join(dest,name)).href)
+    const reservation = net.createServer().listen(0,'127.0.0.1')
+    await once(reservation,'listening')
+    const port = reservation.address().port
+    await new Promise(resolve=>reservation.close(resolve))
+    const origin = 'http://127.0.0.1:'+port
+    const token = randomBytes(32).toString('hex')
+    const home = path.join(root,'home')
+    await fs.mkdir(home)
+    Object.assign(process.env,{USERPROFILE:home,HOME:home,NEBULA_TEAM_ORIGIN:origin,NEBULA_TEAM_MODE:'1',
+      NEBULA_ADMIN_TOKEN:token,NEBULA_SPACES_DIR:path.join(root,'spaces'),MEMORY_NEBULA_PORT:String(port),
+      MEMORY_NEBULA_DISABLE_HINDSIGHT:'1',DATA_AGENT_STATE_DIR:path.join(root,'agent')})
+    const {MemoryDatabase} = await load('lib/memory-database.mjs')
+    MemoryDatabase.prepare(process.env.NEBULA_SPACES_DIR).close()
+    const {ProjectMemory} = await load('lib/project-memory.mjs')
+    const service = new ProjectMemory(process.env.NEBULA_SPACES_DIR)
+    const title = '离线包验收口径'
+    const definition = '测试证据来自独立解压的交付包'
+    try {
+      const {workspace_id} = service.management.createWorkspace({name:'验收空间'})
+      const {project_id} = service.management.createProject({workspace_id,name:'验收项目',project_type:'product'})
+      const bytes = Buffer.from(definition)
+      service.importProjectKnowledge({workspace_id,project_id,import_key:'package-test',confirm:true,confirmation_ref:'测试确认',
+        original:{filename:'source.md',base64:bytes.toString('base64'),sha256:createHash('sha256').update(bytes).digest('hex')},
+        notes:[{title,concept_key:'package-test',scope:'离线验收',definition}]})
+    } finally {service.database.close()}
+    server = await (await load('server.js')).start()
+    assert.ok(!server.reused)
+    browser = await chromium.launch({channel:process.env.NEBULA_TEST_BROWSER || undefined})
+    const page = await browser.newPage()
+    page.setDefaultTimeout(12000)
+    const errors = []
+    page.on('pageerror',error=>errors.push(error.message))
+    await page.goto(origin+'/memories')
+    await page.locator('#secret').fill(token)
+    await page.getByRole('button',{name:'登录'}).click()
+    await page.waitForURL('**/memory-settings')
+    await page.goto(origin+'/memories')
+    await page.locator('#query').fill(title)
+    await page.locator('#search-submit').click()
+    await page.locator('#results .recall-row').filter({hasText:title}).first().click()
+    await page.locator('#detail[open]').waitFor()
+    await page.locator('#detail-body').getByText(definition,{exact:false}).first().waitFor()
+    assert.deepEqual(errors,[])
+    console.log('实际交付包验证通过：登录、搜索和记忆正文。')
+  } finally {
+    await browser?.close()
+    await server?.stop()
+  }
+}
+
+if (process.argv[2] === '--verify') {
+  await verify(process.argv[3])
+} else {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(),'nebula-package-'))
+  try {
+    const npm = process.env.npm_execpath
+    assert.ok(npm,'请通过 npm run check:package-browser 运行')
+    const [packed] = JSON.parse(execFileSync(process.execPath,[npm,'pack','--ignore-scripts','--json','--pack-destination',root],{encoding:'utf8'}))
+    execFileSync('tar',['-xf',path.join(root,packed.filename),'-C',root])
+    // 独立进程退出后 Windows 才会释放所有 SQLite 文件句柄。
+    execFileSync(process.execPath,[fileURLToPath(import.meta.url),'--verify',root],{stdio:'inherit',timeout:90000})
+  } finally {
+    await fs.rm(root,{recursive:true,force:true,maxRetries:5,retryDelay:200})
+  }
+}
