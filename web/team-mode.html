@@ -22,8 +22,8 @@ p{color:#bbcada}output{display:block;color:#ffd198;overflow-wrap:anywhere}strong
 <label id="access-field" hidden>服务地址<select id="access"><option value="local">本机回环地址</option><option value="remote">远程 HTTPS</option></select></label>
 <label id="origin-field" hidden>HTTPS 来源地址<input id="origin" type="url" placeholder="https://nebula.example.com" spellcheck="false" autocomplete="url"></label>
 <label id="code-field" hidden>一次性部署码<input id="code" type="password" autocomplete="off"></label>
-<div id="admin-field" hidden><label for="admin">设置管理员凭证（至少 16 个字符）</label>
-<input id="admin" type="password" minlength="16" autocomplete="new-password" aria-describedby="admin-help">
+<div id="admin-field" hidden><label for="admin">设置管理员凭证（至少 8 个字符）</label>
+<input id="admin" type="password" minlength="8" autocomplete="new-password" aria-describedby="admin-help">
 <button id="generate" type="button">生成凭据</button>
 <p id="admin-help">请先将管理员凭据保存在密码管理器中。服务重启后需要用它登录。</p></div>
 <label id="current-field" hidden>当前管理员凭证<input id="current" type="password" autocomplete="current-password"></label>

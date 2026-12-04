@@ -46,7 +46,8 @@ test('单机默认、候选确认、管理员离线重设与团队旧配置兼�
   const original = new ModeController(store)
   original.ready = true
   assert.equal(original.status().mode,'setup')
-  const token = 'original-admin-credential'
+  assert.throws(() => original.stage({mode:'team',origin:'http://localhost:8898',adminToken:'1234567'}), /至少 8/)
+  const token = '12345678'
   const trial = original.stage({mode:'team',origin:'http://localhost:8898',adminToken:token})
   const candidate = new ModeController(store,trial.id)
   assert.throws(() => candidate.confirm(trial.id))
@@ -56,9 +57,11 @@ test('单机默认、候选确认、管理员离线重设与团队旧配置兼�
   assert.equal(fs.existsSync(store.codeFile),false)
   assert.equal(original.verifySetupCode(oldCode),false)
   assert.equal(store.initialize().confirmed.mode,'team')
-  const replacement = 'new-admin-credential'
+  const replacement = '87654321'
   const file = path.join(store.dir,'recovery-input')
-  fs.writeFileSync(file,replacement,{mode:0o600})
+  fs.writeFileSync(file,replacement.slice(1),{mode:0o600})
+  assert.throws(() => store.resetAdmin(file), /至少 8/)
+  fs.writeFileSync(file,replacement)
   store.resetAdmin(file)
   const reset = new ModeController(store)
   assert.equal(reset.verifyAdmin(token),false)
