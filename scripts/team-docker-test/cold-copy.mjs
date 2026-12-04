@@ -5,7 +5,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 
 const hash = bytes => createHash('sha256').update(bytes).digest('hex')
-const roots = ['memory','memory.team-access']
+const roots = ['memory','memory.team-access','memory.mode']
 function inventory(parent) {
   const files = {}
   function walk(name) {

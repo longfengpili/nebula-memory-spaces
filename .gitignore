@@ -8,6 +8,8 @@
 
 # ── 本地记忆数据（含个人记忆内容，绝不提交）──
 /.nebula-memory-data/
+/.nebula-memory-data.mode/
+/.nebula-memory-data.team-access/
 memory-nebula-data/
 backups/
 *.jsonl

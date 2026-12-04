@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>使用模式 · 记忆星域</title>
+<style>
+:root{color-scheme:dark;font:16px/1.6 system-ui,"Microsoft YaHei",sans-serif;color:#edf3fc;background:#080e18}
+*{box-sizing:border-box}[hidden]{display:none!important}main{max-width:680px;margin:5vh auto;padding:0 16px}
+h1{font-size:1.6rem}h2{font-size:1.15rem;margin:0 0 .5rem}section{margin:1rem 0;padding:1.4rem;background:#101c2c;border:1px solid #304359;border-radius:10px}
+label{display:block;margin:.85rem 0}input,button,select{font:inherit;color:inherit;background:#0a1421;border:1px solid #536b81;border-radius:6px;padding:.45rem .65rem}
+input,select{width:100%;display:block;margin-top:.25rem}a{color:#83e4ef}button{cursor:pointer}button.primary{color:#08141c;background:#83e4ef;font-weight:650}button:disabled{opacity:.55;cursor:wait}
+p{color:#bbcada}output{display:block;color:#ffd198;overflow-wrap:anywhere}strong{color:#edf3fc}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid #83e4ef;outline-offset:2px}
+</style>
+</head>
+<body><main>
+<a id="back" href="/memory-settings" hidden>返回设置</a><h1>使用模式</h1>
+<p id="summary" role="status">正在读取使用模式…</p>
+<section id="configure" hidden><h2 id="heading"></h2><form id="stage">
+<label id="target-field">切换至<select id="target"><option value="team">团队模式</option><option value="standalone">单人模式</option></select></label>
+<label id="access-field" hidden>服务地址<select id="access"><option value="local">本机回环地址</option><option value="remote">远程 HTTPS</option></select></label>
+<label id="origin-field" hidden>HTTPS 来源地址<input id="origin" type="url" placeholder="https://nebula.example.com" spellcheck="false" autocomplete="url"></label>
+<label id="code-field" hidden>一次性部署码<input id="code" type="password" autocomplete="off"></label>
+<div id="admin-field" hidden><label for="admin">设置管理员凭证（至少 16 个字符）</label>
+<input id="admin" type="password" minlength="16" autocomplete="new-password" aria-describedby="admin-help">
+<button id="generate" type="button">生成凭据</button>
+<p id="admin-help">请先将管理员凭据保存在密码管理器中。服务重启后需要用它登录。</p></div>
+<label id="current-field" hidden>当前管理员凭证<input id="current" type="password" autocomplete="current-password"></label>
+<p id="effect"></p><button class="primary">确认并重启</button>
+</form></section>
+<section id="verify" hidden><h2>保留这次切换</h2><p id="deadline"></p>
+<p id="instructions"></p><a id="reconnect" hidden>打开目标地址</a>
+<form id="login" hidden><label>管理员凭证<input id="password" required type="password" autocomplete="current-password"></label><button>登录</button></form>
+<button class="primary" id="keep" hidden>保留此模式</button>
+</section>
+<p id="limited" hidden>当前启动方式由部署配置管理。请在服务端核对启动方式和环境配置。</p>
+<output id="message" role="alert"></output>
+</main><script>
+'use strict'
+const el = id => document.getElementById(id)
+const names = {standalone:'单人模式', team:'团队模式', setup:'等待初始化'}
+let state, pending, timer
+function field(id, visible) {
+  el(id+'-field').hidden = !visible
+  el(id).disabled = !visible
+  el(id).required = visible
+}
+async function request(path, payload) {
+  const options = {cache:'no-store', credentials:'same-origin'}
+  if (payload !== undefined) Object.assign(options, {
+    method:'POST', headers:{'content-type':'application/json'}, body:JSON.stringify(payload)
+  })
+  const response = await fetch('/api/mode/'+path,options)
+  const result = await response.json()
+  if (!response.ok) throw Error(result.error || '请求失败，请刷新后重试。')
+  return result
+}
+function configure() {
+  const cloud = location.protocol === 'https:'
+  const team = el('target').value === 'team'
+  field('access',!cloud)
+  field('origin',cloud || el('access').value === 'remote')
+  field('code',!state.hasAdmin)
+  field('admin',!state.hasAdmin)
+  field('current',state.hasAdmin)
+  el('effect').textContent = team
+    ? '保留团队模式后，已有有效成员授权会恢复。请在目标地址登录并点击「保留此模式」。5 分钟内未保留，服务将恢复原模式。'
+    : '重启后，团队成员接入将关闭。请在 5 分钟内登录并保留单人模式，否则服务将恢复原模式。'
+}
+function showTrial(candidate, restarting) {
+  pending = candidate
+  el('configure').hidden = true
+  el('verify').hidden = false
+  const destination = new URL('/team-mode',candidate.origin || location.origin)
+  const reconnect = restarting || destination.origin !== location.origin
+  el('reconnect').hidden = !reconnect
+  el('reconnect').href = destination.href
+  el('login').hidden = reconnect
+  el('keep').hidden = true
+  const sameOrigin = destination.origin === location.origin
+  el('instructions').textContent = !reconnect ? '登录后点击「保留此模式」完成切换。'
+    : sameOrigin ? '服务正在重启，就绪后此页将显示登录框。' : '服务正在切换。重启完成后，打开目标地址并登录。'
+  clearInterval(timer)
+  let checking = false
+  async function tick() {
+    const seconds = Math.max(0,Math.ceil((new Date(candidate.expiresAt).getTime()-Date.now())/1000))
+    el('deadline').textContent = names[candidate.mode]+'试运行。'+(seconds ? '距离自动回退还有 '+Math.floor(seconds/60)+' 分 '+seconds%60+' 秒。' : '确认时间已结束，请刷新查看使用模式。')
+    if (!seconds) {
+      clearInterval(timer)
+      el('login').hidden = true
+      el('keep').hidden = true
+    } else if (restarting && sameOrigin && !checking) {
+      checking = true
+      try {
+        const next = await request('status')
+        if (next.trialReady && next.mode === candidate.mode && next.pending?.id === candidate.id) {
+          state = next
+          showTrial(next.pending,false)
+        }
+      } catch {
+        // 重启期间连接会暂时中断，下一次倒计时刷新时重试。
+      } finally { checking = false }
+    }
+  }
+  timer = setInterval(tick,1000)
+  tick()
+}
+async function load() {
+  state = await request('status')
+  const cloud = location.protocol === 'https:'
+  el('summary').textContent = names[state.mode]
+  el('back').hidden = state.mode === 'setup' || !!state.pending
+  el('limited').hidden = state.managed
+  el('configure').hidden = !state.managed || !!state.pending
+  el('verify').hidden = !state.pending
+  if (state.pending) return showTrial(state.pending,!state.trialReady)
+  clearInterval(timer)
+  el('target').value = state.mode === 'standalone' ? 'team' : 'standalone'
+  el('target-field').hidden = state.mode !== 'setup'
+  el('heading').textContent = state.mode === 'setup' ? '初始化使用模式' : '切换至'+names[el('target').value]
+  el('origin').value = state.origin?.startsWith('https://') ? state.origin : cloud ? location.origin : ''
+  configure()
+}
+el('generate').onclick = () => {
+  const bytes = crypto.getRandomValues(new Uint8Array(24))
+  const field = el('admin')
+  field.type = 'text'
+  field.value = Array.from(bytes, byte => byte.toString(16).padStart(2,'0')).join('')
+  field.focus()
+  field.select()
+}
+el('access').onchange = el('target').onchange = configure
+async function action(button, run) {
+  button.disabled = true
+  el('message').textContent = ''
+  try { await run() } catch(error) { el('message').textContent = error.message }
+  finally { button.disabled = false }
+}
+el('stage').onsubmit = event => {
+  event.preventDefault()
+  action(event.submitter,async () => {
+    const mode = el('target').value
+    const input = {mode}
+    input.origin = el('origin').disabled ? location.origin : el('origin').value.trim()
+    if (!el('origin').disabled) {
+      const url = new URL(input.origin)
+      if (url.protocol !== 'https:' || url.origin !== input.origin.replace(/\/$/,'')) throw Error('请输入完整 HTTPS 来源地址，仅包含协议、主机和可选端口。')
+      if (location.protocol === 'https:' && url.origin !== location.origin) throw Error('请用目标 HTTPS 地址打开此页，再确认来源。')
+      input.origin = url.origin
+    }
+    for (const [id,key] of [['admin','adminToken'],['code','setupCode'],['current','currentToken']]) {
+      if (!el(id).disabled) input[key] = el(id).value
+    }
+    const result = await request('stage',input)
+    for (const id of ['admin','code','current']) el(id).value = ''
+    el('admin').type = 'password'
+    showTrial(result.pending,true)
+  })
+}
+el('login').onsubmit = event => {
+  event.preventDefault()
+  action(event.submitter,async () => {
+    await request('login',{currentToken:el('password').value})
+    el('password').value = ''
+    el('login').hidden = true
+    el('instructions').textContent = '已登录。请确认当前地址可用，再保留此模式。'
+    el('keep').hidden = false
+  })
+}
+el('keep').onclick = () => action(el('keep'),async () => {
+  await request('confirm',{id:pending.id})
+  location.assign('/team-login')
+})
+load().catch(error => {el('summary').textContent='无法读取使用模式。';el('message').textContent=error.message})
+</script></body></html>

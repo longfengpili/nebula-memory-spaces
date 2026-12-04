@@ -17,6 +17,7 @@ import { ServerLifecycle } from './lib/server-lifecycle.mjs'
 import { CORS, sendJson } from './lib/server-response.mjs'
 import { runtimeRoutes } from './lib/runtime-http-routes.mjs'
 import fs from 'node:fs'
+import http from 'node:http'
 import path from 'node:path'
 import { VERSION, DSH_HOME, expandHindsightDirectory, loadConfig } from './lib/server-config.mjs'
 export { VERSION, loadConfig }
@@ -26,13 +27,15 @@ import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { backupInterval } from './lib/memory-backup.mjs'
-import { activateSqliteProjectMemory, handleProjectMemory, includeMemoryDetail, memoryDetailMtime, sqliteProfileFragments } from './lib/project-memory-http.mjs'
+let projectHttp
 import { TeamGateway } from './lib/team-access-gateway.mjs'
+import { ModeController, ModeStore } from './lib/mode-runtime.mjs'
+import { supervise } from './lib/mode-supervisor.mjs'
+import { createModeHttp } from './lib/mode-http.mjs'
 import { readHomePanel, homePanelMtime } from './web/home/render.mjs'
 import { includeSiteNavigation, siteNavigationMtime } from './web/shared/site-navigation.mjs'
 import { SearchHistory, fallbackRecallQueries, searchArms } from './lib/search-history.mjs'
 import { ordinaryNodePrefix } from './lib/ordinary-diagram.mjs'
-import { prepareServerResources } from './lib/server-resources.mjs'
 import { memoryDatabaseFile } from './lib/memory-database.mjs'
 import { assertPersonalProfileReady, memoryDataRoot } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/legacy-stats.mjs'
@@ -108,14 +111,28 @@ function readWorkerEnabledFlag() {
 }
 
 export class MemoryNebulaServer extends ServerLifecycle {
-  constructor(cfg) {
+  constructor(cfg, modeController = null) {
     super()
     this.cfg = cfg
-    if (process.env.NEBULA_TEAM_MODE === '1') {
-      const service = activateSqliteProjectMemory()
-      if (!service.database) throw new Error('团队模式须使用 SQLite 记忆库')
-      this.teamGateway = new TeamGateway(memoryDataRoot(), service)
-    }
+    if (!modeController || !modeController.config.adminDigest) throw new Error('业务服务需要已认领的管理员身份')
+    this.modeHttp = createModeHttp(modeController, async (req,res,url) => {
+      if (req.headers.authorization) {
+        sendJson(res,403,{error:'请使用管理员网页登录'})
+        return true
+      }
+      if (req.method === 'GET' && url.pathname === '/team-mode' && !req.headers.cookie) {
+        res.writeHead(303,{location:'/team-login','cache-control':'no-store'})
+        res.end()
+        return true
+      }
+      return this.teamGateway.handle(req,res,url,this.restoreClosing)
+    })
+    this.teamModeEnabled = () => modeController.config.mode === 'team'
+    const service = projectHttp.activateSqliteProjectMemory()
+    if (!service.database) throw new Error('已认领的服务须使用 SQLite 记忆库')
+    this.teamGateway = new TeamGateway(memoryDataRoot(), service,
+      {NEBULA_TEAM_ORIGIN:modeController.config.origin}, Buffer.from(modeController.config.adminDigest,'hex'),
+      () => this.teamModeEnabled() ? 'team' : 'single')
     cfg.hindsightKey = keyVault.decryptKey(readHindsightSettings().keyCiphertext)
     this.keySource = cfg.hindsightKey ? 'vault' : 'none'
     this.engine = new MemoryEngine(cfg, (m) => console.log(m))
@@ -386,7 +403,7 @@ export class MemoryNebulaServer extends ServerLifecycle {
     let html
     let build = '0'
     try {
-      html = includeSiteNavigation(includeMemoryDetail(readHomePanel()), '/')
+      html = includeSiteNavigation(projectHttp.includeMemoryDetail(readHomePanel()), '/')
       build = this.panelBuild()
       html = html.split('__BUILD__').join(build)
     } catch (error) {
@@ -401,7 +418,7 @@ export class MemoryNebulaServer extends ServerLifecycle {
 
   /** 面板和共用详情组件的时间戳。页面用它判断自己是否过期。 */
   panelBuild() {
-    try { return String(Math.round(Math.max(homePanelMtime(), memoryDetailMtime(), siteNavigationMtime()))) } catch { return '0' }
+    try { return String(Math.round(Math.max(homePanelMtime(), projectHttp.memoryDetailMtime(), siteNavigationMtime()))) } catch { return '0' }
   }
 
   serveIcon(res) {
@@ -423,7 +440,7 @@ export class MemoryNebulaServer extends ServerLifecycle {
     const topK = previous?.top_k ?? this.cfg.recallTopK
     const budgetChars = previous?.budget_chars ?? this.cfg.budgetChars
     const result = await this.recall(query, { topK, budgetChars })
-    const formalFragments = this.cfg.sqliteMemory ? sqliteProfileFragments(query,topK) : null
+    const formalFragments = this.cfg.sqliteMemory ? projectHttp.sqliteProfileFragments(query,topK) : null
     if (formalFragments) result.fragments = formalFragments
     const latency = Date.now() - started
 
@@ -739,12 +756,21 @@ export class MemoryNebulaServer extends ServerLifecycle {
 
   async handle(req, res) {
     const url = new URL(req.url || '/', 'http://127.0.0.1')
+    if (process.env.NEBULA_RESTORE_BOOT_ID && this.ready && req.method === 'GET' &&
+        url.pathname === '/healthz' && req.headers.host === '127.0.0.1:' + this.port &&
+        req.socket.remoteAddress === '127.0.0.1' &&
+        !Object.keys(req.headers).some(key => key.startsWith('x-forwarded-') || ['forwarded','via','x-real-ip'].includes(key))) {
+      res.writeHead(200, {'content-type':'application/json','cache-control':'no-store'})
+      res.end(JSON.stringify({service:SERVICE,ready:true,restore_boot:process.env.NEBULA_RESTORE_BOOT_ID}))
+      return
+    }
+    if (this.modeHttp && await this.modeHttp(req,res,url)) return
     if (this.teamGateway && await this.teamGateway.handle(req, res, url, this.restoreClosing)) return
     if (this.restoreClosing && !(req.method==='GET' && ['/healthz','/api/restores/status'].includes(url.pathname))) {
       sendJson(res,503,{error:'记忆库正在切换，请稍候'})
       return
     }
-    if (await handleProjectMemory(req, res, url, this.cfg, query =>
+    if (await projectHttp.handleProjectMemory(req, res, url, this.cfg, query =>
       this.engine.local.recallFragments(query, { topK: 5, trackAccess: false, recordTrace: false }),
       (query, options) => {
         const again = new URL('/api/engine/recall', url)
@@ -752,7 +778,7 @@ export class MemoryNebulaServer extends ServerLifecycle {
         return this.handleRecall(again, res, options)
       }, this.allowRestore ? ticket=>this.afterRestoreResponse(res,ticket) : undefined,
       this.cfg.personalProfileStore ? input=>this.remember({...input,kind:'profile',layer:'fragment'}) : undefined,
-      Boolean(this.teamGateway))) return
+      Boolean(this.teamGateway && this.teamModeEnabled()))) return
     if (req.method === 'OPTIONS') { res.writeHead(204, CORS); res.end(); return }
 
     const pathname = url.pathname
@@ -1069,12 +1095,64 @@ export class MemoryNebulaServer extends ServerLifecycle {
 
   stop() {
     this.teamGateway?.close()
-    super.stop()
+    return super.stop()
   }
 
 }
 
-export async function start(overrides = {}) {
+// 程序化启动复用同进程实例。跨进程试运行与回退由命令行启动器负责。
+const embeddedServices = new Map()
+
+export async function start(overrides = {}, modeController = null) {
+  if (!modeController) {
+    const root = memoryDataRoot()
+    const port = Number(process.env.MEMORY_NEBULA_PORT || overrides.port || 8898)
+    const key = JSON.stringify([root,port])
+    if (embeddedServices.has(key)) return {port,reused:true,stop() {}}
+    const store = new ModeStore(root)
+    const lock = store.acquire()
+    try {
+      store.initialize()
+      const controller = new ModeController(store)
+      controller.managed = false
+      const instance = await start(overrides,controller)
+      controller.ready = true
+      embeddedServices.set(key,instance)
+      instance.server.once('close', () => {
+        embeddedServices.delete(key)
+        lock.close()
+      })
+      return instance
+    } catch (error) {
+      lock.close()
+      if (error.code === 'EADDRINUSE') throw new Error('port is in use; refusing to start a second instance')
+      throw error
+    }
+  }
+  if (modeController?.config.mode === 'setup') {
+    const handle = createModeHttp(modeController)
+    const server = http.createServer(async (req,res) => {
+      try {
+        const url = new URL(req.url || '/', 'http://127.0.0.1')
+        if (await handle(req,res,url)) return
+        if (req.method === 'GET' && url.pathname === '/healthz') {
+          res.writeHead(200, {'content-type':'application/json','cache-control':'no-store'})
+          res.end(JSON.stringify({service:SERVICE,ready:true,mode:modeController.config.mode}))
+          return
+        }
+        res.writeHead(403)
+      } catch { if (!res.headersSent) res.writeHead(400) }
+      res.end()
+    })
+    const port = Number(process.env.MEMORY_NEBULA_PORT || overrides.port || 8898)
+    await new Promise((resolve,reject) => {
+      server.once('error',reject)
+      server.listen(port,'127.0.0.1',resolve)
+    })
+    return { port, server, ready:true, stop:() => new Promise(resolve => server.close(resolve)) }
+  }
+  projectHttp = await import('./lib/project-memory-http.mjs')
+  const {prepareServerResources} = await import('./lib/server-resources.mjs')
   const { root, history, relationMaintenance, memoryBackup, memoryRestore, inspectionModel } = prepareServerResources(overrides)
   if (history) searchHistory = history
   const cfg = loadConfig(overrides)
@@ -1094,7 +1172,7 @@ export async function start(overrides = {}) {
   // 交给插件宿主（DSH）决定是否重启。一个插件只应有一个实例。
   const existing = await probeService(firstPort, 3000)
   if (existing && existing.service === SERVICE) {
-    if (process.env.NEBULA_TEAM_MODE === '1' || existing.mode === 'team') {
+    if (modeController || process.env.NEBULA_TEAM_MODE === '1' || existing.mode === 'team') {
       throw new Error('目标端口已存在实例，请明确选择对应团队服务或单机服务')
     }
     console.log(`[memory-nebula] reusing server on 127.0.0.1:${firstPort} (${existing.mode})`)
@@ -1102,7 +1180,7 @@ export async function start(overrides = {}) {
   }
 
   if (!fs.existsSync(memoryDatabaseFile(root))) assertPersonalProfileReady(cfg.dataDir)
-  const instance = new MemoryNebulaServer({ ...cfg, port: firstPort })
+  const instance = new MemoryNebulaServer({ ...cfg, port: firstPort }, modeController)
   instance.inspectionModel=inspectionModel
   instance.memoryRestore=memoryRestore
   instance.allowRestore=Boolean(memoryRestore && (invokedDirectly || overrides.standaloneRestore))
@@ -1157,16 +1235,39 @@ const invokedDirectly = (() => {
   }
 })()
 
+if (!invokedDirectly) projectHttp = await import('./lib/project-memory-http.mjs')
 if (invokedDirectly) {
-  start()
+  const store = new ModeStore(memoryDataRoot())
+  if (process.argv[2] === '--rotate-setup-code') {
+    console.log('初始化码文件已更新：' + store.rotateCode())
+  } else if (process.argv[2] === '--reset-admin-from-file') {
+    if (!process.argv[3]) throw new Error('请提供部署账号可读的受限凭据文件路径')
+    store.resetAdmin(process.argv[3])
+    console.log('管理员凭据已重设')
+  } else if (process.argv[2] !== '--mode-worker') {
+    supervise(store, {restored:process.argv[2] === '--restore-backup' || Boolean(process.env.NEBULA_RESTORE_BOOT_ID)})
+  } else {
+    if (!process.send) throw new Error('候选服务必须由启动器启动')
+    const controller = new ModeController(store,process.argv[3],() => process.send('switch'))
+    controller.onStage = () => process.send('staged')
+    const starting = start({}, controller)
+    const shutdown = async () => {
+      const instance = await starting.catch(() => null)
+      await instance?.stop()
+      process.exit(0)
+    }
+    process.once('disconnect', shutdown)
+    process.once('SIGINT', shutdown)
+    process.once('SIGTERM', shutdown)
+    process.on('message', msg => { if (msg === 'stop') shutdown() })
+    starting
     .then((instance) => {
+      controller.ready = true
       if (instance.reused) process.exit(0)
-      const shutdown = () => { instance.stop(); process.exit(0) }
-      process.on('SIGINT', shutdown)
-      process.on('SIGTERM', shutdown)
     })
     .catch((error) => {
       console.error('[memory-nebula] failed to start:', error)
       process.exit(1)
     })
+  }
 }
