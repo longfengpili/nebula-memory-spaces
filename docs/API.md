@@ -28,7 +28,16 @@ flowchart TB
     Read --> Data
 ```
 
-共享实例的成员入口、认证方式与权限见[团队接入与授权](团队接入.md)。下文原有接口在团队模式下供管理员使用。
+共享实例的成员入口、认证方式与权限见[团队接入与授权](团队接入.md)。已认领实例的网页管理接口需要管理员会话。本机本人脚本可从星域工程调用业务接口，例如：
+
+```js
+import { teamApiRequest } from './lib/team-client.mjs'
+
+const identity = await teamApiRequest('identity')
+console.log(identity)
+```
+
+远程本人和团队成员应使用各自的客户端连接访问 `/api/team/` 业务接口。
 
 ## 搜索与画像读取
 
