@@ -106,10 +106,12 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const env = {
     ...process.env, NEBULA_SPACES_DIR: service.root, NEBULA_DATA_DIR: path.join(root, 'legacy'),
     MEMORY_NEBULA_DATA_DIR: path.join(root, 'http-legacy'), MEMORY_NEBULA_DISABLE_HINDSIGHT: '1',
+    NEBULA_OWNER_DIRECTORY:path.join(root,'absent-owner'), HOME:path.join(root,'home'), USERPROFILE:path.join(root,'home'),
     NEBULA_WORKSPACE_ID: ''
   }
   // 原语义是未配置值走默认库。清掉宿主继承的设置。
   delete env.NEBULA_WORKSPACE_ID
+  for(const key of ['NEBULA_TEAM_URL','NEBULA_TEAM_TOKEN','NEBULA_INSTANCE_ID']) delete env[key]
   fs.mkdirSync(env.NEBULA_DATA_DIR)
   const legacyLedger = path.join(env.NEBULA_DATA_DIR, 'nodes.jsonl')
   fs.writeFileSync(legacyLedger, '')

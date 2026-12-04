@@ -1,4 +1,6 @@
 import { resolveTeamClient } from './lib/team-client.mjs'
+import {ownerRequest,resolveOwner} from './lib/owner-client.mjs'
+import {AsyncLocalStorage} from 'node:async_hooks'
 import { teamToolCall } from './lib/team-mcp.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -11,8 +13,19 @@ import { defaultMcpDirectory, isPersonalProfileDirectory, legacyMcpHasData, mcpM
 import { ProjectMemory } from './lib/project-memory.mjs'
 import { mcpInspectionTasks, mcpTools, writeScopes } from './lib/team-mcp-tools.mjs'
 
-const teamConnection = await resolveTeamClient('mcp')
-const projectMemory = teamConnection ? null : new ProjectMemory()
+const teamConnection = await resolveTeamClient('mcp',{autoOwner:false})
+const selectedInstance = new AsyncLocalStorage()
+let legacyMemory
+function legacyService() { return legacyMemory ??= new ProjectMemory() }
+
+async function contextScope(input) {
+  const owner=selectedInstance.getStore()?.owner
+  if(!owner) return legacyService().resolve(input).scope
+  const params=new URLSearchParams()
+  for(const key of ['workspace_id','project_id','context_id','work_directory'])
+    if(input[key]!==undefined) params.set(key,input[key])
+  return ownerRequest(owner,'mcp','GET','/api/owner/context?'+params)
+}
 const SERVER_INFO = {
   name: 'agent-memory',
   version: '2.0.0',
@@ -22,6 +35,7 @@ const SERVER_INFO = {
 const PROTOCOL_VERSION = '2024-11-05'
 
 function assertLegacyMcpReady() {
+  if(selectedInstance.getStore()?.owner) return
   for (const dir of new Set([defaultMcpDirectory(), mcpMemoryDirectory()])) {
     if (!isPersonalProfileDirectory(dir) && legacyMcpHasData(dir)) {
       throw new Error('旧 MCP 记忆库或命名空间仍有记录，请确认分类并完成迁移后再使用统一入口')
@@ -38,11 +52,16 @@ function scopedArgs(args) {
 }
 
 async function nebula(endpoint, { query, body, authorization } = {}) {
-  const port = authorization?.port ?? Number(process.env.MEMORY_NEBULA_PORT || 8898)
+  const port = authorization?.port ?? selectedInstance.getStore()?.port ?? Number(process.env.MEMORY_NEBULA_PORT || 8898)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('星云端口无效')
   const url = new URL(endpoint, 'http://127.0.0.1:' + port)
   for (const [key, value] of Object.entries(query ?? {})) {
     if (value !== undefined) url.searchParams.set(key, value)
+  }
+  const owner=selectedInstance.getStore()?.owner
+  if(owner && !authorization) {
+    const headers=process.env.NEBULA_SPACES_DIR ? {'x-nebula-memory-root':memoryRootFingerprint()} : {}
+    return ownerRequest(owner,'mcp',body?'POST':'GET',url.pathname+url.search,body,headers)
   }
   let response
   try {
@@ -95,7 +114,7 @@ async function getProfiles(args, input) {
   if (scope!=='project' && work_directory!==undefined) throw new Error('此画像查询范围无需绑定目录')
   const target = scope==='personal' ? args : input
   const range = scope==='project' && work_directory
-    ? projectMemory.resolve(input).scope
+    ? await contextScope(input)
     : {workspace_id:target.workspace_id,project_id:target.project_id,context_id}
   return nebula(memoryRequest('applicable-profiles',{scope,layer,...range}))
 }
@@ -120,11 +139,43 @@ function inspectionAuthorization() {
 }
 
 async function callTool(name, args) {
+  let binding
+  if(typeof args.work_directory==='string' && ['search_memories','get_applicable_profiles','submit_memory'].includes(name)) {
+    const file=path.join(args.work_directory,'.data-agent','memory-binding.json')
+    if(fs.existsSync(file)) {
+      const record=JSON.parse(fs.readFileSync(file,'utf8'))
+      binding=record.schema_version===2 ? record.active : record.schema_version===1 && {...record.nebula,project_id:record.project_id,context_id:record.context_id}
+      if(!binding) throw Error('项目尚未绑定星域')
+      if(binding.team_url && binding.team_url!==teamConnection?.url) throw Error('项目绑定的远端星域与已配置连接不匹配')
+      if(!binding.team_url && teamConnection || binding.port && process.env.MEMORY_NEBULA_PORT && binding.port!==Number(process.env.MEMORY_NEBULA_PORT))
+        throw Error('项目绑定的实例与明确指定的连接不匹配')
+    }
+  }
   if (teamConnection) {
+    if(binding?.team_url) {
+      const {work_directory,...scoped}=args
+      for(const key of ['workspace_id','project_id','context_id']) {
+        if(scoped[key] && scoped[key]!==binding[key]) throw Error('项目绑定范围不匹配')
+        scoped[key]=binding[key]
+      }
+      args=scoped
+    }
     const personalOrGlobal=['personal','global'].includes(args.scope) || args.layer==='personal'
     const input=personalOrGlobal || !['search_memories','get_applicable_profiles','submit_memory','create_profile'].includes(name) ? args : scopedArgs(args)
     return reply(await teamToolCall(name,input,teamConnection))
   }
+  const owner=resolveOwner({port:binding?.port,instanceId:binding?.instance_id})
+  if(owner && binding && args.work_directory) {
+    const expected={workspace_id:binding.workspace_id || args.workspace_id,project_id:binding.project_id,
+      context_id:binding.context_id,work_directory:args.work_directory}
+    const proof=await ownerRequest(owner,'mcp','GET','/api/owner/context?'+new URLSearchParams(expected),undefined,
+      process.env.NEBULA_SPACES_DIR ? {'x-nebula-memory-root':memoryRootFingerprint()} : {})
+    if(['workspace_id','project_id','context_id'].some(key=>expected[key]!==proof[key])) throw Error('本机星域未核验该目录绑定')
+  }
+  return selectedInstance.run({owner,port:binding?.port ?? owner?.port},()=>callLocalTool(name,args))
+}
+
+async function callLocalTool(name,args) {
   const operation = inspectionTools.get(name)
   if (operation) {
     if (operation==='relation-inspector-claim' && args.capabilities!==undefined &&
@@ -157,7 +208,7 @@ async function callTool(name, args) {
     assertLegacyMcpReady()
     if (input.scope === 'project') {
       if (!input.workspace_id) throw new Error('业务知识须指定已绑定的工作空间和业务目录')
-      const { scope } = projectMemory.resolve(input)
+      const scope = await contextScope(input)
       return reply(await nebula(memoryRequest('submit-project-note', scope, true), { body:{ ...input, ...scope } }))
     }
     if (args.workspace_id && args.workspace_id !== 'default' || args.project_id || args.context_id || args.work_directory) {
@@ -180,7 +231,7 @@ async function callTool(name, args) {
     for (const key of ['workspace_id','project_id','context_id','work_directory']) {
       if (target[key]!==undefined && (typeof target[key]!=='string' || !target[key].trim())) throw new Error('检索范围无效')
     }
-    const ids=scope==='context' ? projectMemory.resolve(target).scope : {
+    const ids=scope==='context' ? await contextScope(target) : {
       workspace_id:target.workspace_id,project_id:target.project_id,context_id:target.context_id
     }
     const selected=selectMemorySearch({scope,...ids,query,version,as_of,recent,updated_after,mode,layered,include_personal,
@@ -191,7 +242,11 @@ async function callTool(name, args) {
   if (name === 'get_memory_stats') {
     assertLegacyMcpReady()
     const { items, edges } = await nebula(memoryRequest('catalog'))
-    if (input.workspace_id) projectMemory.workspace(input.workspace_id)
+    if (input.workspace_id) {
+      const owner=selectedInstance.getStore()?.owner
+      if(owner) await ownerRequest(owner,'mcp','GET','/api/owner/workspace?workspace_id='+encodeURIComponent(input.workspace_id))
+      else legacyService().workspace(input.workspace_id)
+    }
     const selected = input.workspace_id ? items.filter(item => item.workspace_id === input.workspace_id) : items
     const ids = new Set(selected.map(item => item.id))
     return reply({ nodes:selected.length, edges:edges.filter(([from, to]) => ids.has(from) && ids.has(to)).length })

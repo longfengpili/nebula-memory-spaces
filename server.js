@@ -1094,8 +1094,9 @@ export class MemoryNebulaServer extends ServerLifecycle {
   }
 
   stop() {
+    const ownerStopped=this.ownerListener?.stop()
     this.teamGateway?.close()
-    return super.stop()
+    return Promise.all([ownerStopped,super.stop()])
   }
 
 }
@@ -1199,6 +1200,17 @@ export async function start(overrides = {}, modeController = null) {
   }
   try {
     await instance.init()
+    if (modeController && instance.teamGateway) {
+      const {startOwnerListener}=await import('./lib/owner-listener.mjs')
+      const {ownerDispatch}=await import('./lib/owner-dispatch.mjs')
+      const instanceId=modeController.status().instanceId
+      const port=instance.port
+      const dispatch=ownerDispatch({service:instance.teamGateway.service,port,instanceId,
+        closing:()=>Boolean(instance.restoreClosing || instance.teamGateway.closed || !instance.ready || modeController.status().pending),
+        native:(req,res,url)=>projectHttp.handleProjectMemory(req,res,url,instance.cfg,
+          query=>instance.engine.local.recallFragments(query,{topK:5,trackAccess:false,recordTrace:false}))})
+      instance.ownerListener=await startOwnerListener({instanceId,port,dispatch})
+    }
     instance.ready = true
     instance.startTimers(relationMaintenance)
     if (memoryBackup) {
