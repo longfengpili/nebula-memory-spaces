@@ -718,3 +718,22 @@ test('项目检索仅提示本项目需要重新接入的目录', t => {
   assert.deepEqual(result.directory_results.map(row=>row.result.scope.context_id), ['C001'])
   assert.equal(service.overviewSearch({...input,project_id:undefined}).unavailable_directory_count, undefined)
 })
+test('项目查询按准确口径命中，旧版本查询频次不改变指定版本', t => {
+  const {service, scope, file} = setup(t)
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'))
+  const base = data.items[0]
+  data.items.push(
+    {...base, id:'exact', title:'关卡漏斗', concept_key:'exact', confirmed_at:'2026-01-01T00:00:00Z'},
+    {...base, id:'weekly', title:'周报', definition:'本周查看关卡漏斗', concept_key:'weekly', confirmed_at:'2026-04-01T00:00:00Z'}
+  )
+  fs.writeFileSync(file, JSON.stringify(data))
+  const search = query => service.overviewSearch({...scope, query}).hits.map(hit=>hit.path)
+  const hits = search('关卡漏斗')
+  assert.equal(hits[0], 'native/exact')
+  assert.ok(hits.includes('native/weekly'))
+  const updates = service.catalogUpdates({...scope, scope:'project',limit:100}).hits
+  assert.equal(updates[0].title, '周报')
+  for (let i=0; i<3; i++) assert.deepEqual(search('留存统计 1.0.5'), ['native/metric-old'])
+  assert.deepEqual(search('留存统计 1.0.6'), ['native/metric-new'])
+  assert.deepEqual(search('留存统计 1.0.5'), ['native/metric-old'])
+})
