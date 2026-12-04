@@ -105,7 +105,10 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .settings-dialog h2{margin:0}
 .settings-dialog-body{min-height:0;overflow:auto}
 .settings-dialog .settings-dialog-actions{flex:none;justify-content:flex-end;margin:0;border-top:1px solid var(--edge)}
-.settings-dialog .status:empty{display:none}
+.settings-dialog .status:empty,#owner-remote-status:empty{display:none}
+.owner-local-section{margin-top:16px;padding-top:16px;border-top:1px solid var(--edge)}
+#owner-remote-list,#owner-local-list{margin:0;padding:0;list-style:none}
+#owner-remote-list li,#owner-local-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:5px 0;overflow-wrap:anywhere}
 .memory-entry{display:inline-flex;align-items:center;min-height:35px;padding:6px 9px;
   color:var(--ink);border:1px solid var(--edge);border-radius:7px;background:var(--field);text-decoration:none}
 .memory-entry:hover{border-color:var(--cyan)}
@@ -196,8 +199,17 @@ body:has(#runs-drawer[open]){overflow:hidden}
     </section>
     <section class="card" aria-labelledby="connections-title">
       <h2 id="connections-title">本人连接</h2>
-      <div class="actions"><a class="memory-entry" href="/owner-connections#remote">远程连接</a>
-        <a class="memory-entry" href="/owner-connections#local">本地连接</a></div>
+      <section aria-labelledby="remote-connections-title">
+        <h3 id="remote-connections-title">远程连接</h3>
+        <ul id="owner-remote-list" hidden></ul>
+        <p id="owner-remote-status" class="status" role="status"></p>
+      </section>
+      <section class="owner-local-section" aria-labelledby="local-connection-title">
+        <h3 id="local-connection-title">本地连接</h3>
+        <p id="owner-local-status" class="muted" role="status"></p>
+        <ul id="owner-local-list" hidden></ul>
+        <p id="owner-local-empty" class="muted"></p>
+      </section>
     </section>
   </section>
   <section id="management-panel" role="tabpanel" aria-labelledby="management-tab">
@@ -1302,7 +1314,72 @@ function syncStatsPolling(loadSettings = false) {
   else void tick();
 }
 document.addEventListener('visibilitychange',()=>syncStatsPolling());
+let ownerRequestNumber = 0;
+async function loadOwnerConnections() {
+  const number = ++ownerRequestNumber;
+  const list = byId('owner-remote-list');
+  const remote = byId('owner-remote-status');
+  const local = byId('owner-local-status');
+  const localList = byId('owner-local-list');
+  const localEmpty = byId('owner-local-empty');
+  localList.hidden = true;
+  localEmpty.textContent = '';
+  list.hidden = true;
+  remote.textContent = local.textContent = '正在读取…';
+  try {
+    const response = await fetch('/api/owner-connections', {cache:'no-store'});
+    if (!response.ok) throw Error();
+    const data = await response.json();
+    if (number !== ownerRequestNumber) return;
+    list.replaceChildren();
+    for (const item of data.items) {
+      const row = document.createElement('li');
+      row.append(text('span', [item.client, item.client_type, new Date(item.issued_at).toLocaleString()].join(' · ')));
+      if (item.revoked_at) row.append(text('span', '已撤销', 'muted'));
+      else {
+        const button = text('button', '撤销');
+        button.type = 'button';
+        button.onclick = async () => {
+          if (!confirm('撤销 '+item.client+' 的连接？该客户端须重新登录。')) return;
+          button.disabled = true;
+          try {
+            const result = await fetch('/api/owner-connections/'+encodeURIComponent(item.id), {method:'DELETE'});
+            if (!result.ok) throw Error();
+            await loadOwnerConnections();
+          } catch {
+            button.disabled = false;
+            remote.textContent = '撤销失败，请重试。';
+          }
+        };
+        row.append(button);
+      }
+      list.append(row);
+    }
+    const clients = data.local_clients;
+    localList.replaceChildren();
+    if (Array.isArray(clients)) {
+      const names = {'data-agent':'data-agent', mcp:'MCP', api:'API'};
+      for (const client of clients) {
+        const row = document.createElement('li');
+        row.append(text('strong', names[client.client_type] ?? client.client_type),
+          text('span', '最近访问 '+new Date(client.last_used_at).toLocaleString(), 'muted'));
+        localList.append(row);
+      }
+      localList.hidden = !clients.length;
+      if (!clients.length) localEmpty.textContent = '暂无本地客户端访问记录。';
+    }
+    list.hidden = !data.items.length;
+    remote.textContent = data.items.length ? '' : '暂无已授权的远程连接。';
+    local.textContent = data.local_available === true ? '本机通道可用' :
+      data.local_available === false ? '本机通道未就绪' : '当前服务未提供本机通道状态。';
+  } catch {
+    if (number !== ownerRequestNumber) return;
+    remote.textContent = '无法读取远程连接。';
+    local.textContent = '无法读取本机通道状态。';
+  }
+}
 function selectTab(active) {
+  if (active.id === 'access-tab') void loadOwnerConnections();
   for (const tab of tabs) {
     const selected = tab === active;
     tab.tabIndex = selected ? 0 : -1;

@@ -13,6 +13,26 @@ import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
 import {TeamGateway} from '../lib/team-access-gateway.mjs'
 
+test('本地客户端按类型保留最近一次访问，重新打开授权库后仍可查看', t => {
+  const dir = mkdtempSync(path.join(tmpdir(),'owner-activity-'))
+  const file = path.join(dir,'auth.db')
+  let access = new TeamAccess(file)
+  t.after(()=>{access.close(); rmSync(dir,{recursive:true,force:true})})
+  let owners = new OwnerConnections(access.db,{})
+  assert.deepEqual(owners.localActivity(),[])
+  t.mock.timers.enable({apis:['Date'],now:100})
+  owners.recordLocalUse('data-agent')
+  t.mock.timers.tick(10)
+  owners.recordLocalUse('mcp')
+  t.mock.timers.tick(10)
+  owners.recordLocalUse('data-agent')
+  access.close()
+  access = new TeamAccess(file)
+  owners = new OwnerConnections(access.db,{})
+  assert.deepEqual(owners.localActivity().map(row=>[row.client_type,row.last_used_at]),
+    [['data-agent',120],['mcp',110]])
+})
+
 test('本人和成员在两次模式切换时分别校验访问、刷新与撤销', t => {
   const dir = mkdtempSync(path.join(tmpdir(),'owner-modes-'))
   const access = new TeamAccess(path.join(dir,'auth.db'))

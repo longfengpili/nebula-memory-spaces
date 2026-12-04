@@ -1207,6 +1207,10 @@ export async function start(overrides = {}, modeController = null) {
       const instanceId=modeController.status().instanceId
       const port=instance.port
       const dispatch=ownerDispatch({service:instance.teamGateway.service,port,instanceId,
+        onBusinessUse:client=>{
+          try { instance.teamGateway.owners.recordLocalUse(client) }
+          catch (error) { console.warn('[memory-nebula] 本机最近访问记录失败：'+error.name) }
+        },
         closing:()=>Boolean(instance.restoreClosing || instance.teamGateway.closed || !instance.ready || modeController.status().pending),
         native:(req,res,url)=>projectHttp.handleProjectMemory(req,res,url,instance.cfg,
           query=>instance.engine.local.recallFragments(query,{topK:5,trackAccess:false,recordTrace:false}))})
