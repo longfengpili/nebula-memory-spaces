@@ -187,7 +187,19 @@ body:has(#runs-drawer[open]){overflow:hidden}
     <button id="backup-tab" type="button" role="tab" aria-selected="false" aria-controls="backup-panel" tabindex="-1">记忆库备份</button>
     <button id="behavior-tab" type="button" role="tab" aria-selected="false" aria-controls="behavior-panel" tabindex="-1">全局行为</button>
     <button id="hindsight-tab" type="button" role="tab" aria-selected="false" aria-controls="hindsight-panel" tabindex="-1">Hindsight</button>
-  </div><a class="memory-entry" href="/team-mode">使用模式</a><a class="memory-entry" href="/owner-connections">本人远程连接</a><!-- TEAM_ACCESS_ENTRY --></div>
+    <button id="access-tab" type="button" role="tab" aria-selected="false" aria-controls="access-panel" tabindex="-1">模式与接入</button>
+  </div></div>
+  <section id="access-panel" role="tabpanel" aria-labelledby="access-tab" hidden>
+    <section class="card" aria-labelledby="mode-title">
+      <h2 id="mode-title">使用模式</h2>
+      <div class="actions"><a class="memory-entry" href="/team-mode">查看或切换模式</a><!-- TEAM_ACCESS_ENTRY --></div>
+    </section>
+    <section class="card" aria-labelledby="connections-title">
+      <h2 id="connections-title">本人连接</h2>
+      <div class="actions"><a class="memory-entry" href="/owner-connections#remote">远程连接</a>
+        <a class="memory-entry" href="/owner-connections#local">本地连接</a></div>
+    </section>
+  </section>
   <section id="management-panel" role="tabpanel" aria-labelledby="management-tab">
     <section class="card" aria-labelledby="personal-title">
       <h2 id="personal-title">个人</h2>
@@ -1308,7 +1320,8 @@ function openSettingsTab(tab) {
   selectTab(tab);
   const url = new URL(location.href);
   if (tab.id === 'memory-maintenance-tab') url.hash = 'memory-maintenance';
-  else if (maintenanceHashes.includes(url.hash)) url.hash = '';
+  else if (tab.id === 'access-tab') url.hash = 'access';
+  else if (maintenanceHashes.includes(url.hash) || url.hash === '#access') url.hash = '';
   if (url.hash !== location.hash) history.replaceState(null, '', url);
 }
 tabs.forEach((tab, index) => {
@@ -1324,6 +1337,7 @@ tabs.forEach((tab, index) => {
   });
 });
 function selectSettingsFromHash() {
+  if (location.hash === '#access') selectTab(byId('access-tab'));
   if (location.hash === '#hindsight') selectTab(byId('hindsight-tab'));
   if (maintenanceHashes.includes(location.hash)) {
     selectTab(byId('memory-maintenance-tab'));

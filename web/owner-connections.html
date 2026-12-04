@@ -1,13 +1,27 @@
 <!doctype html>
 <html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>本人远程连接</title><main><a href="/memory-settings">返回设置</a><h1>本人远程连接</h1>
-<p>撤销后，该客户端须重新登录才能使用星域。</p><ul id="items"></ul><p id="status" role="status"></p></main>
+<title>本人连接 · 记忆星域</title>
+<style>
+:root{color-scheme:dark;font:16px/1.55 system-ui,sans-serif;background:#080e18;color:#edf3fc}
+main{max-width:900px;margin:24px auto;padding:0 16px}a{color:#72e1ec}
+section{margin:12px 0;padding:18px;border:1px solid #304359;border-radius:10px;background:#101c2c}
+section:target{border-color:#4593a2}h1{font-size:24px}h2{margin:0;font-size:18px}p{margin:8px 0}
+li{margin:8px 0;overflow-wrap:anywhere}button{font:inherit;cursor:pointer}
+</style>
+<main><a href="/memory-settings#access">返回设置</a><h1>本人连接</h1>
+<section id="remote"><h2>远程连接</h2>
+<p>这里列出你已授权的远程客户端。撤销后，该客户端须重新登录。</p>
+<ul id="items"></ul><p id="status" role="status"></p></section>
+<section id="local"><h2>本地连接</h2>
+<p id="local-status" role="status">正在读取本机接入状态…</p>
+<p>在运行星域的电脑上，以启动服务的系统账号运行 data-agent、MCP 或 API 客户端，即可通过本机通道接入。</p></section></main>
 <script>
 const items=document.querySelector('#items'),statusLine=document.querySelector('#status')
 async function load() {
   const response=await fetch('/api/owner-connections')
   if(!response.ok) throw Error('读取失败，请重新登录。')
   const data=await response.json()
+  document.querySelector('#local-status').textContent=data.local_available===true?'本机通道可用':data.local_available===false?'本机通道未就绪':'当前服务未提供本机通道状态'
   items.replaceChildren()
   statusLine.textContent=data.items.length?'':'暂无本人远程连接。'
   for(const item of data.items) {
@@ -28,5 +42,5 @@ async function load() {
     items.append(row)
   }
 }
-load().catch(error=>statusLine.textContent=error.message)
+load().catch(error=>{statusLine.textContent=error.message;document.querySelector('#local-status').textContent='无法读取本机通道状态'})
 </script></html>

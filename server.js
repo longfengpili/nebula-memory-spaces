@@ -132,7 +132,8 @@ export class MemoryNebulaServer extends ServerLifecycle {
     if (!service.database) throw new Error('已认领的服务须使用 SQLite 记忆库')
     this.teamGateway = new TeamGateway(memoryDataRoot(), service,
       {NEBULA_TEAM_ORIGIN:modeController.config.origin}, Buffer.from(modeController.config.adminDigest,'hex'),
-      () => this.teamModeEnabled() ? 'team' : 'single')
+      () => this.teamModeEnabled() ? 'team' : 'single',
+      () => Boolean(this.ready && !this.restoreClosing && !modeController.status().pending && this.ownerListener?.available()))
     cfg.hindsightKey = keyVault.decryptKey(readHindsightSettings().keyCiphertext)
     this.keySource = cfg.hindsightKey ? 'vault' : 'none'
     this.engine = new MemoryEngine(cfg, (m) => console.log(m))
