@@ -183,6 +183,7 @@
 
 
   function renderRelationCandidate(view, query, candidate) {
+    appendAudit(view.body,candidate.review_events)
     const type = relationTypeNames[candidate.type] || candidate.type
     const ai = candidate.ai
     const keep = ai?.action==='keep'
@@ -593,8 +594,15 @@
     detail.append(form)
   }
 
+  function appendAudit(container,events) {
+    for(const event of events ?? []) container.append(node('p',[event.actor_name,reviewChannels[event.review_channel],({PASS:'通过',FAIL:'不通过',confirm:'确认',reject:'驳回',defer:'暂缓',coexist:'并存',replace:'替代'})[event.revision] ?? event.revision,date(event.at)].filter(Boolean).join(' · '),'muted'))
+  }
+
   function showDetail(item) {
     detail.replaceChildren(node('h2',title(item)),node('p',summarize(item),'muted'))
+    const audit=node('div')
+    detail.append(audit)
+    void api('review-detail',{review_id:item.review_id}).then(row=>appendAudit(audit,row.review_events)).catch(()=>{})
     const when=date(stamp(item))
     if(when) detail.append(node('p',when,'muted'))
     if(item.scope) detail.append(node('p','适用范围 · '+item.scope,'muted'))

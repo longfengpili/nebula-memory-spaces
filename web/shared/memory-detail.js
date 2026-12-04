@@ -485,7 +485,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
         const actions={created:'首次提交',submitted:'提交候选',reused:'复用',revised:'修订',revision_submitted:'提交修订',reviewed:'审核'}
         for (const event of data.team_events) {
           const line=document.createElement('p')
-          line.textContent=[actions[event.action]||event.action,event.actor_name,event.client,event.action==='reviewed'?event.revision:null,new Date(event.at).toLocaleString()].filter(Boolean).join(' · ')
+          line.textContent=[actions[event.action]||event.action,event.actor_name,event.review_channel ? ({web:"网页审核",api:"API 审核"}[event.review_channel]) : event.client,event.action==='reviewed'?event.revision:null,new Date(event.at).toLocaleString()].filter(Boolean).join(' · ')
           byId('detail-ref').append(line)
         }
       }
