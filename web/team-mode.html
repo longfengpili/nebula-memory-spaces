@@ -16,6 +16,9 @@ html.embedded{background:#101c2c}
 .embedded main{margin:0;padding:10px 18px 16px}
 .embedded #back,.embedded h1{display:none}
 .embedded section{border:0;padding:0;background:transparent}
+#access-field{margin:.85rem 0;padding:0;border:0}
+#access-field label{display:inline-flex;align-items:center;gap:.4rem;margin:.25rem 1rem 0 0;cursor:pointer}
+#access-field input{width:auto;margin:0;accent-color:#83e4ef}
 </style>
 </head>
 <body><main>
@@ -23,7 +26,9 @@ html.embedded{background:#101c2c}
 <p id="summary" role="status">正在读取使用模式…</p>
 <section id="configure" hidden><h2 id="heading"></h2><form id="stage">
 <label id="target-field">切换至<select id="target"><option value="team">团队模式</option><option value="standalone">单人模式</option></select></label>
-<label id="access-field" hidden>服务地址<select id="access"><option value="local">本机回环地址</option><option value="remote">远程 HTTPS</option></select></label>
+<fieldset id="access-field" hidden><legend>服务地址</legend>
+<label><input type="radio" name="access" value="local" checked>本机回环地址</label>
+<label><input type="radio" name="access" value="remote" id="remote-access">远程 HTTPS</label></fieldset>
 <label id="origin-field" hidden>HTTPS 来源地址<input id="origin" type="url" placeholder="https://nebula.example.com" spellcheck="false" autocomplete="url"></label>
 <label id="code-field" hidden>一次性部署码<input id="code" type="password" autocomplete="off"></label>
 <div id="admin-field" hidden><label for="admin">设置管理员凭证（至少 8 个字符）</label>
@@ -70,8 +75,8 @@ async function request(path, payload) {
 function configure() {
   const cloud = location.protocol === 'https:'
   const team = el('target').value === 'team'
-  field('access',!cloud)
-  field('origin',cloud || el('access').value === 'remote')
+  el('access-field').hidden = el('access-field').disabled = cloud
+  field('origin',cloud || el('remote-access').checked)
   field('code',!state.hasAdmin)
   field('admin',!state.hasAdmin)
   field('current',state.hasAdmin)
@@ -142,7 +147,7 @@ el('generate').onclick = () => {
   field.focus()
   field.select()
 }
-el('access').onchange = el('target').onchange = configure
+el('access-field').onchange = el('target').onchange = configure
 async function action(button, run) {
   button.disabled = true
   el('message').textContent = ''
