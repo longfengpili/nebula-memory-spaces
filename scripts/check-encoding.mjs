@@ -58,8 +58,8 @@ function shouldCheck(rel) {
 
 function listTrackedFiles() {
   try {
-    const out = execFileSync('git', ['-C', REPO_ROOT, 'ls-files'], { encoding: 'utf8' })
-    return out.split('\n').map((s) => s.trim()).filter(Boolean)
+    const out = execFileSync('git', ['-C', REPO_ROOT, 'ls-files', '-z'], { encoding: 'utf8' })
+    return out.split('\0').filter(Boolean)
   } catch {
     return []
   }
@@ -107,6 +107,15 @@ function main() {
 
     checked++
 
+    // 仅拦截替换字符和已知的连续误转码片段，保留正常生僻字和中英混排。
+    const damaged = /\uFFFD|\u93cc\u30e7\u6e45|\u7481\u677f\u7e42/u
+    for (const [index, line] of workBuf.toString('utf8').split(/\r?\n/).entries()) {
+      const match = damaged.exec(line)
+      if (!match) continue
+      problems.push({rel:rel + ':' + (index + 1), kind:'疑似乱码',
+        detail:line.slice(Math.max(0, match.index - 32), match.index + 48),
+        fix:'对照原文核实并修正字符。'})
+    }
     const bom = hasBom(workBuf)
     if (bom !== rule.bom) {
       problems.push({

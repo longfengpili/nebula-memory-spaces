@@ -19,6 +19,7 @@ on:
       - '**/*.cjs'
       - '**/*.js'
       - '**/*.md'
+      - '**/*.html'
       - '**/*.cmd'
       - '**/package.json'
       - 'scripts/check-encoding.mjs'
