@@ -6,7 +6,7 @@
 
 ## 快速开始
 
-在已克隆的星云仓库根目录启动服务。
+需要 **Node.js 24 或更高版本**，星域使用其内置的 SQLite。Windows 可直接下载并安装对应架构的 .msi 安装包，无需 nvm。安装后重新打开终端，运行 `node -v` 确认版本，再在星域仓库根目录启动服务。[下载 Node.js 24](https://nodejs.org/dist/latest-v24.x/)
 
 ```powershell
 node server.js
