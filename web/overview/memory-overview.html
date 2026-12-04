@@ -82,6 +82,8 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 :is(#results,#recent-updates) .recall-row:hover{border-color:rgba(56,225,255,.53)}
 .recall-row strong{font-weight:600;overflow-wrap:anywhere}
 .recall-row .recall-reason{color:var(--cyan);font-size:12px}
+.recall-explanation{display:none;white-space:pre-line;padding:4px 0;color:var(--quiet);font-size:12px}
+.recall-row:is(:hover,:focus-visible) .recall-explanation{display:block}
 .recall-row .muted{line-height:1.35}
 #recent-updates .recall-row strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 #recent-updates .recall-row span.muted{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
