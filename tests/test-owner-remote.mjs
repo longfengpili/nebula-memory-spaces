@@ -49,12 +49,16 @@ test('本人和成员在两次模式切换时分别校验访问、刷新与撤�
     const flow = oauth.begin({response_type:'code',resource,redirect_uri,client_id,client_type:kind,
       code_challenge_method:'S256',code_challenge:createHash('sha256').update(verifier).digest('base64url')},origin)
     if (!owner) {
-      const envelope = access.issueActivation({actor_id:'instance-owner',actor_name:'成员',
+      const envelope = access.issueActivation({actor_id:'test-member',actor_name:'成员',
         client:'成员客户端',client_type:'mcp',grants:[{layer:'personal',permissions:['read_memory']}]},origin)
       oauth.preview(flow,envelope,origin)
     }
     const code = oauth.approve(flow,origin,owner)
     return oauth.exchange({grant_type:'authorization_code',resource,redirect_uri,client_id,code,code_verifier:verifier},origin)
+  }
+  for (const actor_id of ['instance-owner','administrator']) {
+    assert.throws(()=>access.issueActivation({actor_id,actor_name:'成员',client_type:'mcp',client:'成员客户端',
+      grants:[{layer:'personal',permissions:['read_memory']}]},origin),/此标识由实例所有者使用/)
   }
   const owner = issue(true)
   const member = issue(false)
@@ -113,7 +117,7 @@ test('本人跨设备复用目录上下文，成员 HTTP 读写按当前模式�
   const binding = {...scope,local_project_id:'23b81294-3422-4c66-9cb9-66aff2503031'}
   const owner = gate.owners.issue('主机一','api')
   const laptop = gate.owners.issue('主机二','data-agent')
-  const member = gate.access.issue({actor_id:'instance-owner',actor_name:'成员',client:'成员工具',
+  const member = gate.access.issue({actor_id:'test-member',actor_name:'成员',client:'成员工具',
     owner_binding_id:'instance-owner',grants:[{...scope,permissions:['read_memory','write_memory']}]})
   const bind = async token=>{
     const response = await api(token,'bindings',binding)
