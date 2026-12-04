@@ -18,9 +18,24 @@
   },
   "plugins": {
     "@release-it/conventional-changelog": {
+      "parserOpts": {
+        "headerPattern": "^([\\w\\u4e00-\\u9fff]+)(?:\\((.*)\\))?!?: (.*)$",
+        "breakingHeaderPattern": "^([\\w\\u4e00-\\u9fff]+)(?:\\((.*)\\))?!: (.*)$"
+      },
       "preset": {
         "name": "conventionalcommits",
         "types": [
+          { "type": "功能", "section": "Added" },
+          { "type": "修复", "section": "Fixed" },
+          { "type": "性能", "section": "Changed" },
+          { "type": "重构", "section": "Changed" },
+          { "type": "格式", "section": "Changed" },
+          { "type": "回退", "section": "Changed" },
+          { "type": "文档", "section": "Docs" },
+          { "type": "测试", "section": "Test" },
+          { "type": "构建", "section": "Build" },
+          { "type": "集成", "section": "CI" },
+          { "type": "杂项", "section": "Chore" },
           {
             "type": "feat",
             "section": "Added"
@@ -71,7 +86,8 @@
     "before:init": [
       "node --check server.js",
       "node scripts/check-encoding.mjs --all --strict",
-      "node scripts/check-readme-version.mjs --strict"
+      "node scripts/check-readme-version.mjs --strict",
+      "node tests/release-changelog.mjs"
     ]
   }
 }

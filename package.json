@@ -68,6 +68,7 @@
     "release:major": "release-it major",
     "release:pre": "release-it --preRelease=beta",
     "release:rc": "release-it --preRelease=rc",
+    "check:changelog": "node tests/release-changelog.mjs",
     "changelog": "release-it --changelog",
     "check:hindsight": "node scripts/check-hindsight-compat.mjs",
     "check:hindsight:json": "node scripts/check-hindsight-compat.mjs --json",
