@@ -12,6 +12,10 @@ h1{font-size:1.6rem}h2{font-size:1.15rem;margin:0 0 .5rem}section{margin:1rem 0;
 label{display:block;margin:.85rem 0}input,button,select{font:inherit;color:inherit;background:#0a1421;border:1px solid #536b81;border-radius:6px;padding:.45rem .65rem}
 input,select{width:100%;display:block;margin-top:.25rem}a{color:#83e4ef}button{cursor:pointer}button.primary{color:#08141c;background:#83e4ef;font-weight:650}button:disabled{opacity:.55;cursor:wait}
 p{color:#bbcada}output{display:block;color:#ffd198;overflow-wrap:anywhere}strong{color:#edf3fc}a:focus-visible,input:focus-visible,button:focus-visible,select:focus-visible{outline:2px solid #83e4ef;outline-offset:2px}
+html.embedded{background:#101c2c}
+.embedded main{margin:0;padding:10px 18px 16px}
+.embedded #back,.embedded h1{display:none}
+.embedded section{border:0;padding:0;background:transparent}
 </style>
 </head>
 <body><main>
@@ -38,6 +42,13 @@ p{color:#bbcada}output{display:block;color:#ffd198;overflow-wrap:anywhere}strong
 <output id="message" role="alert"></output>
 </main><script>
 'use strict'
+const embedded = window.parent !== window && new URLSearchParams(location.search).get('view') === 'dialog'
+if (embedded) {
+  document.documentElement.classList.add('embedded')
+  document.addEventListener('keydown',event=>{
+    if (event.key === 'Escape' && !event.defaultPrevented) parent.postMessage('close-mode-dialog',location.origin)
+  })
+}
 const el = id => document.getElementById(id)
 const names = {standalone:'单人模式', team:'团队模式', setup:'等待初始化'}
 let state, pending, timer
@@ -76,6 +87,7 @@ function showTrial(candidate, restarting) {
   const reconnect = restarting || destination.origin !== location.origin
   el('reconnect').hidden = !reconnect
   el('reconnect').href = destination.href
+  if (embedded) el('reconnect').target = '_top'
   el('login').hidden = reconnect
   el('keep').hidden = true
   const sameOrigin = destination.origin === location.origin
@@ -170,7 +182,8 @@ el('login').onsubmit = event => {
 }
 el('keep').onclick = () => action(el('keep'),async () => {
   await request('confirm',{id:pending.id})
-  location.assign('/team-login')
+  if (embedded) window.top.location.assign('/team-login')
+  else location.assign('/team-login')
 })
 load().catch(error => {el('summary').textContent='无法读取使用模式。';el('message').textContent=error.message})
 </script></body></html>

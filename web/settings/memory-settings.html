@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>设置 · 记忆星域</title>
+<!-- MODE_DIALOG_SUPPORT -->
 <link rel="icon" href="/icon.svg">
 <style>
 :root{color-scheme:dark;--background:var(--site-ground);--panel:var(--site-panel);--field:#070d16;--edge:#26384c;
@@ -103,6 +104,8 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .settings-dialog header,.settings-dialog-body,.settings-dialog .settings-dialog-actions{padding:14px 18px}
 .settings-dialog header{border-bottom:1px solid var(--edge)}
 .settings-dialog h2{margin:0}
+#mode-dialog[open]{display:flex;flex-direction:column;width:min(640px,calc(100% - 24px))}
+#mode-frame{width:100%;height:min(520px,calc(100dvh - 110px));border:0}
 .settings-dialog-body{min-height:0;overflow:auto}
 .settings-dialog .settings-dialog-actions{flex:none;justify-content:flex-end;margin:0;border-top:1px solid var(--edge)}
 .settings-dialog .status:empty,#owner-remote-status:empty{display:none}
@@ -195,7 +198,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
   <section id="access-panel" role="tabpanel" aria-labelledby="access-tab" hidden>
     <section class="card" aria-labelledby="mode-title">
       <h2 id="mode-title">使用模式</h2>
-      <div class="actions"><a class="memory-entry" href="/team-mode">查看或切换模式</a><!-- TEAM_ACCESS_ENTRY --></div>
+      <div class="actions"><a class="memory-entry" id="open-mode-dialog" href="/team-mode">查看或切换模式</a><!-- TEAM_ACCESS_ENTRY --></div>
     </section>
     <section class="card" aria-labelledby="connections-title">
       <h2 id="connections-title">本人连接</h2>
@@ -644,6 +647,10 @@ body:has(#runs-drawer[open]){overflow:hidden}
   </div>
   <p id="runs-notice" class="status" role="status"></p>
   <ul id="inspection-recent" class="project-list"></ul>
+</dialog>
+<dialog class="dialog settings-dialog" id="mode-dialog" aria-labelledby="mode-dialog-title">
+  <header class="runs-heading"><h2 id="mode-dialog-title">使用模式</h2><button type="button" id="close-mode-dialog" autofocus>关闭</button></header>
+  <iframe id="mode-frame" title="查看或切换使用模式"></iframe>
 </dialog>
 <dialog class="dialog settings-dialog" id="workspace-dialog" aria-labelledby="workspace-dialog-title">
   <form id="workspace-form">
@@ -1314,6 +1321,25 @@ function syncStatsPolling(loadSettings = false) {
   else void tick();
 }
 document.addEventListener('visibilitychange',()=>syncStatsPolling());
+const modeDialog = byId('mode-dialog');
+const modeFrame = byId('mode-frame');
+if (document.querySelector('meta[name="mode-dialog"]')) {
+  const trigger = byId('open-mode-dialog');
+  trigger.setAttribute('aria-haspopup','dialog');
+  trigger.setAttribute('aria-controls','mode-dialog');
+  trigger.onclick = event => {
+    if (event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    modeFrame.src = '/team-mode?view=dialog';
+    modeDialog.showModal();
+  };
+}
+byId('close-mode-dialog').onclick = () => modeDialog.close();
+modeDialog.addEventListener('close', () => modeFrame.removeAttribute('src'));
+window.addEventListener('message', event => {
+  if (event.origin === location.origin && event.source === modeFrame.contentWindow &&
+      event.data === 'close-mode-dialog' && modeDialog.open) modeDialog.close();
+});
 let ownerRequestNumber = 0;
 async function loadOwnerConnections() {
   const number = ++ownerRequestNumber;
