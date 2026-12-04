@@ -2,6 +2,7 @@ import './test-support/isolated-data-agent.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
+import http from 'node:http'
 import path from 'node:path'
 import test from 'node:test'
 import { createHash, randomUUID } from 'node:crypto'
@@ -38,4 +39,66 @@ test('异机交付只使用当前授权的登记、固定证据和回执', async
   assert.equal((await call('receipt',scope,{kind:'calculation',task_id:'T1'})).result.receipt_id,receipt.receipt_id)
   await assert.rejects(async()=>call('deliver',scope,{...input,task_summary:{...task_summary,request:'变化'}}))
   assert.equal(service.sourceArchive.deliveryDocument(scope,'T1','calculation').files.length,1)
+})
+test('两个客户端交付时，断线重试复用逐条回执，冲突候选保留各自任务来源', async t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(),'team-delivery-retry-'))
+  MemoryDatabase.prepare(root).close()
+  const service = new ProjectMemory(root,{deviceFile:path.join(root,'device.json')})
+  t.after(()=>{service.database.close(); fs.rmSync(root,{recursive:true,force:true})})
+  const {workspace_id} = service.management.createWorkspace({name:'测试'})
+  const {project_id} = service.management.createProject({workspace_id,name:'项目',project_type:'product'})
+  const grantId = randomUUID()
+  const {scope} = teamDelivery({service,grantId,operation:'bind',scope:{workspace_id,project_id},
+    input:{local_project_id:randomUUID()}})
+  const meta = service.native.load(workspace_id)
+  meta.policies[project_id] = {enabled:true,authorization_ref:'测试授权'}
+  service.native.save(workspace_id,meta)
+  const deliver = (operation,input) => teamDelivery({service,grantId,scope,operation,input}).result
+  function batch(task_id,keys) {
+    const ref = 'calculations/'+task_id+'/result.md'
+    const bytes = Buffer.from('- 状态：已自检，未独立审核')
+    const review_status = 'self_checked'
+    return {task_id,kind:'calculation',receipt_version:1,
+      task_summary:{task_id,kind:'calculation',review_ref:ref,review_status,deliverables:[ref],
+        evidence:[{ref,sha256:createHash('sha256').update(bytes).digest('hex')}]},
+      originals:[{ref,base64:bytes.toString('base64')}],
+      items:keys.map(concept_key=>({...scope,task_id,concept_key,scope:'本项目',definition:task_id+'的定义',
+        review_status,review_ref:ref,evidence_refs:[ref]})),
+      decisions:keys.map(key=>({candidate:key,concept_key:key,action:'new',reason:'本任务结论'}))}
+  }
+  // 两个客户端共用一个服务；仅在指定请求完成事务后切断 HTTP 响应。
+  const server = http.createServer(async(req,res)=>{
+    try {
+      const chunks = []
+      for await (const chunk of req) chunks.push(chunk)
+      const result = deliver('deliver',JSON.parse(Buffer.concat(chunks)))
+      if (req.url === '/drop') res.destroy()
+      else res.end(JSON.stringify(result))
+    } catch (error) {res.writeHead(500); res.end(error.message)}
+  })
+  await new Promise(ok=>server.listen(0,'127.0.0.1',ok))
+  t.after(()=>new Promise(ok=>server.close(ok)))
+  async function post(input,route='/deliver') {
+    const r = await fetch('http://127.0.0.1:'+server.address().port+route,{method:'POST',body:JSON.stringify(input)})
+    if (!r.ok) throw Error(await r.text())
+    return r.json()
+  }
+  const first = batch('T1',['alpha','beta','gamma'])
+  await assert.rejects(post(first,'/drop'),/fetch failed/)
+  const recovered = deliver('receipt',{kind:first.kind,task_id:first.task_id})
+  const retried = await post(first)
+  assert.equal(retried.receipt_id,recovered.receipt_id)
+  assert.deepEqual(retried.outcomes.map(o=>[o.outcome_id,o.status]),recovered.outcomes.map(o=>[o.outcome_id,o.status]))
+  assert.deepEqual(retried.outcomes.map(o=>o.status),Array(3).fill('published'))
+  const results = await Promise.all(['T2','T3'].map(id=>post(batch(id,['shared']))))
+  assert.deepEqual(results.map(r=>r.outcomes[0].status).sort(),['conflict_pending','published'])
+  assert.equal(new Set(results.map(r=>r.receipt_id)).size,2)
+  for (const [index,r] of results.entries()) {
+    const task = 'T'+(index+2)
+    assert.equal(r.task_id,task)
+    assert.equal(deliver('receipt',{kind:first.kind,task_id:task}).receipt_id,r.receipt_id)
+  }
+  const items = service.native.load(workspace_id).items
+  assert.equal(items.filter(i=>i.task_id==='T1').length,3)
+  assert.deepEqual(items.filter(i=>i.concept_key==='shared').map(i=>i.task_id).sort(),['T2','T3'])
 })
