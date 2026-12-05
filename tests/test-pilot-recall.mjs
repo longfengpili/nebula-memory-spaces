@@ -18,9 +18,8 @@ function fixture(t) {
     inspectionModel:{recallEvidence:async job=>({status:'ok',reply:job.task==='recall_select'?
       {id:job.input.catalog[0].id}:{enough:false,answer:'部分依据',gap:'缺口',cites:['1.1']}})}}
   const rows=directoryInventory(service,scope)
-  fs.mkdirSync(service.root+'.mode')
-  fs.writeFileSync(path.join(service.root+'.mode','C003-recall-directory.json'),
-    JSON.stringify({scope,pages:[{title:'group',sections:rows}]}))
+  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[scope]} :
+    {scope,version:'test',source_count:rows.length,pages:[{title:'group',sections:rows}]}
   const run=(extra={},owner='data-agent')=>pilotRecall(service,{...scope,query:'ordinary question',evidence_pilot:'1',...extra},'data-agent',owner)
   return {service,pages,reads,run}
 }

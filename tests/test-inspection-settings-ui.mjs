@@ -9,7 +9,7 @@ const reviews = read('web/reviews/memory-reviews.js')
 test('巡检独立分块，并分开保存模型凭据与执行授权', () => {
   const cards = [...settings.split('id="memory-maintenance-panel" role=')[1].split('id="galaxy-panel"')[0]
     .matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(match => match[1])
-  assert.deepEqual(cards, ['星域模型设置','巡检规则','巡检执行','入库比对','巡检进度'])
+  assert.deepEqual(cards, ['星域模型设置','目录与召回','巡检规则','巡检执行','入库比对','巡检进度'])
   assert.match(settings, /id="inspection-model-key"[^>]*type="password"/)
   assert.match(settings, /id="inspection-model-enabled"/)
   assert.match(settings, /id="inspection-capture-comparison"/)
@@ -32,7 +32,7 @@ test('后台任务配置随自动领取隐藏，手动授权和入库比对各�
   assert.match(background, /id="inspection-model-enabled"[^>]*>星域自动处理待办/)
   assert.match(background, /id="inspection-native-options" hidden[\s\S]*id="inspection-backlog"[\s\S]*<\/fieldset>\s*<details>/)
   assert.match(background, /<summary>用 Codex 手动处理<\/summary>/)
-  assert.match(settings, /id="memory-maintenance-tab"[^>]*>巡检与入库<\/button>/)
+  assert.match(settings, /id="memory-maintenance-tab"[^>]*>AI 设置<\/button>/)
   assert.match(settings, /id="relation-ai-label"[^>]*>生成 AI 巡检任务<\/label>/)
   assert.match(capture, /id="inspection-capture-comparison"[^>]*>启用 AI 辅助比对/)
   assert.ok(model)

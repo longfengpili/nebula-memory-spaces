@@ -187,7 +187,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
   <h1>设置</h1>
   <div class="settings-sidebar"><div class="tabs" role="tablist" aria-label="设置分类" aria-orientation="vertical">
     <button id="management-tab" type="button" role="tab" aria-selected="true" aria-controls="management-panel">记忆管理</button>
-    <button id="memory-maintenance-tab" type="button" role="tab" aria-selected="false" aria-controls="memory-maintenance-panel" tabindex="-1">巡检与入库</button>
+    <button id="memory-maintenance-tab" type="button" role="tab" aria-selected="false" aria-controls="memory-maintenance-panel" tabindex="-1">AI 设置</button>
     <button id="galaxy-tab" type="button" role="tab" aria-selected="false" aria-controls="galaxy-panel" tabindex="-1">星图设置</button>
     <button id="recall-tab" type="button" role="tab" aria-selected="false" aria-controls="recall-panel" tabindex="-1">四路召回</button>
     <button id="backup-tab" type="button" role="tab" aria-selected="false" aria-controls="backup-panel" tabindex="-1">记忆库备份</button>
@@ -291,6 +291,22 @@ body:has(#runs-drawer[open]){overflow:hidden}
         </fieldset>
       </form>
       <p id="inspection-model-message" class="status" role="status"></p>
+    </section>
+    <section class="card" id="ai-directories" aria-labelledby="ai-directory-title">
+      <h2 id="ai-directory-title">目录与召回</h2>
+      <form id="directory-settings-form">
+        <label class="toggle"><input type="checkbox" id="directory-enabled">启用 AI 目录与召回</label>
+        <div class="inspection-fields">
+          <label>空间<select id="directory-workspace"><option value="">个人目录</option></select></label>
+          <label>项目<select id="directory-project"><option value="">空间目录</option></select></label>
+          <label>业务目录<select id="directory-context"><option value="">项目共享目录</option></select></label>
+          <label class="toggle"><input type="checkbox" id="directory-scope-enabled">为当前范围启用</label>
+        </div>
+        <button class="primary">保存目录设置</button>
+        <button id="directory-refresh" type="button">生成或更新目录</button>
+      </form>
+      <p id="directory-message" class="status" role="status"></p>
+      <div id="directory-preview"></div>
     </section>
     <section class="card" aria-labelledby="relation-maintenance-title">
       <h2 id="relation-maintenance-title">巡检规则</h2>
@@ -1404,8 +1420,93 @@ async function loadOwnerConnections() {
     local.textContent = '无法读取本机通道状态。';
   }
 }
+const directoryWorkspace=byId('directory-workspace');
+const directoryProject=byId('directory-project');
+const directoryContext=byId('directory-context');
+const directoryForm=byId('directory-settings-form');
+const directoryScope=()=>Object.fromEntries([
+  ['workspace_id',directoryWorkspace.value],['project_id',directoryProject.value],['context_id',directoryContext.value]
+].filter(([,value])=>value));
+const directoryKey=scope=>JSON.stringify([scope.workspace_id,scope.project_id,scope.context_id]);
+let directoryConfig, directoryBusy=false;
+function directoryOptions(select, initial, entries, id, name, value) {
+  select.replaceChildren(new Option(initial,''));
+  for (const row of entries) select.add(new Option(row[name] || row[id],row[id]));
+  select.value=[...select.options].some(o=>o.value===value) ? value : '';
+}
+async function showDirectory() {
+  const scope=directoryScope();
+  byId('directory-scope-enabled').checked=directoryConfig.scopes.some(s=>directoryKey(s)===directoryKey(scope));
+  const result=await api('directory-content',{query:scope});
+  report('directory-message',result.version
+    ? result.entries.length+' 条可用 · '+result.pending+' 条待生成'
+    : '尚未生成 · '+result.pending+' 条待生成');
+  const topics=new Map();
+  for (const entry of result.entries) {
+    if (!topics.has(entry.topic)) topics.set(entry.topic,[]);
+    topics.get(entry.topic).push(entry);
+  }
+  const list=byId('directory-preview'); list.replaceChildren();
+  for (const [topic,entries] of topics) {
+    const group=document.createElement('details');
+    group.append(text('summary',topic+' · '+entries.length+' 条'));
+    for (const entry of entries) group.append(text('h3',entry.title),text('p',entry.summary));
+    list.append(group);
+  }
+}
+async function directoryAction(action) {
+  if (directoryBusy) return;
+  directoryBusy=true;
+  const controls=[...directoryForm.elements]; controls.forEach(el=>el.disabled=true);
+  try { await action(); }
+  catch(error) { report('directory-message',error.message,true); }
+  finally { directoryBusy=false;controls.forEach(el=>el.disabled=false); }
+}
+async function directoryProjects(project='',context='') {
+  const ws=directoryWorkspace.value;
+  const projects=ws ? (await api('settings-projects',{query:{workspace_id:ws}})).items : [];
+  directoryOptions(directoryProject,'空间目录',projects,'project_id','name',project);
+  await directoryContexts(context);
+}
+async function directoryContexts(context='') {
+  const {workspace_id,project_id}=directoryScope();
+  const bindings=project_id ? (await api('bindings',{query:{workspace_id,project_id}})).items : [];
+  directoryOptions(directoryContext,'项目共享目录',bindings.filter(row=>row.project_id===project_id),'context_id','directory_name',context);
+}
+function loadAiDirectories() {
+  return directoryAction(async()=>{
+    const selected=directoryScope();
+    directoryConfig=await api('directory-settings');
+    byId('directory-enabled').checked=directoryConfig.enabled;
+    const spaces=await api('workspaces');
+    directoryOptions(directoryWorkspace,'个人目录',spaces.filter(row=>row.storage==='native'),'workspace_id','name',selected.workspace_id);
+    await directoryProjects(selected.project_id,selected.context_id);
+    await showDirectory();
+  });
+}
+directoryWorkspace.addEventListener('change',()=>directoryAction(async()=>{await directoryProjects();await showDirectory();}));
+directoryProject.addEventListener('change',()=>directoryAction(async()=>{await directoryContexts();await showDirectory();}));
+directoryContext.addEventListener('change',()=>directoryAction(showDirectory));
+directoryForm.addEventListener('submit',event=>{
+  event.preventDefault();
+  const enabled=byId('directory-enabled').checked;
+  if (!directoryConfig) return;
+  const scope=directoryScope();
+  const scopes=directoryConfig.scopes.filter(item=>directoryKey(item)!==directoryKey(scope));
+  if (byId('directory-scope-enabled').checked) scopes.push(scope);
+  void directoryAction(async()=>{
+    directoryConfig=await api('directory-settings',{body:{enabled,scopes}});
+    await showDirectory();
+  });
+});
+byId('directory-refresh').addEventListener('click',()=>directoryAction(async()=>{
+  report('directory-message','正在生成目录…');
+  await api('directory-content',{body:directoryScope()});
+  await showDirectory();
+}));
 function selectTab(active) {
   if (active.id === 'access-tab') void loadOwnerConnections();
+  if (active.id === 'memory-maintenance-tab') void loadAiDirectories();
   for (const tab of tabs) {
     const selected = tab === active;
     tab.tabIndex = selected ? 0 : -1;
@@ -1418,7 +1519,7 @@ function selectTab(active) {
     loadRestore();
   }
 }
-const maintenanceHashes = ['#memory-maintenance', '#relation-maintenance-title'];
+const maintenanceHashes = ['#ai-directories', '#memory-maintenance', '#relation-maintenance-title'];
 function openSettingsTab(tab) {
   selectTab(tab);
   const url = new URL(location.href);
