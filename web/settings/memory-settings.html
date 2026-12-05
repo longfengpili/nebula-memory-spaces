@@ -104,6 +104,12 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .settings-dialog header,.settings-dialog-body,.settings-dialog .settings-dialog-actions{padding:14px 18px}
 .settings-dialog header{border-bottom:1px solid var(--edge)}
 .settings-dialog h2{margin:0}
+#directory-dialog[open],#directory-history-dialog[open]{display:flex;flex-direction:column;width:min(820px,calc(100% - 32px))}
+.directory-list-row,.directory-history-run{padding:8px 0;border-bottom:1px solid var(--edge)}
+.directory-list-row small{display:block;color:var(--muted)}
+#directory-history-list details{padding:6px 0}
+#directory-history-list ul{overflow-wrap:anywhere}
+.directory-list-row button{justify-self:start}
 #mode-dialog[open]{display:flex;flex-direction:column;width:min(640px,calc(100% - 24px))}
 #mode-frame{width:100%;height:min(520px,calc(100dvh - 110px));border:0}
 .settings-dialog-body{min-height:0;overflow:auto}
@@ -305,7 +311,8 @@ body:has(#runs-drawer[open]){overflow:hidden}
         <button class="primary">保存目录设置</button>
         <button id="directory-refresh" type="button">生成或更新目录</button>
         <button id="directory-batch-refresh" type="button" hidden disabled>批量生成项目目录</button>
-        <button id="directory-view" type="button">查看目录</button>
+        <button id="directory-open" type="button" aria-haspopup="dialog" aria-controls="directory-dialog">查看目录</button>
+            <button id="directory-history-open" type="button" aria-haspopup="dialog" aria-controls="directory-history-dialog">目录历史</button>
         <button id="directory-inspect" type="button">手动检查下一批</button>
       </form>
       <p id="directory-message" class="status" role="status"></p>
@@ -669,12 +676,31 @@ body:has(#runs-drawer[open]){overflow:hidden}
     <div class="status" id="cn-probe-out" aria-live="polite"></div>
   </section>
 </main>
-<dialog class="dialog settings-dialog" id="directory-dialog" aria-labelledby="directory-dialog-title">
-  <form method="dialog">
-    <header><h2 id="directory-dialog-title">查看目录</h2></header>
-    <div id="directory-preview" class="settings-dialog-body"></div>
-    <div class="actions settings-dialog-actions"><button>关闭</button></div>
-  </form>
+<dialog class="dialog settings-dialog" id="directory-dialog" aria-labelledby="directory-dialog-title" aria-describedby="directory-dialog-scope">
+  <header class="runs-heading">
+    <div><h2 id="directory-dialog-title">目录</h2><p id="directory-dialog-scope" class="muted"></p></div>
+    <div class="actions">
+      <button id="directory-list-back" type="button" hidden>返回目录列表</button>
+      <button id="directory-close" type="button" autofocus>关闭</button>
+    </div>
+  </header>
+  <div class="settings-dialog-body">
+    <p id="directory-preview-status" class="status" role="status"></p>
+    <div id="directory-preview"></div>
+  </div>
+</dialog>
+<dialog class="dialog settings-dialog" id="directory-history-dialog" aria-labelledby="directory-history-title" aria-describedby="directory-history-scope">
+  <header class="runs-heading">
+    <div><h2 id="directory-history-title">目录历史</h2><p id="directory-history-scope" class="muted"></p></div>
+    <button id="directory-history-close" type="button" autofocus>关闭</button>
+  </header>
+  <div class="settings-dialog-body">
+    <dl id="directory-history-metrics" class="relation-maintenance-metrics"></dl>
+    <p class="muted">今日新增按条目首次入目录统计。历史从该功能启用后开始记录。</p>
+    <p id="directory-history-status" class="status" role="status"></p>
+    <div id="directory-history-list"></div>
+    <button id="directory-history-more" type="button" hidden>加载更多</button>
+  </div>
 </dialog>
 <dialog class="dialog" id="runs-drawer" aria-labelledby="runs-drawer-title">
   <div class="runs-heading"><h2 id="runs-drawer-title">运行明细</h2>
@@ -1472,9 +1498,7 @@ function updateDirectoryScopeControls() {
     (spaceDirectory && directoryProject.options.length<=1);
   byId('directory-inspect').disabled=directoryBusy || global;
   byId('directory-refresh').hidden=global;
-  byId('directory-view').hidden=global;
   byId('directory-refresh').textContent=spaceDirectory ? '生成或更新空间目录' : '生成或更新目录';
-  byId('directory-view').textContent=spaceDirectory ? '查看空间目录' : '查看目录';
   byId('directory-scope-enabled-field').hidden=global;
   byId('directory-scope-enabled-label').textContent=spaceDirectory ? '为当前空间目录启用' : '为当前目录启用';
 }
@@ -1485,7 +1509,6 @@ async function showDirectory() {
   byId('directory-inspection-enabled').checked=directoryConfig.inspection;
   if (scope===null) {
     byId('directory-audit-details').hidden=true;
-    byId('directory-preview').replaceChildren();
     report('directory-message','批量生成各空间的项目目录');
     report('directory-inspection-status','查看单个目录的检查进度，请选择个人、空间或具体项目。');
     return;
@@ -1529,8 +1552,182 @@ async function showDirectory() {
       text('blockquote',finding.quote));
     audit.append(item);
   }
+}
+function directoryScopeLabel() {
+  const scope=directoryScope();
+  if (scope===null) return '全局';
+  if (!scope.workspace_id) return '个人目录';
+  const workspace=directoryWorkspace.selectedOptions[0].textContent;
+  return workspace+' / '+(scope.project_id ? directoryProject.selectedOptions[0].textContent : '空间目录');
+}
+const directoryDialog=byId('directory-dialog');
+const directoryListBack=byId('directory-list-back');
+let directoryPreviewSequence=0;
+const directoryLibraryQuery=scope=>scope===null ? {range:'global'} : scope;
+function directoryPreviewLoading(label,back) {
+  report('directory-dialog-scope',label);
+  report('directory-preview-status','正在读取目录…');
+  byId('directory-preview').replaceChildren();
+  directoryListBack.hidden=!back;
+  return ++directoryPreviewSequence;
+}
+async function showDirectoryContents(scope,label,back=false) {
+  const sequence=directoryPreviewLoading(label,back);
+  try {
+    const result=await api('directory-content',{query:scope});
+    if (sequence!==directoryPreviewSequence || !directoryDialog.open) return;
+    const status=result.entries.length ? result.entries.length+' 条可用' : '空目录';
+    report('directory-preview-status',(result.version ? status : '尚未生成')+' · '+result.pending+' 条待生成');
+    renderDirectoryPreview(result);
+  } catch (error) {
+    if (sequence===directoryPreviewSequence && directoryDialog.open) report('directory-preview-status',error.message,true);
+  }
+}
+async function showDirectoryList() {
+  const scope=directoryScope();
+  const label=scope===null ? '全局' : directoryWorkspace.selectedOptions[0].textContent;
+  const sequence=directoryPreviewLoading(label,false);
+  try {
+    const {catalog}=await api('directory-library',{query:directoryLibraryQuery(scope)});
+    if (sequence!==directoryPreviewSequence || !directoryDialog.open) return;
+    const list=byId('directory-preview');
+    report('directory-preview-status','');
+    let group=list;
+    for (const item of catalog) {
+      if (item.kind==='workspace') {
+        group=document.createElement('details');
+        group.open=scope!==null;
+        group.append(text('summary',item.name));
+        list.append(group);
+      }
+      const label=item.kind==='workspace' ? '空间目录' : item.name;
+      const status=!item.published ? '未生成' : item.entries ? item.entries+' 条可用' : '空目录';
+      const body=text('div','');
+      body.append(text('strong',label),text('small',status+(item.pending ? ' · 待更新 '+item.pending+' 条' : '')));
+      const row=text('div','','project-row directory-list-row');
+      const open=text('button','查看');
+      open.type='button';
+      open.setAttribute('aria-label','查看 '+item.name+(item.kind==='workspace' ? ' 空间目录' : ''));
+      const title=item.kind==='project' ? item.workspace+' / '+item.name :
+        item.kind==='workspace' ? item.name+' / 空间目录' : item.name;
+      open.addEventListener('click',()=>void showDirectoryContents(item.scope,title,true));
+      row.append(body,open);
+      group.append(row);
+    }
+  } catch (error) {
+    if (sequence===directoryPreviewSequence && directoryDialog.open) report('directory-preview-status',error.message,true);
+  }
+}
+byId('directory-open').addEventListener('click',()=>{
+  const scope=directoryScope();
+  directoryDialog.showModal();
+  if (scope===null || (scope.workspace_id && !scope.project_id)) void showDirectoryList();
+  else void showDirectoryContents(scope,directoryScopeLabel());
+});
+directoryListBack.addEventListener('click',()=>void showDirectoryList());
+byId('directory-close').addEventListener('click',()=>directoryDialog.close());
+const directoryHistoryDialog=byId('directory-history-dialog');
+const directoryHistoryMore=byId('directory-history-more');
+const directoryHistoryOperations={generate:'生成目录',inspection:'巡检更新',refresh:'自动更新'};
+let directoryHistorySequence=0, directoryHistoryOffset=null;
+
+function renderDirectoryRun(run) {
+  const row=text('details','','directory-history-run');
+  const counts='新增 '+run.added.length+' · 更新 '+run.updated.length+' · 移除 '+run.removed.length;
+  row.append(text('summary',run.label+' · '+(run.result==='saved' ? counts : '失败')));
+  for (const [field,label] of [['added','新增'],['updated','更新'],['removed','移除']]) {
+    if (!run[field].length) continue;
+    const list=text('ul','');
+    for (const item of run[field]) list.append(text('li',item.title));
+    row.append(text('strong',label),list);
+  }
+  if (run.result==='failed') {
+    const message=text('p',run.error);
+    const retry=text('button','重试');
+    retry.type='button';
+    retry.addEventListener('click',async()=>{
+      retry.disabled=true;
+      try {
+        await api('directory-content',{body:run.scope});
+        if (directoryHistoryDialog.open) await loadDirectoryHistory();
+        void directoryAction(showDirectory);
+      } catch (error) {
+        message.textContent='重试失败 · '+error.message;
+      } finally { retry.disabled=false; }
+    });
+    row.append(message,retry);
+  } else if (!run.added.length && !run.updated.length && !run.removed.length) {
+    row.append(text('p','条目无变化','muted'));
+  }
+  return row;
+}
+
+async function loadDirectoryHistory(offset=0) {
+  const sequence=++directoryHistorySequence;
+  const scope=directoryScope();
+  directoryHistoryMore.disabled=true;
+  report('directory-history-status','正在读取目录历史…');
+  const list=byId('directory-history-list');
+  const metrics=byId('directory-history-metrics');
+  if (!offset) {
+    list.replaceChildren();
+    metrics.replaceChildren();
+    directoryHistoryMore.hidden=true;
+  }
+  try {
+    const {summary,records,next_offset}=await api('directory-library',{
+      query:{...directoryLibraryQuery(scope),view:'history',offset}
+    });
+    if (sequence!==directoryHistorySequence || !directoryHistoryDialog.open) return;
+    metrics.replaceChildren();
+    for (const [label,value] of [
+      ['已生成目录',summary.directories],['可用条目',summary.entries],['今日新增条目',summary.today_added],
+      ['项目覆盖',summary.projects ? summary.covered+' / '+summary.projects : '—'],['待更新条目',summary.pending]
+    ]) {
+      const cell=text('div','');
+      cell.append(text('dt',label,'muted'),text('dd',value));
+      metrics.append(cell);
+    }
+    for (const event of records) {
+      const when=new Date(event.at).toLocaleString('zh-CN');
+      if (event.batch) {
+        const group=text('details','','directory-history-run');
+        const saved=event.runs.filter(run=>run.result==='saved').length;
+        group.append(text('summary',when+' · 批量生成 · 成功 '+saved+' · 失败 '+(event.runs.length-saved)),
+          ...event.runs.map(renderDirectoryRun));
+        list.append(group);
+      } else {
+        const [run]=event.runs;
+        const item=text('article','','directory-history-run');
+        item.append(text('p',when+' · '+directoryHistoryOperations[run.operation],'muted'),renderDirectoryRun(run));
+        list.append(item);
+      }
+    }
+    report('directory-history-status',!offset && !records.length ? '当前范围暂无目录历史。' : '');
+    directoryHistoryOffset=next_offset;
+    directoryHistoryMore.hidden=next_offset===null;
+  } catch (error) {
+    if (sequence===directoryHistorySequence && directoryHistoryDialog.open) report('directory-history-status',error.message,true);
+  } finally {
+    if (sequence===directoryHistorySequence) directoryHistoryMore.disabled=false;
+  }
+}
+byId('directory-history-open').addEventListener('click',()=>{
+  report('directory-history-scope',directoryScope()===null ? '全局' :
+    directoryScope().workspace_id && !directoryScope().project_id
+      ? directoryWorkspace.selectedOptions[0].textContent : directoryScopeLabel());
+  directoryHistoryDialog.showModal();
+  void loadDirectoryHistory();
+});
+byId('directory-history-close').addEventListener('click',()=>directoryHistoryDialog.close());
+directoryHistoryMore.addEventListener('click',()=>{
+  if (directoryHistoryOffset!==null) void loadDirectoryHistory(directoryHistoryOffset);
+});
+
+function renderDirectoryPreview(result) {
+  const {entries}=result;
   const topics=new Map();
-  for (const entry of result.entries) {
+  for (const entry of entries) {
     if (!topics.has(entry.topic)) topics.set(entry.topic,[]);
     topics.get(entry.topic).push(entry);
   }
@@ -1615,7 +1812,6 @@ directoryWorkspace.addEventListener('change',()=>directoryAction(async()=>{
   await showDirectory();
 }));
 directoryProject.addEventListener('change',()=>directoryAction(showDirectory));
-byId('directory-view').addEventListener('click',()=>byId('directory-dialog').showModal());
 directoryForm.addEventListener('submit',event=>{
   event.preventDefault();
   const enabled=byId('directory-enabled').checked;
@@ -1670,10 +1866,11 @@ directoryBatchRefresh.addEventListener('click',()=>directoryAction(async()=>{
     return;
   }
   let saved=0;
+  const batch_id=crypto.randomUUID();
   for (const [index,{workspace_id,project_id,name}] of projects.entries()) {
     report('directory-batch-status','正在生成 '+(index+1)+' / '+projects.length+' · '+name+'。请保持此页面打开。');
     try {
-      const result=await api('directory-content',{body:{workspace_id,project_id}});
+      const result=await api('directory-content',{body:{workspace_id,project_id,batch_id}});
       saved++;
       directoryBatchResults.append(text('li',name+' · 已保存 '+result.entries.length+' 条'));
     } catch(error) {

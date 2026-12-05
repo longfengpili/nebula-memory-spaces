@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {directoryInventory,directoryKey,directorySnapshot,directoryState,migrateContextDirectories,projectDirectoryDraft} from '../lib/project-directory.mjs'
+import {directoryInventory,directoryKey,directoryLibrary,directorySnapshot,directoryState,migrateContextDirectories,projectDirectoryDraft,publishDirectory,refreshDirectory} from '../lib/project-directory.mjs'
 
 const scope={workspace_id:'space',project_id:'P1',context_id:'C1'}
 const page={path:'native/1',title:'注册日',definition:'统计日按 UTC 计算。',scope:'产品'}
@@ -82,4 +82,51 @@ test('AI 目录只使用各层记忆和资料，已收录的独立画像退出�
   assert.deepEqual(state.entries.map(row=>row.id),[memory.id])
   assert.equal(state.wiki.groups.length,0)
   assert.equal(state.stale,1)
+})
+
+
+test('目录历史跟随范围，批次汇总发布与失败，首次收录和重新收录分开计数',async()=>{
+  const first={workspace_id:'space',project_id:'P000001'}
+  const second={workspace_id:'space',project_id:'P000002'}
+  const extra={...page,path:'native/2',title:'额外说明'}
+  const entries=[page]
+  const records=new Map()
+  const service={
+    workspaces:()=>[{workspace_id:'space',name:'验收空间',storage:'native'}],
+    workspace:()=>({storage:'native'}),
+    management:{projects:()=>({items:[{project_id:first.project_id,name:'第一个项目'},
+      {project_id:second.project_id,name:'第二个项目'}]})},
+    native:{personalPages:()=>[],overviewPages:()=>[]},personalKnowledge:()=>[],
+    resolveProfile:item=>({pages:item.project_id===first.project_id ? entries : [page]}),
+    inspectionModel:{directoryBatch:async()=>({status:'busy'})},
+    database:{transaction:fn=>fn(),recordKeys:()=>[...records.keys()]},
+    configRecord:(_,key)=>records.get(key),
+    saveConfigRecord:(_,key,value)=>records.set(key,structuredClone(value)),
+  }
+  function draft(item) {
+    return directorySnapshot(item,directoryInventory(service,item).map(row=>({
+      id:row.id,title:row.title,version:row.version,topic:'口径',summary:row.body,quote:row.body
+    })))
+  }
+  function publish(activity) {
+    return publishDirectory(service,first,draft(first),directoryState(service,first).version,activity)
+  }
+  records.set(directoryKey(first),{...draft(first),version:'legacy'})
+  publish()
+  assert.equal(directoryLibrary(service,{...first,view:'history'}).summary.today_added,0)
+  entries.push(extra)
+  publish({operation:'generate',batch_id:'batch'})
+  await assert.rejects(refreshDirectory(service,second,{batch_id:'batch'}),/busy/)
+  entries.pop()
+  publish({operation:'inspection'})
+  entries.push(extra)
+  publish()
+  const {summary,records:history}=directoryLibrary(service,{workspace_id:'space',view:'history'})
+  assert.deepEqual(summary,{directories:1,entries:2,today_added:1,projects:2,covered:1,pending:1})
+  assert.deepEqual(history.find(event=>event.batch).runs.map(run=>run.result),['saved','failed'])
+  assert.ok(history.flatMap(event=>event.runs).some(run=>run.removed[0]?.id===extra.path))
+  assert.deepEqual(directoryLibrary(service,{...second,view:'history'}).records[0].runs.map(run=>run.label),
+    ['验收空间 / 第二个项目'])
+  const unchanged=history.flatMap(event=>event.runs).find(run=>!run.batch_id && !run.removed.length && !run.added.length)
+  assert.deepEqual(unchanged.updated,[])
 })
