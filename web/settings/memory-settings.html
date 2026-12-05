@@ -300,15 +300,19 @@ body:has(#runs-drawer[open]){overflow:hidden}
           <label>空间<select id="directory-workspace"><option value="">个人目录</option></select></label>
           <label>项目<select id="directory-project"><option value="">空间目录</option></select></label>
           <label class="toggle"><input type="checkbox" id="directory-scope-enabled">为当前范围启用</label>
-          <label class="toggle"><input type="checkbox" id="directory-inspection-enabled">自动巡检已启用的目录</label>
+          <label class="toggle"><input type="checkbox" id="directory-inspection-enabled">自动检查目录质量</label>
         </div>
         <button class="primary">保存目录设置</button>
         <button id="directory-refresh" type="button">生成或更新目录</button>
         <button id="directory-view" type="button">查看目录</button>
-        <button id="directory-inspect" type="button">巡检下一批</button>
+        <button id="directory-inspect" type="button">手动检查下一批</button>
       </form>
       <p id="directory-message" class="status" role="status"></p>
-      <div id="directory-audit" aria-live="polite"></div>
+      <p id="directory-inspection-status" class="muted" role="status"></p>
+      <details id="directory-audit-details" hidden>
+        <summary>查看处理结果和依据</summary>
+        <div id="directory-audit"></div>
+      </details>
     </section>
     <section class="card" aria-labelledby="relation-maintenance-title">
       <h2 id="relation-maintenance-title">巡检规则</h2>
@@ -1451,21 +1455,25 @@ async function showDirectory() {
     : '尚未生成 · '+result.pending+' 条待生成');
   byId('directory-inspection-enabled').checked=directoryConfig.inspection;
   const findings=await api('directory-inspection',{query:scope});
+  const records=findings.findings ?? [];
+  const pending=records.filter(row=>row.status==='pending').length;
+  const applied=findings.applied_findings ?? records.filter(row=>row.status==='applied').length;
+  const deferred=findings.deferred_findings ?? records.filter(row=>row.status==='deferred').length;
+  const labels={running:'正在检查',disabled:'当前范围尚未启用目录与召回',directory_pending:'等待目录就绪',
+    retry_scheduled:'本批校验失败 · 等待重试',validation_failed:'本批校验失败',checked:'当前版本已检查',
+    review_queued:'等待自动核验',waiting:'等待检查下一批',manual:'自动检查已关闭'};
+  const progress='已检查 '+findings.checked+' / '+findings.total+' 条 · 已自动更新 '+applied+
+    ' 条 · 暂缓更新 '+deferred+' 条 · 待自动处理 '+(findings.pending_findings ?? pending)+' 条';
+  byId('directory-inspection-status').textContent=[progress,labels[findings.status]].filter(Boolean).join(' · ');
   const audit=byId('directory-audit');
-  audit.replaceChildren(text('p','已巡检 '+findings.checked+' / '+findings.total+' 条'));
-  for (const finding of findings.findings.filter(row=>row.status==='pending')) {
-    const item=document.createElement('div');
-    item.className='project-row';
-    item.append(text('strong',finding.title),text('p',finding.reason),text('p',finding.topic+' · '+finding.summary),text('blockquote',finding.quote));
-    for (const [decision,label] of [['accept','采纳'],['reject','驳回']]) {
-      const button=text('button',label);
-      button.type='button';
-      button.addEventListener('click',()=>directoryAction(async()=>{
-        await api('directory-inspection',{body:{...scope,review_id:finding.review_id,decision}});
-        await showDirectory();
-      }));
-      item.append(button);
-    }
+  audit.replaceChildren();
+  const decisions={applied:'已自动更新',deferred:'暂缓更新',pending:'待自动处理',accepted:'已人工采纳',rejected:'已人工驳回'};
+  byId('directory-audit-details').hidden=!records.length;
+  for (const finding of [...records].sort((a,b)=>(b.resolved_at ?? 0)-(a.resolved_at ?? 0))) {
+    const item=text('article','','project-row');
+    item.append(text('h4',finding.title),text('p',decisions[finding.status] ?? '已记录'),
+      text('p',finding.topic+' · '+finding.summary),text('p',finding.resolution_reason || finding.reason),
+      text('blockquote',finding.quote));
     audit.append(item);
   }
   const topics=new Map();

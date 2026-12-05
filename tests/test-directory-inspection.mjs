@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {configureDirectory,directoryState,refreshDirectory} from '../lib/project-directory.mjs'
+import {configureDirectory,directoryKey,directoryState,refreshDirectory} from '../lib/project-directory.mjs'
 import {directoryInspectionState,inspectDirectory,maintainDirectories,reviewDirectoryFinding} from '../lib/directory-inspection.mjs'
 
 const scope={workspace_id:'secretpagetile',project_id:'P000001'}
@@ -13,43 +13,41 @@ function fixture() {
     inspectionModel:{
       directoryBatch:async ({sources})=>({status:'ok',reply:{entries:sources.map(({id})=>
         ({id,topic:'充值留存',summary:'回访',quote:'【S1】'}))}}),
-      recallEvidence:async ()=>({status:'ok',reply:{findings:[{
+      recallEvidence:async job=>job.task==='directory_review' ? {status:'ok',reply:{decisions:job.input.map(({id})=>
+        ({id,supported:true,reason:'原文明确使用有效事件'}))}} : {status:'ok',reply:{findings:[{
         id:'native/a',topic:'活跃留存',summary:'按有效事件判断回访',reason:'回访口径与主题不相符',quote:'回访用有效事件判断。'
-      }]}})
+      }]}}
     }}
   configureDirectory(service,{enabled:true,scopes:[scope],inspection:true})
   return {service,pages}
 }
-test('从目录生成到巡检和审核，仅审核采纳才发布修订',async()=>{
+test('巡检提议经模型核验后自动发布修订',async()=>{
   const {service,pages}=fixture()
   assert.deepEqual(await maintainDirectories(service),{status:'updated'})
-  assert.deepEqual(await inspectDirectory(service,scope),{status:'inspected'})
   const original=directoryState(service,scope)
-  const [issue]=directoryInspectionState(service,scope).findings
   assert.equal(original.entries[0].topic,'充值留存')
-  assert.equal(issue.status,'pending')
-  reviewDirectoryFinding(service,scope,{review_id:issue.review_id,decision:'accept'})
+  assert.deepEqual(await inspectDirectory(service,scope),{status:'inspected'})
   const updated=directoryState(service,scope)
   assert.notEqual(updated.version,original.version)
   assert.equal(updated.entries[0].topic,'活跃留存')
   assert.equal(pages[0].definition,'回访用有效事件判断。')
-  assert.equal(directoryInspectionState(service,scope).findings[0].status,'accepted')
+  assert.equal(directoryInspectionState(service,scope).findings[0].status,'applied')
 })
 test('原文变化使旧目录和待审建议失效，暂停后不调模型',async()=>{
   const {service,pages}=fixture()
   await refreshDirectory(service,scope)
-  await inspectDirectory(service,scope)
+  legacyFindings(service,[{}])
   const [issue]=directoryInspectionState(service,scope).findings
   pages[0].definition='统计窗口内首次回访。'
   assert.equal(directoryState(service,scope).stale,1)
-  assert.deepEqual(directoryInspectionState(service,scope).findings,[])
+  assert.equal(directoryInspectionState(service,scope).findings[0].status,'pending')
   assert.throws(()=>reviewDirectoryFinding(service,scope,{review_id:issue.review_id,decision:'accept'}),/已变化/)
   configureDirectory(service,{inspection:false})
   await assert.rejects(inspectDirectory(service,scope),/启用/)
   assert.equal(directoryState(service,scope).entries.length,0)
 })
 
-test('巡检收到知识页的可核验摘要，采纳后清除并重建受影响的页',async()=>{
+test('巡检收到知识页的可核验摘要，自动应用后重建受影响的页并保留记录',async()=>{
   const {service,pages}=fixture()
   pages.push({...pages[0],path:'native/b',title:'留存窗口'})
   const previous=service.inspectionModel.directoryBatch
@@ -62,14 +60,152 @@ test('巡检收到知识页的可核验摘要，采纳后清除并重建受影�
   assert.equal(directoryState(service,scope).wiki.groups.length,1)
   const original=service.inspectionModel.recallEvidence
   service.inspectionModel.recallEvidence=async job=>{
-    assert.ok(job.input.knowledge_pages.pages.some(page=>page.title==='窗口'))
-    assert.ok(job.input.knowledge_pages.sources.some(source=>source.quote.includes('有效事件')))
+    if (job.task==='directory_inspect') {
+      assert.ok(job.input.knowledge_pages.pages.some(page=>page.title==='窗口'))
+      assert.ok(job.input.knowledge_pages.sources.some(source=>source.quote.includes('有效事件')))
+    }
     return original(job)
   }
   await inspectDirectory(service,scope)
-  const [issue]=directoryInspectionState(service,scope).findings
-  reviewDirectoryFinding(service,scope,{review_id:issue.review_id,decision:'accept'})
   assert.equal(directoryState(service,scope).wiki.groups.length,0)
   assert.equal(await maintainDirectories(service).then(result=>result.status),'updated')
   assert.equal(directoryState(service,scope).wiki_pending,0)
+  assert.equal(directoryInspectionState(service,scope).applied_findings,1)
+  assert.equal(directoryInspectionState(service,scope).checked,2)
+})
+
+test('批次校验失败不前移游标，有自动重试计划时才报告等待重试',async()=>{
+  const {service}=fixture()
+  const valid=service.inspectionModel.recallEvidence
+  service.inspectionModel.recallEvidence=async()=>({status:'ok',reply:{findings:[{id:'invalid'}]}})
+  await refreshDirectory(service,scope)
+  assert.equal((await inspectDirectory(service,scope,1000)).status,'retry_scheduled')
+  const state=directoryInspectionState(service,scope)
+  assert.equal(state.checked,0)
+  assert.equal(state.retry_at,new Date(61000).toISOString())
+  assert.equal(state.pending_findings,0)
+  service.inspectionModel.recallEvidence=valid
+  assert.equal((await inspectDirectory(service,scope,60000)).status,'retry_scheduled')
+  assert.equal((await inspectDirectory(service,scope,61000)).status,'inspected')
+  assert.equal(directoryInspectionState(service,scope).status,'checked')
+})
+
+const auditKey=directoryKey(scope)+'/inspection'
+
+function legacyFindings(service,findings) {
+  const state=directoryState(service,scope)
+  service.saveConfigRecord('settings',auditKey,{version:state.version,cursor:state.entries.length,
+    completedAt:100,findings:findings.map((finding,i)=>({review_id:'old-'+i,id:state.entries[0].id,
+      title:state.entries[0].title,version:state.entries[0].version,topic:'活跃留存',summary:'按有效事件判断回访',
+      quote:'回访用有效事件判断。',reason:'标记口径',status:'pending',...finding}))})
+}
+
+test('已检查版本仍会自动处理历史待审，保留原文和处理记录',async()=>{
+  const {service,pages}=fixture()
+  await refreshDirectory(service,scope)
+  legacyFindings(service,[{}])
+  service.inspectionModel.recallEvidence=async job=>{
+    assert.equal(job.task,'directory_review')
+    assert.equal(job.input[0].body,pages[0].definition)
+    return {status:'ok',reply:{decisions:[{id:'old-0',supported:true,reason:'原文支持按有效事件判断回访'}]}}
+  }
+  await inspectDirectory(service,scope,200)
+  assert.equal(directoryState(service,scope).entries[0].topic,'活跃留存')
+  assert.equal(pages[0].definition,'回访用有效事件判断。')
+  const state=directoryInspectionState(service,scope)
+  assert.equal(state.applied_findings,1)
+  assert.equal(state.pending_findings,0)
+  assert.equal(state.findings[0].resolution_reason,'原文支持按有效事件判断回访')
+  assert.equal(state.checked,1)
+})
+
+test('旧版本、来源冲突和不受正文支持的候选都暂缓',async()=>{
+  const {service}=fixture()
+  await refreshDirectory(service,scope)
+  legacyFindings(service,[{version:'old'}, {}, {summary:'必须再次充值'}])
+  service.inspectionModel.recallEvidence=async()=>assert.fail('过期和冲突建议无需调用模型')
+  await inspectDirectory(service,scope,200)
+  assert.equal(directoryInspectionState(service,scope).deferred_findings,3)
+  assert.equal(directoryState(service,scope).entries[0].topic,'充值留存')
+
+  legacyFindings(service,[{summary:'必须再次充值'}])
+  service.inspectionModel.recallEvidence=async()=>({status:'ok',reply:{decisions:[
+    {id:'old-0',supported:false,reason:'引文只说明有效事件'}]}})
+  await inspectDirectory(service,scope,200)
+  const state=directoryInspectionState(service,scope)
+  assert.equal(state.deferred_findings,1)
+  assert.equal(state.findings[0].resolution_reason,'引文只说明有效事件')
+  assert.equal(directoryState(service,scope).entries[0].topic,'充值留存')
+})
+
+test('校验失败保留待处理，恢复后继续且不重复应用',async()=>{
+  const {service}=fixture()
+  await refreshDirectory(service,scope)
+  legacyFindings(service,[{}])
+  let calls=0
+  service.inspectionModel.recallEvidence=async()=>{
+    calls++
+    if(calls===1) return {status:'ok',reply:{decisions:[{id:'other',supported:true,reason:'错误编号'}]}}
+    return {status:'ok',reply:{decisions:[{id:'old-0',supported:true,reason:'原文支持'}]}}
+  }
+  assert.equal((await inspectDirectory(service,scope,1000)).status,'retry_scheduled')
+  assert.equal(directoryInspectionState(service,scope).pending_findings,1)
+  assert.equal(directoryState(service,scope).entries[0].topic,'充值留存')
+  await inspectDirectory(service,scope,61000)
+  await inspectDirectory(service,scope,62000)
+  assert.equal(calls,2)
+  assert.equal(directoryInspectionState(service,scope).applied_findings,1)
+})
+
+test('137 条历史建议分批清空，应用不重置检查进度或丢失处理记录',async()=>{
+  const {service,pages}=fixture()
+  for (let index=1;index<137;index++) pages.push({...pages[0],path:'native/'+index})
+  await refreshDirectory(service,scope)
+  const entries=directoryState(service,scope).entries
+  legacyFindings(service,entries.map(row=>({id:row.id,version:row.version})))
+  const sizes=[]
+  service.inspectionModel.recallEvidence=async ({input,task})=>{
+    assert.equal(task,'directory_review')
+    sizes.push(input.length)
+    return {status:'ok',reply:{decisions:input.map(row=>({id:row.id,supported:true,reason:'当前原文支持'}))}}
+  }
+  for (let offset=0;offset<137;offset+=4) await inspectDirectory(service,scope,200+offset)
+  const state=directoryInspectionState(service,scope)
+  assert.equal(sizes.length,35)
+  assert.ok(sizes.slice(0,-1).every(size=>size===4))
+  assert.equal(sizes.at(-1),1)
+  assert.equal(state.applied_findings,137)
+  assert.equal(state.checked,137)
+  assert.equal(state.status,'checked')
+  assert.equal(state.pending_findings,0)
+  assert.ok(pages.every(page=>page.definition==='回访用有效事件判断。'))
+})
+
+test('同源冲突跨越批次上限时一并暂缓，剩余候选不会单独发布',async()=>{
+  const {service}=fixture()
+  await refreshDirectory(service,scope)
+  legacyFindings(service,Array.from({length:5},(_,i)=>({summary:'互相不同的口径 '+i})))
+  service.inspectionModel.recallEvidence=async()=>assert.fail('冲突建议不能进入模型自动发布')
+  await inspectDirectory(service,scope,200)
+  const state=directoryInspectionState(service,scope)
+  assert.equal(state.deferred_findings,5)
+  assert.equal(state.pending_findings,0)
+  assert.equal(directoryState(service,scope).entries[0].topic,'充值留存')
+})
+
+test('模型核验期间原文变化时不发布，下一轮保留并暂缓旧建议',async()=>{
+  const {service,pages}=fixture()
+  await refreshDirectory(service,scope)
+  legacyFindings(service,[{}])
+  service.inspectionModel.recallEvidence=async()=>{
+    pages[0].definition='新版只记录活跃日期。'
+    return {status:'ok',reply:{decisions:[{id:'old-0',supported:true,reason:'旧原文支持'}]}}
+  }
+  await assert.rejects(inspectDirectory(service,scope,200),/目录已变化/)
+  assert.equal(directoryInspectionState(service,scope).pending_findings,1)
+  assert.equal((await inspectDirectory(service,scope,210)).status,'updated')
+  service.inspectionModel.recallEvidence=async()=>assert.fail('过期的历史建议无需再次询问模型')
+  await inspectDirectory(service,scope,220)
+  assert.equal(directoryInspectionState(service,scope).deferred_findings,1)
+  assert.equal(directoryState(service,scope).entries[0].topic,'充值留存')
 })

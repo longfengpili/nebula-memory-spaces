@@ -58,3 +58,12 @@ test('仅允许后台标记可重试的任务定向重排', () => {
   assert.match(settings, /item\.retryable/)
   assert.match(settings, /retry_job_id:item\.job_id/)
 })
+
+
+test('目录巡检展示自动处理进度和可追溯的处理记录', () => {
+  assert.match(settings, /id="directory-inspection-status"[^>]*role="status"/)
+  assert.match(settings, /id="directory-audit-details" hidden>\s*<summary>查看处理结果和依据/)
+  for (const label of ['已自动更新', '暂缓更新', '待自动处理']) assert.ok(settings.includes(label))
+  assert.match(settings, /finding\.resolution_reason \|\| finding\.reason/)
+  assert.doesNotMatch(settings, /\{\.\.\.scope,review_id:finding\.review_id,decision\}/)
+})

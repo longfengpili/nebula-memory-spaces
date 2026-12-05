@@ -164,3 +164,21 @@ test('configuration status gates both built-in features with the same credential
   assert.equal(cleared.enabled,false)
   assert.equal(cleared.capture_comparison,false)
 })
+
+test('目录自动核验走模型入口并计入目录调用',async t=>{
+  const result={decisions:[{id:'candidate',supported:true,reason:'原文直接支持'}]}
+  const {runner,config,requests}=await fixture(t,res=>{
+    res.setHeader('Content-Type','application/json')
+    res.end(JSON.stringify({choices:[{message:{content:JSON.stringify(result)}}]}))
+  })
+  runner.configure(config)
+  const input=[{id:'candidate',body:'原文'}]
+  const reply=await runner.recallEvidence({task:'directory_review',id:'review',scope:{},instruction:'核验',input})
+  assert.equal(reply.status,'ok')
+  assert.deepEqual(reply.reply,result)
+  assert.deepEqual(requests[0].body.messages,[{role:'system',content:'核验'},{role:'user',content:JSON.stringify(input)}])
+  runner.directoryValidationFailed(reply.record_id,'回执有误')
+  const {recent,daily_calls}=runner.status()
+  assert.equal(daily_calls,1)
+  assert.equal(recent[0].status,'validation_failed')
+})
