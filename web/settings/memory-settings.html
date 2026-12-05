@@ -301,11 +301,14 @@ body:has(#runs-drawer[open]){overflow:hidden}
           <label>项目<select id="directory-project"><option value="">空间目录</option></select></label>
           <label>业务目录<select id="directory-context"><option value="">项目共享目录</option></select></label>
           <label class="toggle"><input type="checkbox" id="directory-scope-enabled">为当前范围启用</label>
+          <label class="toggle"><input type="checkbox" id="directory-inspection-enabled">自动巡检已启用的目录</label>
         </div>
         <button class="primary">保存目录设置</button>
         <button id="directory-refresh" type="button">生成或更新目录</button>
+        <button id="directory-inspect" type="button">巡检下一批</button>
       </form>
       <p id="directory-message" class="status" role="status"></p>
+      <div id="directory-audit" aria-live="polite"></div>
       <div id="directory-preview"></div>
     </section>
     <section class="card" aria-labelledby="relation-maintenance-title">
@@ -748,7 +751,7 @@ const inspectionFlags = {
   project_upgrades:'inspection-project-upgrades', personal_upgrades:'inspection-personal-upgrades'
 };
 const inspectionTaskLabels = {
-  project_directory:'项目目录草稿',match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
+  directory_inspect:'AI 目录巡检', project_directory:'项目目录草稿',match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
   capture_comparison:'AI 辅助入库比对', recommend_profile:'画像推荐', promote_workspace:'项目升空间', promote_personal:'空间升个人'
 };
 const inspectionRunLabels = {
@@ -1441,6 +1444,25 @@ async function showDirectory() {
   report('directory-message',result.version
     ? result.entries.length+' 条可用 · '+result.pending+' 条待生成'
     : '尚未生成 · '+result.pending+' 条待生成');
+  byId('directory-inspection-enabled').checked=directoryConfig.inspection;
+  const findings=await api('directory-inspection',{query:scope});
+  const audit=byId('directory-audit');
+  audit.replaceChildren(text('p','已巡检 '+findings.checked+' / '+findings.total+' 条'));
+  for (const finding of findings.findings.filter(row=>row.status==='pending')) {
+    const item=document.createElement('div');
+    item.className='project-row';
+    item.append(text('strong',finding.title),text('p',finding.reason),text('p',finding.topic+' · '+finding.summary),text('blockquote',finding.quote));
+    for (const [decision,label] of [['accept','采纳'],['reject','驳回']]) {
+      const button=text('button',label);
+      button.type='button';
+      button.addEventListener('click',()=>directoryAction(async()=>{
+        await api('directory-inspection',{body:{...scope,review_id:finding.review_id,decision}});
+        await showDirectory();
+      }));
+      item.append(button);
+    }
+    audit.append(item);
+  }
   const topics=new Map();
   for (const entry of result.entries) {
     if (!topics.has(entry.topic)) topics.set(entry.topic,[]);
@@ -1490,15 +1512,20 @@ directoryContext.addEventListener('change',()=>directoryAction(showDirectory));
 directoryForm.addEventListener('submit',event=>{
   event.preventDefault();
   const enabled=byId('directory-enabled').checked;
+  const inspection=byId('directory-inspection-enabled').checked;
   if (!directoryConfig) return;
   const scope=directoryScope();
   const scopes=directoryConfig.scopes.filter(item=>directoryKey(item)!==directoryKey(scope));
   if (byId('directory-scope-enabled').checked) scopes.push(scope);
   void directoryAction(async()=>{
-    directoryConfig=await api('directory-settings',{body:{enabled,scopes}});
+    directoryConfig=await api('directory-settings',{body:{enabled,scopes,inspection}});
     await showDirectory();
   });
 });
+byId('directory-inspect').addEventListener('click',()=>directoryAction(async()=>{
+  await api('directory-inspection',{body:directoryScope()});
+  await showDirectory();
+}));
 byId('directory-refresh').addEventListener('click',()=>directoryAction(async()=>{
   report('directory-message','正在生成目录…');
   await api('directory-content',{body:directoryScope()});

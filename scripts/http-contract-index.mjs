@@ -18,7 +18,7 @@ const businessGroups = [
   ['实例或指定项目', 'SQLite 关系维护设置与任务队列', 'settings-relation-maintenance settings-relation-ai inspection-findings create-inspection-run'],
   ['实例', '本机模型凭据、模型设置和巡检运行记录', 'inspection-model-settings inspection-model-probe inspection-model-runs create-inspection-model-run'],
   ['实例', 'SQLite 巡检凭据与任务队列', 'inspection-authorization issue-inspection-authorization revoke-inspection-authorization relation-inspector-status relation-inspector-claim relation-inspector-finish'],
-  ['实例或指定范围', 'SQLite AI 目录设置与发布版本', 'directory-settings directory-content'],
+  ['实例或指定范围', 'SQLite AI 目录设置与发布版本', 'directory-settings directory-content directory-inspection'],
   ['项目上下文', '已发布项目记忆及内置模型运行记录', 'project-directory-draft'],
   ['目录绑定', '绑定登记及 data-agent 项目记录', 'settings-unbind'],
   ['全局或个人', '记忆目录、召回索引与检索历史', 'global-recall'],

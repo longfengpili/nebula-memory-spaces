@@ -31,6 +31,7 @@ let projectHttp
 import { TeamGateway } from './lib/team-access-gateway.mjs'
 import { ModeController, ModeStore } from './lib/mode-runtime.mjs'
 import { supervise } from './lib/mode-supervisor.mjs'
+import { maintainDirectories } from './lib/directory-inspection.mjs'
 import { createModeHttp } from './lib/mode-http.mjs'
 import { readHomePanel, homePanelMtime } from './web/home/render.mjs'
 import { includeSiteNavigation, siteNavigationMtime } from './web/shared/site-navigation.mjs'
@@ -341,6 +342,7 @@ export class MemoryNebulaServer extends ServerLifecycle {
 
   async runInspectionModel(maintenance) {
     if (maintenance.automation().enabled && maintenance.aiJobs.policy()?.enabled) await this.inspectionModel.run()
+    if (this.ready && !this.restoreClosing) await maintainDirectories(this.teamGateway.service)
   }
 
   async tick() {

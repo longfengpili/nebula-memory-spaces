@@ -1,3 +1,4 @@
+import './test-support/isolated-data-agent.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -9,7 +10,7 @@ import {ProjectMemory} from '../lib/project-memory.mjs'
 import {directoryState,refreshDirectory} from '../lib/project-directory.mjs'
 import {reviewQueue,reviewDecision} from '../lib/review-resources.mjs'
 
-test('未绑定项目的两级升级、相同证据去重、目标项目范围与个人授权',async t=>{
+test('C003 和未绑定项目的两级升级、目录更新、目标范围与个人授权',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-promote-'))
   MemoryDatabase.prepare(root).close()
   const service=new ProjectMemory(root)
@@ -18,6 +19,17 @@ test('未绑定项目的两级升级、相同证据去重、目标项目范围�
   const project=name=>service.management.createProject({workspace_id,name,project_type:'product'}).project_id
   const [a,b,c]=['SecretPageTile','乙','丙'].map(project)
   const spaceScope={workspace_id}
+  const projectScope={workspace_id,project_id:a,context_id:'C003'}
+  const platform=path.join(root,'data-agent')
+  const work=path.join(platform,'SecretPageTile')
+  const record=path.join(work,'.data-agent')
+  fs.mkdirSync(record,{recursive:true})
+  fs.writeFileSync(path.join(platform,'project-index.json'),JSON.stringify({schema_version:1,
+    projects:[{work_directory:work,project_path:record}]}))
+  fs.writeFileSync(path.join(record,'memory-binding.json'),JSON.stringify({
+    schema_version:1,project_id:a,context_id:'C003',nebula:{workspace_id,port:8898}
+  }))
+  service.registerDataAgent({data_agent_root:platform,work_directory:work,storage:'native'})
   const modelCalls=[]
   service.inspectionModel={async directoryBatch(job) {
     modelCalls.push(job.sources.map(source=>source.id))
@@ -29,6 +41,8 @@ test('未绑定项目的两级升级、相同证据去重、目标项目范围�
   for(const [i,p] of [a,b].entries()) state.items.push({id:'rule'+i,project_id:p,context_id:null,level:'project',status:'confirmed',
     title:'统一观察窗口',definition:'同一观察窗口'+i,scope:'埋点',concept_key:'window-'+i,confirmed_at:'2026-01-01'})
   service.native.save(workspace_id,state)
+  await refreshDirectory(service,projectScope)
+  assert.deepEqual(directoryState(service,projectScope).entries.map(row=>row.title),['统一观察窗口'])
   const m=service.database.relationMaintenance
   m.configure({enabled:true})
   m.configureAi({enabled:true})
@@ -79,7 +93,8 @@ test('未绑定项目的两级升级、相同证据去重、目标项目范围�
   assert.equal(service.database.personalKnowledge()[0].definition,result.definition)
   await refreshDirectory(service,{})
   assert.deepEqual(directoryState(service,{}).entries.map(row=>row.title),['统计窗口'])
-  assert.equal(modelCalls.length,2)
+  assert.equal(modelCalls.length,3)
+  assert.deepEqual(directoryState(service,projectScope).entries.map(row=>row.title),['统一观察窗口'])
   assert.equal(service.database.personalKnowledge()[0].sources,undefined)
   const edit=service.native.load(workspace_id)
   const target=edit.items.find(s=>s.level==='company')
