@@ -114,7 +114,8 @@ test('按主题、子主题、原文逐层选择，有缺口才跨范围，三�
   service.inspectionModel.recallEvidence=async job=>{
     if(job.task!=='recall_select') return {status:'ok',reply:{enough:false,answer:'仍缺项目证据',gap:'缺口',cites:['1.1']}}
     calls.push({step:job.input.step,scope:job.input.range,catalog:job.input.catalog})
-    const match=job.input.step==='source' && job.input.range==='project' && reads.includes('four') ? null : job.input.catalog[0].id
+    const match=job.input.range==='project' && reads.includes('four') && ['source','fallback'].includes(job.input.step) ?
+      null : job.input.catalog[0].id
     return {status:'ok',reply:{id:match}}
   }
   const {evidence}=await run({layered:'true',include_personal:'true'})
@@ -136,4 +137,27 @@ test('按主题、子主题、原文逐层选择，有缺口才跨范围，三�
   reads.length=0
   await run({layered:'true',include_personal:'false'})
   assert.deepEqual(reads,['one'])
+})
+
+test('逐层选页拒选时，仍能从同范围条目找直接证据，保持三篇预算',async t=>{
+  const {run,service,reads}=fixture(t)
+  const entries=directoryInventory(service,project).map(row=>({...row,topic:'口径',summary:row.title,quote:row.body}))
+  const wiki=await compileWiki(entries,null,async ({sources})=>({
+    overview:{summary:'待分类目录',ids:sources.map(row=>row.id)},children:[]
+  }))
+  const snapshot={...directorySnapshot(project,entries,wiki),version:'v2'}
+  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project]} : snapshot
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    if (task==='recall_select') return {status:'ok',reply:{
+      id:input.step==='fallback' ? input.catalog.find(row=>row.id==='three')?.id ?? null : null}}
+    if (task==='recall_verify') return {status:'ok',reply:{supported:true,gap:''}}
+    const found=input.documents.some(row=>row.title==='three')
+    return {status:'ok',reply:{enough:found,answer:found?'已有依据':'',gap:found?'':'缺少直接依据',
+      cites:found?['2.1']:[]}}
+  }
+  const {evidence}=await run()
+  assert.deepEqual(reads,['one','three'])
+  assert.equal(evidence.status,'sufficient')
+  assert.equal(evidence.trace.directory[1].step,'fallback')
+  assert.equal(evidence.citations[0].quote,'original three')
 })
