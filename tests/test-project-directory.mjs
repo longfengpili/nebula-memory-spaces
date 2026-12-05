@@ -54,3 +54,32 @@ test('上下文旧目录迁入项目，保留来源限制和巡检建议，可�
   migrateContextDirectories(service)
   assert.equal(directoryState(service,project).version,state.version)
 })
+
+test('AI 目录只使用各层记忆和资料，已收录的独立画像退出目录及知识页',()=>{
+  const personal={...page,path:'personal/memory'}
+  const workspace={...page,path:'native/workspace',level:'company'}
+  const project={workspace_id:scope.workspace_id,project_id:scope.project_id}
+  const records=new Map()
+  const profileAccess=()=>assert.fail('AI 目录不应读取画像')
+  const service={
+    workspace:()=>({storage:'native'}),
+    native:{personalPages:()=>[personal],overviewPages:()=>[workspace,{...page,level:'project'}]},
+    personalKnowledge:()=>[],resolveProfile:()=>({pages:[page]}),resolve:()=>({native:true,pages:[page]}),
+    personalProfile:profileAccess,workspaceProfile:profileAccess,profile:profileAccess,authoredBusinessProfiles:profileAccess,
+    configRecord:(_,key)=>records.get(key)
+  }
+  assert.deepEqual(directoryInventory(service,{}).map(row=>row.id),[personal.path])
+  assert.deepEqual(directoryInventory(service,{workspace_id:scope.workspace_id}).map(row=>row.id),[workspace.path])
+  assert.deepEqual(directoryInventory(service,project).map(row=>row.id),[page.path])
+  assert.deepEqual(directoryInventory(service,scope).map(row=>row.id),[page.path])
+
+  const [source]=directoryInventory(service,project)
+  const memory={id:source.id,version:source.version,title:source.title,topic:'日期',summary:'按 UTC 计算',quote:source.body}
+  const profile={...memory,id:'profile-only',title:'独立画像',quote:'画像内容'}
+  const wiki={schema:1,groups:[{topic:'日期',ids:[memory.id,profile.id],overview:{summary:'含画像的信息'},children:[]}]}
+  records.set(directoryKey(project),{...directorySnapshot(project,[memory,profile]),wiki,version:'legacy'})
+  const state=directoryState(service,project)
+  assert.deepEqual(state.entries.map(row=>row.id),[memory.id])
+  assert.equal(state.wiki.groups.length,0)
+  assert.equal(state.stale,1)
+})
