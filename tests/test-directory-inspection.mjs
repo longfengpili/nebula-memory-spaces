@@ -123,7 +123,13 @@ test('旧版本、来源冲突和不受正文支持的候选都暂缓',async()=>
   const {service}=fixture()
   await refreshDirectory(service,scope)
   legacyFindings(service,[{version:'old'}, {}, {summary:'必须再次充值'}])
-  service.inspectionModel.recallEvidence=async()=>assert.fail('过期和冲突建议无需调用模型')
+  service.inspectionModel.recallEvidence=async job=>{
+    if (job.task==='directory_reconcile') {
+      assert.equal(job.input[0].candidates.length,2)
+      return {status:'ok',reply:{drafts:[{id:'old-1',action:'hold',reason:'现有材料无法裁定两个口径'}]}}
+    }
+    return {status:'ok',reply:{decisions:[{id:'old-1',supported:true,reason:'缺少记录区分两个口径'}]}}
+  }
   await inspectDirectory(service,scope,200)
   assert.equal(directoryInspectionState(service,scope).deferred_findings,3)
   assert.equal(directoryState(service,scope).entries[0].topic,'充值留存')
@@ -181,11 +187,18 @@ test('137 条历史建议分批清空，应用不重置检查进度或丢失处�
   assert.ok(pages.every(page=>page.definition==='回访用有效事件判断。'))
 })
 
-test('同源冲突跨越批次上限时一并暂缓，剩余候选不会单独发布',async()=>{
+test('同源候选超过单批条数仍作为一个归并组核验',async()=>{
   const {service}=fixture()
   await refreshDirectory(service,scope)
   legacyFindings(service,Array.from({length:5},(_,i)=>({summary:'互相不同的口径 '+i})))
-  service.inspectionModel.recallEvidence=async()=>assert.fail('冲突建议不能进入模型自动发布')
+  service.inspectionModel.recallEvidence=async job=>{
+    if (job.task==='directory_reconcile') {
+      assert.equal(job.input.length,1)
+      assert.equal(job.input[0].candidates.length,5)
+      return {status:'ok',reply:{drafts:[{id:'old-0',action:'hold',reason:'候选口径不同，原文未裁定'}]}}
+    }
+    return {status:'ok',reply:{decisions:[{id:'old-0',supported:true,reason:'缺少可区分的证据'}]}}
+  }
   await inspectDirectory(service,scope,200)
   const state=directoryInspectionState(service,scope)
   assert.equal(state.deferred_findings,5)
@@ -208,4 +221,54 @@ test('模型核验期间原文变化时不发布，下一轮保留并暂缓旧�
   await inspectDirectory(service,scope,220)
   assert.equal(directoryInspectionState(service,scope).deferred_findings,1)
   assert.equal(directoryState(service,scope).entries[0].topic,'充值留存')
+})
+
+test('同源候选只产生一个归并稿，独立核验后发布并保留全部候选依据',async()=>{
+  const {service,pages}=fixture()
+  await refreshDirectory(service,scope)
+  legacyFindings(service,[{}, {topic:'事件活跃',summary:'将有效事件作为回访依据'}])
+  const tasks=[]
+  service.inspectionModel.recallEvidence=async job=>{
+    tasks.push(job.task)
+    if(job.task==='directory_reconcile') {
+      assert.equal(job.input.length,1)
+      assert.equal(job.input[0].candidates.length,2)
+      return {status:'ok',reply:{drafts:[{id:'old-0',action:'dedup',topic:'活跃事件',summary:'有效事件用于判断回访',
+        refs:['E1'],reason:'两条口径同义'}]}}
+    }
+    return {status:'ok',reply:{decisions:[{id:'old-0',supported:true,change_needed:true,reason:'原文支持'}]}}
+  }
+  await inspectDirectory(service,scope,200)
+  const [record]=directoryInspectionState(service,scope).reconciliations
+  assert.deepEqual(tasks,['directory_reconcile','directory_review'])
+  assert.equal(record.status,'applied')
+  assert.deepEqual(record.candidate_ids,['old-0','old-1'])
+  assert.deepEqual(record.evidence,['回访用有效事件判断。'])
+  assert.equal(directoryState(service,scope).entries[0].topic,'活跃事件')
+  assert.equal(pages[0].definition,'回访用有效事件判断。')
+})
+
+test('验收稿重放应幂等，历史记录保持原样，变化的目录必须暂缓覆盖',async()=>{
+  const {applyDirectoryPreview}=await import('../lib/directory-reconciliation.mjs')
+  const {service,pages}=fixture()
+  pages.push({path:'native/b',title:'观察窗口',definition:'满二十四小时再统计。'})
+  await refreshDirectory(service,scope)
+  const entries=directoryState(service,scope).entries
+  const old=entries.flatMap(row=>['1','2'].map(n=>({review_id:row.id+'-'+n,id:row.id,version:row.version,
+    status:'deferred',reason:'旧候选',topic:row.topic,summary:row.summary,quote:row.quote})))
+  service.saveConfigRecord('settings',auditKey,{version:directoryState(service,scope).version,cursor:2,findings:old})
+  const plans=entries.map((row,i)=>({id:'G'+i,source_id:row.id,version:row.version,context:row.source_context_id,
+    review_ids:old.filter(item=>item.id===row.id).map(item=>item.review_id),action:'dedup',reason:'原文支持',update:true,
+    current:{topic:row.topic,summary:i===1?'与当前目录不一致':row.summary,quote:row.quote},
+    draft:{topic:'新主题',summary:'按各自的原文口径',evidence:[{text:row.quote}]}}))
+  const run={batchId:'approved-test',plans}
+  const first=applyDirectoryPreview(service,scope,run)
+  assert.deepEqual(first.map(row=>row.status),['applied','deferred'])
+  const current=directoryState(service,scope)
+  const second=applyDirectoryPreview(service,scope,run)
+  assert.deepEqual(second,first)
+  assert.equal(directoryState(service,scope).version,current.version)
+  assert.deepEqual(service.configRecord('settings',auditKey).findings,old)
+  assert.equal(current.entries.find(row=>row.id===entries[0].id).topic,'新主题')
+  assert.equal(current.entries.find(row=>row.id===entries[1].id).topic,entries[1].topic)
 })

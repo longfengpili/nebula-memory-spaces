@@ -1467,8 +1467,21 @@ async function showDirectory() {
   byId('directory-inspection-status').textContent=[progress,labels[findings.status]].filter(Boolean).join(' · ');
   const audit=byId('directory-audit');
   audit.replaceChildren();
-  const decisions={applied:'已自动更新',deferred:'暂缓更新',pending:'待自动处理',accepted:'已人工采纳',rejected:'已人工驳回'};
-  byId('directory-audit-details').hidden=!records.length;
+  const grouped=findings.reconciliations ?? [];
+  const decisions={applied:'已自动更新',unchanged:'目录无需改动',merged:'已归并',deferred:'暂缓更新',pending:'待自动处理',accepted:'已人工采纳',rejected:'已人工驳回'};
+  const groupActions={dedup:'去重',merge:'合并',choose:'择优',hold:'暂缓'};
+  byId('directory-audit-details').hidden=!records.length && !grouped.length;
+  if (grouped.length) {
+    audit.append(text('h3','归并记录'));
+    for (const record of [...grouped].sort((a,b)=>b.at-a.at)) {
+      const item=text('article','','project-row');
+      item.append(text('h4',record.title),text('p',groupActions[record.action]+' · '+decisions[record.status]+
+        ' · '+record.candidate_ids.length+' 条原建议'),text('p',record.reason));
+      if (record.verification && record.verification!==record.reason) item.append(text('p',record.verification));
+      for (const quote of record.evidence) item.append(text('blockquote',quote));
+      audit.append(item);
+    }
+  }
   for (const finding of [...records].sort((a,b)=>(b.resolved_at ?? 0)-(a.resolved_at ?? 0))) {
     const item=text('article','','project-row');
     item.append(text('h4',finding.title),text('p',decisions[finding.status] ?? '已记录'),
@@ -1526,7 +1539,6 @@ async function directoryProjects(project='') {
   const ws=directoryWorkspace.value;
   const projects=ws ? (await api('settings-projects',{query:{workspace_id:ws}})).items : [];
   directoryOptions(directoryProject,'空间目录',projects,'project_id','name',project);
-  directoryProject.disabled=!ws;
 }
 function loadAiDirectories() {
   return directoryAction(async()=>{

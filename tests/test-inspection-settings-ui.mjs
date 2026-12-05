@@ -67,3 +67,11 @@ test('目录巡检展示自动处理进度和可追溯的处理记录', () => {
   assert.match(settings, /finding\.resolution_reason \|\| finding\.reason/)
   assert.doesNotMatch(settings, /\{\.\.\.scope,review_id:finding\.review_id,decision\}/)
 })
+
+test('目录巡检展示归并策略、原建议数量和复核依据', () => {
+  assert.match(settings, /findings\.reconciliations \?\? \[\]/)
+  assert.match(settings, /groupActions=\{dedup:'去重',merge:'合并',choose:'择优',hold:'暂缓'\}/)
+  assert.match(settings, /record\.candidate_ids\.length\+' 条原建议'/)
+  assert.match(settings, /text\('p',record\.verification\)/)
+  assert.match(settings, /record\.evidence\) item\.append\(text\('blockquote',quote\)\)/)
+})
