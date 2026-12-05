@@ -310,7 +310,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
         </div>
         <button class="primary">保存目录设置</button>
         <button id="directory-refresh" type="button">生成或更新目录</button>
-        <button id="directory-batch-refresh" type="button" hidden disabled>批量生成项目目录</button>
+        <button id="directory-batch-refresh" type="button" hidden disabled>批量生成全部目录</button>
         <button id="directory-open" type="button" aria-haspopup="dialog" aria-controls="directory-dialog">查看目录</button>
             <button id="directory-history-open" type="button" aria-haspopup="dialog" aria-controls="directory-history-dialog">目录历史</button>
         <button id="directory-inspect" type="button">手动检查下一批</button>
@@ -1494,6 +1494,7 @@ function updateDirectoryScopeControls() {
   byId('directory-project-field').hidden=!space;
   directoryProject.disabled=directoryBusy || !space;
   directoryBatchRefresh.hidden=!(global || spaceDirectory);
+  directoryBatchRefresh.textContent=global ? '批量生成全部目录' : '批量生成项目目录';
   directoryBatchRefresh.disabled=directoryBusy || directoryBatchRefresh.hidden ||
     (spaceDirectory && directoryProject.options.length<=1);
   byId('directory-inspect').disabled=directoryBusy || global;
@@ -1509,7 +1510,7 @@ async function showDirectory() {
   byId('directory-inspection-enabled').checked=directoryConfig.inspection;
   if (scope===null) {
     byId('directory-audit-details').hidden=true;
-    report('directory-message','批量生成各空间的项目目录');
+    report('directory-message','生成个人、空间和项目目录');
     report('directory-inspection-status','查看单个目录的检查进度，请选择个人、空间或具体项目。');
     return;
   }
@@ -1841,48 +1842,51 @@ byId('directory-refresh').addEventListener('click',()=>directoryAction(async()=>
 }));
 directoryBatchRefresh.addEventListener('click',()=>directoryAction(async()=>{
   const scope=directoryScope();
-  if (scope!==null && (!scope.workspace_id || scope.project_id)) return;
+  const global=scope===null;
+  if (!global && (!scope.workspace_id || scope.project_id)) return;
   const workspace=directoryWorkspace.selectedOptions[0].textContent;
   directoryBatchResults.replaceChildren();
   directoryBatchDetails.hidden=true;
   directoryBatchDetails.open=false;
-  report('directory-batch-status','正在读取 '+workspace+' 的项目…');
-  const spaces=scope===null ? await nativeDirectoryWorkspaces() : [{workspace_id:scope.workspace_id,name:workspace}];
-  const projects=[];
+  report('directory-batch-status','正在读取 '+workspace+' 的目录范围…');
+  const spaces=global ? await nativeDirectoryWorkspaces() : [{workspace_id:scope.workspace_id,name:workspace}];
+  const targets=global ? [{scope:{},name:'个人目录'}] : [];
   let unavailable=0;
   for (const {workspace_id,name:spaceName} of spaces) {
+    if (global) targets.push({scope:{workspace_id},name:spaceName+' / 空间目录'});
     try {
       const {items}=await api('settings-projects',{query:{workspace_id}});
       for (const {project_id,name=project_id} of items) {
-        projects.push({workspace_id,project_id,name:scope===null ? spaceName+' / '+name : name});
+        targets.push({scope:{workspace_id,project_id},name:global ? spaceName+' / '+name : name});
       }
     } catch(error) {
       unavailable++;
       directoryBatchResults.append(text('li',spaceName+' · 无法读取项目：'+error.message));
     }
   }
-  if (!projects.length && !unavailable) {
+  if (!targets.length && !unavailable) {
     report('directory-batch-status',workspace+' 下暂无项目。');
     return;
   }
   let saved=0;
   const batch_id=crypto.randomUUID();
-  for (const [index,{workspace_id,project_id,name}] of projects.entries()) {
-    report('directory-batch-status','正在生成 '+(index+1)+' / '+projects.length+' · '+name+'。请保持此页面打开。');
+  for (const [index,target] of targets.entries()) {
+    report('directory-batch-status','正在生成 '+(index+1)+' / '+targets.length+' · '+target.name+'。请保持此页面打开。');
     try {
-      const result=await api('directory-content',{body:{workspace_id,project_id,batch_id}});
+      const result=await api('directory-content',{body:{...target.scope,batch_id}});
       saved++;
-      directoryBatchResults.append(text('li',name+' · 已保存 '+result.entries.length+' 条'));
+      directoryBatchResults.append(text('li',target.name+' · 已保存 '+result.entries.length+' 条'));
     } catch(error) {
-      directoryBatchResults.append(text('li',name+' · 失败：'+error.message));
+      directoryBatchResults.append(text('li',target.name+' · 失败：'+error.message));
     }
   }
-  const failed=projects.length-saved;
+  const failed=targets.length-saved;
   directoryBatchDetails.hidden=false;
   directoryBatchDetails.open=failed>0 || unavailable>0;
   const inaccessible=unavailable ? ' · '+unavailable+' 个空间无法读取项目' : '';
-  report('directory-batch-status',workspace+' · 已保存 '+saved+' / '+projects.length+
-    ' 个项目 · 失败 '+failed+' 个'+inaccessible,failed>0 || unavailable>0);
+  const unit=global ? '个目录' : '个项目';
+  report('directory-batch-status',workspace+' · 已保存 '+saved+' / '+targets.length+
+    ' '+unit+' · 失败 '+failed+' 个'+inaccessible,failed>0 || unavailable>0);
   await showDirectory();
   void loadInspectionRuns(false);
 },'directory-batch-status'));
