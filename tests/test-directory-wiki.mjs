@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
 import {compileWiki, projectWiki} from '../lib/directory-wiki.mjs'
+import {selectFromWiki} from '../lib/directory-wiki-recall.mjs'
 
 const entry=(id,context=null)=>({id,title:'留存 '+id,topic:'留存',summary:'摘要 '+id,quote:'引文 '+id,
   version:'v1',source_context_id:context})
@@ -41,4 +42,22 @@ test('模型不可引入未给出的来源，也不能漏掉原有条目',async(
     {title:'新增留存',summary:'定义',ids:['a']}
   ]}))
   assert.deepEqual(projectWiki(wiki,sources)[0].direct.map(row=>row.id),['b'])
+})
+
+test('首选主题没有可用原文时，选相邻主题再进入下一范围',async()=>{
+  const entries=['A','B'].map(topic=>({id:'source-'+topic,title:'来源 '+topic,topic,summary:'摘要 '+topic,quote:'引文 '+topic,version:'v1'}))
+  const wiki=await compileWiki(entries,null,async()=>assert.fail('浅主题不需要归纳'))
+  const transitions=[]
+  const id=await selectFromWiki({state:{wiki},visible:entries,read:new Map(),range:'project',input:{},
+    ask:async (_,__,input,expected)=>{
+      transitions.push([input.step,input.parent ?? null,input.catalog.map(row=>row.title)])
+      if(input.step==='source' && input.parent==='A') return {id:null}
+      assert.ok(expected.every(row=>entries.includes(row)))
+      return {id:input.catalog[0].id}
+    },
+    record:()=>{}
+  })
+  assert.equal(id,'source-B')
+  assert.deepEqual(transitions,[['topic',null,['A','B']],['source','A',['来源 A']],
+    ['topic',null,['B']],['source','B',['来源 B']]])
 })

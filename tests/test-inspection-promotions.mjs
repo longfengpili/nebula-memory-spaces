@@ -7,7 +7,8 @@ import {test} from 'node:test'
 import {InspectionModel} from '../lib/inspection-model.mjs'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
-import {directoryState,refreshDirectory} from '../lib/project-directory.mjs'
+import {configureDirectory,directoryState,refreshDirectory} from '../lib/project-directory.mjs'
+import {pilotRecall} from '../lib/pilot-recall.mjs'
 import {reviewQueue,reviewDecision} from '../lib/review-resources.mjs'
 
 test('C003 和未绑定项目的两级升级、目录更新、目标范围与个人授权',async t=>{
@@ -96,6 +97,31 @@ test('C003 和未绑定项目的两级升级、目录更新、目标范围与个
   assert.equal(modelCalls.length,3)
   assert.deepEqual(directoryState(service,projectScope).entries.map(row=>row.title),['统一观察窗口'])
   assert.equal(service.database.personalKnowledge()[0].sources,undefined)
+
+  const projectDirectory={workspace_id,project_id:a}
+  const scopes=[projectDirectory,spaceScope,{}]
+  configureDirectory(service,{enabled:true,scopes})
+  for (const item of scopes) await refreshDirectory(service,item,{hierarchy:true})
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    if (task==='recall_select') {
+      const id=input.range==='project' ? null : input.catalog[0].id
+      return {status:'ok',reply:{id}}
+    }
+    return {status:'ok',reply:{enough:false,answer:'现有范围提供补充',gap:'缺少项目专项证据',
+      cites:input.documents[0]?.paragraphs.filter(row=>row.line.includes('明确分母和窗口')).map(row=>row.ref) ?? []}}
+  }
+  const request={...projectScope,query:'其他口径仍需核实',scope:'context',layered:'true',evidence_pilot:'1'}
+  const personalOff=await pilotRecall(service,{...request,include_personal:'false'},'data-agent','data-agent')
+  assert.deepEqual(personalOff.evidence.trace.reads.map(row=>row.range),['workspace'])
+  const personalOn=await pilotRecall(service,{...request,include_personal:'true'},'data-agent','data-agent')
+  assert.deepEqual(personalOn.evidence.trace.reads.map(row=>row.range),['workspace','personal'])
+  assert.ok(personalOn.evidence.citations[0].quote.includes('明确分母和窗口'))
+  service.inspectionModel.settings=()=>({scopes:{all:false,personal:false,workspaces:[],
+    projects:[{workspace_id,project_id:a}]}})
+  const restricted=await pilotRecall(service,{...request,include_personal:'true'},'data-agent','data-agent')
+  assert.deepEqual(restricted.evidence.trace.reads,[])
+  delete service.inspectionModel.settings
+
   const edit=service.native.load(workspace_id)
   const target=edit.items.find(s=>s.level==='company')
   target.definition+=' 修订过的已有上层口径'
