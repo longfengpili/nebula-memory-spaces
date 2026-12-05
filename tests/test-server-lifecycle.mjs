@@ -8,7 +8,11 @@ import { test } from 'node:test'
 
 test('服务仅复用健康实例，占用时拒绝启动，停止后可在原端口重新启动', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-lifecycle-'))
-  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  t.after(async () => {
+    const {activateSqliteProjectMemory} = await import('../lib/project-memory-http.mjs')
+    activateSqliteProjectMemory().database.close()
+    fs.rmSync(root, { recursive:true, force:true })
+  })
   const environment = { ...process.env, NEBULA_SPACES_DIR:path.join(root,'spaces') }
   delete environment.MEMORY_NEBULA_PORT
   delete environment.MEMORY_NEBULA_DATA_DIR
@@ -33,9 +37,14 @@ test('服务仅复用健康实例，占用时拒绝启动，停止后可在原�
       reused.stop()
       const response = await fetch('http://127.0.0.1:' + port + '/healthz')
       assert.equal((await response.json()).service, 'dsh-nebula-memory')
+      const base = 'http://127.0.0.1:' + port
+      const panel = await fetch(base + '/memory-settings', {redirect:'manual'})
+      assert.equal(panel.status,200)
+      assert.equal((await fetch(base + '/memory-settings', {headers:{via:'proxy'}})).status,403)
+      assert.equal((await fetch(base + '/memory-settings', {headers:{authorization:'Bearer invalid'}})).status,401)
     } finally {
       const closed = once(service.server, 'close')
-      service.stop()
+      await service.stop()
       await closed
     }
   }

@@ -114,15 +114,10 @@ export class MemoryNebulaServer extends ServerLifecycle {
   constructor(cfg, modeController = null) {
     super()
     this.cfg = cfg
-    if (!modeController || !modeController.config.adminDigest) throw new Error('业务服务需要已认领的管理员身份')
+    if (!modeController || (!modeController.config.adminDigest && modeController.config.mode !== 'standalone')) throw new Error('业务服务需要已认领的管理员身份')
     this.modeHttp = createModeHttp(modeController, async (req,res,url) => {
       if (req.headers.authorization) {
         sendJson(res,403,{error:'请使用管理员网页登录'})
-        return true
-      }
-      if (req.method === 'GET' && url.pathname === '/team-mode' && !req.headers.cookie) {
-        res.writeHead(303,{location:'/team-login','cache-control':'no-store'})
-        res.end()
         return true
       }
       return this.teamGateway.handle(req,res,url,this.restoreClosing)
@@ -131,7 +126,7 @@ export class MemoryNebulaServer extends ServerLifecycle {
     const service = projectHttp.activateSqliteProjectMemory()
     if (!service.database) throw new Error('已认领的服务须使用 SQLite 记忆库')
     this.teamGateway = new TeamGateway(memoryDataRoot(), service,
-      {NEBULA_TEAM_ORIGIN:modeController.config.origin}, Buffer.from(modeController.config.adminDigest,'hex'),
+      {NEBULA_TEAM_ORIGIN:modeController.config.origin}, modeController.config.adminDigest ? Buffer.from(modeController.config.adminDigest,'hex') : null,
       () => this.teamModeEnabled() ? 'team' : 'single',
       () => Boolean(this.ready && !this.restoreClosing && !modeController.status().pending && this.ownerListener?.available()))
     cfg.hindsightKey = keyVault.decryptKey(readHindsightSettings().keyCiphertext)
@@ -1189,6 +1184,7 @@ export async function start(overrides = {}, modeController = null) {
   try {
     await instance.listen()
   } catch (error) {
+    instance.teamGateway.close()
     if (error.code === 'EADDRINUSE') {
       // 端口被占但没有健康的本服务应答：多半是上一个实例还在启动或已失联。
       // 再起一个只会加剧问题（多实例写同一份数据），因此退出而不是换端口。

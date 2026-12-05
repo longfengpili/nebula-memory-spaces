@@ -15,7 +15,7 @@ function fixture(t, env) {
 }
 
 test('云部署、初始化码轮换与断电回退保持原确认模式', t => {
-  const store = fixture(t,{})
+  const store = fixture(t,{NEBULA_TEAM_ORIGIN:'https://example.test'})
   let now = 10
   const controller = new ModeController(store,'',() => {},() => now)
   controller.ready = true
@@ -45,17 +45,18 @@ test('单机默认、候选确认、管理员离线重设与团队旧配置兼�
   const store = fixture(t,{})
   const original = new ModeController(store)
   original.ready = true
-  assert.equal(original.status().mode,'setup')
+  assert.equal(original.status().mode,'standalone')
   assert.throws(() => original.stage({mode:'team',origin:'http://localhost:8898',adminToken:'1234567'}), /至少 8/)
   const token = '12345678'
   const trial = original.stage({mode:'team',origin:'http://localhost:8898',adminToken:token})
   const candidate = new ModeController(store,trial.id)
   assert.throws(() => candidate.confirm(trial.id))
   candidate.ready = true
-  const oldCode = store.setupCode()
+  assert.equal(original.status().hasAdmin,false)
+  assert.equal(fs.existsSync(store.codeFile),false)
   candidate.confirm(trial.id)
   assert.equal(fs.existsSync(store.codeFile),false)
-  assert.equal(original.verifySetupCode(oldCode),false)
+  assert.equal(original.verifySetupCode('unused'),false)
   assert.equal(store.initialize().confirmed.mode,'team')
   const replacement = '87654321'
   const file = path.join(store.dir,'recovery-input')
@@ -73,7 +74,7 @@ test('单机默认、候选确认、管理员离线重设与团队旧配置兼�
 
 
 test('普通重启保留部署码，显式恢复未认领快照轮换部署码并保留实例标识', t => {
-  const store = fixture(t,{})
+  const store = fixture(t,{NEBULA_TEAM_ORIGIN:'https://example.test'})
   const before = store.setupCode()
   const identity = store.initialize().instanceId
   assert.equal(store.setupCode(),before)

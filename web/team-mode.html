@@ -77,7 +77,7 @@ function configure() {
   const team = el('target').value === 'team'
   el('access-field').hidden = el('access-field').disabled = cloud
   field('origin',cloud || el('remote-access').checked)
-  field('code',!state.hasAdmin)
+  field('code',state.mode === 'setup' && !state.hasAdmin)
   field('admin',!state.hasAdmin)
   field('current',state.hasAdmin)
   el('effect').textContent = team
@@ -134,8 +134,8 @@ async function load() {
   if (state.pending) return showTrial(state.pending,!state.trialReady)
   clearInterval(timer)
   el('target').value = state.mode === 'standalone' ? 'team' : 'standalone'
-  el('target-field').hidden = state.mode !== 'setup'
-  el('heading').textContent = state.mode === 'setup' ? '初始化使用模式' : '切换至'+names[el('target').value]
+  el('target-field').hidden = state.mode === 'team'
+  el('heading').textContent = state.mode === 'setup' ? '初始化使用模式' : '调整使用模式与访问地址'
   el('origin').value = state.origin?.startsWith('https://') ? state.origin : cloud ? location.origin : ''
   configure()
 }
@@ -187,8 +187,8 @@ el('login').onsubmit = event => {
 }
 el('keep').onclick = () => action(el('keep'),async () => {
   await request('confirm',{id:pending.id})
-  if (embedded) window.top.location.assign('/team-login')
-  else location.assign('/team-login')
+  if (embedded) window.top.location.assign('/')
+  else location.assign('/')
 })
 load().catch(error => {el('summary').textContent='无法读取使用模式。';el('message').textContent=error.message})
 </script></body></html>
