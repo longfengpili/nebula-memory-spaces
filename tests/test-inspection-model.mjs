@@ -75,6 +75,28 @@ test('daily budget, enabled capabilities, minimal request and persisted outcomes
   assert.equal(again.status().recent[0].executor,'builtin')
 })
 
+test('默认不限额，模型调用照常计数，有限额度可设到 9999',async t=>{
+  const {runner,config,options,requests}=await fixture(t)
+  assert.equal(runner.settings().daily_limit,0)
+  assert.equal(runner.configure({daily_limit:9999}).daily_limit,9999)
+  for (const value of [-1,1.5,10000]) {
+    assert.throws(()=>runner.configure({daily_limit:value}),/0 至 9999/)
+  }
+  runner.configure({...config,enabled:true,capture_comparison:true})
+  assert.equal(new InspectionModel(options).settings().daily_limit,9999)
+  runner.configure({daily_limit:0})
+  const scope={workspace_id:'w',project_id:'p'}
+  assert.equal((await runner.run()).status,'skipped')
+  assert.equal((await runner.directoryBatch({id:'directory',task:'project_directory',scope,sources:[]})).status,'ok')
+  assert.equal((await runner.recallEvidence({id:'recall',task:'recall_judge',scope,instruction:'核验',input:[]})).status,'ok')
+  assert.equal((await runner.compareCapture({id:'capture',task:'capture_comparison',scope,candidate:{id:'a'},endpoints:[]})).status,'ok')
+  assert.equal(requests.length,4)
+  const restored=new InspectionModel(options)
+  assert.equal(restored.settings().daily_limit,0)
+  assert.equal(restored.status().remaining,null)
+  assert.equal(restored.status().daily_calls,4)
+})
+
 test('401 pauses requests, retry receipt and connection probe resumes',async t=>{
   const {runner,config,finishes,requests}=await fixture(t,(res,seen)=>{
     if(seen.length===1){res.statusCode=401;res.end('secret-error');return}

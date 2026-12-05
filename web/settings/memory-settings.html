@@ -275,7 +275,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
                   <option value="all">全部可访问的个人、空间和项目记忆</option>
                   <option value="selected">仅以下范围</option>
                 </select></label>
-                <label>模型每日调用上限<input id="inspection-limit" type="number" min="1" max="1000" step="1" required></label>
+                <label>模型每日调用上限（0 表示不限额）<input id="inspection-limit" type="number" min="0" max="9999" step="1" required></label>
               </div>
               <div id="inspection-scope-selection" hidden>
                 <label class="toggle"><input type="checkbox" id="inspection-scope-personal">个人知识</label>
@@ -964,7 +964,7 @@ async function loadInspectionRuns(includeRecords = true) {
       }
       metrics.hidden = !fields.length;
     };
-    renderMetrics('inspection-run-metrics',[['今日已调用',data.daily_calls],['今日剩余',data.remaining],
+    renderMetrics('inspection-run-metrics',[['今日已调用',data.daily_calls],['今日剩余',data.daily_limit===0 ? '不限额' : data.remaining],
       ['生成建议',count.suggested],['无建议',count.skipped],['失败',count.failed],['来源变化',count.stale]]);
     renderMetrics('inspection-pending-metrics',data.pending_by_task ? volume.map(([label,num])=>[label+'待领取',num]) : []);
     if (data.paused_reason) report('inspection-run-message','执行已暂停。'+data.paused_reason,true);
