@@ -18,6 +18,7 @@ const businessGroups = [
   ['实例或指定项目', 'SQLite 关系维护设置与任务队列', 'settings-relation-maintenance settings-relation-ai inspection-findings create-inspection-run'],
   ['实例', '本机模型凭据、模型设置和巡检运行记录', 'inspection-model-settings inspection-model-probe inspection-model-runs create-inspection-model-run'],
   ['实例', 'SQLite 巡检凭据与任务队列', 'inspection-authorization issue-inspection-authorization revoke-inspection-authorization relation-inspector-status relation-inspector-claim relation-inspector-finish'],
+  ['项目上下文', '已发布项目记忆及内置模型运行记录', 'project-directory-draft'],
   ['目录绑定', '绑定登记及 data-agent 项目记录', 'settings-unbind'],
   ['全局或个人', '记忆目录、召回索引与检索历史', 'global-recall'],
   ['空间或项目', '业务记忆、召回索引与检索历史', 'overview-search'],
@@ -73,7 +74,7 @@ const mcp = new Set('global-recall overview-search search applicable-profiles su
 const dataAgent = new Set('bindings settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search compare-memory-candidate applicable-profiles catalog-source policy candidates history authorize revoke capture capture-receipt review-decision propose review promote update-project link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
 
 function businessAccess(operation, method) {
-  if (method !== 'GET' && operation.includes('inspection-model')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
+  if (method !== 'GET' && (operation.includes('inspection-model') || operation==='project-directory-draft')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'create-inspection-run') return '本机同源；画像推荐须网页同源凭据'
   if (operation === 'publish-memory-revision') return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'review-decision') return '按审核类型核对网页来源、项目绑定或关系范围'

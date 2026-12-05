@@ -732,13 +732,13 @@ const inspectionFlags = {
   project_upgrades:'inspection-project-upgrades', personal_upgrades:'inspection-personal-upgrades'
 };
 const inspectionTaskLabels = {
-  match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
+  project_directory:'项目目录草稿',match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
   capture_comparison:'AI 辅助入库比对', recommend_profile:'画像推荐', promote_workspace:'项目升空间', promote_personal:'空间升个人'
 };
 const inspectionRunLabels = {
   disabled:'内置执行已关闭', busy:'已有任务执行中', paused:'执行已暂停', budget:'今日调用已达上限',
   idle:'没有符合当前设置的待执行任务', suggested:'已生成建议', skipped:'无建议', stale:'来源已变化',
-  failed:'执行失败', compared:'已返回比对', comparison_failed:'比对失败，已回退本地规则', running:'执行中', retry:'等待重试', queued:'已重新排队'
+  drafted:'已取得目录模型结果',draft_failed:'目录生成失败',failed:'执行失败', compared:'已返回比对', comparison_failed:'比对失败，已回退本地规则', running:'执行中', retry:'等待重试', queued:'已重新排队'
 };
 let inspectionSettings, inspectionProjects, inspectionLoad, inspectionRunsSequence = 0, inspectionExecuting = false;
 function setInspectionModel(value) {
@@ -1543,6 +1543,24 @@ async function loadDirectories(notice = '') {
       details.append(text('strong', label), text('p', item.work_directory, 'muted'));
       row.append(details);
       if (item.status === 'local_valid') {
+        const draft = text('button', '生成项目目录草稿');
+        draft.type = 'button';
+        draft.addEventListener('click', async () => {
+          draft.disabled = true;
+          draft.textContent = '正在生成目录…';
+          try {
+            const result = await api('project-directory-draft', {body:{...selection,context_id:item.context_id}});
+            const url = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)], {type:'application/json'}));
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = selection.project_id+'-'+item.context_id+'-目录草稿.json';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url),60000);
+            report('directories-status','已生成目录草稿，共 '+result.source_count+' 条记忆。');
+          } catch (error) { report('directories-status',error.message,true); }
+          finally { draft.disabled=false; draft.textContent='生成项目目录草稿'; }
+        });
+        row.append(draft);
         const button = text('button', '解绑');
         button.type = 'button';
         button.setAttribute('aria-label', '解绑 ' + item.name);

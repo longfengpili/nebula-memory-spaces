@@ -37,6 +37,7 @@
 | `settings-relation-ai` | PATCH | `/api/settings/inspections/ai` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
 | `inspection-model-settings` | GET | `/api/settings/inspections/model` | 实例 | 本机同源 | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
 | `inspection-model-settings` | PATCH | `/api/settings/inspections/model` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
+| `project-directory-draft` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/directory-drafts` | 项目上下文 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 已发布项目记忆及内置模型运行记录 | HTTP |
 | `inspection-model-probe` | POST | `/api/inspections/model/probes` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
 | `inspection-model-runs` | GET | `/api/inspections/model/runs` | 实例 | 本机同源 | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
 | `create-inspection-model-run` | POST | `/api/inspections/model/runs` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
