@@ -48,3 +48,28 @@ test('原文变化使旧目录和待审建议失效，暂停后不调模型',asy
   await assert.rejects(inspectDirectory(service,scope),/启用/)
   assert.equal(directoryState(service,scope).entries.length,0)
 })
+
+test('巡检收到知识页的可核验摘要，采纳后清除并重建受影响的页',async()=>{
+  const {service,pages}=fixture()
+  pages.push({...pages[0],path:'native/b',title:'留存窗口'})
+  const previous=service.inspectionModel.directoryBatch
+  service.inspectionModel.directoryBatch=async job=>job.task==='directory_wiki' ? {status:'ok',reply:{
+    overview:{summary:'复访口径',ids:job.input.sources.map(row=>row.id)},children:[{
+      title:'窗口',summary:'用有效事件判断复访',ids:job.input.sources.map(row=>row.id)
+    }]
+  }} : previous(job)
+  await refreshDirectory(service,scope,{hierarchy:true})
+  assert.equal(directoryState(service,scope).wiki.groups.length,1)
+  const original=service.inspectionModel.recallEvidence
+  service.inspectionModel.recallEvidence=async job=>{
+    assert.ok(job.input.knowledge_pages.pages.some(page=>page.title==='窗口'))
+    assert.ok(job.input.knowledge_pages.sources.some(source=>source.quote.includes('有效事件')))
+    return original(job)
+  }
+  await inspectDirectory(service,scope)
+  const [issue]=directoryInspectionState(service,scope).findings
+  reviewDirectoryFinding(service,scope,{review_id:issue.review_id,decision:'accept'})
+  assert.equal(directoryState(service,scope).wiki.groups.length,0)
+  assert.equal(await maintainDirectories(service).then(result=>result.status),'updated')
+  assert.equal(directoryState(service,scope).wiki_pending,0)
+})

@@ -299,17 +299,16 @@ body:has(#runs-drawer[open]){overflow:hidden}
         <div class="inspection-fields">
           <label>空间<select id="directory-workspace"><option value="">个人目录</option></select></label>
           <label>项目<select id="directory-project"><option value="">空间目录</option></select></label>
-          <label>业务目录<select id="directory-context"><option value="">项目共享目录</option></select></label>
           <label class="toggle"><input type="checkbox" id="directory-scope-enabled">为当前范围启用</label>
           <label class="toggle"><input type="checkbox" id="directory-inspection-enabled">自动巡检已启用的目录</label>
         </div>
         <button class="primary">保存目录设置</button>
         <button id="directory-refresh" type="button">生成或更新目录</button>
+        <button id="directory-view" type="button">查看目录</button>
         <button id="directory-inspect" type="button">巡检下一批</button>
       </form>
       <p id="directory-message" class="status" role="status"></p>
       <div id="directory-audit" aria-live="polite"></div>
-      <div id="directory-preview"></div>
     </section>
     <section class="card" aria-labelledby="relation-maintenance-title">
       <h2 id="relation-maintenance-title">巡检规则</h2>
@@ -660,6 +659,13 @@ body:has(#runs-drawer[open]){overflow:hidden}
     <div class="status" id="cn-probe-out" aria-live="polite"></div>
   </section>
 </main>
+<dialog class="dialog settings-dialog" id="directory-dialog" aria-labelledby="directory-dialog-title">
+  <form method="dialog">
+    <header><h2 id="directory-dialog-title">查看目录</h2></header>
+    <div id="directory-preview" class="settings-dialog-body"></div>
+    <div class="actions settings-dialog-actions"><button>关闭</button></div>
+  </form>
+</dialog>
 <dialog class="dialog" id="runs-drawer" aria-labelledby="runs-drawer-title">
   <div class="runs-heading"><h2 id="runs-drawer-title">运行明细</h2>
     <div class="actions"><button id="inspection-runs-refresh" type="button">刷新记录</button><button id="runs-close" type="button" autofocus>关闭</button></div>
@@ -1425,12 +1431,11 @@ async function loadOwnerConnections() {
 }
 const directoryWorkspace=byId('directory-workspace');
 const directoryProject=byId('directory-project');
-const directoryContext=byId('directory-context');
 const directoryForm=byId('directory-settings-form');
 const directoryScope=()=>Object.fromEntries([
-  ['workspace_id',directoryWorkspace.value],['project_id',directoryProject.value],['context_id',directoryContext.value]
+  ['workspace_id',directoryWorkspace.value],['project_id',directoryProject.value]
 ].filter(([,value])=>value));
-const directoryKey=scope=>JSON.stringify([scope.workspace_id,scope.project_id,scope.context_id]);
+const directoryKey=scope=>JSON.stringify([scope.workspace_id,scope.project_id]);
 let directoryConfig, directoryBusy=false;
 function directoryOptions(select, initial, entries, id, name, value) {
   select.replaceChildren(new Option(initial,''));
@@ -1469,6 +1474,31 @@ async function showDirectory() {
     topics.get(entry.topic).push(entry);
   }
   const list=byId('directory-preview'); list.replaceChildren();
+  if (!result.entries.length) list.append(text('p','当前范围暂无可用目录。','muted'));
+  if (Array.isArray(result.wiki)) {
+    const entriesById=new Map(result.entries.map(entry=>[entry.id,entry]));
+    const appendEntries=(container,ids)=>{
+      for (const id of ids) {
+        const entry=entriesById.get(id);
+        if (entry) container.append(text('h3',entry.title),text('p',entry.summary));
+      }
+    };
+    for (const page of result.wiki) {
+      const topic=document.createElement('details');
+      topic.append(text('summary',page.title));
+      for (const line of page.overview) topic.append(text('p',line.summary));
+      for (const child of page.children) {
+        const section=document.createElement('details');
+        section.append(text('summary',child.title+' · '+child.sources.length+' 条'));
+        for (const line of child.overview) section.append(text('p',line.summary));
+        appendEntries(section,child.sources);
+        topic.append(section);
+      }
+      appendEntries(topic,page.direct);
+      list.append(topic);
+    }
+    return;
+  }
   for (const [topic,entries] of topics) {
     const group=document.createElement('details');
     group.append(text('summary',topic+' · '+entries.length+' 条'));
@@ -1482,18 +1512,13 @@ async function directoryAction(action) {
   const controls=[...directoryForm.elements]; controls.forEach(el=>el.disabled=true);
   try { await action(); }
   catch(error) { report('directory-message',error.message,true); }
-  finally { directoryBusy=false;controls.forEach(el=>el.disabled=false); }
+  finally { directoryBusy=false;controls.forEach(el=>el.disabled=false);directoryProject.disabled=!directoryWorkspace.value; }
 }
-async function directoryProjects(project='',context='') {
+async function directoryProjects(project='') {
   const ws=directoryWorkspace.value;
   const projects=ws ? (await api('settings-projects',{query:{workspace_id:ws}})).items : [];
   directoryOptions(directoryProject,'空间目录',projects,'project_id','name',project);
-  await directoryContexts(context);
-}
-async function directoryContexts(context='') {
-  const {workspace_id,project_id}=directoryScope();
-  const bindings=project_id ? (await api('bindings',{query:{workspace_id,project_id}})).items : [];
-  directoryOptions(directoryContext,'项目共享目录',bindings.filter(row=>row.project_id===project_id),'context_id','directory_name',context);
+  directoryProject.disabled=!ws;
 }
 function loadAiDirectories() {
   return directoryAction(async()=>{
@@ -1502,13 +1527,13 @@ function loadAiDirectories() {
     byId('directory-enabled').checked=directoryConfig.enabled;
     const spaces=await api('workspaces');
     directoryOptions(directoryWorkspace,'个人目录',spaces.filter(row=>row.storage==='native'),'workspace_id','name',selected.workspace_id);
-    await directoryProjects(selected.project_id,selected.context_id);
+    await directoryProjects(selected.project_id);
     await showDirectory();
   });
 }
 directoryWorkspace.addEventListener('change',()=>directoryAction(async()=>{await directoryProjects();await showDirectory();}));
-directoryProject.addEventListener('change',()=>directoryAction(async()=>{await directoryContexts();await showDirectory();}));
-directoryContext.addEventListener('change',()=>directoryAction(showDirectory));
+directoryProject.addEventListener('change',()=>directoryAction(showDirectory));
+byId('directory-view').addEventListener('click',()=>byId('directory-dialog').showModal());
 directoryForm.addEventListener('submit',event=>{
   event.preventDefault();
   const enabled=byId('directory-enabled').checked;
