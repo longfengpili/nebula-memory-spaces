@@ -3,7 +3,8 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {test} from 'node:test'
-import {directoryInventory} from '../lib/project-directory.mjs'
+import {directoryInventory,directoryKey,directorySnapshot} from '../lib/project-directory.mjs'
+import {compileWiki} from '../lib/directory-wiki.mjs'
 import {pilotRecall} from '../lib/pilot-recall.mjs'
 
 const project={workspace_id:'secretpagetile',project_id:'P000001'}
@@ -87,4 +88,52 @@ test('跨业务目录的私有标题、摘要和原文在交给模型前被排�
   await run({context_id:'C002'})
   assert.ok(seen[0].includes('private-other'))
   assert.ok(reads.includes('private-other'))
+})
+
+test('按主题、子主题、原文逐层选择，有缺口才跨范围，三路共用三篇',async t=>{
+  const {run,service,reads}=fixture(t)
+  const space={workspace_id:project.workspace_id}
+  const publicPage={path:'shared',title:'空间规范',definition:'original shared',level:'company'}
+  const personalPage={path:'method',title:'个人方法',definition:'original method'}
+  service.resolve=()=>({native:true,pages:service.resolveProfile().pages})
+  service.native={overviewPages:()=>[publicPage],personalPages:()=>[personalPage]}
+  service.workspaceProfile=service.personalProfile=()=>({items:[]})
+  service.personalKnowledge=()=>[]
+  service.layered=args=>({pages:[...service.resolveProfile().pages,publicPage,...(args.include_personal==='true'?[personalPage]:[])]})
+  const records=new Map()
+  for (const s of [project,space,{}]) {
+    const rows=directoryInventory(service,s).map(row=>({...row,topic:'口径',summary:row.title,quote:row.body}))
+    const wiki=await compileWiki(rows,null,async ({sources})=>({
+      overview:{summary:'项目概况',ids:sources.map(row=>row.id)},
+      children:[{title:'项目留存',summary:'可核验的口径',ids:sources.map(row=>row.id)}]
+    }))
+    records.set(directoryKey(s),{...directorySnapshot(s,rows,wiki),version:'test'})
+  }
+  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project,space,{}]} : records.get(key)
+  const calls=[]
+  service.inspectionModel.recallEvidence=async job=>{
+    if(job.task!=='recall_select') return {status:'ok',reply:{enough:false,answer:'仍缺项目证据',gap:'缺口',cites:['1.1']}}
+    calls.push({step:job.input.step,scope:job.input.range,catalog:job.input.catalog})
+    const match=job.input.step==='source' && job.input.range==='project' && reads.includes('four') ? null : job.input.catalog[0].id
+    return {status:'ok',reply:{id:match}}
+  }
+  const {evidence}=await run({layered:'true',include_personal:'true'})
+  assert.deepEqual(reads,['one','four','shared'])
+  assert.deepEqual(calls.slice(0,3).map(row=>row.step),['topic','subtopic','source'])
+  assert.deepEqual(evidence.trace.reads.map(row=>row.range),['project','project','workspace'])
+  assert.ok(calls.every(row=>!JSON.stringify(row).includes('另一业务目录')))
+  assert.ok(calls.every(row=>row.scope!=='personal'))
+
+  reads.length=0
+  calls.length=0
+  const select=service.inspectionModel.recallEvidence
+  service.inspectionModel.recallEvidence=job=>job.task==='recall_select' && job.input.range!=='personal' ?
+    {status:'ok',reply:{id:null}} : select(job)
+  const personal=await run({layered:'true',include_personal:'true'})
+  assert.deepEqual(reads,['one','method'])
+  assert.equal(personal.evidence.trace.reads[1].range,'personal')
+  assert.equal(personal.evidence.status,'partial')
+  reads.length=0
+  await run({layered:'true',include_personal:'false'})
+  assert.deepEqual(reads,['one'])
 })
