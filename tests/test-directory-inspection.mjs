@@ -3,10 +3,10 @@ import {test} from 'node:test'
 import {configureDirectory,directoryState,refreshDirectory} from '../lib/project-directory.mjs'
 import {directoryInspectionState,inspectDirectory,maintainDirectories,reviewDirectoryFinding} from '../lib/directory-inspection.mjs'
 
-const scope={workspace_id:'secretpagetile',project_id:'P000001',context_id:'C003'}
+const scope={workspace_id:'secretpagetile',project_id:'P000001'}
 function fixture() {
   const records=new Map(), pages=[{path:'native/a',title:'付费用户留存',definition:'回访用有效事件判断。'}]
-  const service={resolve:()=>({native:true,pages}),
+  const service={workspace:()=>({storage:'native'}),projectProfileScope:()=>scope,resolveProfile:()=>({pages}),
     database:{transaction:fn=>fn()},
     configRecord:(_,key)=>structuredClone(records.get(key)),
     saveConfigRecord:(_,key,value)=>records.set(key,structuredClone(value)),

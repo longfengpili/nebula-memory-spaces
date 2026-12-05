@@ -6,27 +6,30 @@ import {test} from 'node:test'
 import {directoryInventory} from '../lib/project-directory.mjs'
 import {pilotRecall} from '../lib/pilot-recall.mjs'
 
-const scope={workspace_id:'secretpagetile',project_id:'P000001',context_id:'C003'}
+const project={workspace_id:'secretpagetile',project_id:'P000001'}
+const scope={...project,context_id:'C003'}
 function fixture(t) {
   const tmp=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-recall-pilot-'))
   t.after(()=>fs.rmSync(tmp,{recursive:true,force:true}))
   const pages=['one','two','three','four'].map(id=>({path:id,title:id,definition:'original '+id}))
+  pages.push({path:'private-other',title:'另一业务目录',definition:'original hidden',source_context_id:'C002'})
   const reads=[]
-  const service={root:path.join(tmp,'data'),resolve:()=>({native:true,pages}),
-    search:args=>({scope:{...scope,context_id:args.context_id},hits:[{path:'one'}]}),
+  const service={root:path.join(tmp,'data'),workspace:()=>({storage:'native'}),projectProfileScope:()=>project,
+    resolveProfile:()=>({pages}),
+    search:args=>({scope:{...scope,project_id:args.project_id,context_id:args.context_id},hits:[{path:'one'}]}),
     source:args=>{reads.push(args.path);return {text:'original '+args.path}},
     inspectionModel:{recallEvidence:async job=>({status:'ok',reply:job.task==='recall_select'?
       {id:job.input.catalog[0].id}:{enough:false,answer:'部分依据',gap:'缺口',cites:['1.1']}})}}
-  const rows=directoryInventory(service,scope)
-  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[scope]} :
-    {scope,version:'test',source_count:rows.length,pages:[{title:'group',sections:rows}]}
+  const rows=directoryInventory(service,project)
+  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project]} :
+    {scope:project,version:'test',source_count:rows.length,pages:[{title:'group',sections:rows}]}
   const run=(extra={},owner='data-agent')=>pilotRecall(service,{...scope,query:'ordinary question',evidence_pilot:'1',...extra},'data-agent',owner)
   return {service,pages,reads,run}
 }
 
-test('目录不可跨绑定启用，普通客户端与历史口径查询沿用已有结果',async t=>{
+test('目录仅在获准项目启用，普通客户端与历史口径沿用原结果',async t=>{
   const {run,reads}=fixture(t)
-  for(const result of [await run({context_id:'C002'}),await run({},'web'),await run({version:'1.0.5'}),await run({evidence_pilot:'0'})]) {
+  for(const result of [await run({project_id:'P000002'}),await run({},'web'),await run({version:'1.0.5'}),await run({evidence_pilot:'0'})]) {
     assert.equal(result.evidence,undefined)
   }
   assert.equal(reads.length,0)
@@ -63,4 +66,25 @@ test('拟判够时复核引文，不能支持的结论不返回且预算仍为�
   assert.equal(evidence.status,'insufficient')
   assert.equal(evidence.answer,'')
   assert.ok(evidence.trace.decisions.every(d=>d.verification==='rejected'))
+})
+
+test('跨业务目录的私有标题、摘要和原文在交给模型前被排除',async t=>{
+  const {run,service,reads}=fixture(t)
+  const seen=[]
+  service.inspectionModel.recallEvidence=async job=>{
+    if (job.task==='recall_select') {
+      seen.push(job.input.catalog.map(r=>r.id))
+      return {status:'ok',reply:{id:job.input.catalog.find(row=>row.id==='private-other')?.id ?? job.input.catalog[0].id}}
+    }
+    return {status:'ok',reply:{enough:false,answer:'部分依据',gap:'缺口',cites:['1.1']}}
+  }
+  await run()
+  assert.ok(seen.length>0)
+  assert.ok(seen.every(ids=>!ids.includes('private-other')))
+  assert.ok(!reads.includes('private-other'))
+  seen.length=0
+  reads.length=0
+  await run({context_id:'C002'})
+  assert.ok(seen[0].includes('private-other'))
+  assert.ok(reads.includes('private-other'))
 })
