@@ -6,6 +6,7 @@ import {test} from 'node:test'
 import {InspectionModel} from '../lib/inspection-model.mjs'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
+import {directoryState,refreshDirectory} from '../lib/project-directory.mjs'
 import {reviewQueue,reviewDecision} from '../lib/review-resources.mjs'
 
 test('未绑定项目的两级升级、相同证据去重、目标项目范围与个人授权',async t=>{
@@ -15,7 +16,15 @@ test('未绑定项目的两级升级、相同证据去重、目标项目范围�
   t.after(()=>service.database.close())
   const {workspace_id}=service.management.createWorkspace({name:'产品'})
   const project=name=>service.management.createProject({workspace_id,name,project_type:'product'}).project_id
-  const [a,b,c]=['甲','乙','丙'].map(project)
+  const [a,b,c]=['SecretPageTile','乙','丙'].map(project)
+  const spaceScope={workspace_id}
+  const modelCalls=[]
+  service.inspectionModel={async directoryBatch(job) {
+    modelCalls.push(job.sources.map(source=>source.id))
+    return {status:'ok',reply:{entries:job.sources.map(source=>({
+      id:source.id,topic:'统计',summary:source.body,quote:source.body
+    }))}}
+  }}
   const state=service.native.load(workspace_id)
   for(const [i,p] of [a,b].entries()) state.items.push({id:'rule'+i,project_id:p,context_id:null,level:'project',status:'confirmed',
     title:'统一观察窗口',definition:'同一观察窗口'+i,scope:'埋点',concept_key:'window-'+i,confirmed_at:'2026-01-01'})
@@ -43,12 +52,17 @@ test('未绑定项目的两级升级、相同证据去重、目标项目范围�
   assert.throws(()=>complete(job,{...result,quotes:[{id:'unknown',quote:'无'}]}),/原文|来源/)
   complete(job,result)
   assert.equal(service.native.workspaceProfilePages(workspace_id,a,[]).length,0)
+  assert.equal(directoryState(service,spaceScope).pending,0)
   const [candidate]=queue()
   assert.equal(candidate.projects.length,3)
   assert.equal(reviewQueue(service,{kind:'promotion',workspace_id,project_id:b},true).items.length,1)
   assert.ok(candidate.review_id)
   assert.equal(decide(candidate,{}).review_state,'confirmed')
   assert.equal(service.native.workspaceProfilePages(workspace_id,a,[]).length,1)
+  assert.equal(directoryState(service,spaceScope).pending,1)
+  assert.equal(directoryState(service,{}).source_count,0)
+  await refreshDirectory(service,spaceScope)
+  assert.deepEqual(directoryState(service,spaceScope).entries.map(row=>row.title),['统计窗口'])
   assert.equal(service.native.workspaceProfilePages(workspace_id,c,[]).length,0)
   const recall=project_id=>service.overviewSearch({workspace_id,project_id,query:'明确分母和窗口'}).hits.map(hit=>hit.title)
   assert.ok(recall(a).includes('统计窗口'))
@@ -63,11 +77,17 @@ test('未绑定项目的两级升级、相同证据去重、目标项目范围�
   assert.equal(service.database.personalKnowledge().length,0)
   assert.equal(decide(personal,{portable:true}).review_state,'confirmed')
   assert.equal(service.database.personalKnowledge()[0].definition,result.definition)
+  await refreshDirectory(service,{})
+  assert.deepEqual(directoryState(service,{}).entries.map(row=>row.title),['统计窗口'])
+  assert.equal(modelCalls.length,2)
   assert.equal(service.database.personalKnowledge()[0].sources,undefined)
   const edit=service.native.load(workspace_id)
   const target=edit.items.find(s=>s.level==='company')
   target.definition+=' 修订过的已有上层口径'
   service.native.save(workspace_id,edit)
+  assert.equal(directoryState(service,spaceScope).stale,1)
+  await refreshDirectory(service,spaceScope)
+  assert.equal(directoryState(service,spaceScope).stale,0)
   assert.equal(p.queueTargetChanges({workspace_id,task_type:'promote_workspace',record_ids:[target.id]}).queued,1)
   assert.equal(m.claimAiInstance(Date.now(),service.profileRecommendations,['promote_workspace'],0,
     {projects:[{workspace_id,project_id:a},{workspace_id,project_id:b}]}),null)
