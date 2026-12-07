@@ -2,6 +2,8 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {directoryInventory,directoryKey,directoryLibrary,directorySnapshot,directoryState,migrateContextDirectories,projectDirectoryDraft,publishDirectory,refreshDirectory} from '../lib/project-directory.mjs'
 
+import {modelRequest} from '../lib/inspection-model-provider.mjs'
+
 const scope={workspace_id:'space',project_id:'P1',context_id:'C1'}
 const page={path:'native/1',title:'注册日',definition:'统计日按 UTC 计算。',scope:'产品'}
 function fixture(change) {
@@ -24,6 +26,56 @@ test('目录草稿拒绝伪引文、未知来源和过期快照',async()=>{
   await assert.rejects(projectDirectoryDraft(fixture(row=>{row.id='hidden'}),scope),/引用无法核实/)
   await assert.rejects(projectDirectoryDraft(fixture((row,pages)=>{pages.shift()}),scope),/已变更/)
 })
+test('个人 Wiki 仅重试未通过校验的来源，用可定位段号还原原文',async()=>{
+  const personal=[{...page,path:'personal/1'},{...page,path:'personal/2',definition:'此规则适用于个人分析。'}]
+  const calls=[]
+  const service={native:{personalPages:()=>personal},personalKnowledge:()=>[],inspectionModel:{
+    async directoryBatch(job) {
+      calls.push(job)
+      return {status:'ok',reply:{entries:job.sources.map(({id})=>({id,topic:'个人知识',summary:'核对口径。',
+        quote:id==='personal/2' && calls.length===1 ? '【S99】' : ' [S1] '}))}}
+    }
+  }}
+  const draft=await projectDirectoryDraft(service,{})
+  assert.equal(calls.length,2)
+  assert.deepEqual(calls[1].sources.map(row=>row.id),['personal/2'])
+  assert.deepEqual(calls[1].corrections,[{id:'personal/2',reason:'引用段号超出原文范围'}])
+  assert.deepEqual(draft.pages[0].sections.map(row=>row.quote),personal.map(row=>row.definition))
+})
+
+test('引用校验在重试后仍拒绝无效字段，并给出安全的失败原因',async()=>{
+  await assert.rejects(projectDirectoryDraft(fixture(row=>{row.summary='字'.repeat(481)}),scope),
+    /摘要须为 1 至 480 字；已重试一次/)
+  await assert.rejects(projectDirectoryDraft(fixture(row=>{row.quote='【S99】'}),scope),
+    /引用段号超出原文范围；已重试一次/)
+})
+
+test('目录请求的系统及任务指令统一使用段号，展示长度覆盖可选段号',async()=>{
+  const many={...page,definition:'原。\n'.repeat(2000)}
+  const service={native:{personalPages:()=>[many]},personalKnowledge:()=>[],inspectionModel:{
+    async directoryBatch(job) {
+      const reply=await modelRequest({settings:{base_url:'http://localhost',model:'fake'},job,
+        fetchImpl:async(_url,request)=>{
+          const [system,task]=JSON.parse(request.body).messages
+          assert.match(system.content,/quote 只能填写.*段落编号/)
+          assert.doesNotMatch(system.content,/连续原文/)
+          const data=JSON.parse(task.content)
+          assert.match(data.instruction,/1 至 64 字.*1 至 480 字/)
+          const input=data.sources[0].body
+          assert.equal(input,job.sources[0].body)
+          assert.ok(input.length<=8000)
+          const last=[...input.matchAll(/【S\d+】/g)].at(-1)[0]
+          return new Response(JSON.stringify({choices:[{message:{content:JSON.stringify({entries:[
+            {id:many.path,topic:'个人知识',summary:'核对口径。',quote:last}
+          ]})}}]}))
+        }})
+      return {status:'ok',reply}
+    }
+  }}
+  const draft=await projectDirectoryDraft(service,{})
+  assert.equal(draft.pages[0].sections[0].quote,'原。')
+})
+
 test('上下文旧目录迁入项目，保留来源限制和巡检建议，可重复启动',()=>{
   const project={workspace_id:'secretpagetile',project_id:'P000001'}
   const legacy={...project,context_id:'C003'}

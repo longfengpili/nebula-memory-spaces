@@ -35,7 +35,7 @@ test('C003 和未绑定项目的两级升级、目录更新、目标范围与个
   service.inspectionModel={async directoryBatch(job) {
     modelCalls.push(job.sources.map(source=>source.id))
     return {status:'ok',reply:{entries:job.sources.map(source=>({
-      id:source.id,topic:'统计',summary:source.body,quote:source.body
+      id:source.id,topic:'统计',summary:source.body,quote:'【S1】'
     }))}}
   }}
   const state=service.native.load(workspace_id)
