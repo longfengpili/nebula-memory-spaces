@@ -31,6 +31,29 @@
     node.addEventListener('click', click)
     return node
   }
+  function renderEvidence(target,evidence,openCitation) {
+    const states = {sufficient:'证据充分',partial:'部分支持',insufficient:'证据不足',incomplete:'未完成'}
+    const failures = {model_unavailable:'模型未就绪',model_paused:'模型未就绪或已暂停',model_busy:'模型正在处理其他任务',
+      model_out_of_scope:'当前范围未获模型调用授权',model_failed:'模型调用失败',
+      model_budget:'模型调用额度已用完',source_changed:'原文已变化，请重新搜索',
+      directory_unavailable:'当前范围暂无可用的 Wiki 条目'}
+    const status = [states[evidence.status] ?? '未完成',failures[evidence.reason]].filter(Boolean).join(' · ')
+    target.replaceChildren(text('p',status,'muted'))
+    if (evidence.answer) target.append(text('p',evidence.answer,'wiki-answer'))
+    if (evidence.gap && evidence.status!=='sufficient') target.append(text('p',evidence.gap,'muted'))
+    if (!evidence.citations?.length) return
+    const list = text('ol','','wiki-evidence-list')
+    for (const citation of evidence.citations) {
+      const entry = document.createElement('li')
+      const link = button('查看原文 · '+(citation.title ?? citation.path),()=>openCitation(citation,link))
+      link.disabled = !citation.id
+      entry.append(link)
+      if (citation.route==='directory') entry.append(text('span',' · 通过 Wiki 定位','muted'))
+      entry.append(text('p',citation.quote,'muted'))
+      list.append(entry)
+    }
+    target.append(list)
+  }
   function renderDetail(detail, row, { getItem, openHit, actions = [], expandRecall = false, preview = false }) {
     detail.replaceChildren()
     const header = text('h3', row.query)
@@ -71,6 +94,13 @@
       ordered.append(li)
     }
     detail.append(ordered.childElementCount ? ordered : text('p','无命中。','muted'))
+    if (row.evidence) {
+      detail.append(text('h4','AI 证据'))
+      const evidence = document.createElement('section')
+      renderEvidence(evidence,row.evidence,(citation,node)=>
+        openHit(getItem(citation.id) ?? {id:citation.id,title:citation.title ?? citation.path},node))
+      detail.append(evidence)
+    }
     if (row.unavailable?.length) detail.append(text('p','当时不可读取：' + row.unavailable.join('、'),'warning'))
     if (row.conflicts?.length) {
       detail.append(text('h4','口径冲突'))
@@ -107,7 +137,7 @@
     detail.append(recall)
   }
 
-  globalThis.NebulaSearchHistory = Object.freeze({ renderDetail })
+  globalThis.NebulaSearchHistory = Object.freeze({ renderDetail, renderEvidence })
 
   const dialog = byId('history-dialog')
   if (!dialog) return

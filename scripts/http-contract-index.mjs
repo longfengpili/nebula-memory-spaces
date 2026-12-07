@@ -18,8 +18,8 @@ const businessGroups = [
   ['实例或指定项目', 'SQLite 关系维护设置与任务队列', 'settings-relation-maintenance settings-relation-ai inspection-findings create-inspection-run'],
   ['实例', '本机模型凭据、模型设置和巡检运行记录', 'inspection-model-settings inspection-model-probe inspection-model-runs create-inspection-model-run'],
   ['实例', 'SQLite 巡检凭据与任务队列', 'inspection-authorization issue-inspection-authorization revoke-inspection-authorization relation-inspector-status relation-inspector-claim relation-inspector-finish'],
-  ['实例或指定范围', 'SQLite AI 目录设置与发布版本', 'directory-settings directory-content directory-inspection'],
-  ['全局或指定范围', 'AI 目录概览与发布历史', 'directory-library'],
+  ['实例或指定范围', 'SQLite AI Wiki 设置与发布版本', 'directory-settings directory-content directory-inspection'],
+  ['全局或指定范围', 'AI Wiki 概览与发布历史', 'directory-library'],
   ['项目上下文', '已发布项目记忆及内置模型运行记录', 'project-directory-draft'],
   ['目录绑定', '绑定登记及 data-agent 项目记录', 'settings-unbind'],
   ['全局或个人', '记忆目录、召回索引与检索历史', 'global-recall'],
@@ -41,6 +41,7 @@ const businessGroups = [
   ['可见记忆', '记忆目录、正文、修订及星图', 'catalog memory-updates catalog-source memory-sources memory-revisions publish-memory-revision memory-revision graph'],
   ['可见记忆对', '记忆关系和关系说明', 'memory-relations confirm-relation relation-reason'],
   ['实例', '检索历史、快照及重跑目标库', 'search-history search-history-entry search-history-remove search-history-clear search-history-rerun recent-hit-queries recall-queries homepage-recall'],
+  ['项目', '检索历史与 AI Wiki 证据', 'search-history-evidence'],
   ['已绑定任务', '交付物、引用记忆、候选与回执', 'homepage-delivery'],
   ['项目上下文', 'SQLite 交付回执、审核与记忆版本', 'capture-receipt'],
   ['实例', '空间目录与首页汇总', 'homepage-summary']
@@ -77,6 +78,7 @@ const dataAgent = new Set('bindings settings-projects relation-inspector-status 
 
 function businessAccess(operation, method) {
   if (method !== 'GET' && (operation.includes('inspection-model') || operation==='project-directory-draft')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
+  if (operation === 'search-history-evidence') return '本机网页同源和本次检索凭据'
   if (operation === 'create-inspection-run') return '本机同源；画像推荐须网页同源凭据'
   if (operation === 'publish-memory-revision') return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'review-decision') return '按审核类型核对网页来源、项目绑定或关系范围'

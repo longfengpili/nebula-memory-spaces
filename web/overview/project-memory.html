@@ -45,9 +45,12 @@ byId('overview-open-applicable-profiles').addEventListener('click',()=>{
       context_id:chosen?.dataset.contextId } })
   } else NebulaApplicableProfiles.open({ profile_access:applicableProfileResults })
 })
-async function api(operation, args = {}) {
+async function api(operation, args = {}, {post,signal} = {}) {
   if (['global-recall','search','overview-search'].includes(operation)) args = { ...args, client_source:'web' }
-  const reply = await fetch(nebulaMemoryRequest(operation, args), { cache: 'no-store' })
+  const reply = await fetch(nebulaMemoryRequest(operation, args, Boolean(post)), {
+    cache:'no-store',signal,
+    ...(post ? {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(post)} : {})
+  })
   const data = await reply.json()
   if (!reply.ok) throw new Error(data.error)
   return data
@@ -124,6 +127,25 @@ async function openBusinessSource(entry, selected) {
 }
 function openOverviewSource(item) {
   document.dispatchEvent(new CustomEvent('overview-open-memory', {detail:item}))
+}
+let wikiRequest
+async function loadWikiEvidence({id,token}) {
+  const controller = new AbortController()
+  wikiRequest = controller
+  const panel = byId('wiki-evidence-panel')
+  const content = byId('wiki-evidence')
+  panel.hidden = false
+  content.replaceChildren(text('p','正在核对原文…','muted'))
+  try {
+    const {evidence} = await api('search-history-evidence',{id},{post:{token},signal:controller.signal})
+    if (wikiRequest !== controller) return
+    panel.hidden = !evidence
+    if (evidence) NebulaSearchHistory.renderEvidence(content,evidence,citation=>{
+      openOverviewSource(byKey.get(citation.id) ?? {id:citation.id,title:citation.title})
+    })
+  } catch (error) {
+    if (wikiRequest === controller) content.replaceChildren(text('p',error.message,'warning'))
+  }
 }
 function resultId(item,selected) {
   if (item.id) return item.id
@@ -218,6 +240,10 @@ function resetResults(message = '输入关键词查找记忆，留空搜索可�
   byId('results-query').hidden = true
   results.replaceChildren(text('p', message, 'muted'))
   markMatches()
+  wikiRequest?.abort()
+  wikiRequest = undefined
+  byId('wiki-evidence-panel').hidden = true
+  byId('wiki-evidence').replaceChildren()
   byId('recall-section').hidden = true
   byId('recall-detail').replaceChildren()
   byId('recall-context').onchange = null
@@ -474,7 +500,24 @@ searchForm.addEventListener('submit', async event => {
       markMatches(data.hits.map(item => item.id), query)
       if (data.unavailable?.length) results.append(text('p', '暂不可读取：' + data.unavailable.join('、'), 'warning'))
       if (!data.hits.length) results.append(text('p', '未找到可靠命中。', 'muted'))
-      results.append(...data.hits.map(item => recallRow(item, selected, false, data.recall)))
+      const wikiProjects = new Set(data.wiki_evidence_projects)
+      const offeredProjects = new Set()
+      for (const item of data.hits) {
+        const row = recallRow(item, selected, false, data.recall)
+        results.append(row)
+        const key = JSON.stringify([item.workspace_id,item.project_id])
+        if (!wikiProjects.has(key) || offeredProjects.has(key)) continue
+        offeredProjects.add(key)
+        const check = text('button','在此项目核对证据','result-action')
+        check.type = 'button'
+        check.addEventListener('click',async ()=>{
+          initialProject = item.project_id
+          workspace.value = item.workspace_id
+          await loadWorkspaceProjects()
+          if (workspace.value===item.workspace_id && project.value===item.project_id) searchForm.requestSubmit()
+        })
+        results.append(check)
+      }
       if (data.related_sources?.length) {
         results.append(text('h3', '关联资料'), ...data.related_sources.map(item => recallRow(item, selected)))
       }
@@ -510,6 +553,7 @@ searchForm.addEventListener('submit', async event => {
       results.append(...data.version_unverified.map(item => recallRow(item, selected)))
     }
     renderRecall(data, selected)
+    if (data.evidence_request) void loadWikiEvidence(data.evidence_request)
   } catch (error) {
     if (before === generation && sequence === searchSequence) results.replaceChildren(text('p', error.message, 'warning'))
   }

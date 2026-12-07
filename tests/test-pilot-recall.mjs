@@ -161,3 +161,117 @@ test('逐层选页拒选时，仍能从同范围条目找直接证据，保持�
   assert.equal(evidence.trace.directory[1].step,'fallback')
   assert.equal(evidence.citations[0].quote,'original three')
 })
+
+test('网页复用已有命中和证据流程，并排除其他不可见目录',async t=>{
+  const {service,reads}=fixture(t)
+  const {recallWikiEvidence,wikiEvidenceEligible}=await import('../lib/pilot-recall.mjs')
+  const args={...project,query:'ordinary question'}
+  const original={scope:project,hits:[{path:'one'}],recall:{lexical:[],time:[],graph:[],profile:[]}}
+  service.search=()=>assert.fail('已有四路命中不应再查一次')
+  assert.equal(wikiEvidenceEligible(service,args,project),true)
+  assert.equal(wikiEvidenceEligible(service,{...args,updated_after:'2026-01-01'},project),false)
+  const result=await recallWikiEvidence(service,args,original,{
+    visiblePaths:()=>new Set(['one','two']),readSource:row=>service.source({path:row.id}).text
+  })
+  assert.deepEqual(reads,['one','two'])
+  assert.deepEqual(result.hits,original.hits)
+  assert.equal(result.evidence.status,'partial')
+  assert.equal(result.evidence.citations[0].quote,'original one')
+})
+
+test('网页四路结果先返回，证据请求受同源保护并更新同一条历史',async t=>{
+  const {createServer}=await import('node:http')
+  const {once}=await import('node:events')
+  const {MemoryDatabase}=await import('../lib/memory-database.mjs')
+  const {configureDirectory,publishDirectory}=await import('../lib/project-directory.mjs')
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-wiki-web-'))
+  const database=path.join(root,'data')
+  const previous=process.env.NEBULA_SPACES_DIR
+  process.env.NEBULA_SPACES_DIR=database
+  MemoryDatabase.prepare(database).close()
+  const {activateSqliteProjectMemory,handleProjectMemory}=await import('../lib/project-memory-http.mjs')
+  const service=activateSqliteProjectMemory()
+  const listener=createServer((req,res)=>handleProjectMemory(req,res,new URL(req.url,'http://'+req.headers.host)))
+  t.after(async ()=>{
+    listener.closeAllConnections()
+    listener.close()
+    await service.inspectionModel.stop()
+    service.database.close()
+    if (previous===undefined) delete process.env.NEBULA_SPACES_DIR
+    else process.env.NEBULA_SPACES_DIR=previous
+    fs.rmSync(root,{recursive:true,force:true})
+  })
+  const {workspace_id}=service.management.createWorkspace({name:'Wiki 验收空间'})
+  const {project_id}=service.management.createProject({workspace_id,name:'Wiki 验收项目',project_type:'product'})
+  const projectScope={workspace_id,project_id}
+  const original='按 UTC 日去重活跃用户'
+  const {createHash}=await import('node:crypto')
+  service.importProjectKnowledge({...projectScope,import_key:'metric-test',confirm:true,confirmation_ref:'fixture',
+    original:{filename:'rule.md',base64:Buffer.from(original).toString('base64'),sha256:createHash('sha256').update(original).digest('hex')},
+    notes:[{title:'活跃人数',concept_key:'active-users',scope:'UTC 日',definition:'按 UTC 日去重活跃用户'}]})
+  configureDirectory(service,{enabled:true,scopes:[projectScope]})
+  const operations=[]
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    operations.push(task)
+    if (task==='recall_select') return {status:'ok',reply:{id:input.catalog[0].id}}
+    if (task==='recall_verify') return {status:'ok',reply:{supported:true,gap:''}}
+    return {status:'ok',reply:{enough:true,answer:'按 UTC 日去重活跃用户',gap:'',cites:[input.documents[0].paragraphs.at(-1).ref]}}
+  }
+
+  listener.listen(0,'127.0.0.1')
+  await once(listener,'listening')
+  const origin='http://127.0.0.1:'+listener.address().port
+  const get=async (query,extra={})=>{
+    const qs=new URLSearchParams({scope:'project',...projectScope,query,client_source:'web',...extra})
+    const response=await fetch(origin+'/api/memories/search?'+qs,{headers:{'sec-fetch-site':'same-origin'}})
+    assert.equal(response.status,200,await response.clone().text())
+    return response.json()
+  }
+  const read=async (request,headers={})=>fetch(origin+'/api/search-history/'+request.id+'/evidence',{
+    method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify({token:request.token})})
+  const sameOrigin={origin,'sec-fetch-site':'same-origin'}
+  const first=await get('活跃人数')
+  assert.equal(first.hits[0].title,'活跃人数')
+  assert.ok(first.recall.lexical.length)
+  assert.ok(first.evidence_request)
+  assert.deepEqual(operations,[])
+  assert.equal((await read(first.evidence_request)).status,403)
+  const result=await read(first.evidence_request,sameOrigin)
+  assert.equal(result.status,200,await result.clone().text())
+  const {evidence}=await result.json()
+  assert.equal(evidence.status,'sufficient',JSON.stringify(evidence))
+  assert.equal(evidence.citations[0].quote,'按 UTC 日去重活跃用户')
+  const document=await fetch(origin+'/api/memories/'+encodeURIComponent(evidence.citations[0].id))
+  assert.equal(document.status,200,await document.clone().text())
+  assert.match((await document.json()).text,/按 UTC 日去重活跃用户/)
+  assert.deepEqual(service.searchHistory.get(first.evidence_request.id).evidence,evidence)
+  assert.equal(service.searchHistory.list({workspace_id}).total,1)
+  assert.equal((await read(first.evidence_request,sameOrigin)).status,200)
+  assert.deepEqual(operations,['recall_judge','recall_verify'])
+  assert.equal((await get('活跃人数',{version:'1.0.5'})).evidence_request,undefined)
+  const globalResponse=await fetch(origin+'/api/memories/search?'+new URLSearchParams({
+    scope:'global',query:'活跃人数',client_source:'web'}),{headers:{'sec-fetch-site':'same-origin'}})
+  assert.equal(globalResponse.status,200,await globalResponse.clone().text())
+  const globalResult=await globalResponse.json()
+  assert.equal(globalResult.evidence_request,undefined)
+  assert.deepEqual(globalResult.wiki_evidence_projects,[JSON.stringify([workspace_id,project_id])])
+  const repeated=await get('活跃人数')
+  assert.equal(repeated.evidence_request.id,first.evidence_request.id)
+  assert.equal((await read(first.evidence_request,sameOrigin)).status,400)
+  const entries=directoryInventory(service,projectScope)
+    .map(row=>({...row,topic:row.archive ? '资料原件' : '活跃统计',summary:row.body,quote:row.body}))
+  const wiki=await compileWiki(entries,null,()=>assert.fail('单条来源无需模型编译'))
+  publishDirectory(service,projectScope,directorySnapshot(projectScope,entries,wiki),null)
+  const noHits=await get('zz-unmatched-example')
+  assert.deepEqual(noHits.hits,[])
+  const fallback=await read(noHits.evidence_request,sameOrigin)
+  assert.equal(fallback.status,200,await fallback.clone().text())
+  const wikiEvidence=(await fallback.json()).evidence
+  assert.equal(wikiEvidence.status,'sufficient')
+  assert.equal(wikiEvidence.citations[0].route,'directory')
+  assert.deepEqual(wikiEvidence.trace.directory.map(step=>step.step),['topic','source'])
+  configureDirectory(service,{enabled:false,scopes:[projectScope]})
+  assert.deepEqual(await (await read(repeated.evidence_request,sameOrigin)).json(),{evidence:null})
+  assert.equal((await get('活跃人数')).evidence_request,undefined)
+  assert.deepEqual(operations,['recall_judge','recall_verify','recall_select','recall_select','recall_judge','recall_verify'])
+})

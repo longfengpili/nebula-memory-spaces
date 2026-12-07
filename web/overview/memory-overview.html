@@ -54,6 +54,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   border-radius:50%;flex:none;background:var(--section-tone);box-shadow:0 0 10px var(--section-tone)}
 .recall-header{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
 .recall-count{color:var(--cyan);font:12px var(--mono);white-space:nowrap}
+.wiki-evidence-list{display:grid;gap:8px;padding-left:20px;margin:8px 0}
+.wiki-evidence-list p,.wiki-answer{white-space:pre-wrap;overflow-wrap:anywhere}
+.wiki-evidence-list button{color:var(--cyan);text-align:left}
+.result-action{justify-self:start}
 #results-query{margin:0 0 8px;overflow-wrap:anywhere}
 .card h2{margin-bottom:8px}
 #levels,#level-details,#results,#recent-updates{display:grid;gap:6px}
@@ -254,6 +258,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   <div id="recent-updates" aria-live="polite"><p class="muted">正在读取最近更新…</p></div>
 </details>
 <aside class="cards" aria-label="召回信息">
+  <section class="card" id="wiki-evidence-panel" aria-labelledby="wiki-evidence-title" hidden>
+    <h2 id="wiki-evidence-title">AI 证据</h2>
+    <div id="wiki-evidence" aria-live="polite"></div>
+  </section>
   <section class="card" aria-labelledby="results-title">
     <div class="recall-header"><h2 id="results-title">召回结果</h2><span id="recall-count" class="recall-count" hidden></span></div>
     <p id="results-query" class="muted" hidden></p>

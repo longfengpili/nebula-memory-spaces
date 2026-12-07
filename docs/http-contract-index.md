@@ -37,13 +37,13 @@
 | `settings-relation-ai` | PATCH | `/api/settings/inspections/ai` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
 | `inspection-model-settings` | GET | `/api/settings/inspections/model` | 实例 | 本机同源 | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
 | `inspection-model-settings` | PATCH | `/api/settings/inspections/model` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
-| `directory-settings` | GET | `/api/settings/ai-directories` | 实例或指定范围 | 本机同源 | SQLite AI 目录设置与发布版本 | HTTP |
-| `directory-settings` | PATCH | `/api/settings/ai-directories` | 实例或指定范围 | 本机同源 | SQLite AI 目录设置与发布版本 | HTTP |
-| `directory-inspection` | GET | `/api/settings/ai-directories/inspections` | 实例或指定范围 | 本机同源 | SQLite AI 目录设置与发布版本 | HTTP |
-| `directory-inspection` | POST | `/api/settings/ai-directories/inspections` | 实例或指定范围 | 本机同源 | SQLite AI 目录设置与发布版本 | HTTP |
-| `directory-content` | GET | `/api/settings/ai-directories/content` | 实例或指定范围 | 本机同源 | SQLite AI 目录设置与发布版本 | HTTP |
-| `directory-content` | POST | `/api/settings/ai-directories/content` | 实例或指定范围 | 本机同源 | SQLite AI 目录设置与发布版本 | HTTP |
-| `directory-library` | GET | `/api/settings/ai-directories/library` | 全局或指定范围 | 本机同源 | AI 目录概览与发布历史 | HTTP |
+| `directory-settings` | GET | `/api/settings/ai-directories` | 实例或指定范围 | 本机同源 | SQLite AI Wiki 设置与发布版本 | HTTP |
+| `directory-settings` | PATCH | `/api/settings/ai-directories` | 实例或指定范围 | 本机同源 | SQLite AI Wiki 设置与发布版本 | HTTP |
+| `directory-inspection` | GET | `/api/settings/ai-directories/inspections` | 实例或指定范围 | 本机同源 | SQLite AI Wiki 设置与发布版本 | HTTP |
+| `directory-inspection` | POST | `/api/settings/ai-directories/inspections` | 实例或指定范围 | 本机同源 | SQLite AI Wiki 设置与发布版本 | HTTP |
+| `directory-content` | GET | `/api/settings/ai-directories/content` | 实例或指定范围 | 本机同源 | SQLite AI Wiki 设置与发布版本 | HTTP |
+| `directory-content` | POST | `/api/settings/ai-directories/content` | 实例或指定范围 | 本机同源 | SQLite AI Wiki 设置与发布版本 | HTTP |
+| `directory-library` | GET | `/api/settings/ai-directories/library` | 全局或指定范围 | 本机同源 | AI Wiki 概览与发布历史 | HTTP |
 | `project-directory-draft` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/directory-drafts` | 项目上下文 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 已发布项目记忆及内置模型运行记录 | HTTP |
 | `inspection-model-probe` | POST | `/api/inspections/model/probes` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
 | `inspection-model-runs` | GET | `/api/inspections/model/runs` | 实例 | 本机同源 | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
@@ -111,6 +111,7 @@
 | `relation-reason` | POST | `/api/relations/:relation_id/annotations` | 可见记忆对 | 本机同源 | 记忆关系和关系说明 | HTTP |
 | `search-history` | GET | `/api/search-history` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `search-history-entry` | GET | `/api/search-history/:id` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
+| `search-history-evidence` | POST | `/api/search-history/:id/evidence` | 项目 | 本机网页同源和本次检索凭据 | 检索历史与 AI Wiki 证据 | HTTP |
 | `search-history-remove` | DELETE | `/api/search-history/:id` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `search-history-clear` | DELETE | `/api/search-history` | 实例 | 本机同源 + confirm=true | 检索历史、快照及重跑目标库 | HTTP |
 | `search-history-rerun` | POST | `/api/search-history/:id/reruns` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |

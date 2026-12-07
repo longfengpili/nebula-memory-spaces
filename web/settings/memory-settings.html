@@ -301,18 +301,18 @@ body:has(#runs-drawer[open]){overflow:hidden}
     <section class="card" id="ai-directories" aria-labelledby="ai-directory-title">
       <h2 id="ai-directory-title">目录与召回</h2>
       <form id="directory-settings-form">
-        <label class="toggle"><input type="checkbox" id="directory-enabled">启用 AI 目录与召回</label>
+        <label class="toggle"><input type="checkbox" id="directory-enabled">启用 Wiki 辅助检索</label>
         <div class="inspection-fields">
           <label>空间<select id="directory-workspace"><option value="*">全局</option><option value="">个人</option></select></label>
           <label id="directory-project-field" hidden>项目<select id="directory-project"><option value="">空间内全部项目</option></select></label>
-          <label class="toggle" id="directory-scope-enabled-field"><input type="checkbox" id="directory-scope-enabled"><span id="directory-scope-enabled-label">为当前目录启用</span></label>
-          <label class="toggle"><input type="checkbox" id="directory-inspection-enabled">自动检查目录质量</label>
+          <label class="toggle" id="directory-scope-enabled-field"><input type="checkbox" id="directory-scope-enabled"><span id="directory-scope-enabled-label">为当前范围启用</span></label>
+          <label class="toggle"><input type="checkbox" id="directory-inspection-enabled">自动检查 Wiki 质量</label>
         </div>
-        <button class="primary">保存目录设置</button>
-        <button id="directory-refresh" type="button">生成或更新目录</button>
-        <button id="directory-batch-refresh" type="button" hidden disabled>批量生成全部目录</button>
-        <button id="directory-open" type="button" aria-haspopup="dialog" aria-controls="directory-dialog">查看目录</button>
-            <button id="directory-history-open" type="button" aria-haspopup="dialog" aria-controls="directory-history-dialog">目录历史</button>
+        <button class="primary">保存 Wiki 设置</button>
+        <button id="directory-refresh" type="button">生成或更新 Wiki</button>
+        <button id="directory-batch-refresh" type="button" hidden disabled>批量生成全部 Wiki</button>
+        <button id="directory-open" type="button" aria-haspopup="dialog" aria-controls="directory-dialog">查看 Wiki</button>
+            <button id="directory-history-open" type="button" aria-haspopup="dialog" aria-controls="directory-history-dialog">Wiki 发布历史</button>
         <button id="directory-inspect" type="button">手动检查下一批</button>
       </form>
       <p id="directory-message" class="status" role="status"></p>
@@ -678,9 +678,9 @@ body:has(#runs-drawer[open]){overflow:hidden}
 </main>
 <dialog class="dialog settings-dialog" id="directory-dialog" aria-labelledby="directory-dialog-title" aria-describedby="directory-dialog-scope">
   <header class="runs-heading">
-    <div><h2 id="directory-dialog-title">目录</h2><p id="directory-dialog-scope" class="muted"></p></div>
+    <div><h2 id="directory-dialog-title">AI Wiki</h2><p id="directory-dialog-scope" class="muted"></p></div>
     <div class="actions">
-      <button id="directory-list-back" type="button" hidden>返回目录列表</button>
+      <button id="directory-list-back" type="button" hidden>返回 Wiki 列表</button>
       <button id="directory-close" type="button" autofocus>关闭</button>
     </div>
   </header>
@@ -691,12 +691,12 @@ body:has(#runs-drawer[open]){overflow:hidden}
 </dialog>
 <dialog class="dialog settings-dialog" id="directory-history-dialog" aria-labelledby="directory-history-title" aria-describedby="directory-history-scope">
   <header class="runs-heading">
-    <div><h2 id="directory-history-title">目录历史</h2><p id="directory-history-scope" class="muted"></p></div>
+    <div><h2 id="directory-history-title">Wiki 发布历史</h2><p id="directory-history-scope" class="muted"></p></div>
     <button id="directory-history-close" type="button" autofocus>关闭</button>
   </header>
   <div class="settings-dialog-body">
     <dl id="directory-history-metrics" class="relation-maintenance-metrics"></dl>
-    <p class="muted">今日新增按条目首次入目录统计。历史从该功能启用后开始记录。</p>
+    <p class="muted">今日新增按条目首次纳入 Wiki统计。历史从该功能启用后开始记录。</p>
     <p id="directory-history-status" class="status" role="status"></p>
     <div id="directory-history-list"></div>
     <button id="directory-history-more" type="button" hidden>加载更多</button>
@@ -793,13 +793,13 @@ const inspectionFlags = {
   project_upgrades:'inspection-project-upgrades', personal_upgrades:'inspection-personal-upgrades'
 };
 const inspectionTaskLabels = {
-  directory_inspect:'AI 目录巡检', project_directory:'项目目录草稿',match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
+  directory_inspect:'Wiki 巡检', project_directory:'项目 Wiki 草稿',match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
   capture_comparison:'AI 辅助入库比对', recommend_profile:'画像推荐', promote_workspace:'项目升空间', promote_personal:'空间升个人'
 };
 const inspectionRunLabels = {
   disabled:'内置执行已关闭', busy:'已有任务执行中', paused:'执行已暂停', budget:'今日调用已达上限',
   idle:'没有符合当前设置的待执行任务', suggested:'已生成建议', skipped:'无建议', stale:'来源已变化',
-  drafted:'已取得目录模型结果',draft_failed:'目录生成失败',failed:'执行失败', compared:'已返回比对', comparison_failed:'比对失败，已回退本地规则', running:'执行中', retry:'等待重试', queued:'已重新排队'
+  drafted:'已取得Wiki 模型结果',draft_failed:'Wiki 生成失败',failed:'执行失败', compared:'已返回比对', comparison_failed:'比对失败，已回退本地规则', running:'执行中', retry:'等待重试', queued:'已重新排队'
 };
 let inspectionSettings, inspectionProjects, inspectionLoad, inspectionRunsSequence = 0, inspectionExecuting = false;
 function setInspectionModel(value) {
@@ -1494,14 +1494,14 @@ function updateDirectoryScopeControls() {
   byId('directory-project-field').hidden=!space;
   directoryProject.disabled=directoryBusy || !space;
   directoryBatchRefresh.hidden=!(global || spaceDirectory);
-  directoryBatchRefresh.textContent=global ? '批量生成全部目录' : '批量生成项目目录';
+  directoryBatchRefresh.textContent=global ? '批量生成全部 Wiki' : '批量生成项目 Wiki';
   directoryBatchRefresh.disabled=directoryBusy || directoryBatchRefresh.hidden ||
     (spaceDirectory && directoryProject.options.length<=1);
   byId('directory-inspect').disabled=directoryBusy || global;
   byId('directory-refresh').hidden=global;
-  byId('directory-refresh').textContent=spaceDirectory ? '生成或更新空间目录' : '生成或更新目录';
+  byId('directory-refresh').textContent=spaceDirectory ? '生成或更新空间 Wiki' : '生成或更新 Wiki';
   byId('directory-scope-enabled-field').hidden=global;
-  byId('directory-scope-enabled-label').textContent=spaceDirectory ? '为当前空间目录启用' : '为当前目录启用';
+  byId('directory-scope-enabled-label').textContent=spaceDirectory ? '为当前空间 Wiki 启用' : '为当前范围启用';
 }
 async function showDirectory() {
   const scope=directoryScope();
@@ -1510,8 +1510,8 @@ async function showDirectory() {
   byId('directory-inspection-enabled').checked=directoryConfig.inspection;
   if (scope===null) {
     byId('directory-audit-details').hidden=true;
-    report('directory-message','生成个人、空间和项目目录');
-    report('directory-inspection-status','查看单个目录的检查进度，请选择个人、空间或具体项目。');
+    report('directory-message','生成个人、空间和项目 Wiki');
+    report('directory-inspection-status','查看单个 Wiki 的检查进度，请选择个人、空间或具体项目。');
     return;
   }
   const result=await api('directory-content',{query:scope});
@@ -1523,7 +1523,7 @@ async function showDirectory() {
   const pending=records.filter(row=>row.status==='pending').length;
   const applied=findings.applied_findings ?? records.filter(row=>row.status==='applied').length;
   const deferred=findings.deferred_findings ?? records.filter(row=>row.status==='deferred').length;
-  const labels={running:'正在检查',disabled:'当前范围尚未启用目录与召回',directory_pending:'等待目录就绪',
+  const labels={running:'正在检查',disabled:'当前范围尚未启用 Wiki 辅助检索',directory_pending:'等待 Wiki 就绪',
     retry_scheduled:'本批校验失败 · 等待重试',validation_failed:'本批校验失败',checked:'当前版本已检查',
     review_queued:'等待自动核验',waiting:'等待检查下一批',manual:'自动检查已关闭'};
   const progress='已检查 '+findings.checked+' / '+findings.total+' 条 · 已自动更新 '+applied+
@@ -1532,7 +1532,7 @@ async function showDirectory() {
   const audit=byId('directory-audit');
   audit.replaceChildren();
   const grouped=findings.reconciliations ?? [];
-  const decisions={applied:'已自动更新',unchanged:'目录无需改动',merged:'已归并',deferred:'暂缓更新',pending:'待自动处理',accepted:'已人工采纳',rejected:'已人工驳回'};
+  const decisions={applied:'已自动更新',unchanged:'Wiki 无需改动',merged:'已归并',deferred:'暂缓更新',pending:'待自动处理',accepted:'已人工采纳',rejected:'已人工驳回'};
   const groupActions={dedup:'去重',merge:'合并',choose:'择优',hold:'暂缓'};
   byId('directory-audit-details').hidden=!records.length && !grouped.length;
   if (grouped.length) {
@@ -1557,9 +1557,9 @@ async function showDirectory() {
 function directoryScopeLabel() {
   const scope=directoryScope();
   if (scope===null) return '全局';
-  if (!scope.workspace_id) return '个人目录';
+  if (!scope.workspace_id) return '个人 Wiki';
   const workspace=directoryWorkspace.selectedOptions[0].textContent;
-  return workspace+' / '+(scope.project_id ? directoryProject.selectedOptions[0].textContent : '空间目录');
+  return workspace+' / '+(scope.project_id ? directoryProject.selectedOptions[0].textContent : '空间 Wiki');
 }
 const directoryDialog=byId('directory-dialog');
 const directoryListBack=byId('directory-list-back');
@@ -1567,7 +1567,7 @@ let directoryPreviewSequence=0;
 const directoryLibraryQuery=scope=>scope===null ? {range:'global'} : scope;
 function directoryPreviewLoading(label,back) {
   report('directory-dialog-scope',label);
-  report('directory-preview-status','正在读取目录…');
+  report('directory-preview-status','正在读取 Wiki…');
   byId('directory-preview').replaceChildren();
   directoryListBack.hidden=!back;
   return ++directoryPreviewSequence;
@@ -1577,7 +1577,7 @@ async function showDirectoryContents(scope,label,back=false) {
   try {
     const result=await api('directory-content',{query:scope});
     if (sequence!==directoryPreviewSequence || !directoryDialog.open) return;
-    const status=result.entries.length ? result.entries.length+' 条可用' : '空目录';
+    const status=result.entries.length ? result.entries.length+' 条可用' : '空 Wiki';
     report('directory-preview-status',(result.version ? status : '尚未生成')+' · '+result.pending+' 条待生成');
     renderDirectoryPreview(result);
   } catch (error) {
@@ -1601,16 +1601,16 @@ async function showDirectoryList() {
         group.append(text('summary',item.name));
         list.append(group);
       }
-      const label=item.kind==='workspace' ? '空间目录' : item.name;
-      const status=!item.published ? '未生成' : item.entries ? item.entries+' 条可用' : '空目录';
+      const label=item.kind==='workspace' ? '空间 Wiki' : item.name;
+      const status=!item.published ? '未生成' : item.entries ? item.entries+' 条可用' : '空 Wiki';
       const body=text('div','');
       body.append(text('strong',label),text('small',status+(item.pending ? ' · 待更新 '+item.pending+' 条' : '')));
       const row=text('div','','project-row directory-list-row');
       const open=text('button','查看');
       open.type='button';
-      open.setAttribute('aria-label','查看 '+item.name+(item.kind==='workspace' ? ' 空间目录' : ''));
+      open.setAttribute('aria-label','查看 '+item.name+(item.kind==='workspace' ? ' 空间 Wiki' : ''));
       const title=item.kind==='project' ? item.workspace+' / '+item.name :
-        item.kind==='workspace' ? item.name+' / 空间目录' : item.name;
+        item.kind==='workspace' ? item.name+' / 空间 Wiki' : item.name;
       open.addEventListener('click',()=>void showDirectoryContents(item.scope,title,true));
       row.append(body,open);
       group.append(row);
@@ -1629,7 +1629,7 @@ directoryListBack.addEventListener('click',()=>void showDirectoryList());
 byId('directory-close').addEventListener('click',()=>directoryDialog.close());
 const directoryHistoryDialog=byId('directory-history-dialog');
 const directoryHistoryMore=byId('directory-history-more');
-const directoryHistoryOperations={generate:'生成目录',inspection:'巡检更新',refresh:'自动更新'};
+const directoryHistoryOperations={generate:'生成 Wiki',inspection:'巡检更新',refresh:'自动更新'};
 let directoryHistorySequence=0, directoryHistoryOffset=null;
 
 function renderDirectoryRun(run) {
@@ -1667,7 +1667,7 @@ async function loadDirectoryHistory(offset=0) {
   const sequence=++directoryHistorySequence;
   const scope=directoryScope();
   directoryHistoryMore.disabled=true;
-  report('directory-history-status','正在读取目录历史…');
+  report('directory-history-status','正在读取Wiki 发布历史…');
   const list=byId('directory-history-list');
   const metrics=byId('directory-history-metrics');
   if (!offset) {
@@ -1682,7 +1682,7 @@ async function loadDirectoryHistory(offset=0) {
     if (sequence!==directoryHistorySequence || !directoryHistoryDialog.open) return;
     metrics.replaceChildren();
     for (const [label,value] of [
-      ['已生成目录',summary.directories],['可用条目',summary.entries],['今日新增条目',summary.today_added],
+      ['已生成 Wiki',summary.directories],['可用条目',summary.entries],['今日新增条目',summary.today_added],
       ['项目覆盖',summary.projects ? summary.covered+' / '+summary.projects : '—'],['待更新条目',summary.pending]
     ]) {
       const cell=text('div','');
@@ -1704,7 +1704,7 @@ async function loadDirectoryHistory(offset=0) {
         list.append(item);
       }
     }
-    report('directory-history-status',!offset && !records.length ? '当前范围暂无目录历史。' : '');
+    report('directory-history-status',!offset && !records.length ? '当前范围暂无Wiki 发布历史。' : '');
     directoryHistoryOffset=next_offset;
     directoryHistoryMore.hidden=next_offset===null;
   } catch (error) {
@@ -1733,7 +1733,7 @@ function renderDirectoryPreview(result) {
     topics.get(entry.topic).push(entry);
   }
   const list=byId('directory-preview'); list.replaceChildren();
-  if (!result.entries.length) list.append(text('p','当前范围暂无可用目录。','muted'));
+  if (!result.entries.length) list.append(text('p','当前范围暂无可用 Wiki。','muted'));
   if (Array.isArray(result.wiki)) {
     const entriesById=new Map(result.entries.map(entry=>[entry.id,entry]));
     const appendEntries=(container,ids)=>{
@@ -1836,7 +1836,7 @@ byId('directory-inspect').addEventListener('click',()=>directoryAction(async()=>
 byId('directory-refresh').addEventListener('click',()=>directoryAction(async()=>{
   const scope=directoryScope();
   if (scope===null) return;
-  report('directory-message','正在生成目录…');
+  report('directory-message','正在生成 Wiki…');
   await api('directory-content',{body:scope});
   await showDirectory();
 }));
@@ -1848,12 +1848,12 @@ directoryBatchRefresh.addEventListener('click',()=>directoryAction(async()=>{
   directoryBatchResults.replaceChildren();
   directoryBatchDetails.hidden=true;
   directoryBatchDetails.open=false;
-  report('directory-batch-status','正在读取 '+workspace+' 的目录范围…');
+  report('directory-batch-status','正在读取 '+workspace+' 的 Wiki 范围…');
   const spaces=global ? await nativeDirectoryWorkspaces() : [{workspace_id:scope.workspace_id,name:workspace}];
-  const targets=global ? [{scope:{},name:'个人目录'}] : [];
+  const targets=global ? [{scope:{},name:'个人 Wiki'}] : [];
   let unavailable=0;
   for (const {workspace_id,name:spaceName} of spaces) {
-    if (global) targets.push({scope:{workspace_id},name:spaceName+' / 空间目录'});
+    if (global) targets.push({scope:{workspace_id},name:spaceName+' / 空间 Wiki'});
     try {
       const {items}=await api('settings-projects',{query:{workspace_id}});
       for (const {project_id,name=project_id} of items) {
@@ -1884,7 +1884,7 @@ directoryBatchRefresh.addEventListener('click',()=>directoryAction(async()=>{
   directoryBatchDetails.hidden=false;
   directoryBatchDetails.open=failed>0 || unavailable>0;
   const inaccessible=unavailable ? ' · '+unavailable+' 个空间无法读取项目' : '';
-  const unit=global ? '个目录' : '个项目';
+  const unit=global ? '个 Wiki' : '个项目';
   report('directory-batch-status',workspace+' · 已保存 '+saved+' / '+targets.length+
     ' '+unit+' · 失败 '+failed+' 个'+inaccessible,failed>0 || unavailable>0);
   await showDirectory();
@@ -2030,11 +2030,11 @@ async function loadDirectories(notice = '') {
       details.append(text('strong', label), text('p', item.work_directory, 'muted'));
       row.append(details);
       if (item.status === 'local_valid') {
-        const draft = text('button', '生成项目目录草稿');
+        const draft = text('button', '生成项目 Wiki 草稿');
         draft.type = 'button';
         draft.addEventListener('click', async () => {
           draft.disabled = true;
-          draft.textContent = '正在生成目录…';
+          draft.textContent = '正在生成 Wiki…';
           try {
             const result = await api('project-directory-draft', {body:{...selection,context_id:item.context_id}});
             const url = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)], {type:'application/json'}));
@@ -2043,9 +2043,9 @@ async function loadDirectories(notice = '') {
             link.download = selection.project_id+'-'+item.context_id+'-目录草稿.json';
             link.click();
             setTimeout(() => URL.revokeObjectURL(url),60000);
-            report('directories-status','已生成目录草稿，共 '+result.source_count+' 条记忆。');
+            report('directories-status','已生成 Wiki草稿，共 '+result.source_count+' 条记忆。');
           } catch (error) { report('directories-status',error.message,true); }
-          finally { draft.disabled=false; draft.textContent='生成项目目录草稿'; }
+          finally { draft.disabled=false; draft.textContent='生成项目 Wiki 草稿'; }
         });
         row.append(draft);
         const button = text('button', '解绑');
