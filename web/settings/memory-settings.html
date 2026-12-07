@@ -112,10 +112,51 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
 .directory-list-row small{display:block;color:var(--muted)}
 #directory-history-list details{padding:6px 0}
 #directory-history-list ul{overflow-wrap:anywhere}
+#directory-history-summary{margin:8px 0 0;font-size:13px}
 .directory-list-row button{justify-self:start}
 #directory-preview details{padding:8px 0;border-top:1px solid var(--edge)}
 #directory-preview summary{cursor:pointer;overflow-wrap:anywhere}
 #directory-preview h3{margin:8px 0 2px}
+.wiki-source-title{padding:0;border:0;background:none;color:var(--cyan);text-align:left;
+  text-decoration:underline;text-underline-offset:3px;overflow-wrap:anywhere}
+.wiki-source-title:hover{color:var(--ink)}
+#directory-dialog.wiki-tree-open[open]{width:min(1480px,calc(100% - 24px));max-width:none}
+.wiki-tree{min-width:0}
+.wiki-tree-toolbar{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px}
+.wiki-tree-toolbar input{min-width:0;max-width:100%;width:260px}
+.wiki-tree-controls{display:flex;align-items:center;gap:5px}
+.wiki-tree-controls output{min-width:40px;text-align:center;color:var(--muted);font-variant-numeric:tabular-nums}
+.wiki-tree-viewport{position:relative;height:clamp(330px,59dvh,650px);overflow:hidden;overflow:clip;touch-action:none;
+  user-select:none;cursor:grab;background:radial-gradient(var(--edge) 1px,transparent 1px) 0 0/18px 18px var(--field);
+  border:1px solid var(--edge);border-radius:9px}
+.wiki-tree-viewport.is-panning,.wiki-tree-viewport.is-panning button{cursor:grabbing}
+.wiki-tree-viewport canvas{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.wiki-tree-stage{position:absolute;inset:0 auto auto 0;transform-origin:0 0;pointer-events:none;--topic-width:300px}
+.wiki-tree-column{position:absolute;top:var(--heading-y,0);z-index:1;translate:-50% 0;width:var(--topic-width);padding:6px 2px;
+  background:var(--field);border-bottom:1px solid var(--edge);font-weight:600;color:var(--muted);white-space:nowrap}
+.wiki-tree-node{--node-accent:var(--cyan);position:absolute;translate:-50% -50%;width:180px;min-height:58px;
+  padding:7px 8px;pointer-events:auto;text-align:left;background:var(--panel);border:1px solid var(--edge);border-left:3px solid var(--node-accent);border-radius:7px}
+.wiki-tree-node[data-kind=project]{width:130px}
+button.wiki-tree-node:hover,.wiki-tree-node[aria-current=true]{border-color:var(--node-accent)}
+.wiki-tree-node[data-kind=topic]{display:flex;align-items:center;gap:8px;width:var(--topic-width);min-height:42px}
+.wiki-tree-node[data-kind=topic] strong{display:block;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wiki-tree-node[data-kind=group],.wiki-tree-legend [data-kind=group]{--node-accent:#c5acf3}
+.wiki-tree-node[data-kind=source],.wiki-tree-legend [data-kind=source]{--node-accent:#a6dbb6}
+.wiki-tree-node[data-kind=archive],.wiki-tree-legend [data-kind=archive]{--node-accent:#f2c586}
+.wiki-tree-node small{display:block;color:var(--node-accent);font-size:11px;line-height:1.3}
+.wiki-tree-node strong{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.wiki-tree-child-count{white-space:nowrap;color:var(--muted);font-size:11px}
+.wiki-tree-toggle{display:grid;place-items:center;flex:none;width:18px;height:18px;border:1px solid var(--edge);
+  border-radius:4px;color:var(--cyan);font-size:13px}
+.wiki-tree-legend{display:flex;flex-wrap:wrap;gap:6px 13px;margin-top:8px;color:var(--muted);font-size:12px}
+.wiki-tree-legend [data-kind]::before{content:"";display:inline-block;width:6px;height:6px;margin-right:5px;
+  border-radius:50%;background:var(--node-accent,var(--cyan))}
+.wiki-tree-hint{margin-left:auto}
+.wiki-tree-status{font-size:12px;color:var(--muted)}
+.wiki-tree-status:empty{display:none}
+@media(max-width:620px){.wiki-tree-viewport{height:clamp(300px,55dvh,460px)}.wiki-tree-stage{--topic-width:252px}
+  .wiki-tree-toolbar input{width:100%}.wiki-tree-hint{margin-left:0}}
+/* MEMORY_DETAIL_STYLE */
 .directory-scope-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .directory-scope-fields label{min-width:0}
 .directory-scope-fields select{display:block;min-width:0;text-overflow:ellipsis}
@@ -539,6 +580,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
             <button id="directory-open" type="button" aria-haspopup="dialog" aria-controls="directory-dialog">查看 Wiki</button>
             <button id="directory-history-open" type="button" aria-haspopup="dialog" aria-controls="directory-history-dialog">Wiki 发布历史</button>
           </div>
+          <p id="directory-history-summary" class="muted" role="status"></p>
           <p id="directory-batch-status" class="status" role="status"></p>
           <details id="directory-batch-details" hidden>
             <summary>查看批量结果</summary>
@@ -828,6 +870,10 @@ body:has(#runs-drawer[open]){overflow:hidden}
   </form>
 </dialog>
 <script src="/assets/galaxy.js"></script>
+<script src="/assets/wiki-relationship-tree.js"></script>
+<script src="/assets/katex.min.js"></script>
+<script src="/assets/markdown.js"></script>
+<!-- MEMORY_DETAIL -->
 <script>
 'use strict';
 const byId = id => document.getElementById(id);
@@ -1651,6 +1697,7 @@ function updateDirectoryScopeControls() {
 async function showDirectory() {
   const scope=directoryScope();
   updateDirectoryScopeControls();
+  void loadDirectoryHistorySummary(scope);
   byId('directory-scope-enabled').checked=scope!==null && directoryConfig.scopes.some(s=>directoryKey(s)===directoryKey(scope));
   for (const select of [directoryWorkspace,directoryProject]) {
     select.title=select.selectedOptions[0]?.textContent ?? '';
@@ -1679,8 +1726,19 @@ function directoryScopeLabel() {
 const directoryDialog=byId('directory-dialog');
 const directoryListBack=byId('directory-list-back');
 let directoryPreviewSequence=0;
+let disposeDirectoryGraph;
+function clearDirectoryGraph() {
+  disposeDirectoryGraph?.();
+  disposeDirectoryGraph=undefined;
+  directoryDialog.classList.remove('wiki-tree-open');
+}
+directoryDialog.addEventListener('close',()=>{
+  ++directoryPreviewSequence;
+  clearDirectoryGraph();
+});
 const directoryLibraryQuery=scope=>scope===null ? {range:'global'} : scope;
 function directoryPreviewLoading(label,back) {
+  clearDirectoryGraph();
   report('directory-dialog-scope',label);
   report('directory-preview-status','正在读取 Wiki…');
   byId('directory-preview').replaceChildren();
@@ -1745,7 +1803,35 @@ byId('directory-close').addEventListener('click',()=>directoryDialog.close());
 const directoryHistoryDialog=byId('directory-history-dialog');
 const directoryHistoryMore=byId('directory-history-more');
 const directoryHistoryOperations={generate:'生成 Wiki',inspection:'巡检更新',refresh:'自动更新'};
-let directoryHistorySequence=0, directoryHistoryOffset=null;
+let directoryHistorySequence=0, directoryHistoryOffset=null, directoryHistorySummarySequence=0;
+
+async function loadDirectoryHistorySummary(scope) {
+  const sequence=++directoryHistorySummarySequence;
+  const query={...directoryLibraryQuery(scope),view:'history'};
+  const current=()=>sequence===directoryHistorySummarySequence &&
+    JSON.stringify(directoryLibraryQuery(scope))===JSON.stringify(directoryLibraryQuery(directoryScope()));
+  report('directory-history-summary','正在读取发布摘要…');
+  try {
+    let offset=0,lastSavedAt=0,summary;
+    do {
+      const page=await api('directory-library',{query:{...query,offset}});
+      if (!current()) return;
+      summary ??= page.summary;
+      for (const event of page.records) {
+        for (const run of event.runs) {
+          if (run.result==='saved') lastSavedAt=Math.max(lastSavedAt,run.at);
+        }
+      }
+      // 批次时间可能取自最后一次失败，只有成功保存可计为更新。
+      offset=lastSavedAt>=page.records.at(-1)?.at ? null : page.next_offset;
+    } while (offset!==null);
+    const latest=lastSavedAt ? formatNebulaTime(lastSavedAt,true) : '暂无记录';
+    report('directory-history-summary',
+      '最近更新 '+latest+' · 今日新增 '+summary.today_added+' 条 · 待更新 '+summary.pending+' 条');
+  } catch {
+    if (current()) report('directory-history-summary','暂时无法读取发布摘要。');
+  }
+}
 
 function renderDirectoryRun(run) {
   const row=text('details','','directory-history-run');
@@ -1840,23 +1926,76 @@ directoryHistoryMore.addEventListener('click',()=>{
   if (directoryHistoryOffset!==null) void loadDirectoryHistory(directoryHistoryOffset);
 });
 
+let wikiSourceCatalog={items:[],sourceAnchors:{}};
+let wikiSourceRequest;
+async function refreshWikiSourceCatalog() {
+  if (!wikiSourceRequest) {
+    wikiSourceRequest=api('catalog').then(catalog=>{wikiSourceCatalog=catalog;}).finally(()=>{wikiSourceRequest=undefined;});
+  }
+  await wikiSourceRequest;
+}
+const wikiSourceDetail=createMemoryDetail({
+  getCatalog:()=>wikiSourceCatalog,
+  refreshCatalog:refreshWikiSourceCatalog
+});
+function wikiSourceId(entry,scope) {
+  return entry.id.startsWith('source-archive:') ? entry.id :
+    'business:'+JSON.stringify([scope.workspace_id ?? 'personal',entry.id]);
+}
+async function readWikiSourceArchive(entry,scope,signal) {
+  const url=nebulaMemoryRequest('memory-sources',{id:wikiSourceId(entry,scope)});
+  const response=await fetch(url,{signal,cache:'no-store'});
+  if (!response.ok) throw new Error('归档原件暂不可用');
+  return response.json();
+}
+async function openWikiSource(entry,scope,showArchive=false) {
+  const archive=entry.id.startsWith('source-archive:');
+  const id=wikiSourceId(entry,scope);
+  const sequence=directoryPreviewSequence;
+  await refreshWikiSourceCatalog().catch(()=>{});
+  if (!directoryDialog.open || sequence!==directoryPreviewSequence) return;
+  const item=wikiSourceCatalog.items.find(item=>item.id===id) ?? {id,title:entry.title,
+    level:archive ? 'source' : scope.project_id ? 'project' : scope.workspace_id ? 'company' : 'personal'};
+  await wikiSourceDetail.open(item);
+  if (showArchive && byId('detail').open && byId('detail-title').textContent===item.title) {
+    byId('detail-files').querySelector('a')?.focus();
+  }
+}
+
 function renderDirectoryPreview(result) {
+  const list=byId('directory-preview'); list.replaceChildren();
+  if (result.entries.length && result.wiki?.length && typeof createWikiRelationshipTree==='function') {
+    directoryDialog.classList.add('wiki-tree-open');
+    disposeDirectoryGraph=createWikiRelationshipTree(list,result,{
+      scopeLabel:byId('directory-dialog-scope').textContent,
+      openSource:(entry,showArchive)=>openWikiSource(entry,result.scope,showArchive),
+      readSources:(entry,signal)=>readWikiSourceArchive(entry,result.scope,signal)
+    });
+    return;
+  }
   const {entries}=result;
   const topics=new Map();
   for (const entry of entries) {
     if (!topics.has(entry.topic)) topics.set(entry.topic,[]);
     topics.get(entry.topic).push(entry);
   }
-  const list=byId('directory-preview'); list.replaceChildren();
   if (!result.entries.length) list.append(text('p','当前范围暂无可用 Wiki。','muted'));
+  const entriesById=new Map(entries.map(entry=>[entry.id,entry]));
+  const appendSources=(container,ids)=>{
+    for (const id of ids) {
+      const entry=entriesById.get(id);
+      if (!entry) continue;
+      const heading=document.createElement('h3');
+      const title=text('button',entry.title,'wiki-source-title');
+      title.type='button';
+      title.setAttribute('aria-haspopup','dialog');
+      title.setAttribute('aria-controls','detail');
+      title.addEventListener('click',()=>void openWikiSource(entry,result.scope));
+      heading.append(title);
+      container.append(heading,text('p',entry.summary));
+    }
+  };
   if (Array.isArray(result.wiki)) {
-    const entriesById=new Map(result.entries.map(entry=>[entry.id,entry]));
-    const appendEntries=(container,ids)=>{
-      for (const id of ids) {
-        const entry=entriesById.get(id);
-        if (entry) container.append(text('h3',entry.title),text('p',entry.summary));
-      }
-    };
     for (const page of result.wiki) {
       const topic=document.createElement('details');
       topic.append(text('summary',page.title));
@@ -1865,10 +2004,10 @@ function renderDirectoryPreview(result) {
         const section=document.createElement('details');
         section.append(text('summary',child.title+' · '+child.sources.length+' 条'));
         for (const line of child.overview) section.append(text('p',line.summary));
-        appendEntries(section,child.sources);
+        appendSources(section,child.sources);
         topic.append(section);
       }
-      appendEntries(topic,page.direct);
+      appendSources(topic,page.direct);
       list.append(topic);
     }
     return;
@@ -1876,7 +2015,7 @@ function renderDirectoryPreview(result) {
   for (const [topic,entries] of topics) {
     const group=document.createElement('details');
     group.append(text('summary',topic+' · '+entries.length+' 条'));
-    for (const entry of entries) group.append(text('h3',entry.title),text('p',entry.summary));
+    appendSources(group,entries.map(entry=>entry.id));
     list.append(group);
   }
 }
@@ -1997,6 +2136,8 @@ function loadAiDirectories() {
 directoryForm.addEventListener('change',event=>{
   const select=event.target;
   if (![directoryWorkspace,directoryProject].includes(select)) return;
+  ++directoryHistorySummarySequence;
+  report('directory-history-summary','');
   void directoryAction(async()=>{
     report('directory-message','');
     for (const id of ['directory-generate-summary','directory-recall-summary','directory-inspect-summary']) report(id,'读取中…');

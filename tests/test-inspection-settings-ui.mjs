@@ -111,3 +111,19 @@ test('目录归并保留处理类型、原建议数量和引文记录', () => {
   assert.match(inspector,/record\.candidate_ids\.length/)
   assert.match(inspector,/record\.evidence/)
 })
+
+test('已发布的分层 Wiki 在同一个预览中接入可交互关系树', () => {
+  assert.match(settings,/<script src="\/assets\/wiki-relationship-tree\.js"><\/script>/)
+  assert.match(settings,/disposeDirectoryGraph=createWikiRelationshipTree\(list,result,/)
+  assert.match(settings,/openSource:\(entry,showArchive\)=>openWikiSource\(entry,result\.scope,showArchive\)/)
+  assert.match(settings,/readSources:\(entry,signal\)=>readWikiSourceArchive\(entry,result\.scope,signal\)/)
+})
+
+test('查看 Wiki 的分层和普通来源都接入本页记忆详情弹窗', () => {
+  const preview=settings.split('function renderDirectoryPreview(result)')[1].split('function directoryInspection')[0]
+  assert.match(settings,/<!-- MEMORY_DETAIL -->[\s\S]*createMemoryDetail\(/)
+  assert.match(preview,/appendSources\(section,child\.sources\)/)
+  assert.match(preview,/appendSources\(topic,page\.direct\)/)
+  assert.match(preview,/appendSources\(group,entries\.map\(entry=>entry\.id\)\)/)
+  assert.match(preview,/addEventListener\('click'[\s\S]*openWikiSource\(entry,result\.scope\)/)
+})
