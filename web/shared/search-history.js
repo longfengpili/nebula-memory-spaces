@@ -41,15 +41,19 @@
     target.replaceChildren(text('p',status,'muted'))
     if (evidence.answer) target.append(text('p',evidence.answer,'wiki-answer'))
     if (evidence.gap && evidence.status!=='sufficient') target.append(text('p',evidence.gap,'muted'))
-    if (!evidence.citations?.length) return
-    const list = text('ol','','wiki-evidence-list')
-    for (const citation of evidence.citations) {
+    const citations = evidence.citations ?? []
+    const hasCitations = citations.length > 0
+    const sources = hasCitations ? citations : (evidence.trace?.reads ?? []).filter(source => source.id)
+    if (!sources.length) return
+    if (!hasCitations) target.append(text('p','已核对原文','muted'))
+    const list = text(hasCitations ? 'ol' : 'ul','','wiki-evidence-list')
+    for (const source of sources) {
       const entry = document.createElement('li')
-      const link = button('查看原文 · '+(citation.title ?? citation.path),()=>openCitation(citation,link))
-      link.disabled = !citation.id
+      const link = button('查看原文 · '+(source.title ?? source.path),()=>openCitation(source,link))
+      link.disabled = !source.id
       entry.append(link)
-      if (citation.route==='directory') entry.append(text('span',' · 通过 Wiki 定位','muted'))
-      entry.append(text('p',citation.quote,'muted'))
+      if (source.route==='directory') entry.append(text('span',' · 通过 Wiki 定位','muted'))
+      if (hasCitations) entry.append(text('p',source.quote,'muted'))
       list.append(entry)
     }
     target.append(list)

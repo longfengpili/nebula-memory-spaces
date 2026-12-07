@@ -247,3 +247,22 @@ test('SQLite 只更新本次检索，保留其他历史原行', t=>{
   assert.equal(history.remove(second.id),true)
   assert.equal(history.clear(),1)
 })
+
+test('证据不足时仍提供已核对原文链接', async () => {
+  const {runInNewContext}=await import('node:vm')
+  const element=tag=>({tag,children:[],append(...children){this.children.push(...children)},
+    replaceChildren(...children){this.children=children},addEventListener(_,handler){this.click=handler}})
+  const context={document:{getElementById:()=>null,createElement:element}}
+  runInNewContext(fs.readFileSync(new URL('../web/shared/search-history.js',import.meta.url),'utf8'),context)
+  const original={id:'business:fixture',title:'原始口径',route:'original'}
+  const pane=element('section')
+  let opened
+  context.NebulaSearchHistory.renderEvidence(pane,{status:'insufficient',gap:'缺少分子定义',citations:[],
+    trace:{reads:[original]}},source=>{opened=source})
+  assert.match(JSON.stringify(pane),/已核对原文/)
+  const list=pane.children.find(child=>child.tag==='ul')
+  const sourceButton=list.children[0].children[0]
+  assert.equal(sourceButton.textContent,'查看原文 · 原始口径')
+  sourceButton.click()
+  assert.equal(opened,original)
+})
