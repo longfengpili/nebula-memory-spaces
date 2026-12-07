@@ -7,9 +7,22 @@ const settings = read('web/settings/memory-settings.html')
 const reviews = read('web/reviews/memory-reviews.js')
 
 test('巡检独立分块，并分开保存模型凭据与执行授权', () => {
-  const cards = [...settings.split('id="memory-maintenance-panel" role=')[1].split('id="galaxy-panel"')[0]
-    .matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(match => match[1])
-  assert.deepEqual(cards, ['星域模型设置','目录与召回','巡检规则','巡检执行','入库比对','巡检进度'])
+  const panel=settings.split('id="memory-maintenance-panel" role=')[1].split('id="galaxy-panel"')[0]
+  const titles=[...panel.matchAll(/<h2 id="([^"]+)"/g)].map(([,id])=>id)
+  assert.deepEqual(titles,['model-usage-title','inspection-model-title','relation-maintenance-title',
+    'inspection-capture-title','ai-directory-title'])
+  const memory=panel.split('<h2 id="relation-maintenance-title">')[1].split('aria-labelledby="inspection-capture-title"')[0]
+  assert.match(memory,/id="relation-maintenance-enabled"[\s\S]*id="relation-ai-enabled"[\s\S]*id="inspection-model-enabled"[\s\S]*id="inspection-run-metrics"/)
+  for (const [step,fields] of [
+    ['rules',['relation-maintenance-enabled','relation-maintenance-audit','relation-maintenance-next']],
+    ['queue',['relation-ai-enabled','inspection-pending-metrics']],
+    ['model',['inspection-model-enabled','inspection-run-now','memory-runs-open','inspection-run-metrics']]
+  ]) {
+    assert.match(memory,new RegExp('role="tab" aria-labelledby="memory-'+step+'-label" aria-describedby="memory-'+step+'-summary" aria-controls="memory-'+step+'-panel"'))
+    const panel=memory.split('id="memory-'+step+'-panel"')[1].split('class="memory-inspection-panel workflow-panel"')[0]
+    for (const field of fields) assert.ok(panel.includes('id="'+field+'"'))
+  }
+  assert.doesNotMatch(memory,/今日模型用量/)
   assert.match(settings, /id="inspection-model-key"[^>]*type="password"/)
   assert.match(settings, /id="inspection-model-enabled"/)
   assert.match(settings, /id="inspection-capture-comparison"/)
@@ -26,20 +39,20 @@ test('巡检独立分块，并分开保存模型凭据与执行授权', () => {
 
 
 test('后台任务配置随自动领取隐藏，手动授权和入库比对各自可用', () => {
-  const background = settings.split('aria-labelledby="inspection-native-title"')[1].split('</section>')[0]
+  const background = settings.split('<h2 id="relation-maintenance-title">')[1].split('aria-labelledby="inspection-capture-title"')[0]
   const capture = settings.split('aria-labelledby="inspection-capture-title"')[1].split('</section>')[0]
   const model = settings.split('id="inspection-model-form"')[1].split('</form>')[0]
-  assert.match(background, /id="inspection-model-enabled"[^>]*>星域自动处理待办/)
+  assert.match(background, /id="inspection-model-enabled"[^>]*>AI 自动领取记忆待办/)
   assert.match(background, /id="inspection-native-options" hidden[\s\S]*id="inspection-backlog"[\s\S]*<\/fieldset>\s*<details>/)
   assert.match(background, /<summary>用 Codex 手动处理<\/summary>/)
   assert.match(settings, /id="memory-maintenance-tab"[^>]*>AI 设置<\/button>/)
-  assert.match(settings, /id="relation-ai-label"[^>]*>生成 AI 巡检任务<\/label>/)
+  assert.match(settings, /id="relation-ai-label"[^>]*>自动生成 AI 记忆待办<\/label>/)
   assert.match(capture, /id="inspection-capture-comparison"[^>]*>启用 AI 辅助比对/)
   assert.ok(model)
   assert.match(model, /id="inspection-scope-mode"[\s\S]*id="inspection-limit"[\s\S]*id="inspection-model-save"/)
   assert.match(background, /id="inspection-model-enabled"[^>]* disabled/)
   assert.match(capture, /id="inspection-capture-comparison"[^>]* disabled/)
-  assert.match(background, /id="inspection-native-title">巡检执行<\/h2>\s*<button[^>]*popovertarget="inspection-native-model-required"[^>]*>!<\/button>/)
+  assert.match(background, /id="inspection-native-title">模型处理<\/h3>\s*<button[^>]*popovertarget="inspection-native-model-required"[^>]*>!<\/button>/)
   assert.match(capture, /id="inspection-capture-title">入库比对<\/h2>\s*<button[^>]*popovertarget="inspection-capture-model-required"[^>]*>!<\/button>/)
   assert.match(background, /id="inspection-native-model-required"[^>]* popover>请先在「星域模型设置」中保存模型。<\/p>/)
   assert.match(capture, /id="inspection-capture-model-required"[^>]* popover>请先在「星域模型设置」中保存模型。<\/p>/)
@@ -59,19 +72,42 @@ test('仅允许后台标记可重试的任务定向重排', () => {
   assert.match(settings, /retry_job_id:item\.job_id/)
 })
 
-
-test('目录巡检展示自动处理进度和可追溯的处理记录', () => {
-  assert.match(settings, /id="directory-inspection-status"[^>]*role="status"/)
-  assert.match(settings, /id="directory-audit-details" hidden>\s*<summary>查看处理结果和依据/)
-  for (const label of ['已自动更新', '暂缓更新', '待自动处理']) assert.ok(settings.includes(label))
-  assert.match(settings, /finding\.resolution_reason \|\| finding\.reason/)
-  assert.doesNotMatch(settings, /\{\.\.\.scope,review_id:finding\.review_id,decision\}/)
+test('目录内容和数量在独立弹窗中展示', () => {
+  const card=settings.split('id="ai-directories"')[1].split('</section>')[0]
+  const dialog=settings.split('id="directory-dialog"')[1].split('</dialog>')[0]
+  assert.match(card,/id="directory-open"[^>]*aria-haspopup="dialog"[^>]*aria-controls="directory-dialog"/)
+  assert.doesNotMatch(card,/id="directory-preview(?:-status)?"/)
+  assert.match(dialog,/id="directory-preview-status"[\s\S]*id="directory-preview"/)
 })
 
-test('目录巡检展示归并策略、原建议数量和复核依据', () => {
-  assert.match(settings, /findings\.reconciliations \?\? \[\]/)
-  assert.match(settings, /groupActions=\{dedup:'去重',merge:'合并',choose:'择优',hold:'暂缓'\}/)
-  assert.match(settings, /record\.candidate_ids\.length\+' 条原建议'/)
-  assert.match(settings, /text\('p',record\.verification\)/)
-  assert.match(settings, /record\.evidence\) item\.append\(text\('blockquote',quote\)\)/)
+test('AI 目录三步共用范围，生成、召回和巡检各自有状态和控件', () => {
+  const card=settings.split('id="ai-directories"')[1].split('</section>')[0]
+  const [scope,steps]=card.split('id="directory-steps"')
+  for (const id of ['directory-workspace','directory-project']) assert.ok(scope.includes('id="'+id+'"'))
+  assert.doesNotMatch(card,/id="directory-context"|业务目录/)
+  for (const [id,controls] of [
+    ['generate',['directory-refresh','directory-batch-refresh','directory-open']],
+    ['recall',['directory-enabled','directory-scope-enabled']],
+    ['inspect',['directory-inspection-enabled','directory-inspect','directory-runs-open']]
+  ]) {
+    assert.match(steps,new RegExp('aria-describedby="directory-'+id+'-summary" aria-controls="directory-'+id+'-panel"'))
+    const panel=steps.split('id="directory-'+id+'-panel"')[1].split(/<div id="directory-(?:generate|recall|inspect)-panel"/)[0]
+    for (const control of controls) assert.ok(panel.includes('id="'+control+'"'))
+  }
+})
+
+test('目录巡检展示自动更新、暂缓及对应依据', () => {
+  const inspector=settings.split('async function loadDirectoryInspection()')[1].split('async function directoryAction(')[0]
+  assert.match(inspector,/已自动更新[\s\S]*暂缓更新[\s\S]*待自动处理/)
+  assert.match(inspector,/finding\.resolution_reason \|\| finding\.reason/)
+  assert.match(inspector,/text\('blockquote',finding\.quote\)/)
+  assert.doesNotMatch(inspector,/review_id|\[\['accept'/)
+})
+
+test('目录归并保留处理类型、原建议数量和引文记录', () => {
+  const inspector=settings.split('async function loadDirectoryInspection()')[1].split('async function directoryAction(')[0]
+  assert.match(inspector,/归并记录/)
+  assert.match(inspector,/response\.reconciliations/)
+  assert.match(inspector,/record\.candidate_ids\.length/)
+  assert.match(inspector,/record\.evidence/)
 })

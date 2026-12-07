@@ -187,6 +187,32 @@ test('configuration status gates both built-in features with the same credential
   assert.equal(cleared.capture_comparison,false)
 })
 
+test('今日用量按完整日期和调用来源统计，来源筛选先于记录截取',async t=>{
+  const {runner,config,requests}=await fixture(t)
+  runner.configure({...config,daily_limit:500})
+  assert.equal((await runner.run()).status,'disabled')
+  assert.equal((await runner.run({manual:true})).status,'skipped')
+  assert.equal(requests.length,1)
+  const at=Date.now(), localDay=new Date(at)
+  localDay.setHours(0,0,0,0)
+  runner.db(db=>{
+    const add=db.prepare("INSERT INTO inspection_model_runs(at,job_id,task,model,status) VALUES(?,'test',?,'test',?)")
+    for(let i=0;i<40;i++) add.run(at,'directory_inspect','evaluated')
+    add.run(at,'project_directory','drafted')
+    add.run(at,'recall_verify','evaluated')
+    add.run(at,'capture_comparison','compared')
+    add.run(localDay.getTime()-1,'directory_inspect','failed')
+  },true)
+  const status=runner.status('memory')
+  assert.equal(status.daily_calls,44)
+  assert.equal(status.daily_limit,500)
+  assert.deepEqual(status.daily_by_source,{memory:1,directory:41,recall:1,capture:1,other:0})
+  assert.equal(status.recent.length,1)
+  assert.equal(status.recent[0].source,'memory')
+  assert.equal(status.counts.failed,0)
+  assert.equal(runner.status('directory').recent.length,30)
+})
+
 test('目录自动核验走模型入口并计入目录调用',async t=>{
   const result={decisions:[{id:'candidate',supported:true,reason:'原文直接支持'}]}
   const {runner,config,requests}=await fixture(t,res=>{
@@ -200,7 +226,7 @@ test('目录自动核验走模型入口并计入目录调用',async t=>{
   assert.deepEqual(reply.reply,result)
   assert.deepEqual(requests[0].body.messages,[{role:'system',content:'核验'},{role:'user',content:JSON.stringify(input)}])
   runner.directoryValidationFailed(reply.record_id,'回执有误')
-  const {recent,daily_calls}=runner.status()
-  assert.equal(daily_calls,1)
+  const {recent,daily_by_source}=runner.status('directory')
+  assert.equal(daily_by_source.directory,1)
   assert.equal(recent[0].status,'validation_failed')
 })
