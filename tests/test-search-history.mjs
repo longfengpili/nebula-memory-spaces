@@ -266,3 +266,58 @@ test('证据不足时仍提供已核对原文链接', async () => {
   sourceButton.click()
   assert.equal(opened,original)
 })
+
+test('SQLite 写入用查询键定位历史，保留旧编号、顺序和上次命中', t=>{
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  const history = new SearchHistory(undefined,database)
+  const now = Date.parse('2026-12-09T08:00:00.000Z')
+  t.mock.method(Date,'now',()=>now)
+  const search = { query:'目录和口径',client:'web',operation:'global-recall',
+    scope:{ kind:'all' },hits:[{ id:'known',title:'旧命中' }] }
+  const legacyId = (now-1000)+'-00000000-0000-0000-0000-000000000000'
+  database.writeRecord('search_history','',legacyId,{
+    ...search,id:legacyId,query:'\u3000目录和口径\u00a0',at:new Date(now-1000).toISOString()
+  })
+  const newer = history.record({ ...search,query:'较新的查询' })
+
+  const readRows = history.rows
+  history.rows = ()=>assert.fail('SQLite 写入不能读取整份历史')
+  const miss = history.record({ ...search,hits:[] })
+  history.rows = readRows
+
+  assert.equal(miss.id,legacyId)
+  assert.equal(miss.sequence,(newer.sequence ?? 0)+1)
+  assert.deepEqual(history.rows().map(row=>row.id),[legacyId,newer.id])
+  assert.equal(history.get(legacyId).last_hit.hits[0].title,'旧命中')
+  assert.equal(history.latestHit().id,newer.id)
+})
+
+test('SQLite 写入回收过期历史、超限记录及不再被任何命中引用的画像', t=>{
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  const history = new SearchHistory(undefined,database)
+  const now = Date.parse('2026-12-09T08:00:00.000Z')
+  t.mock.method(Date,'now',()=>now)
+  const search = { query:'保留画像',client:'web',operation:'global-recall',
+    scope:{ kind:'all' },hits:[{title:'已命中'}] }
+  const profile = label=>({ name:label,profile:{ scope:{kind:'project'},label } })
+  const hit = history.record({ ...search,profiles:[profile('快照')] })
+  const kept = hit.profile_snapshots[0].key
+  const orphan = history.storeProfile({scope:{kind:'project'},label:'孤立快照'})
+  database.transaction(()=>{
+    database.writeRecord('search_history','','expired',{...search,id:'expired',at:'2020-01-01T00:00:00.000Z'})
+    for(let pos=1;pos<=1000;pos++){
+      const id='other-'+String(pos).padStart(4,'0')
+      database.writeRecord('search_history','',id,{...search,id,query:id,at:new Date(now-pos).toISOString()})
+    }
+  })
+  const miss = history.record({ ...search,hits:[],profiles:[profile('快照')] })
+  assert.equal(miss.id,hit.id)
+  assert.equal(miss.last_hit.profile_snapshots[0].key,kept)
+  assert.equal(history.rows().length,1000)
+  assert.equal(database.readRecord('search_history','','expired'),undefined)
+  assert.equal(database.readRecord('search_history','','other-1000'),undefined)
+  assert.notEqual(database.readRecord('search_profile_snapshots','',kept),undefined)
+  assert.equal(database.readRecord('search_profile_snapshots','',orphan),undefined)
+})

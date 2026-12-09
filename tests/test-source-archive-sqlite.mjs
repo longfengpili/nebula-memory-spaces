@@ -174,3 +174,22 @@ test('原件登记 CLI 拒绝往未迁移的旧库写入', t => {
   assert.equal(old.entries().length, 1)
   assert.equal(fs.existsSync(path.join(dataRoot, 'nebula.sqlite3')), false)
 })
+
+test('同次召回复用原文读结果，下次读取可见新修订', t=>{
+  const { archive, db, root } = fixture(t)
+  const file = path.join(root,'正文.md')
+  fs.writeFileSync(file,'# 旧原文\n\n已归档的正文。')
+  const key = 'source-archive:S000091:v001'
+  archive.save({ id:'S000091',version:'v001',title:'测试原件',files:[{ source:file,name:'正文.md' }] })
+  const original = archive.databaseRow.bind(archive)
+  const reads = t.mock.method(archive,'databaseRow',original)
+  assert.match(archive.document(key).text,/旧原文/)
+  assert.equal(reads.mock.callCount(),1)
+  const read = archive.documentReader()
+  assert.match(read(key).text,/旧原文/)
+  assert.match(read(key).text,/旧原文/)
+  assert.equal(reads.mock.callCount(),2)
+  db.prepare("UPDATE source_archives SET body=? WHERE id='S000091'").run('本次之后发布的新正文')
+  assert.equal(archive.documentReader()(key).text,'本次之后发布的新正文')
+  assert.equal(reads.mock.callCount(),3)
+})
