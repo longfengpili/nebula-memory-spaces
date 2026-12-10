@@ -107,20 +107,7 @@
   function showAuthoredHistory(item) {
     const {history,body}=comparisonPanel('修订记录')
     const controller=comparison=new AbortController()
-    let versions
-    const historyUI=createMemoryRevisionView(body,async (_,args,signal)=>{
-      if (!versions) {
-        const {revisions}=await api('profile-revisions',{profile_id:item.id},false,signal)
-        versions=revisions.map((row,index)=>({
-          entry:item.id,track:'profile',version:revisions.length-index,
-          kind:index===revisions.length-1?'published':'updated',changed_at:row.at,
-          snapshot:{title:row.title,body:row.text,target_scope:row.target_scope,targets:row.targets}
-        }))
-      }
-      if (args.version===undefined) return {supported:true,revisions:versions}
-      const index=versions.findIndex(row=>row.version===args.version)
-      return {revision:versions[index],previous:versions[index+1]}
-    })
+    const historyUI=createMemoryRevisionView(body,(operation,args,signal)=>api(operation,args,false,signal))
     historyUI.reset(item,controller.signal)
     history.addEventListener('toggle',()=>{if(history.open) void historyUI.load()})
   }

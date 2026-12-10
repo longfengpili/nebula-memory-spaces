@@ -192,3 +192,32 @@ test('手动修订保留原证据、历史和异议，来源变化后画像需�
     if (entry.owner_level==='personal') assert.equal(service.personalMemoryProfileEntries()[0].state,'stale')
   }
 })
+
+test('空间画像复用记忆修订读取，保留旧正文且支持相邻版本对比', async t => {
+  const { ProjectMemory } = await import('../lib/project-memory.mjs')
+  const { readMemoryHistory } = await import('../lib/memory-revision-history.mjs')
+  const database = fixture(t)
+  const service = Object.create(ProjectMemory.prototype)
+  service.database = database
+  service.workspace = () => ({storage:'native'})
+  const old = service.createAuthoredProfile({layer:'workspace',workspace_id:'studio',
+    title:'报告模板',text:'保留目录\n原件 v005',enabled:true})
+  const updated = service.updateAuthoredProfile({profile_id:old.id,expected_revision:old.revision,
+    text:'保留目录\n原件 v006\n新增指标口径'})
+  const exact = service.authoredProfileRevisions(old.id).revisions
+  assert.deepEqual(exact.map(row=>row.revision),[updated.revision,old.revision])
+
+  const {supported,revisions} = readMemoryHistory(service,{id:old.id})
+  assert.equal(supported,true)
+  assert.deepEqual(revisions.map(row=>[row.entry,row.track,row.version,row.kind,row.current]),
+    [[old.id,'profile',2,'updated',true],[old.id,'profile',1,'published',false]])
+  assert.equal(Object.hasOwn(revisions[0].snapshot,'body'),false)
+  assert.equal(revisions[0].snapshot.target_scope,'all_projects')
+  const compared = readMemoryHistory(service,{id:old.id,entry:old.id,track:'profile',version:'2'})
+  assert.equal(compared.revision.snapshot.body,'保留目录\n原件 v006\n新增指标口径')
+  assert.equal(compared.previous.snapshot.body,'保留目录\n原件 v005')
+  assert.equal(readMemoryHistory(service,{id:old.id,entry:old.id,track:'profile',version:'1'}).previous,null)
+  assert.throws(()=>readMemoryHistory(service,{id:old.id,entry:'another',track:'profile',version:'2'}),/找不到/)
+  assert.deepEqual(readMemoryHistory(service,{id:'unknown'}),{supported:false,revisions:[]})
+  assert.deepEqual(service.authoredProfileRevisions(old.id).revisions,exact)
+})
