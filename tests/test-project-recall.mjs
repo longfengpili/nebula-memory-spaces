@@ -123,6 +123,7 @@ test('全局热关系扩散复用已核验的反向邻居，并在关系或归�
 
   const lookup = t.mock.method(service,'catalogOverview')
   const bodies = t.mock.method(service.database,'memoriesInWorkspace')
+  const bindings = t.mock.method(service.database.relationMaintenance,'aiBindings')
   const query = '匹配专用词'
   const search = updatedAfter => globalRecall(service,{query,limit:5,preferences:{...readRecallSettings(service),graph:true,graph_hops:2},
     intent:projectRecallIntent({query}),graphConfig:{},updatedAfter,sourceVisible:service.sourceVisibility()})
@@ -133,8 +134,10 @@ test('全局热关系扩散复用已核验的反向邻居，并在关系或归�
   service.database.writeRecord('search_history','','graph-warmup',{
     id:'graph-warmup',at:'2026-01-01T00:00:00Z',scope:{kind:'all'},query,status:'hit'
   })
+  service.recordSpaceSearch(scope.workspace_id)
   assert.deepEqual(search(),firstResult)
   assert.equal(lookup.mock.callCount(),1)
+  assert.equal(bindings.mock.callCount(),0)
   assert.deepEqual(search('2024-01-01').recall.graph,firstResult.recall.graph)
 
   const writer = new ProjectMemory(service.root)
@@ -145,6 +148,47 @@ test('全局热关系扩散复用已核验的反向邻居，并在关系或归�
     const revised = search().recall.graph
     assert.deepEqual(revised.find(row=>row.id===second)?.graph_path,[seed,second])
     assert.ok(!revised.some(row=>row.id===first))
+  } finally { writer.database.close() }
+})
+
+test('全库大量命中按空间读取正文，并保留每个空间完整的 BM25F 候选', t=>{
+  const { service } = setup(t,{sqlite:true})
+  const database = service.database
+  const workspaces = ['large-a','large-b']
+  const title = '光谱信号校准'
+  const query = title
+  const clock = '2026-01-01T00:00:00Z'
+  for (const workspace_id of workspaces) {
+    service.createWorkspace({workspace_id,name:workspace_id,storage:'native'})
+    database.transaction(()=>{
+      for (let i=0;i<520;i++) {
+        const id = 'spectrum-'+i
+        const record = {id,title,definition:i<518 ? '基线校准范围' : '校准范围与信号复核',scope:'实验验证',
+          concept_key:id,level:'project',project_id:'P001',status:'confirmed',confirmed_at:clock}
+        database.putMemory({id:JSON.stringify([workspace_id,id]),record_id:id,owner_level:'project',entry_type:'memory',
+          workspace_id,project_id:'P001',title,body:record.definition,status:'published',updated_at:clock,record})
+      }
+    })
+  }
+  const calls = t.mock.method(database,'entriesById')
+  const complete = t.mock.method(service,'searchPages')
+  const result = service.globalBusinessRecall(query,5,undefined,{...readRecallSettings(service),bm25f:true})
+  assert.deepEqual(calls.mock.calls.map(({arguments:[ids]})=>[...ids].length),[520,520])
+  assert.deepEqual(complete.mock.calls.map(({arguments:[,,collection]})=>collection.pages.length),[520,520])
+  assert.deepEqual(result.batches.map(batch=>batch.hits[0].workspace_id),workspaces)
+  assert.ok(result.batches.every(batch=>batch.hits.length===5 && batch.recall.lexical.length===5))
+  const writer = new ProjectMemory(service.root)
+  const search = service.searchPages.bind(service)
+  let withdrawn = false
+  t.mock.method(service,'searchPages',(input,context,collection)=>{
+    if (!withdrawn && context.scope.workspace_id===workspaces[0]) {
+      writer.database.db.prepare("UPDATE memory_entries SET status='superseded' WHERE workspace_id=?").run(workspaces[1])
+      withdrawn = true
+    }
+    return search(input,context,collection)
+  })
+  try {
+    assert.deepEqual(service.globalBusinessRecall(query).batches.map(batch=>batch.hits[0].workspace_id),[workspaces[0]])
   } finally { writer.database.close() }
 })
 
@@ -167,12 +211,16 @@ test('目录撤回后全局热关系图不再经过失去来源的空间记忆',
   assert.ok(search().recall.graph.some(item=>item.id===id('promoted-note')))
   assert.equal(lookup.mock.callCount(),1)
   const binding = service.bindings(workspace_id).find(row=>row.context_id===scope.context_id)
-  fs.writeFileSync(path.join(binding.work_directory,'.data-agent','memory-binding.json'),
-    JSON.stringify({schema_version:2,active:null}))
+  const bindingFile = path.join(binding.work_directory,'.data-agent','memory-binding.json')
+  const originalBinding = fs.readFileSync(bindingFile)
+  fs.writeFileSync(bindingFile,JSON.stringify({schema_version:2,active:null}))
   const after = search()
   assert.ok(!after.hits.some(item=>item.id===id('promoted-note')))
   assert.ok(!after.recall.graph.some(item=>item.graph_path.includes(id('promoted-note'))))
   assert.equal(lookup.mock.callCount(),2)
+  fs.writeFileSync(bindingFile,originalBinding)
+  assert.ok(search().recall.graph.some(item=>item.id===id('promoted-note')))
+  assert.equal(lookup.mock.callCount(),3)
 })
 
 test('构图中有其他连接提交关系时，重新读取后返回新路径', t=>{

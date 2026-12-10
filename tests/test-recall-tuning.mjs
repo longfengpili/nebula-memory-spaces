@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { buildLexicalIndex } from '../lib/project-lexical.mjs'
+import { buildLexicalIndex, LexicalIndexCache } from '../lib/project-lexical.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { recallProject } from '../lib/project-recall.mjs'
 
@@ -27,6 +27,26 @@ test('BM25F adds an independent tie-break score and preserves the exact-match ti
     assert(Number.isFinite(hit.order_score)&&hit.order_score>0)
     assert.equal(hit.score,classic.find(item=>item.page===hit.page).score)
   }
+})
+
+test('词法缓存按字节逐出旧语料，超预算的单组仍按完整语料计算',()=>{
+  const small = [note('a','校核分母','口径和分母')]
+  const other = [note('b','校核分母','另一条口径和分母')]
+  const large = [note('c','校核分母','口径和分母'.repeat(1000)),...small]
+  const search = (index,pages)=>index.search('校核分母',new Set(pages),{bm25f:true})
+  const measure = new LexicalIndexCache()
+  measure.index('a',small)
+  measure.index('b',other)
+  const budget = measure.usage().corpusBytes - 1
+  const cache = new LexicalIndexCache({corpusBytes:budget})
+  cache.index('a',small)
+  cache.index('b',other)
+  assert.equal(cache.usage().corpora,1)
+  assert(cache.usage().corpusBytes <= budget)
+  assert.deepEqual(search(cache.index('large',large),large),search(buildLexicalIndex(large),large))
+  assert.equal(cache.usage().corpora,1)
+  assert.deepEqual(search(cache.index('a',small),small),search(buildLexicalIndex(small),small))
+  assert.equal(cache.usage().corpora,1)
 })
 
 test('弱命中补查只在合格范围内召回样本量方法',()=>{
