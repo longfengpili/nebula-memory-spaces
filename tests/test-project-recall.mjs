@@ -107,6 +107,100 @@ test('全局同一空间的检索和补查共用标注，下一次检索读取�
   finally { writer.database.close() }
 })
 
+test('全局热关系扩散复用已核验的反向邻居，并在关系或归档更新后立即刷新', t=>{
+  const { service,scope } = setup(t,{sqlite:true})
+  const id = key => 'business:' + JSON.stringify([scope.workspace_id,'native/'+key])
+  const seed = id('funnel'), first = id('denominator'), second = id('observation')
+  const reverse = { from:first,to:seed,type:'reference' }
+  const next = { from:second,to:first,type:'same' }
+  service.relations.write([reverse,next])
+  const file = path.join(service.root,'图验证.md')
+  fs.writeFileSync(file,'归档原件')
+  const archive = 'source-archive:S000097:v001'
+  service.sourceArchive.save({id:'S000097',version:'v001',title:'辅助证据',scope,
+    files:[{source:file,name:'图验证.md'}]})
+  service.sourceArchive.setChatSummary(archive,'辅助记录暂未附带来源链接。')
+
+  const lookup = t.mock.method(service,'catalogOverview')
+  const bodies = t.mock.method(service.database,'memoriesInWorkspace')
+  const query = '匹配专用词'
+  const search = updatedAfter => globalRecall(service,{query,limit:5,preferences:{...readRecallSettings(service),graph:true,graph_hops:2},
+    intent:projectRecallIntent({query}),graphConfig:{},updatedAfter,sourceVisible:service.sourceVisibility()})
+  const firstResult = search()
+  assert.deepEqual(firstResult.recall.graph.find(row=>row.id===second)?.graph_path,[seed,first,second])
+  assert.deepEqual(firstResult.recall.graph.map(row=>row.id),[first,second])
+  assert.equal(bodies.mock.calls.filter(({arguments:args})=>args[0]===scope.workspace_id).length,1)
+  service.database.writeRecord('search_history','','graph-warmup',{
+    id:'graph-warmup',at:'2026-01-01T00:00:00Z',scope:{kind:'all'},query,status:'hit'
+  })
+  assert.deepEqual(search(),firstResult)
+  assert.equal(lookup.mock.callCount(),1)
+  assert.deepEqual(search('2024-01-01').recall.graph,firstResult.recall.graph)
+
+  const writer = new ProjectMemory(service.root)
+  try {
+    writer.sourceArchive.setChatSummary(archive,'验核来源 [口径](/memories?memory='+encodeURIComponent(seed)+')')
+    assert.deepEqual(search().recall.graph.find(row=>row.id===archive)?.graph_path,[seed,archive])
+    writer.relations.write([{from:second,to:seed,type:'difference'}])
+    const revised = search().recall.graph
+    assert.deepEqual(revised.find(row=>row.id===second)?.graph_path,[seed,second])
+    assert.ok(!revised.some(row=>row.id===first))
+  } finally { writer.database.close() }
+})
+
+test('目录撤回后全局热关系图不再经过失去来源的空间记忆', t=>{
+  const { service,scope } = setup(t,{sqlite:true})
+  const { workspace_id } = scope
+  const state = service.native.load(workspace_id)
+  const company = {id:'promoted-note',level:'company',status:'confirmed',confirmed_at:'2025-01-01T10:00:00Z',
+    title:'共享证据',scope:'全部项目',definition:'独立的证据条目',concept_key:'promoted-note',
+    submission_source:'inspection_promotion',target_scope:'all_projects',promotion_sources:['funnel']}
+  service.native.save(workspace_id,{...state,projects:{...state.projects,[scope.project_id]:{name:'演示项目'}},
+    items:[...state.items,company]})
+  const id = key => 'business:' + JSON.stringify([workspace_id,'native/'+key])
+  service.relations.write([{from:id('promoted-note'),to:id('funnel'),type:'reference'}])
+  const lookup = t.mock.method(service,'catalogOverview')
+  const query = '匹配专用词'
+  const search = () => globalRecall(service,{query,limit:5,preferences:{...readRecallSettings(service),graph:true},
+    intent:projectRecallIntent({query}),graphConfig:{},sourceVisible:service.sourceVisibility()})
+  assert.ok(search().recall.graph.some(item=>item.id===id('promoted-note')))
+  assert.ok(search().recall.graph.some(item=>item.id===id('promoted-note')))
+  assert.equal(lookup.mock.callCount(),1)
+  const binding = service.bindings(workspace_id).find(row=>row.context_id===scope.context_id)
+  fs.writeFileSync(path.join(binding.work_directory,'.data-agent','memory-binding.json'),
+    JSON.stringify({schema_version:2,active:null}))
+  const after = search()
+  assert.ok(!after.hits.some(item=>item.id===id('promoted-note')))
+  assert.ok(!after.recall.graph.some(item=>item.graph_path.includes(id('promoted-note'))))
+  assert.equal(lookup.mock.callCount(),2)
+})
+
+test('构图中有其他连接提交关系时，重新读取后返回新路径', t=>{
+  const { service,scope } = setup(t,{sqlite:true})
+  const id = key => 'business:' + JSON.stringify([scope.workspace_id,'native/'+key])
+  const seed = id('funnel'), old = id('denominator'), fresh = id('observation')
+  service.relations.write([{from:old,to:seed,type:'reference'}])
+  const writer = new ProjectMemory(service.root)
+  writer.database.db.exec('PRAGMA busy_timeout=0')
+  let pending = true
+  const draw = service.catalogOverview
+  const lookup = t.mock.method(service,'catalogOverview',function(...args){
+    const result = draw.apply(this,args)
+    if (pending) {
+      pending = false
+      writer.relations.write([{from:fresh,to:seed,type:'difference'}])
+    }
+    return result
+  })
+  const query = '匹配专用词'
+  try {
+    const result = globalRecall(service,{query,limit:5,preferences:{...readRecallSettings(service),graph:true},
+      intent:projectRecallIntent({query}),graphConfig:{},sourceVisible:service.sourceVisibility()})
+    assert.deepEqual(result.recall.graph.map(item=>item.id),[fresh])
+    assert.equal(lookup.mock.callCount(),2)
+  } finally { writer.database.close() }
+})
+
 test('生效日期登记跟随记忆修订，支持更新与清除', t=>{
   const { service, scope } = setup(t)
   const path = 'native/metric-old'
