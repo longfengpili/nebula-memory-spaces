@@ -141,7 +141,8 @@ async function loadWikiEvidence({id,token}) {
     if (wikiRequest !== controller) return
     panel.hidden = !evidence
     if (evidence) NebulaSearchHistory.renderEvidence(content,evidence,citation=>{
-      openOverviewSource(byKey.get(citation.id) ?? {id:citation.id,title:citation.title})
+      openOverviewSource({...byKey.get(citation.id),id:citation.id,title:citation.title,
+        ...(citation.source_request ? {source_request:citation.source_request} : {})})
     })
   } catch (error) {
     if (wikiRequest === controller) content.replaceChildren(text('p',error.message,'warning'))

@@ -30,7 +30,7 @@ function fixture(t) {
 
 test('目录仅在获准项目启用，普通客户端与历史口径沿用原结果',async t=>{
   const {run,reads}=fixture(t)
-  for(const result of [await run({project_id:'P000002'}),await run({},'web'),await run({version:'1.0.5'}),await run({evidence_pilot:'0'})]) {
+  for(const result of [await run({project_id:'P000002'}),await run({},'web'),await run({recent:'true'}),await run({evidence_pilot:'0'})]) {
     assert.equal(result.evidence,undefined)
   }
   assert.equal(reads.length,0)
@@ -267,6 +267,47 @@ test('逐层选页拒选时，仍能从同范围条目找直接证据，保持�
   assert.equal(evidence.citations[0].quote,'original three')
 })
 
+test('历史 Wiki 只向模型发送符合版本和生效期的授权原文，能找回未收录目录的已替代条目',async t=>{
+  const {run,service,pages,reads}=fixture(t)
+  const old=pages.find(page=>page.path==='one')
+  Object.assign(old,{level:'project',title:'旧版留存',versions:['1.0.5'],source_context_id:'C003',
+    superseded_by:'two',validity:{from:'2025-01-01',to:'2025-02-01',evidence:'历史报告'}})
+  const future=pages.find(page=>page.path==='two')
+  Object.assign(future,{level:'project',title:'新版留存',versions:['1.0.5'],source_context_id:'C003',
+    validity:{from:'2025-02-01',evidence:'新报告'}})
+  Object.assign(pages.find(page=>page.path==='private-other'),{
+    level:'project',versions:old.versions,validity:old.validity
+  })
+  service.resolve=()=>({native:true,pages})
+  service.layered=()=>({pages})
+  const entries=directoryInventory(service,project).map(row=>({...row,topic:row.title,summary:row.title,quote:row.body}))
+  const wiki=await compileWiki(entries,null,()=>assert.fail('每个主题只有一个原文'))
+  const snapshot={...directorySnapshot(project,entries,wiki),version:'v2'}
+  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project]} : snapshot
+  const queries=[]
+  service.search=args=>{queries.push(args);return {scope,hits:[]}}
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    if (task==='recall_select') {
+      assert.deepEqual(input.catalog.map(row=>row.id),['one'])
+      assert.ok(!JSON.stringify(input).includes('新版留存'))
+      return {status:'ok',reply:{id:'one'}}
+    }
+    if (task==='recall_verify') return {status:'ok',reply:{supported:true,gap:''}}
+    return {status:'ok',reply:{enough:true,answer:'按旧版计算',gap:'',cites:['1.1']}}
+  }
+  const {evidence}=await run({query:'当时 2025-01-31 适用的 1.0.5 留存口径',fallback_terms:'["留存"]'})
+  assert.equal(evidence?.status,'sufficient')
+  assert.deepEqual(reads,['one'])
+  assert.equal(queries[1].version,'1.0.5')
+  assert.equal(queries[1].as_of,'2025-01-31')
+  assert.equal(evidence.citations[0].path,'one')
+  assert.deepEqual(evidence.citations[0].source_request,{scope:'context',...scope,layered:true})
+  const missing=await run({query:'留存口径',version:'9.0.0'})
+  assert.equal(missing.evidence.status,'insufficient')
+  assert.deepEqual(reads,['one'])
+})
+
+
 test('网页复用已有命中和证据流程，并排除其他不可见目录',async t=>{
   const {service,reads}=fixture(t)
   const {recallWikiEvidence,wikiEvidenceEligible}=await import('../lib/pilot-recall.mjs')
@@ -276,7 +317,7 @@ test('网页复用已有命中和证据流程，并排除其他不可见目录',
   assert.equal(wikiEvidenceEligible(service,args,project),true)
   assert.equal(wikiEvidenceEligible(service,{...args,updated_after:'2026-01-01'},project),false)
   const result=await recallWikiEvidence(service,args,original,{
-    visiblePaths:()=>new Set(['one','two']),readSource:row=>service.source({path:row.id}).text
+    visiblePages:()=>service.resolveProfile().pages.filter(row=>['one','two'].includes(row.path)),readSource:row=>service.source({path:row.id}).text
   })
   assert.deepEqual(reads,['one','two'])
   assert.deepEqual(result.hits,original.hits)
@@ -353,7 +394,7 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   assert.equal(service.searchHistory.list({workspace_id}).total,1)
   assert.equal((await read(first.evidence_request,sameOrigin)).status,200)
   assert.deepEqual(operations,['recall_judge','recall_verify'])
-  assert.equal((await get('活跃人数',{version:'1.0.5'})).evidence_request,undefined)
+  assert.equal((await get('活跃人数',{recent:'true'})).evidence_request,undefined)
   const globalResponse=await fetch(origin+'/api/memories/search?'+new URLSearchParams({
     scope:'global',query:'活跃人数',client_source:'web'}),{headers:{'sec-fetch-site':'same-origin'}})
   assert.equal(globalResponse.status,200,await globalResponse.clone().text())

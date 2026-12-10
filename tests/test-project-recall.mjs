@@ -352,6 +352,39 @@ test('指定版本严格筛选，最近收录单独启用且保留同概念冲�
   assert.ok(!service.search({ ...scope, query:'留存统计' }).hits.some(hit => hit.reason.includes('最近收录')))
 })
 
+test('历史 Wiki 网页证据可以重新打开授权旧版原文',async t=>{
+  const {service,scope}=setup(t,{sqlite:true})
+  const {configureDirectory}=await import('../lib/project-directory.mjs')
+  const {recallWikiEvidence}=await import('../lib/pilot-recall.mjs')
+  const {workspace_id,project_id}=scope
+  const project={workspace_id,project_id}
+  const state=service.native.load(workspace_id)
+  state.items.find(row=>row.id==='metric-old').superseded_by='metric-new'
+  state.projects={...state.projects,[project_id]:{name:'历史口径项目',type:'product'}}
+  state.types={...state.types,[project_id]:'product'}
+  service.native.save(workspace_id,state)
+  service.annotate({...scope,path:'native/metric-old',versions:['1.0.5'],
+    validity:{from:'2025-01-01',to:'2025-02-01',evidence:'旧版审批'}})
+  configureDirectory(service,{enabled:true,scopes:[project]})
+  const args={...project,query:'留存统计',version:'1.0.5',as_of:'2025-01-30',layered:true,include_personal:false}
+  const original=service.overviewSearch(args)
+  assert.deepEqual(original.hits.map(hit=>hit.path),['native/metric-old'])
+  service.inspectionModel={recallEvidence:async ({task,input})=>({status:'ok',reply:task==='recall_select'
+    ? {id:null} : task==='recall_verify' ? {supported:true,gap:''} :
+      {enough:true,answer:'旧版口径',gap:'',cites:[input.documents[0].paragraphs.at(-1).ref]}})}
+  const result=await recallWikiEvidence(service,args,original,{
+    visiblePages:()=>[...service.overviewSearchInputs(args).pages.values()],
+    readSource:(row,id)=>service.memoryDocument({},{id,...row.source_request}).text
+  })
+  assert.equal(result.evidence.status,'sufficient')
+  assert.equal(result.evidence.trace.reads.length,1)
+  const [citation]=result.evidence.citations
+  assert.equal(citation.quote,'旧版口径')
+  assert.match(service.memoryDocument({},{id:citation.id,...citation.source_request}).text,/仅供历史复核/)
+  assert.throws(()=>service.memoryDocument({},{id:citation.id,...citation.source_request,context_id:'C999'}),/项目绑定/)
+})
+
+
 test('星图按最近正式收录和最近空间检索去重展开，零命中也记录', t => {
   const { service, scope } = setup(t)
   service.createWorkspace({ workspace_id:'newer', name:'最近更新', storage:'native' })

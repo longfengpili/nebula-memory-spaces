@@ -115,6 +115,7 @@
       options.mode && (modes[options.mode] ?? options.mode),
       options.top_k && '上限 ' + options.top_k + ' 条',
       options.version && '适用版本 ' + options.version,
+      options.as_of && '业务时点 ' + options.as_of,
       options.recent && '优先最近收录',
       options.include_personal && '包含个人方法',
       options.compare_directories && '对比业务目录',
@@ -141,7 +142,8 @@
       detail.append(text('h4','AI 证据'))
       const evidence = document.createElement('section')
       renderEvidence(evidence,row.evidence,(citation,node)=>
-        openHit(getItem(citation.id) ?? {id:citation.id,title:citation.title ?? citation.path},node))
+        openHit({...getItem(citation.id),id:citation.id,title:citation.title ?? citation.path,
+          ...(citation.source_request ? {source_request:citation.source_request} : {})},node))
       detail.append(evidence)
     }
     if (row.unavailable?.length) detail.append(text('p','当时不可读取：' + row.unavailable.join('、'),'warning'))

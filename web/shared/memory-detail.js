@@ -465,7 +465,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     if (focusReading) memoryTabs[0].focus();
     renderRelations(item, controller);
     try {
-      const data = await api('catalog-source', { id:item.id }, controller.signal);
+      const data = await api('catalog-source', { id:item.id,...item.source_request }, controller.signal);
       if (request !== controller || controller.signal.aborted) return;
       renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title:item.title });
       renderArchiveFiles(byId('detail-files'), data, item.id);
