@@ -193,3 +193,20 @@ test('同次召回复用原文读结果，下次读取可见新修订', t=>{
   assert.equal(archive.documentReader()(key).text,'本次之后发布的新正文')
   assert.equal(reads.mock.callCount(),3)
 })
+
+test('热召回关系图复用已注册的正文引用，修订后重读，旧明细接口仍返回正文', t=>{
+  const { archive, root } = fixture(t)
+  const file = path.join(root,'来源.md')
+  fs.writeFileSync(file,'# 固定原文\n\n[原件](/memories?memory=source-archive%3AS000094%3Av001)')
+  archive.save({ id:'S000093',version:'v001',title:'来源',files:[{ source:file,name:'来源.md' }] })
+  const key = 'source-archive:S000093:v001'
+  const read = t.mock.method(archive,'document',archive.document.bind(archive))
+  const current = ()=>archive.entries().find(row=>row.id===key)
+  assert.deepEqual(archive.recallReferences(current()),['source-archive:S000094:v001'])
+  assert.deepEqual(archive.recallReferences(current()),['source-archive:S000094:v001'])
+  assert.equal(read.mock.callCount(),1)
+  archive.setChatSummary(key,'本次新发布的摘要没有相关引用。')
+  assert.deepEqual(archive.recallReferences(current()),[])
+  assert.equal(read.mock.callCount(),2)
+  assert.equal(archive.document(key).text,'本次新发布的摘要没有相关引用。')
+})

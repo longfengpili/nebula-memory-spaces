@@ -2,6 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { NativeMemory } from '../lib/native-memory.mjs'
 import { importLegacyRecords } from '../scripts/lib/import-legacy-records.mjs'
 
 test('正式正文独立存储，分范围读取最近更新记录', () => {
@@ -91,4 +92,47 @@ test('SQLite 用明确主键和独立表保留记忆与检索的引用', () => {
   assert.equal(database.db.prepare("SELECT name FROM sqlite_schema WHERE name='configuration_records'").get(), undefined)
   assert.deepEqual(database.db.prepare('PRAGMA foreign_key_check').all(), [])
   database.close()
+})
+
+test('词法候选在 SQLite 中与可见条目求交，保留旧版与发布条件', t=>{
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  for (const space of ['one','two']) database.registerWorkspace(space)
+  const add = (id,space,project,status)=>database.putMemory({ id,owner_level:'project',entry_type:'memory',
+    workspace_id:space,project_id:project,title:'通用漏斗口径',body:'测试正文',status,updated_at:'2026-12-01T00:00:00.000Z' })
+  add('a','one','P001','published')
+  add('b','one','P002','published')
+  add('old','one','P001','superseded')
+  add('p','one','P001','pending')
+  add('x','two','P001','published')
+  const visible = new Set(['a','old','x'])
+  assert.deepEqual(database.textCandidates(['漏斗'],'one',{ visible }),new Set(['a','old']))
+  assert.deepEqual(database.textCandidates(['漏斗'],undefined,{ publishedOnly:true }),new Set(['a','b','x']))
+  assert.deepEqual(database.textCandidates(['漏斗'],'one',{ visible:new Set() }),new Set())
+  const headers = database.recordsInProject('one','P001',null,true,{withBody:false})
+  assert.equal(headers.length,3)
+  assert.ok(headers.every(row=>row.definition===undefined))
+  assert.equal(database.workspaceBodies('one',['a']).get('a'),'测试正文')
+})
+
+test('空间画像只读取空间记忆及其来源，来源失效后及时移除', t=>{
+  const database = new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  const native = new NativeMemory('',undefined,database)
+  const workspace = 'studio'
+  const published = { status:'confirmed', confirmed_at:'2026-12-01T00:00:00.000Z' }
+  const project = { ...published,id:'source',level:'project',project_id:'P001',context_id:null,
+    title:'项目来源',definition:'项目原口径' }
+  const company = { ...published,id:'promoted',level:'company',submission_source:'inspection_promotion',
+    promotion_sources:[project.id],target_scope:'all_products',title:'空间画像',definition:'画像正文' }
+  const state = { projects:{P001:{name:'产品'}},types:{P001:'product'},items:[project,company] }
+  database.saveBusiness(workspace,state)
+  const readWorkspace = t.mock.method(database,'memoriesInWorkspace')
+  const [profile] = native.workspaceProfilePages(workspace,'P001',[])
+  assert.equal(profile.definition,company.definition)
+  assert.deepEqual(profile.targets,['P001'])
+  assert.equal(readWorkspace.mock.callCount(),0)
+
+  database.saveBusiness(workspace,{...state,items:[{...project,superseded_by:'replacement'},company]})
+  assert.deepEqual(native.workspaceProfilePages(workspace,'P001',[]),[])
 })
