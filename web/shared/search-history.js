@@ -23,7 +23,9 @@
     return [scope.workspace ?? scope.workspace_id, scope.project ?? scope.project_id ?? '全部项目',
       scope.directory ?? scope.context_id].filter(Boolean).join(' / ')
   }
-  const summary = row => row.status === 'partial' ? '返回 ' + row.total + ' 条 · 部分来源不可读取'
+  const evidenceStates = {sufficient:'证据充分',partial:'部分支持',insufficient:'证据不足',incomplete:'未完成'}
+  const summary = row => [hitSummary(row),evidenceStates[row.evidence?.status ?? row.evidence_status]].filter(Boolean).join(' · ')
+  const hitSummary = row => row.status === 'partial' ? '返回 ' + row.total + ' 条 · 部分来源不可读取'
     : row.status === 'miss' ? '无命中' : '返回 ' + row.total + ' 条'
   const button = (name, click) => {
     const node = text('button', name)
@@ -31,20 +33,56 @@
     node.addEventListener('click', click)
     return node
   }
+  function renderEvidenceTrace(trace,openCitation) {
+    if (!trace) return null
+    const details=document.createElement('details')
+    details.append(text('summary','证据检索过程'))
+    const usage=[Number.isFinite(trace.elapsed_ms) ? '证据处理 '+trace.elapsed_ms+' 毫秒' : '',
+      Number.isInteger(trace.model_calls) ? '模型尝试 '+trace.model_calls+' 次' : ''].filter(Boolean)
+    if (usage.length) details.append(text('p',usage.join(' · '),'muted'))
+    const ordered = (title, rows, item) => {
+      if (!rows?.length) return
+      const list=document.createElement('ol')
+      rows.forEach((row,index)=>{
+        const entry=document.createElement('li')
+        entry.append(item(row,index))
+        list.append(entry)
+      })
+      details.append(text('strong',title),list)
+    }
+    ordered('检索内容',trace.queries,(query,index)=>text('span',(index ? '关键词补查 · ' : '原问 · ')+query))
+    const steps={topic:'主题',subtopic:'子主题',source:'原文',fallback:'同范围候选'}
+    const ranges={project:'项目',workspace:'空间',personal:'个人'}
+    ordered('Wiki 选页',trace.directory,row=>text('span',
+      [ranges[row.range],steps[row.step],row.selection ?? '未选中'].filter(Boolean).join(' · ')))
+    ordered('实际读取的原文',trace.reads,row=>{
+      const link=button(row.title ?? row.path,()=>openCitation(row,link))
+      link.disabled=!row.id
+      return link
+    })
+    ordered('证据判断',trace.decisions,row=>text('span',[
+      row.revised ? '已用原文修订' : '',row.enough ? '复核通过' : row.verification==='rejected' ? '复核未通过' : '证据不足',
+      row.gap
+    ].filter(Boolean).join(' · ')))
+    return details
+  }
   function renderEvidence(target,evidence,openCitation) {
-    const states = {sufficient:'证据充分',partial:'部分支持',insufficient:'证据不足',incomplete:'未完成'}
     const failures = {model_unavailable:'模型未就绪',model_paused:'模型未就绪或已暂停',model_busy:'模型正在处理其他任务',
       model_out_of_scope:'当前范围未获模型调用授权',model_failed:'模型调用失败',
       model_budget:'模型调用额度已用完',source_changed:'原文已变化，请重新搜索',
       directory_unavailable:'当前范围暂无可用的 Wiki 条目'}
-    const status = [states[evidence.status] ?? '未完成',failures[evidence.reason]].filter(Boolean).join(' · ')
+    const status = [evidenceStates[evidence.status] ?? '未完成',failures[evidence.reason]].filter(Boolean).join(' · ')
     target.replaceChildren(text('p',status,'muted'))
     if (evidence.answer) target.append(text('p',evidence.answer,'wiki-answer'))
     if (evidence.gap && evidence.status!=='sufficient') target.append(text('p',evidence.gap,'muted'))
+    const processTrace=renderEvidenceTrace(evidence.trace,openCitation)
     const citations = evidence.citations ?? []
     const hasCitations = citations.length > 0
     const sources = hasCitations ? citations : (evidence.trace?.reads ?? []).filter(source => source.id)
-    if (!sources.length) return
+    if (!sources.length) {
+      if (processTrace) target.append(processTrace)
+      return
+    }
     if (!hasCitations) target.append(text('p','已核对原文','muted'))
     const list = text(hasCitations ? 'ol' : 'ul','','wiki-evidence-list')
     for (const source of sources) {
@@ -57,6 +95,7 @@
       list.append(entry)
     }
     target.append(list)
+    if (processTrace) target.append(processTrace)
   }
   function renderDetail(detail, row, { getItem, openHit, actions = [], expandRecall = false, preview = false }) {
     detail.replaceChildren()

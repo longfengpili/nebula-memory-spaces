@@ -248,6 +248,25 @@ test('SQLite 只更新本次检索，保留其他历史原行', t=>{
   assert.equal(history.clear(),1)
 })
 
+test('新检索令牌保护已重跑记录，列表只读状态，详情保留证据链',t=>{
+  const database=new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  const history=new SearchHistory(undefined,database)
+  const input={query:'原问',scope:{kind:'all'},options:{},client:'data-agent',operation:'search',hits:[]}
+  const old=history.record({...input,evidence_request:'old'})
+  const current=history.record({...input,evidence_request:'current'})
+  assert.equal(current.id,old.id)
+  assert.equal(history.saveEvidence(old.id,'old',{status:'sufficient'}),false)
+  const evidence={status:'partial',trace:{queries:['原问','补查词'],reads:[]}}
+  assert.equal(history.saveEvidence(current.id,'current',evidence),true)
+  assert.equal(history.saveEvidence(current.id,'current',{status:'insufficient'}),false)
+  assert.deepEqual(history.get(current.id).evidence,evidence)
+  const [summary]=history.list({}).items
+  assert.equal(summary.evidence,undefined)
+  assert.equal(summary.evidence_request,undefined)
+  assert.equal(summary.evidence_status,'partial')
+})
+
 test('证据不足时仍提供已核对原文链接', async () => {
   const {runInNewContext}=await import('node:vm')
   const element=tag=>({tag,children:[],append(...children){this.children.push(...children)},

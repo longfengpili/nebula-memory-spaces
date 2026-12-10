@@ -53,6 +53,34 @@ test('原问无结果时，补查词沿用 data-agent 身份并读到首个命�
 })
 
 
+test('一次项目证据检索把补查、原文和最终引用存到同一条历史',async t=>{
+  const {run,service}=fixture(t)
+  const {ProjectMemory}=await import('../lib/project-memory.mjs')
+  const {SearchHistory}=await import('../lib/search-history.mjs')
+  service.searchHistory=new SearchHistory(service.root)
+  service.resolve=()=>({scope,pages:service.resolveProfile().pages})
+  service.layered=()=>({pages:service.resolveProfile().pages})
+  service.search=ProjectMemory.prototype.search.bind(service)
+  service.searchPages=args=>({scope,hits:args.query==='补查词'?[{id:'two',path:'two',title:'two'}]:[]})
+  service.recordSpaceSearch=()=>{}
+  service.saveProjectSearch=(args,result,resolved,client,operation,token)=>service.searchHistory.record({
+    query:args.query,client,operation,scope,options:{},...result,evidence_request:token
+  })
+  service.inspectionModel.recallEvidence=async ({task})=>({status:'ok',reply:task==='recall_verify' ?
+    {supported:true,gap:''} : {enough:true,answer:'已找到口径',gap:'',cites:['1.1']}})
+  const result=await run({fallback_terms:JSON.stringify(['补查词'])})
+  const rows=service.searchHistory.rows()
+  assert.equal(rows.length,1)
+  assert.equal(rows[0].query,'ordinary question')
+  assert.deepEqual(rows[0].evidence,result.evidence)
+  assert.deepEqual(rows[0].evidence.trace.queries,['ordinary question','补查词'])
+  assert.equal(rows[0].evidence.trace.model_calls,2)
+  assert.ok(rows[0].evidence.trace.elapsed_ms>=0)
+  assert.equal(rows[0].evidence.citations[0].path,'two')
+  assert.equal(result.evidence_request,undefined)
+})
+
+
 test('三篇共享预算排除旧版本目录项，引用指向实际已读原文',async t=>{
   const {run,pages,reads}=fixture(t)
   pages[1].definition='changed'
