@@ -35,6 +35,24 @@ test('目录仅在获准项目启用，普通客户端与历史口径沿用原�
   }
   assert.equal(reads.length,0)
 })
+test('原问无结果时，补查词沿用 data-agent 身份并读到首个命中的原文',async t=>{
+  const {run,service,reads}=fixture(t)
+  const queries=[]
+  service.search=(args,client)=>{
+    queries.push([args.query,client])
+    return {scope,hits:args.query==='有效补查词'?[{path:'two'}]:[]}
+  }
+  service.inspectionModel.recallEvidence=async ({task})=>({status:'ok',reply:task==='recall_verify' ?
+    {supported:true,gap:''} : {enough:true,answer:'已找到原文',gap:'',cites:['1.1']}})
+  const {evidence}=await run({fallback_terms:JSON.stringify(['空补查词','有效补查词','不应查这个词'])})
+  assert.deepEqual(queries,[
+    ['ordinary question','data-agent'],['空补查词','data-agent'],['有效补查词','data-agent']
+  ])
+  assert.deepEqual(reads,['two'])
+  assert.equal(evidence.status,'sufficient')
+})
+
+
 test('三篇共享预算排除旧版本目录项，引用指向实际已读原文',async t=>{
   const {run,pages,reads}=fixture(t)
   pages[1].definition='changed'
@@ -69,6 +87,31 @@ test('拟判够时复核引文，不能支持的结论不返回且预算仍为�
   assert.ok(evidence.trace.decisions.every(d=>d.verification==='rejected'))
 })
 
+test('复核仅驳回额外限定时，用同一原文修订并再次复核',async t=>{
+  const {run,service,reads}=fixture(t)
+  const calls=[]
+  service.inspectionModel.recallEvidence=async ({task,input,id})=>{
+    calls.push({task,id})
+    assert.deepEqual(reads,['one'])
+    if (task==='recall_verify') return {status:'ok',reply:input.answer.endsWith('仅用于裁剪') ?
+      {supported:false,can_revise:true,gap:'只有附加限定缺少依据'} : {supported:true,gap:''}}
+    if (input.revision) {
+      assert.equal(input.revision.feedback,'只有附加限定缺少依据')
+      assert.equal(input.documents.length,1)
+      return {status:'ok',reply:{enough:true,answer:'使用事件时间限定观察',gap:'',cites:['1.1']}}
+    }
+    return {status:'ok',reply:{enough:true,answer:'使用事件时间限定观察，分区字段仅用于裁剪',gap:'',cites:['1.1']}}
+  }
+  const {evidence}=await run()
+  assert.deepEqual(reads,['one'])
+  assert.equal(evidence.status,'sufficient')
+  assert.equal(evidence.answer,'使用事件时间限定观察')
+  assert.equal(evidence.citations[0].quote,'original one')
+  assert.deepEqual(calls.map(call=>call.task),['recall_judge','recall_verify','recall_judge','recall_verify'])
+  assert.equal(new Set(calls.map(call=>call.id)).size,4)
+})
+
+
 test('跨业务目录的私有标题、摘要和原文在交给模型前被排除',async t=>{
   const {run,service,reads}=fixture(t)
   const seen=[]
@@ -89,6 +132,39 @@ test('跨业务目录的私有标题、摘要和原文在交给模型前被排�
   assert.ok(seen[0].includes('private-other'))
   assert.ok(reads.includes('private-other'))
 })
+
+test('首篇读取前用项目目录比较首个命中，不把其他上下文的项目材料交给模型',async t=>{
+  const {run,service,reads}=fixture(t)
+  const entries=directoryInventory(service,project).map(row=>({...row,topic:row.title,summary:'口径 '+row.title,quote:row.body}))
+  const wiki=await compileWiki(entries,null,()=>assert.fail('每个主题只有一篇原文'))
+  const snapshot={...directorySnapshot(project,entries,wiki),version:'v2'}
+  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project]} : snapshot
+  const selections=[]
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    if (task==='recall_select') {
+      selections.push(input)
+      assert.equal(reads.length,0)
+      assert.equal(input.initialCandidate.title,'one')
+      assert.ok(!JSON.stringify(input).includes('另一业务目录'))
+      return {status:'ok',reply:{id:input.step==='topic' ?
+        input.catalog.find(row=>row.title==='two').id : 'two'}}
+    }
+    if (task==='recall_verify') return {status:'ok',reply:{supported:true,gap:''}}
+    return {status:'ok',reply:{enough:true,answer:'已找到口径',gap:'',cites:['1.1']}}
+  }
+  const {hits,evidence}=await run()
+  assert.deepEqual(hits,[{path:'one'}])
+  assert.deepEqual(reads,['two'])
+  assert.deepEqual(selections.map(row=>row.step),['topic','source'])
+  assert.equal(evidence.citations[0].route,'directory')
+
+  reads.length=0
+  service.inspectionModel.recallEvidence=async ({task})=>({status:'ok',reply:task==='recall_select' ?
+    {id:null} : task==='recall_verify' ? {supported:true,gap:''} : {enough:true,answer:'使用原命中',gap:'',cites:['1.1']}})
+  await run()
+  assert.deepEqual(reads,['one'])
+})
+
 
 test('按主题、子主题、原文逐层选择，有缺口才跨范围，三路共用三篇',async t=>{
   const {run,service,reads}=fixture(t)
@@ -113,6 +189,7 @@ test('按主题、子主题、原文逐层选择，有缺口才跨范围，三�
   const calls=[]
   service.inspectionModel.recallEvidence=async job=>{
     if(job.task!=='recall_select') return {status:'ok',reply:{enough:false,answer:'仍缺项目证据',gap:'缺口',cites:['1.1']}}
+    if(job.input.initialCandidate) return {status:'ok',reply:{id:null}}
     calls.push({step:job.input.step,scope:job.input.range,catalog:job.input.catalog})
     const match=job.input.range==='project' && reads.includes('four') && ['source','fallback'].includes(job.input.step) ?
       null : job.input.catalog[0].id
@@ -158,7 +235,7 @@ test('逐层选页拒选时，仍能从同范围条目找直接证据，保持�
   const {evidence}=await run()
   assert.deepEqual(reads,['one','three'])
   assert.equal(evidence.status,'sufficient')
-  assert.equal(evidence.trace.directory[1].step,'fallback')
+  assert.deepEqual(evidence.trace.directory.map(step=>step.step),['topic','topic','fallback'])
   assert.equal(evidence.citations[0].quote,'original three')
 })
 
