@@ -57,4 +57,6 @@ test('同一凭证从 MCP 和 HTTP 查询一致，撤权拒绝在途写入', asy
   })
   await started;gate.access.revoke(credential.id);end()
   assert.equal(await outcome,401)
+  const denied=await fetch(url+'/api/team/search?layer=personal&q='+encodeURIComponent('共享示例口径'),{headers})
+  assert.equal(denied.status,401)
 })

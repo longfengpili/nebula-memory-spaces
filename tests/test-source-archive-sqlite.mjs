@@ -210,3 +210,21 @@ test('热召回关系图复用已注册的正文引用，修订后重读，旧�
   assert.equal(read.mock.callCount(),2)
   assert.equal(archive.document(key).text,'本次新发布的摘要没有相关引用。')
 })
+
+test('热词法索引立即反映归档摘要、版本和可见范围的变化', t=>{
+  const { archive, root } = fixture(t)
+  const file = path.join(root,'归档.md')
+  fs.writeFileSync(file,'归档正文')
+  const save = version => archive.save({id:'S000096',version,title:'留存试验',files:[{source:file,name:'归档.md'}]})
+  const first = 'source-archive:S000096:v001', second = 'source-archive:S000096:v002'
+  save('v001')
+  archive.setChatSummary(first,'正交基准的校验标准')
+  assert.equal(archive.recall('正交基准',5).hits[0]?.id,first)
+  archive.setChatSummary(first,'分位数稳健校验法')
+  assert.deepEqual(archive.recall('正交基准',5).hits,[])
+  assert.equal(archive.recall('分位数稳健校验法',5).hits[0]?.id,first)
+  save('v002')
+  assert.equal(archive.recall('下载 S000096/v002',5).hits[0]?.id,second)
+  assert.deepEqual(archive.recall('下载 S000096/v002',5,undefined,entry=>entry.id!==second).hits,[])
+  assert.equal(archive.recall('下载 S000096/v001',5).hits[0]?.id,first)
+})

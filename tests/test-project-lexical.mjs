@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildLexicalIndex } from '../lib/project-lexical.mjs'
+import { buildLexicalIndex, LexicalIndexCache } from '../lib/project-lexical.mjs'
 import { understandQuery } from '../lib/retrieval-query.mjs'
 
 const page = (id, title, definition, fields = {}) => ({
@@ -38,4 +38,27 @@ test('保留原词并报告别名，排除只有噪声或标识符子词的候�
   assert.ok(!plain.some(hit => hit.page.path === 'wrong'))
   assert.equal(search('跃迁引擎仓储小行星补给公式').length, 0)
   assert.equal(search('user_new').length, 0)
+})
+
+test('复用词法索引时使用本次可见条目，不保留旧画像、版本或评分语料', () => {
+  const cache = new LexicalIndexCache()
+  const oldPage = page('metric','广告换算指标','整数事件分母', { level:'project', source_id:'S000047', version:'v001' })
+  const extra = page('old','广告换算指标旧版','整数事件分母')
+  const cached = cache.index('project',[oldPage,extra])
+  const current = { ...oldPage,level:'company',version:'v002' }
+  const reused = cache.index('project',[current,extra])
+  const searchIndex = (index, query, allowed) => index.search(query,new Set(allowed),{bm25f:true})
+  assert.equal(searchIndex(reused,'广告换算指标',[current])[0]?.page,current)
+  assert.equal(searchIndex(reused,'下载 S000047/v001',[current]).length,0)
+  assert.equal(searchIndex(cached,'下载 S000047/v001',[oldPage])[0]?.page,oldPage)
+
+  const revised = { ...current,definition:'分位数精确归因',aliases:['曝光确证'] }
+  const another = page('metric','其他空间指标','其他空间基数')
+  cache.index('other-project',[another])
+  const refreshed = cache.index('project',[revised])
+  for (const query of ['分位数精确归因','曝光确证','整数事件分母','广告换算指标旧版']) {
+    assert.deepEqual(searchIndex(refreshed,query,[revised]),searchIndex(buildLexicalIndex([revised]),query,[revised]))
+  }
+  assert.equal(searchIndex(refreshed,'曝光确证',[revised])[0]?.page,revised)
+  assert.deepEqual(searchIndex(cache.index('project',[]),'曝光确证',[]),[])
 })
