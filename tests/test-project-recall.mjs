@@ -5,14 +5,23 @@ import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
+import { globalRecall } from '../lib/global-recall.mjs'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
+import { projectRecallIntent } from '../lib/project-recall.mjs'
+import { readRecallSettings } from '../lib/recall-settings.mjs'
 
 import { reviewDecision, reviewQueue } from '../lib/review-resources.mjs'
 
-function setup(t) {
+function setup(t, { sqlite = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-project-recall-'))
-  t.after(() => fs.rmSync(root, { recursive: true, force: true }))
-  const service = new ProjectMemory(path.join(root, 'spaces'))
+  const directory = path.join(root, 'spaces')
+  if (sqlite) MemoryDatabase.prepare(directory).close()
+  const service = new ProjectMemory(directory)
+  t.after(() => {
+    service.database?.close()
+    fs.rmSync(root, { recursive: true, force: true })
+  })
   const workspace_id = 'studio'
   const project_id = 'P001'
   const context_id = 'C001'
@@ -31,7 +40,6 @@ function setup(t) {
   service.createWorkspace({ workspace_id, name: workspace_id, storage: 'native' })
   for (const { work_directory } of projects) service.registerDataAgent({ data_agent_root: platform, work_directory })
   const file = service.native.file(workspace_id)
-  fs.mkdirSync(path.dirname(file), { recursive: true })
   const page = (id, title, note = {}) => ({
     id, title, concept_key: id, definition: '归档口径', scope: '漏斗业务',
     project_id, context_id, status: 'confirmed', level: 'project',
@@ -52,12 +60,52 @@ function setup(t) {
     page('unversioned', '留存统计无版本标记'),
     page('profile', '分析固定背景')
   ]
-  fs.writeFileSync(file, JSON.stringify({ policies:{}, types:{}, links:[], items }))
+  if (sqlite) service.native.save(workspace_id,{ ...service.native.load(workspace_id), items })
+  else {
+    fs.mkdirSync(path.dirname(file), { recursive: true })
+    fs.writeFileSync(file, JSON.stringify({ policies:{}, types:{}, links:[], items }))
+  }
   service.annotate({ ...scope, path:'native/metric-old', versions:['1.0.5'] })
   service.annotate({ ...scope, path:'native/metric-new', versions:['1.0.6'] })
   service.annotate({ ...scope, path:'native/profile', project_profile:true })
   return { service, scope, file }
 }
+
+test('全局同一空间的检索和补查共用标注，下一次检索读取其他连接提交的更新', t=>{
+  const { service,scope } = setup(t,{sqlite:true})
+  const path = 'native/funnel'
+  service.annotate({ ...scope,path,aliases:['北斗归因'] })
+  const lookup = t.mock.method(service.database,'records')
+  const reads = () => lookup.mock.calls.filter(({arguments:args})=>
+    args[0]==='context_annotations' && args[1]===scope.workspace_id).length
+  const search = query => globalRecall(service,{ query,limit:10,preferences:{...readRecallSettings(service),graph:false,weak_retry:true},
+    intent:projectRecallIntent({query}),graphConfig:{},sourceVisible:()=>true })
+  assert.equal(search('北斗归因').hits[0]?.title,'关卡到达人数')
+  assert.equal(reads(),1)
+  lookup.mock.resetCalls()
+  assert.ok(search('两个实验组对比均值，试验前要收集哪些参数？').query_analysis?.weak_retry?.queries.length)
+  assert.equal(reads(),1)
+
+  const writer = new ProjectMemory(service.root)
+  try {
+    writer.annotate({ ...scope,path,aliases:['星河核验'] })
+    const { workspace_id,project_id,context_id } = scope
+    const filename = createHash('sha256').update(path).digest('hex')
+    const data = writer.database.readRecord('context_annotations',workspace_id,project_id+'_'+context_id+'/'+filename)
+    writer.database.writeRecord('context_annotations',workspace_id,project_id+'_C002/'+filename,
+      {...data,aliases:['流星预案']})
+
+    assert.equal(search('星河核验').hits[0]?.title,'关卡到达人数')
+    assert.equal(search('北斗归因').hits.length,0)
+    assert.equal(search('流星预案').hits.length,0)
+    const state = writer.native.load(workspace_id)
+    const items = state.items.map(row=>row.id==='funnel' ? {...row,definition:'替换后的统计正文'} : row)
+    writer.native.save(workspace_id,{...state,items})
+    assert.equal(search('星河核验').hits.length,0)
+    assert.equal(search('关卡到达人数').hits[0]?.excerpt,'替换后的统计正文')
+  }
+  finally { writer.database.close() }
+})
 
 test('生效日期登记跟随记忆修订，支持更新与清除', t=>{
   const { service, scope } = setup(t)
