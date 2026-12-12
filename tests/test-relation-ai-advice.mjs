@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { relationCandidateId } from '../lib/relation-inspection.mjs'
-import { adviceSnapshot, buildAdviceCandidate, readAdviceQuotes, revalidateAdvicePair } from '../lib/relation-ai-advice.mjs'
+import { relationCandidateId } from '../lib/relations/relation-inspection.mjs'
+import { adviceSnapshot, buildAdviceCandidate, readAdviceQuotes, revalidateAdvicePair } from '../lib/relations/relation-ai-advice.mjs'
 
 const scope = { workspace_id:'studio',project_id:'P000001',context_id:'C001' }
 const endpoints = [
