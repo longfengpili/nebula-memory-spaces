@@ -7,7 +7,7 @@ import os from 'node:os'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { reviewQueue, reviewDetail, reviewDecision } from '../lib/reviews/review-resources.mjs'
-import { runTeamOperation } from '../lib/team-operations.mjs'
+import { runTeamOperation } from '../lib/team/team-operations.mjs'
 
 test('team recall admits exact layer before ranking, writing reuses without replacing creator',t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-team-operations-'))

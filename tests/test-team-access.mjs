@@ -5,8 +5,8 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { TeamAccess, allowsTeamAccess, tokenHash } from '../lib/team-access.mjs'
-import { TeamGateway } from '../lib/team-access-gateway.mjs'
+import { TeamAccess, allowsTeamAccess, tokenHash } from '../lib/team/team-access.mjs'
+import { TeamGateway } from '../lib/team/team-access-gateway.mjs'
 import { randomBytes } from 'node:crypto'
 
 test('成员凭据可跨重启核验及撤销，清单和磁盘不含明文令牌', t => {

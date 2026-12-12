@@ -10,7 +10,7 @@ import {spawn} from 'node:child_process'
 import {once} from 'node:events'
 import {randomBytes} from 'node:crypto'
 import {createInterface} from 'node:readline'
-import {TeamGateway} from '../lib/team-access-gateway.mjs'
+import {TeamGateway} from '../lib/team/team-access-gateway.mjs'
 import {loginOwnerApi,resolveTeamClient} from '../lib/team-client.mjs'
 
 const libraries = process.env.NEBULA_ACCEPT_PLAYWRIGHT

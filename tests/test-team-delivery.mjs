@@ -9,7 +9,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { memoryRevisionDraft, submitMemoryRevision } from '../lib/reviews/manual-memory-revisions.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { teamDelivery } from '../lib/team-delivery.mjs'
+import { teamDelivery } from '../lib/team/team-delivery.mjs'
 
 test('异机交付只使用当前授权的登记、固定证据和回执', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'team-delivery-'))

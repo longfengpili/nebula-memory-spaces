@@ -1,7 +1,7 @@
 import { resolveTeamClient } from './lib/team-client.mjs'
 import {ownerRequest,resolveOwner} from './lib/owner-client.mjs'
 import {AsyncLocalStorage} from 'node:async_hooks'
-import { teamToolCall } from './lib/team-mcp.mjs'
+import { teamToolCall } from './lib/team/team-mcp.mjs'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -11,7 +11,7 @@ import { memoryRequest, selectMemorySearch } from './lib/memory-http-routes.mjs'
 
 import { defaultMcpDirectory, isPersonalProfileDirectory, legacyMcpHasData, mcpMemoryDirectory, memoryRootFingerprint } from './lib/storage-paths.mjs'
 import { ProjectMemory } from './lib/project-memory.mjs'
-import { mcpInspectionTasks, mcpTools, writeScopes } from './lib/team-mcp-tools.mjs'
+import { mcpInspectionTasks, mcpTools, writeScopes } from './lib/team/team-mcp-tools.mjs'
 
 const teamConnection = await resolveTeamClient('mcp',{autoOwner:false})
 const selectedInstance = new AsyncLocalStorage()
