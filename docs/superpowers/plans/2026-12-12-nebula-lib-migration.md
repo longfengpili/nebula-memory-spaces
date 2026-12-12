@@ -84,6 +84,8 @@ npm run check:package-browser
 - [ ] 用现有回归验证来源可见性、历史版本、生效期、三篇原文预算、复验时点、发布历史、巡检和错合并审核。
 - [ ] 请独立 Reviewer 用三道题从开发地图找实现和测试：新增记忆怎样归类、主题错合并怎样复核、模型引文怎样回到原文。和迁移前记录比较查找步骤、遇到的歧义和涉及的调用入口。确认收益后进入其他目录。
 
+[Wiki 试点 PR #9](https://github.com/longfengpili/nebula-memory-spaces/pull/9) 的定位复核显示，归类和错合并各由两次文件定位缩短到一次，段号解析仍可一次定位。收益集中在开发地图新增的直达链接。自动复核继续从 Wiki 巡检入口追踪，网页打开原文还需经过搜证与 HTTP 的读取入口。
+
 ```powershell
 node --test tests/test-project-directory.mjs tests/test-directory-topics.mjs tests/test-directory-wiki.mjs tests/test-directory-inspection.mjs tests/test-pilot-recall.mjs tests/test-wiki-inspection-priority.mjs tests/test-wiki-regression.mjs tests/test-http-contract-index.mjs
 ```
