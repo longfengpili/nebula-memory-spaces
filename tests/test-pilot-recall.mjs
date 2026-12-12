@@ -5,7 +5,7 @@ import path from 'node:path'
 import {test} from 'node:test'
 import {directoryInventory,directoryKey,directorySnapshot} from '../lib/project-directory.mjs'
 import {compileWiki} from '../lib/directory-wiki.mjs'
-import {pilotRecall} from '../lib/pilot-recall.mjs'
+import {pilotRecall,recallWikiEvidence} from '../lib/pilot-recall.mjs'
 import {readWikiFeedback,wikiPriorityCandidates} from '../lib/wiki-inspection-priority.mjs'
 
 const project={workspace_id:'secretpagetile',project_id:'P000001'}
@@ -160,6 +160,61 @@ test('复核仅驳回额外限定时，用同一原文修订并再次复核',asy
   assert.equal(evidence.citations[0].quote,'original one')
   assert.deepEqual(calls.map(call=>call.task),['recall_judge','recall_verify','recall_judge','recall_verify'])
   assert.equal(new Set(calls.map(call=>call.id)).size,4)
+})
+
+test('模型复核期间来源版本变化时，保留原召回且不返回旧引文',async t=>{
+  const {run,service,pages,reads}=fixture(t)
+  const calls=[]
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    calls.push(task)
+    if (task==='recall_verify') {
+      assert.equal(input.citations[0].quote,'original one')
+      pages[0].definition='修订后的原文'
+      return {status:'ok',reply:{supported:true,gap:''}}
+    }
+    return {status:'ok',reply:{enough:true,answer:'原版的计算口径',gap:'',cites:['1.1']}}
+  }
+  const {hits,evidence}=await run()
+  assert.deepEqual(hits,[{path:'one'}])
+  assert.deepEqual(calls,['recall_judge','recall_verify'])
+  assert.deepEqual(reads,['one'])
+  assert.equal(evidence.status,'incomplete')
+  assert.equal(evidence.reason,'source_changed')
+  assert.equal(evidence.answer,'')
+  assert.deepEqual(evidence.citations,[])
+  assert.deepEqual(evidence.trace.decisions,[])
+})
+
+test('来源可见性在判答与补读的交界变化时，不返回部分答案中的旧引文',async t=>{
+  const {service,pages}=fixture(t)
+  let visible=pages
+  let revokeAfterSnapshot=false
+  const tasks=[]
+  service.inspectionModel.recallEvidence=async ({task})=>{
+    tasks.push(task)
+    if (task==='recall_judge') {
+      revokeAfterSnapshot=true
+      return {status:'ok',reply:{enough:false,answer:'部分依据',gap:'缺口',cites:['1.1']}}
+    }
+    assert.equal(task,'recall_select')
+    return {status:'ok',reply:{id:'two'}}
+  }
+  const hits=[{path:'one'}]
+  const result=await recallWikiEvidence(service,{...scope,query:'ordinary question'},{scope,hits},{
+    visiblePages:()=>{
+      if (revokeAfterSnapshot) {
+        revokeAfterSnapshot=false
+        queueMicrotask(()=>{visible=[]})
+      }
+      return visible
+    },
+    readSource:row=>service.source({path:row.id}).text
+  })
+  assert.deepEqual(result.hits,hits)
+  assert.equal(result.evidence.status,'incomplete')
+  assert.equal(result.evidence.reason,'source_changed')
+  assert.deepEqual(result.evidence.citations,[])
+  assert.deepEqual(tasks,['recall_judge','recall_select'])
 })
 
 
@@ -333,7 +388,7 @@ test('历史 Wiki 只向模型发送符合版本和生效期的授权原文，�
 
 test('网页复用已有命中和证据流程，并排除其他不可见目录',async t=>{
   const {service,reads}=fixture(t)
-  const {recallWikiEvidence,wikiEvidenceEligible}=await import('../lib/pilot-recall.mjs')
+  const {wikiEvidenceEligible}=await import('../lib/pilot-recall.mjs')
   const args={...project,query:'ordinary question'}
   const original={scope:project,hits:[{path:'one'}],recall:{lexical:[],time:[],graph:[],profile:[]}}
   service.search=()=>assert.fail('已有四路命中不应再查一次')

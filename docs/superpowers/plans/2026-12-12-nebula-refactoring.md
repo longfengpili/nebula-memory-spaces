@@ -29,6 +29,7 @@
 | 同项目新增匹配怎样核对快照与原文 | [关系巡检建议规则](../../../lib/relation-ai-advice.mjs)中的 `adviceSnapshot`、`revalidateAdvicePair`、`readAdviceQuotes` 和 `buildAdviceCandidate` | [建议规则测试](../../../tests/test-relation-ai-advice.mjs) · [端到端工作流](../../../tests/test-relation-workflow.mjs) |
 | 审核后什么会生效 | [审核资源与分派](../../../lib/review-resources.mjs) · [关系审核](../../../lib/relation-maintenance.mjs#L1028) · [SQLite 事务](../../../lib/memory-database.mjs#L98) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
 | Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/project-directory.mjs) · [搜证与反馈](../../../lib/pilot-recall.mjs) · [Wiki 巡检](../../../lib/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
+| Wiki 搜证怎样从模型段号生成引文并复核答案 | [判答与引文复核](../../../lib/wiki-evidence-judgment.mjs) · [原文读取及版本复验](../../../lib/pilot-recall.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 回归测试](../../../tests/test-wiki-regression.mjs) |
 
 ## 术语表
 
@@ -127,6 +128,12 @@ node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs
 
 回归覆盖授权签发和撤销、实例不匹配、任务类型无效、超时重领、旧租约拒绝、重复回传同一候选以及审核前无正式关系。用下方巡检、模型和路由契约命令复跑。回退本 PR 后可继续用同一临时 SQLite 验收。
 
+### 第 4 项　Wiki 搜证与质量巡检
+
+先固定模型复核期间及判答交接时来源变化的行为，再提取模型提示、段号解析和答案判定等同步规则。网页和 data-agent 继续复用 [搜证流程](../../../lib/pilot-recall.mjs)，由它按原时序调用模型并复验来源。证据选择、可见范围、历史过滤、三篇原文预算、反馈写入时点和巡检排序仍由原有流程控制。
+
+复跑搜证、历史、Wiki 回归、质量巡检和反馈优先级测试。重点核对模型请求次序、引文对应原文、来源变化时清空旧引文，以及保留四路召回。回退本 PR 即可恢复原代码位置。
+
 ## 验证、回退与进度
 
 只读诊断在 Node.js 24.22.3 上执行两组定向测试，结果为 **128 项通过**。包括关系流程、模型、团队巡检与审核、入库、四路召回和 Wiki。以下是后续试点的最小复跑入口，具体 PR 再列增补命令和结果。
@@ -150,3 +157,5 @@ git diff --check
 | PR A　特征测试 | 已合并 | [PR #3](https://github.com/longfengpili/nebula-memory-spaces/pull/3)，基线 `8abd05d`。 |
 | PR B　实现收拢 | 已合并 | [PR #4](https://github.com/longfengpili/nebula-memory-spaces/pull/4)，主线 `6908da7`。Node.js 24.21.0，重构前 52 项、重构后 54 项定向测试通过。独立审核通过，实际合并树的巡检、契约和备份恢复回归共 66 项通过。 |
 | 试点复盘 | 已完成 | 连续引文规则可从开发地图直接定位到独立模块，外部接口回归仍能沿用。下一步先验证 HTTP 编排接缝，再整理 Wiki 搜证，最后核对入库和存储。现有证据支持按职责收拢局部流程。 |
+| 开发地图与 PR 检查 | 已合并 | [PR #5](https://github.com/longfengpili/nebula-memory-spaces/pull/5)，主线 `5136bc9`。68 项阶段回归通过，最终合并预览的 15 项定向用例通过。 |
+| 本机巡检 HTTP 编排 | 已合并 | [PR #6](https://github.com/longfengpili/nebula-memory-spaces/pull/6)，主线 `0ff2d63`。62 项最终合并预览用例通过。 |
