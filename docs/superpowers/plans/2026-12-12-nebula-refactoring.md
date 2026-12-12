@@ -25,6 +25,7 @@
 | 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/capture-comparison.mjs) · [原生记忆工作流](../../../lib/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
 | 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/project-recall.mjs) · [画像存储](../../../lib/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
 | 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relation-maintenance.mjs) · [队列事务](../../../lib/relation-ai-jobs.mjs) · [内置模型执行](../../../lib/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
+| 本机巡检 Agent 和经本机 HTTP 转发的 MCP 怎样操作队列 | [实例授权与路由](../../../lib/project-memory-http.mjs) · [本机队列操作](../../../lib/instance-inspection.mjs) | [本机实例巡检 HTTP 回归](../../../tests/test-relation-workflow.mjs) |
 | 同项目新增匹配怎样核对快照与原文 | [关系巡检建议规则](../../../lib/relation-ai-advice.mjs)中的 `adviceSnapshot`、`revalidateAdvicePair`、`readAdviceQuotes` 和 `buildAdviceCandidate` | [建议规则测试](../../../tests/test-relation-ai-advice.mjs) · [端到端工作流](../../../tests/test-relation-workflow.mjs) |
 | 审核后什么会生效 | [审核资源与分派](../../../lib/review-resources.mjs) · [关系审核](../../../lib/relation-maintenance.mjs#L1028) · [SQLite 事务](../../../lib/memory-database.mjs#L98) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
 | Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/project-directory.mjs) · [搜证与反馈](../../../lib/pilot-recall.mjs) · [Wiki 巡检](../../../lib/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
@@ -119,6 +120,12 @@ node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs
 - [ ] 将同项目关系任务的快照和候选处理收拢到可定位的位置。保留队列回传事务及现有候选写入点，保持跨项目、画像、升级和既有关系复核的执行路径。
 - [ ] 用 PR A 的行为用例验证收拢前后结果。核对暂存差异仅落在试点需要的实现、测试和导航说明。
 - [ ] 完成上方「工程结构验收题」，把具体定位结果和遇到的歧义写回本计划。
+
+### 第 3 项　本机实例巡检 HTTP 编排
+
+先在现有实现上固定本机实例的 HTTP 领取与回传行为，再把已授权后的状态汇总、按任务类型领取和回传分派迁到 [本机队列操作](../../../lib/instance-inspection.mjs)。本机 HTTP 继续核对来源与实例授权、解析请求和映射响应，原队列继续管理租约和事务。团队、绑定目录和内置模型沿用各自入口。
+
+回归覆盖授权签发和撤销、实例不匹配、任务类型无效、超时重领、旧租约拒绝、重复回传同一候选以及审核前无正式关系。用下方巡检、模型和路由契约命令复跑。回退本 PR 后可继续用同一临时 SQLite 验收。
 
 ## 验证、回退与进度
 
