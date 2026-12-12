@@ -51,13 +51,13 @@ test('current-user IPC runs memory tools, verified deliveries and receipts',asyn
   const python=(args)=>promisify(execFile)(process.env.PYTHON || 'python',args,
     {cwd:process.env.DATA_AGENT_ACCEPTANCE_ROOT,windowsHide:true,env:{...process.env,PYTHONIOENCODING:'utf-8'}})
   if(process.env.DATA_AGENT_ACCEPTANCE_ROOT) {
-    const child=await python(['-c','from tools import nebula_owner as o; print(o.request(o.resolve(),"GET","/api/team/identity")["client_type"])'])
+    const child=await python(['-c','from data_agent.memory.connections import owner as o; print(o.request(o.resolve(),"GET","/api/team/identity")["client_type"])'])
     assert.equal(child.stdout.trim(),'data-agent')
-    const wrongRoot=await python(['-c','import os; from tools import nebula_owner as o; os.environ["NEBULA_SPACES_DIR"]=os.environ["NEBULA_OWNER_DIRECTORY"]; exec("try:\\n o.request(o.resolve(), \'GET\', \'/api/team/identity\')\\nexcept ValueError as e:\\n print(str(e))\\nelse:\\n raise AssertionError()")'])
+    const wrongRoot=await python(['-c','import os; from data_agent.memory.connections import owner as o; os.environ["NEBULA_SPACES_DIR"]=os.environ["NEBULA_OWNER_DIRECTORY"]; exec("try:\\n o.request(o.resolve(), \'GET\', \'/api/team/identity\')\\nexcept ValueError as e:\\n print(str(e))\\nelse:\\n raise AssertionError()")'])
     assert.match(wrongRoot.stdout,/根目录/)
     const inputFile=path.join(root,'python-note.json')
     await fs.writeFile(inputFile,JSON.stringify({title:'Python 本人客户端',text:'pywire synthetic unique fact'}))
-    const cli=['tools/nebula_memory.py','team']
+    const cli=['-m','data_agent','memory','team']
     const write=await python([...cli,'submit-memory','--layer','personal','--input',inputFile])
     assert.equal(JSON.parse(write.stdout).status,'published')
     const query=await python([...cli,'search','--layer','personal','--query','pywire'])
@@ -85,7 +85,7 @@ test('current-user IPC runs memory tools, verified deliveries and receipts',asyn
     const source=[
       'import json,sys',
       'from urllib.parse import urlencode',
-      'from tools import nebula_owner as o',
+      'from data_agent.memory.connections import owner as o',
       'entry=o.resolve()',
       'payload=json.loads(sys.argv[1])',
       'receipt=o.request(entry,"POST","/api/team/deliveries",payload)["result"]',

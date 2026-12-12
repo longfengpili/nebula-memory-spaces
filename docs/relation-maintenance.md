@@ -25,11 +25,11 @@ node scripts/relation-maintenance.mjs audit --data-root "<SQLite 数据根>"
 
 ## 从 data-agent 提交 AI 建议
 
-在已绑定的项目目录手动运行。先通过 data-agent 项目检索找到两条记忆，按顺序读取正文、已有关系和本次比对快照，再提交建议。两个命令都要求 JSON 输入。
+在 data-agent 平台根目录运行命令，用 `--work-directory` 指定已绑定的业务目录。先通过 data-agent 项目检索找到两条记忆，按顺序读取正文、已有关系和本次比对快照，再提交建议。两个命令都要求 JSON 输入。
 
 ```powershell
-python -X utf8 tools/nebula_memory.py workflow relation-pair --work-directory "<项目目录>" --input "<两条记忆.json>"
-python -X utf8 tools/nebula_memory.py workflow relation-advice --work-directory "<项目目录>" --input "<关系建议.json>"
+python -X utf8 -m data_agent memory workflow relation-pair --work-directory "<项目目录>" --input "<两条记忆.json>"
+python -X utf8 -m data_agent memory workflow relation-advice --work-directory "<项目目录>" --input "<关系建议.json>"
 ```
 
 - 第一条命令的输入包含 `from` 和 `to`，取两条记忆的完整 ID。更新关系按旧条目到新条目排列。

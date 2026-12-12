@@ -41,7 +41,7 @@ flowchart TB
 星域用保存在用户目录 `~/.nebula-memory-device.json` 的本机标识区分设备。该文件独立于记忆数据目录，换电脑恢复记忆时由新电脑生成自己的标识。
 其他电脑的路径由原电脑核验。旧记录缺少设备标识时显示「设备未登记」，确认原目录确属本机后可从 data-agent 执行 `--claim-device` 补登记。
 在另一台电脑从 data-agent 接入原空间和项目。任一有效绑定都能检索该项目的已确认记忆，包括旧目录离线前的口径。结果保留来源上下文，原交付证据按其来源另行核对访问授权。如同步目录带来了失效的旧绑定，经用户确认可用 `--new-context` 分配新编号；平台安装路径随设备登记。本机安装路径变化且旧路径失效时，经用户确认可用 `--reattach-platform` 更新。
-如需指定本机接入程序，启动星云前设置 `NEBULA_DATA_AGENT_ROOT` 为 data-agent 工程绝对路径，
+如需指定本机接入程序，启动星云前设置 `NEBULA_DATA_AGENT_ROOT` 为含 `data_agent/__main__.py` 的平台根目录绝对路径，
 并使用当前环境可运行的 Python。
 
 也可以用命令创建原生空间：
@@ -50,17 +50,22 @@ flowchart TB
 node bin/nebula.mjs project create --native --workspace studio-a --name "公司 A"
 ```
 
-data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文并完成接入。
+在 data-agent 平台根目录运行绑定命令，为已登记的业务目录分配上下文。
+
+```powershell
+python -X utf8 -m data_agent memory setup bind --workspace studio-a --project-id P000001 --nebula-root "<记忆星域工程目录>" --work-directory "<data-agent 已登记的业务目录>"
+```
+
 连接只使用 data-agent 的项目索引和绑定；候选、正文、授权、空间审核及升级记录由星云保存在
 `NEBULA_SPACES_DIR/business-memory`。获准跨公司保留的个人方法另存 `NEBULA_SPACES_DIR/native-personal`，
 只含提炼后的可携带内容。新空间从空库启用。正式业务记忆不会参与普通记忆的自动强化或遗忘。
 
 新建项目默认开启自动记忆，可在创建时取消勾选。通过接口创建项目时，省略 `auto_memory` 也会默认开启。
-已登记项目沿用原项目开关。有效绑定默认继承该开关。data-agent 的 `tools/knowledge_memory_capture.py authorize` 和 `revoke` 只调整当前目录。自动收录须同时满足项目开关已开启、绑定有效、目录已授权或继承。data-agent 在分析交付收尾时从已保存的任务证据提取可复用口径，
-使用 `tools/knowledge_memory_capture.py delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
+已登记项目沿用原项目开关。有效绑定默认继承该开关。data-agent 的 `python -m data_agent memory capture authorize` 和 `revoke` 只调整当前目录。自动收录须同时满足项目开关已开启、绑定有效、目录已授权或继承。data-agent 在分析交付收尾时从已保存的任务证据提取可复用口径，
+使用 `python -m data_agent memory capture delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
 条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选可在记忆总览的「业务记忆」处理。
 
-data-agent 可通过 `tools/nebula_memory.py workflow` 提出空间记忆候选。在「记忆审核」页核对正文、原件和适用项目后，点「通过并发布」即可直接发布。选择「审核不通过」时填写原因，候选移到「审核未通过」。原件和审核记录可继续查看，修订稿重新送审后会进入待处理队列。星域记录审核途径、结论和时间。个人升级仍通过 data-agent 工作流提交确认依据。
+data-agent 可通过 `python -m data_agent memory workflow` 提出空间记忆候选。在「记忆审核」页核对正文、原件和适用项目后，点「通过并发布」即可直接发布。选择「审核不通过」时填写原因，候选移到「审核未通过」。原件和审核记录可继续查看，修订稿重新送审后会进入待处理队列。星域记录审核途径、结论和时间。个人升级仍通过 data-agent 工作流提交确认依据。
 普通记忆的自动强化和自动遗忘在「全局行为」标签页保存，独立于项目正式记忆。
 
 每个原生存储目录使用一个星云服务进程负责写入。本机接口依赖本机账号和操作者的信任边界。
@@ -78,10 +83,10 @@ node bin/nebula.mjs project create --workspace personal --name "个人"
 node bin/nebula.mjs project create --workspace studio-a --name "公司 A"
 ```
 
-在该公司的 data-agent 平台目录执行连接。仅在明确接入历史空间时附加 `--legacy`：
+确认接入历史空间，并核对业务目录已登记的项目和上下文后，在 data-agent 平台根目录运行以下命令。
 
 ```powershell
-python -X utf8 tools/nebula_setup.py bind --workspace studio-a --project-id P000001 --nebula-root "<记忆星域工程目录>" --work-directory "<data-agent 已登记的业务目录>"
+python -X utf8 -m data_agent memory connect --legacy --workspace studio-a --nebula-root "<记忆星域工程目录>" --work-directory "<data-agent 已登记的业务目录>"
 ```
 
 连接保存在业务目录的 `.data-agent/memory-binding.json`，继续使用已有的项目和上下文标识。
@@ -181,7 +186,7 @@ node bin/nebula.mjs project annotate --workspace studio-a --work-directory "<业
   `recall` 按路列出已返回的条目和原因，四路明细与 data-agent 共用该响应。
   多目录项目的总览保留项目汇总，并可切换到某个已绑定目录核对 data-agent 对同一查询的返回顺序。
 
-data-agent 在正式任务首次带任务编号检索前，按项目绑定读取分析画像，保存到 `planning/memory-profile.json`。搜索继续沿用同一任务编号和范围。需要单独查看项目画像时，可运行 `tools/nebula_memory.py profile`。打开采用条目的原文核对适用范围和实际数据来源。
+data-agent 在正式任务首次带任务编号检索前，按项目绑定读取分析画像，保存到 `planning/memory-profile.json`。搜索继续沿用同一任务编号和范围。需要单独查看项目画像时，可运行 `python -m data_agent memory profile`。打开采用条目的原文核对适用范围和实际数据来源。
 共享 Wiki、未确认草稿和编纂材料仍走 data-agent 原来的入口。
 
 ## HTTP 接口

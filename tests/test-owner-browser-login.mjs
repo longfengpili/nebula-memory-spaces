@@ -42,20 +42,20 @@ test('浏览器本人登录、系统凭据保存、业务授权与网页撤销',
   for (const kind of ['data-agent','api']) {
     const script = `
 import sys, pathlib, ctypes, json
-sys.path.insert(0, sys.argv[1])
-import nebula_team, nebula_memory, owner_login, team_vault
-folder, origin, kind = pathlib.Path(sys.argv[2]), sys.argv[3], sys.argv[4]
-nebula_team.connection_file = lambda: folder / 'data-agent.json'
-owner_login.webbrowser.open = lambda url: print(url, flush=True) or True
-result = owner_login.login(origin, kind, fetch=nebula_memory._get_json)
-config, address, reference = nebula_team._read_connection(folder / (kind+'.json'))
+from data_agent.memory import cli as memory
+from data_agent.memory.connections import login, team, vault
+folder, origin, kind = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
+team.connection_file = lambda: folder / 'data-agent.json'
+login.webbrowser.open = lambda url: print(url, flush=True) or True
+result = login.login(origin, kind, fetch=memory._get_json)
+config, address, reference = team._read_connection(folder / (kind+'.json'))
 try:
-    token = team_vault.read_token(reference)
+    token = vault.read_token(reference)
     assert len(token) == 43 and token not in json.dumps(config)
     assert result['actor_id'] == 'instance-owner' and result['client_type'] == kind
-    assert nebula_team._verified_identity(nebula_memory._get_json, config, address, token) == result
+    assert team._verified_identity(memory._get_json, config, address, token) == result
     try:
-        nebula_memory._get_json(origin+'/api/team/grants',headers={'Authorization':'Bearer '+token})
+        memory._get_json(origin+'/api/team/grants',headers={'Authorization':'Bearer '+token})
         raise AssertionError('tool credential accessed grants')
     except ValueError:
         pass
@@ -63,8 +63,8 @@ finally:
     assert ctypes.WinDLL('Advapi32').CredDeleteW(reference,1,0)
 print(result['credential_id'])
 `
-    const proc = spawn('python',['-X','utf8','-c',script,path.join(client,'tools'),root,origin,kind],
-      {stdio:['ignore','pipe','inherit'],windowsHide:true})
+    const proc = spawn('python',['-X','utf8','-c',script,root,origin,kind],
+      {cwd:client,stdio:['ignore','pipe','inherit'],windowsHide:true})
     const done = once(proc,'close')
     const lines = createInterface({input:proc.stdout})[Symbol.asyncIterator]()
     try {

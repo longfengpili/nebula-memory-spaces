@@ -100,7 +100,7 @@ flowchart LR
 3. **按需调用 AI。** 对照候选与命中正文，核对定义、分子分母、字段、时间和适用范围。模型应给出两段连续原文及理由。语义相近、建议并存或建议新增等结果仍按实际条件确认。规则已核实的等价口径可以直接复用。
 4. **按授权和状态生效。** 项目候选继续走确认流程。已授权的 data-agent 自动收录在交付后核对任务证据、比对决定和项目及目录设置。冲突交给审核人选择并存、替代或驳回。提交回执与入库比对建议分别记录。
 
-例子：两个条目都叫「留存率」，先核对起始人群、分子分母与时间窗口。只要关键口径不同，即使名称相同也要走冲突或并存确认。 [写入与审核接口](API.md#写入配置与审核) · [data-agent 自动收录与回执](https://github.com/longfengpili/data-agent/blob/main/config/orchestration.md#共享知识与自动记忆)
+例子：两个条目都叫「留存率」，先核对起始人群、分子分母与时间窗口。只要关键口径不同，即使名称相同也要走冲突或并存确认。 [写入与审核接口](API.md#写入配置与审核) · [data-agent 自动收录与回执](https://github.com/longfengpili/data-agent/blob/main/workflows/memory/recall-and-capture.md#共享知识与自动记忆)
 
 ### 2. 四路召回与 Wiki 辅助检索
 
@@ -171,7 +171,7 @@ Wiki 自动维护可以补建和刷新已启用范围的目录。开启质量巡
 | data-agent 分析聊天 | 按绑定范围召回记忆、读取分析画像、核对来源和版本。交付后提炼可复用口径，完成比对再提交收录。 | 任务中的画像快照、比对记录、交付与收录回执。 |
 | 审核人 | 确认业务冲突、关系、画像、升级及待人工判断的 Wiki 调整。 | 记忆审核、Wiki 巡检记录和发布历史。 |
 
-可选的 **Hindsight** 通过独立引擎补充语义召回。启用时可在引擎诊断查看可用性和召回来源。 [Hindsight 与本地引擎](../README.legacy.md) · [MCP 接入与领取](MCP.md#领取和回传巡检任务) · [Codex 手动处理全项目巡检](https://github.com/longfengpili/data-agent/blob/main/memory-scopes-guide.md#手动处理全项目-ai-巡检)
+可选的 **Hindsight** 通过独立引擎补充语义召回。启用时可在引擎诊断查看可用性和召回来源。 [Hindsight 与本地引擎](../README.legacy.md) · [MCP 接入与领取](MCP.md#领取和回传巡检任务) · [Codex 手动处理全项目巡检](https://github.com/longfengpili/data-agent/blob/main/docs/guides/memory.md#手动处理全项目-ai-巡检)
 
 ## 七、相关文档索引
 
@@ -185,4 +185,4 @@ Wiki 自动维护可以补建和刷新已启用范围的目录。开启质量巡
 | 如何回查业务目录迁移 | [目录与入口迁移记录](superpowers/plans/2026-12-12-nebula-lib-migration.md#执行记录) |
 | 模型配置记录、巡检表与审核回执 | [SQLite 存储与表结构](sqlite-memory.md) |
 | 外部助手和团队范围 | [MCP 接入](MCP.md) · [团队接入](团队接入.md) |
-| 正式分析开工时如何加载画像 | [data-agent 正式项目分析加载画像](https://github.com/longfengpili/data-agent/blob/main/memory-scopes-guide.md#正式项目分析加载画像) |
+| 正式分析开工时如何加载画像 | [data-agent 正式项目分析加载画像](https://github.com/longfengpili/data-agent/blob/main/docs/guides/memory.md#正式项目分析加载画像) |

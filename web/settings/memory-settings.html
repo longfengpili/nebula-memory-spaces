@@ -521,7 +521,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
               <li>在本机新建或选择一个文件夹，用 Codex 打开并新建「星域巡检」聊天。要登记为 data-agent 项目，可先说「初始化 data-agent，暂不绑定星域」。仅做巡检可跳过初始化。</li>
               <li>点击上方「签发并下载授权文件」，记下下载文件的完整路径。已有有效授权可直接使用；重新签发会使旧授权失效。</li>
               <li>把下面的话发给 Codex，将尖括号部分换成实际路径。<strong>只发授权文件的本机路径，不要上传授权文件或粘贴文件内容。</strong>
-                <blockquote>请从已登记的 data-agent 平台目录读取 config/roles/nebula-inspector.toml，在平台根目录运行巡检工具。请用 tools.nebula_inspector 的 connect --input 导入「&lt;授权文件完整路径&gt;」，再用 status 核对实例、端口和待处理数量。本次只核验，不领取任务。</blockquote>
+                <blockquote>请从已登记的 data-agent 平台目录读取 workflows/roles/nebula-inspector.toml，在平台根目录运行 python -m data_agent memory inspect connect --input "&lt;授权文件完整路径&gt;" 导入授权，再运行 python -m data_agent memory inspect status 核对实例、端口和待处理数量。本次只核验，不领取任务。</blockquote>
               </li>
             </ol>
             <h4>每次巡检</h4>

@@ -10,6 +10,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
+import { DataAgentSetup } from '../lib/delivery/data-agent-setup.mjs'
 import { TeamGateway } from '../lib/team/team-access-gateway.mjs'
 import { importTeamConnection } from '../lib/team-client.mjs'
 import { fileURLToPath } from 'node:url'
@@ -68,13 +69,13 @@ try {
       {concept_key:'demo-signal',scope:'测试',definition:'合成测试窗口按 event_time 的 UTC 日期统计。',evidence_refs:['result.md']}
     ]}))
     const env={...process.env,PYTHONIOENCODING:'utf-8',NEBULA_TEAM_URL:url,NEBULA_TEAM_TOKEN:token}
-    const cli=async(tool,operation,args=[])=>{
+    const cli=async(commands,operation,args=[])=>{
       const base=['--index',index,operation]
-      const result=await exec(python,['-X','utf8','tools/'+tool+'.py',...base,'--work-directory',work,...args],{cwd,env})
+      const result=await exec(python,['-X','utf8','-m','data_agent',...commands,...base,'--work-directory',work,...args],{cwd,env})
       return JSON.parse(result.stdout)
     }
     const register=async (...args)=>JSON.parse((await exec(python,[
-      '-X','utf8','tools/project_index.py','--index',index,...args],{cwd,env})).stdout)
+      '-X','utf8','-m','data_agent','projects','--index',index,...args],{cwd,env})).stdout)
     const choices=await register('--list-team-projects')
     assert.equal(choices.server_url,url)
     assert.deepEqual(choices.projects,[{workspace_id,workspace_name:'隔离空间',project_id,project_name:'客户端测试'}])
@@ -95,7 +96,13 @@ try {
     }
     const registration=name==='b' ? await register('--work-directory',work,'--retry-binding') : await register(...target)
     assert.equal(registration.status,'connected')
-    const binding=await cli('nebula_memory','check-binding')
+    const binding=await cli(['memory'],'check-binding')
+    const adapter=new DataAgentSetup({root:cwd,index})
+    const directories=await adapter.directories()
+    assert.equal(directories.available,true)
+    assert.deepEqual(directories.items.map(row=>row.context_id),[binding.scope.context_id])
+    const proof=await adapter.verifyDelivery({task_id:'T001',kind:'calculation'},{work_directory:work,data_agent_index:index},cwd)
+    assert.deepEqual(proof.items.map(row=>row.concept_key),['demo-signal'])
     assert.deepEqual(binding.scope,{workspace_id,project_id,context_id:binding.scope.context_id})
     assert.match(binding.scope.context_id,/^C[0-9]+$/)
     assert.equal(JSON.parse(fs.readFileSync(path.join(record,'memory-binding.json'),'utf8')).pending,null)
@@ -103,7 +110,7 @@ try {
     const generic=async(action,layer,values)=>{
       const json=path.join(work,'input.json')
       fs.writeFileSync(json,JSON.stringify(values))
-      const args=['-X','utf8','tools/nebula_memory.py','team',action,'--layer',layer,'--input',json]
+      const args=['-X','utf8','-m','data_agent','memory','team',action,'--layer',layer,'--input',json]
       if(layer!=='personal') args.push('--workspace',workspace_id)
       if(layer==='project') args.push('--project-id',project_id)
       return JSON.parse((await exec(python,args,{cwd,env})).stdout)
@@ -112,13 +119,13 @@ try {
   }
   const [a,b]=clients
   assert.notEqual(a.scope.context_id,b.scope.context_id)
-  const deliver=client=>client.cli('knowledge_memory_capture','delivered',['--kind','calculation','--task-id','T001'])
+  const deliver=client=>client.cli(['memory','capture'],'delivered',['--kind','calculation','--task-id','T001'])
   const first=await deliver(a)
   assert.equal(first.status,'published',JSON.stringify(first))
   const second=await deliver(b)
   assert.equal(second.status,'reused',JSON.stringify(second))
   assert.equal((await deliver(a)).receipt_id,first.receipt_id)
-  const view=await a.cli('knowledge_memory_capture','view-task',['--kind','calculation','--task-id','T001'])
+  const view=await a.cli(['memory','capture'],'view-task',['--kind','calculation','--task-id','T001'])
   assert.equal(view.receipt.receipt_id,first.receipt_id)
   assert.ok(['updated','unchanged'].includes(view.sync_status),JSON.stringify(view))
   assert.equal(view.receipt.outcomes[0].current_status,'published')
@@ -131,10 +138,10 @@ try {
   fs.writeFileSync(path.join(run,'state.json'),JSON.stringify({task_id:'T002',status:'completed',report:{[report]:hash},
     report_review:{status:'passed',reviewer:'demo-reviewer',report,fingerprints:{[report]:hash}}}))
   fs.writeFileSync(path.join(run,'artifacts','analyst','memory-candidates.json'),'{"items":[]}')
-  const signed=await a.cli('knowledge_memory_capture','delivered',['--kind','formal','--task-id','T002'])
+  const signed=await a.cli(['memory','capture'],'delivered',['--kind','formal','--task-id','T002'])
   assert.equal(signed.task_summary.review_status,'independent_reviewed')
   assert.equal(signed.review_attestation,'client_verify_delivery')
-  const hits=await b.cli('nebula_memory','search',['--query','合成测试窗口'])
+  const hits=await b.cli(['memory'],'search',['--query','合成测试窗口'])
   assert.ok(hits.hits.length)
   const mcp=await activate('mcp-reader','mcp',[{layer:'project',workspace_id,project_id,permissions:['read_memory']}])
   const rpc=exec(process.execPath,[fileURLToPath(new URL('../bin/nebula.mjs',import.meta.url)),'mcp'],
@@ -144,9 +151,9 @@ try {
   const response=JSON.parse((await rpc).stdout)
   assert.equal(response.id,1)
   assert.ok(JSON.parse(response.result.content[0].text).hits.some(row=>row.id===hits.hits[0].path))
-  const src=await b.cli('nebula_memory','source',['--path',hits.hits[0].path])
+  const src=await b.cli(['memory'],'source',['--path',hits.hits[0].path])
   assert.match(src.text,/合成结果/)
-  await b.cli('nebula_memory','applicable-profiles')
+  await b.cli(['memory'],'applicable-profiles')
   for(const layer of ['personal','workspace','project']) {
     const profile=await a.generic('submit-profile',layer,{title:'测试画像 '+layer,text:'合成画像说明',enabled:true})
     const profiles=await a.generic('profiles',layer,{})
@@ -163,7 +170,7 @@ try {
   fs.appendFileSync(path.join(a.task,'result.md'),'证据发生变化')
   await assert.rejects(()=>deliver(a))
   gate.access.revoke(a.credential.id)
-  await assert.rejects(()=>a.cli('nebula_memory','check-binding'))
+  await assert.rejects(()=>a.cli(['memory'],'check-binding'))
   console.log('两个 data-agent 客户端与独立 MCP 客户端通过签发、授权项目选择、登记、待绑定重试、收录、回执和检索检查。')
 } finally {
   await new Promise(resolve=>server.close(resolve))

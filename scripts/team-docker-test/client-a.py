@@ -9,9 +9,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-sys.path.insert(0, "/data-agent/tools")
-import nebula_memory
-import nebula_team
+from data_agent.memory import cli as memory
+from data_agent.memory.connections import team
 
 origin = os.environ["TEST_ORIGIN"]
 state = Path("/state")
@@ -25,9 +24,9 @@ def write_json(path, value):
     path.write_text(json.dumps(value, ensure_ascii=False), encoding="utf-8")
 
 
-def command(tool, *args, failure=None):
+def command(*args, failure=None):
     result = subprocess.run(
-        [sys.executable, "-B", "-X", "utf8", "/data-agent/tools/" + tool + ".py", *args],
+        [sys.executable, "-B", "-X", "utf8", "-m", "data_agent", *args],
         capture_output=True, encoding="utf-8", timeout=45,
     )
     if failure:
@@ -37,25 +36,25 @@ def command(tool, *args, failure=None):
     return json.loads(result.stdout)
 
 
-def indexed(tool, *args, **kwargs):
-    return command(tool, "--index", str(state / "index.json"), *args,
+def indexed(commands, *args, **kwargs):
+    return command(*commands, "--index", str(state / "index.json"), *args,
                    "--work-directory", str(work), **kwargs)
 
 
 def deliver(task_id, **kwargs):
-    return indexed("knowledge_memory_capture", "delivered", "--kind", "calculation",
+    return indexed(("memory", "capture"), "delivered", "--kind", "calculation",
                    "--task-id", task_id, **kwargs)
 
 
 def accept_fixture(task_id):
-    result = indexed("knowledge_memory_capture", "precheck", "--task-id", task_id)
+    result = indexed(("memory", "capture"), "precheck", "--task-id", task_id)
     row, = result["rows"]
     if not row["decision"]:
         choice = state / "fixture-decision.json"
         write_json(choice, [{"candidate": row["concept_key"], "action": "new",
                              "reason": "独立合成验收样本，使用唯一测试概念。",
                              "confirmation_ref": "Docker 合成测试夹具"}])
-        indexed("knowledge_memory_capture", "decide-comparison", "--task-id", task_id, "--input", str(choice))
+        indexed(("memory", "capture"), "decide-comparison", "--task-id", task_id, "--input", str(choice))
 
 
 def make_task(task_id, large=False):
@@ -81,10 +80,11 @@ def run():
     os.umask(0o077)
     mode = sys.argv[1]
     if mode == "online":
-        nebula_team.read_token = lambda ref: token_file.read_text() if token_file.exists() else None
-        nebula_team.write_token = lambda ref, token: token_file.write_text(token)
-        identity = nebula_team.import_connection(Path("/fixture/access.nebula"), fetch=nebula_memory._get_json,
-                                                 trust_origin=origin)
+        team.read_token = lambda ref: token_file.read_text() if token_file.exists() else None
+        team.write_token = lambda ref, token: token_file.write_text(token)
+        identity = team.import_connection(
+            Path("/fixture/access.nebula"), fetch=memory._get_json, trust_origin=origin
+        )
         assert identity["client_type"] == "data-agent"
     os.environ.update(NEBULA_TEAM_URL=origin, NEBULA_TEAM_TOKEN=token_file.read_text())
     if mode == "revoked":
@@ -94,13 +94,13 @@ def run():
             assert error.code == 401, error.code
         else:
             raise AssertionError("撤销后身份查询仍然成功")
-        result = subprocess.run([sys.executable, "/data-agent/tools/nebula_memory.py", "--index", str(state / "index.json"),
+        result = subprocess.run([sys.executable, "-m", "data_agent", "memory", "--index", str(state / "index.json"),
                                  "check-binding", "--work-directory", str(work)], capture_output=True)
         assert result.returncode != 0
         print(json.dumps({"identity_http": 401, "check_binding_exit": result.returncode}))
         return
     if mode == "offline":
-        args = [sys.executable, "/data-agent/tools/knowledge_memory_capture.py", "--index", str(state / "index.json"),
+        args = [sys.executable, "-m", "data_agent", "memory", "capture", "--index", str(state / "index.json"),
                 "delivered", "--work-directory", str(work), "--kind", "calculation", "--task-id", "DockerSmall"]
         attempt = subprocess.run(args, capture_output=True, encoding="utf-8", timeout=45)
         if attempt.returncode:
@@ -113,13 +113,13 @@ def run():
         return
     if mode == "retry":
         receipt = deliver("DockerSmall")
-        view = indexed("knowledge_memory_capture", "view-task", "--kind", "calculation", "--task-id", "DockerSmall")
+        view = indexed(("memory", "capture"), "view-task", "--kind", "calculation", "--task-id", "DockerSmall")
         previous = (state / "receipt").read_text()
         assert receipt["receipt_id"] == view["receipt"]["receipt_id"] == previous
         print(json.dumps({"receipt_id": previous, "sync_status": view["sync_status"]}))
         return
     assert mode == "online"
-    choices = command("project_index", "--index", str(state / "index.json"), "--list-team-projects")
+    choices = command("projects", "--index", str(state / "index.json"), "--list-team-projects")
     assert len(choices["projects"]) == 1 and choices["server_url"] == origin
     project = choices["projects"][0]
     scope = ["--workspace", project["workspace_id"], "--project-id", project["project_id"]]
@@ -127,21 +127,21 @@ def run():
         (record / directory).mkdir(parents=True, exist_ok=True)
     for name in ("AGENTS.md", "request.md", "role-registry.json"):
         (record / name).write_text("{}" if name.endswith(".json") else "合成项目", encoding="utf-8")
-    assert indexed("project_index", *scope)["status"] == "connected"
-    binding = indexed("nebula_memory", "check-binding")
+    assert indexed(("projects",), *scope)["status"] == "connected"
+    binding = indexed(("memory",), "check-binding")
     profile_input = state / "profile.json"
     write_json(profile_input, {"title": "DockerProjectProfile", "text": "合成验收项目画像", "enabled": True})
     if not (state / "profile-done").exists():
-        command("nebula_memory", "team", "submit-profile", "--layer", "project", *scope, "--input", str(profile_input))
+        command("memory", "team", "submit-profile", "--layer", "project", *scope, "--input", str(profile_input))
         (state / "profile-done").touch()
     files = make_task("DockerSmall")
     accept_fixture("DockerSmall")
     first = deliver("DockerSmall")
     assert first["status"] == "published", first
     (state / "receipt").write_text(first["receipt_id"])
-    search = indexed("nebula_memory", "search", "--query", marker)
+    search = indexed(("memory",), "search", "--query", marker)
     entry = next(row for row in search["hits"] if marker in json.dumps(row, ensure_ascii=False))
-    source = indexed("nebula_memory", "source", "--path", entry["path"])
+    source = indexed(("memory",), "source", "--path", entry["path"])
     verified = {}
     for item in source["files"]:
         name = Path(item["name"]).name

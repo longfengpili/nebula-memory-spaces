@@ -7,8 +7,8 @@
 )
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
-$tools = (Resolve-Path (Join-Path $DataAgentRoot 'tools')).Path
-if (-not (Test-Path -LiteralPath (Join-Path $tools 'nebula_team.py'))) { throw 'A team-enabled data-agent checkout is required.' }
+$package = (Resolve-Path (Join-Path $DataAgentRoot 'data_agent')).Path
+if (-not (Test-Path -LiteralPath (Join-Path $package '__main__.py') -PathType Leaf)) { throw 'A team-enabled data-agent checkout is required.' }
 
 function Invoke-Docker([string[]]$Arguments) {
     & docker @Arguments
@@ -34,7 +34,7 @@ if ($Stage -in 'Start','Full') {
         if (-not (Test-Path -LiteralPath "$fixturePath/client-$actor/access.nebula")) { throw "Missing fixture for $actor." }
     }
     Invoke-Docker ($common + @('--name','nebula-phase2-client-a','-e','SSL_CERT_FILE=/fixture/ca.pem',
-        '-e','PYTHONDONTWRITEBYTECODE=1','-v',"${tools}:/data-agent/tools:ro",'-v',"${PSScriptRoot}:/test:ro",
+        '-e','PYTHONDONTWRITEBYTECODE=1','-e','PYTHONPATH=/data-agent','-v',"${package}:/data-agent/data_agent:ro",'-v',"${PSScriptRoot}:/test:ro",
         '-v',"${fixturePath}/client-a:/fixture:ro",'--entrypoint','sleep',$PythonImage,'14400'))
     Invoke-Docker ($common + @('--name','nebula-phase2-client-b','-e','NODE_EXTRA_CA_CERTS=/fixture/ca.pem',
         '-v',"${repo}:/nebula:ro",'-v',"${fixturePath}/client-b:/fixture:ro",'--entrypoint','sleep',$NodeImage,'14400'))

@@ -13,7 +13,7 @@ flowchart TB
     Web["星域网页 · 总览、设置和审核"] --> HTTP
     MCP["AI 助手 · MCP stdio"] --> Bridge["nebula mcp"]
     Bridge --> HTTP
-    Agent["data-agent · 分析流程"] --> Client["nebula_memory.py"]
+    Agent["data-agent · 分析流程"] --> Client["python -m data_agent memory"]
     Client --> HTTP
     Script["导入脚本 · Python / PowerShell"] --> HTTP
     HTTP["星域本机 HTTP · /api"] --> Search["关键词检索与四路召回"]
