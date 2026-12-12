@@ -730,7 +730,10 @@ body:has(#runs-drawer[open]){overflow:hidden}
       <h2 id="restore-panel-heading">从私库恢复</h2>
       <p class="muted">使用系统 Git 凭据读取私库。下载和校验通过后才会替换本机数据。</p>
       <p id="restore-config-message" class="muted">正在读取备份设置…</p>
-      <div class="actions"><button id="restore-query" type="button" disabled>查询备份</button></div>
+      <div class="actions">
+        <button id="restore-latest" class="primary" type="button" disabled>下载并校验最新备份</button>
+        <button id="restore-query" type="button" disabled>查询备份</button>
+      </div>
       <div id="restore-selection" hidden>
         <label for="restore-commit">选择备份</label>
         <select id="restore-commit"></select>
@@ -2718,7 +2721,7 @@ function receiveBackup(state, fill = false) {
     else field.value = state.settings[key];
   }
   showBackup();
-  if (targetChanged) showRestore();
+  if (fill || targetChanged) showRestore();
 }
 async function loadBackup() {
   try { receiveBackup(await api('settings-backup'), !backupState); }
@@ -2795,9 +2798,12 @@ const restoreMessages={
 function showRestore() {
   const state=restoreState;
   const locked=restoreBusy || ['downloading','switching','ready'].includes(state?.phase);
-  const configured=Boolean(backupState?.settings.remote);
-  byId('restore-query').disabled=locked || !configured;
-  byId('restore-download').disabled=locked || !configured;
+  const settings=backupState?.settings;
+  const configured=Boolean(settings?.remote) &&
+    ['remote','branch'].every(key=>backupFields(key).value.trim()===settings[key]);
+  for (const id of ['restore-latest','restore-query','restore-download']) {
+    byId(id).disabled=locked || !configured;
+  }
   byId('restore-config-message').textContent=configured
     ? '使用备份设置中已保存的私库地址和分支。'
     : '请先在上方备份设置中保存 GitHub 私库地址和分支。';
@@ -2848,26 +2854,36 @@ function showSelection() {
     ? item.files+' 个文件 · '+new Intl.NumberFormat('zh-CN',{maximumFractionDigits:1}).format(item.bytes/1024/1024)+' MB · '+item.commit
     : '';
 }
-byId('restore-commit').addEventListener('change',showSelection);
-byId('restore-query').addEventListener('click',()=>{
-  restoreRequest(async()=>{
-    restoreChoices=null;
-    restoreChoices=await api('backup-restore-snapshots',{body:{}});
-    const select=byId('restore-commit');
-    select.replaceChildren(...restoreChoices.items.map(item=>{
-      const label=(item.created_at ? new Date(item.created_at).toLocaleString('zh-CN')+' · ' : '')+item.commit.slice(0,12);
-      return new Option(label,item.commit);
-    }));
-    showSelection();
-  });
-});
-byId('restore-download').addEventListener('click',()=>restoreRequest(async()=>{
-  const commit=byId('restore-commit').value;
+async function queryRestoreChoices() {
+  restoreChoices=null;
+  restoreChoices=await api('backup-restore-snapshots',{body:{}});
+  const select=byId('restore-commit');
+  select.replaceChildren(...restoreChoices.items.map(item=>{
+    const label=(item.created_at ? new Date(item.created_at).toLocaleString('zh-CN')+' · ' : '')+item.commit.slice(0,12);
+    return new Option(label,item.commit);
+  }));
+  showSelection();
+}
+
+async function downloadRestoreCommit(commit) {
   byId('restore-replace').checked=false;
   byId('restore-clients').checked=false;
-  await api('backup-restore-download',{body:{commit}});
+  restoreState=await api('backup-restore-download',{body:{commit}});
   await loadRestore();
+}
+
+backupForm.addEventListener('input',showRestore);
+byId('restore-commit').addEventListener('change',showSelection);
+byId('restore-query').addEventListener('click',()=>restoreRequest(queryRestoreChoices));
+byId('restore-latest').addEventListener('click',()=>restoreRequest(async()=>{
+  await queryRestoreChoices();
+  const latest=restoreChoices.items[0];
+  if (!latest) throw new Error('此分支没有可恢复的备份。');
+  await downloadRestoreCommit(latest.commit);
 }));
+byId('restore-download').addEventListener('click',()=>restoreRequest(
+  ()=>downloadRestoreCommit(byId('restore-commit').value)
+));
 for(const id of ['restore-clients','restore-replace'])byId(id).addEventListener('change',showRestore);
 byId('restore-cancel').addEventListener('click',()=>restoreRequest(async()=>{
   await api('backup-restore-cancel',{body:{id:restoreState.id}});

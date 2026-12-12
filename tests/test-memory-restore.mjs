@@ -207,3 +207,59 @@ test('backup settings and restore HTTP resources enforce origin, job identity an
     ['GET','/api/settings/backup',503],['POST','/api/restores/restore-1/apply',503]
   ]) assert.equal((await request(method,endpoint)).status,status)
 })
+
+test('latest backup uses the first available snapshot and waits for separate restore confirmation',async()=>{
+  const {runInNewContext}=await import('node:vm')
+  const html=await fs.readFile(new URL('../web/settings/memory-settings.html',import.meta.url),'utf8')
+  assert.match(html,/<button[^>]+id="restore-latest"[^>]*>下载并校验最新备份<\/button>/)
+  const events=new Map(), elements=new Map(), requests=[]
+  const node=id=>{
+    if (!elements.has(id)) elements.set(id,{
+      addEventListener:(kind,handler)=>events.set(id+':'+kind,handler),
+      replaceChildren(...options){this.value=options[0]?.value ?? ''},
+    })
+    return elements.get(id)
+  }
+  const backupState={settings:{remote,branch}}
+  const saved={remote,branch}
+  const code=html.slice(html.indexOf('let restoreState,'),html.lastIndexOf('</script>'))
+  const latest='a'.repeat(40), earlier='b'.repeat(40)
+  let listError=false
+  const checked={phase:'ready',can_apply:true,existing:false}
+  const context=runInNewContext(code+'\n;({showRestore,loadRestore})',{
+    byId:node,backupState,backupPanel:{hidden:false},backupForm:node('form'),
+    backupFields:key=>({value:saved[key]}),report:()=>{},
+    Option:class{constructor(_label,value){this.value=value}},
+    setTimeout:()=>0,clearTimeout:()=>{},
+    async api(key,input){
+      requests.push({key,commit:input?.body?.commit})
+      if(key==='backup-restore-snapshots'){
+        if(listError) throw new Error('snapshot list unavailable')
+        return {items:[{commit:latest,files:2,bytes:12},{commit:earlier,files:1,bytes:8}]}
+      }
+      return checked
+    }
+  })
+  context.showRestore()
+  assert.equal(node('restore-latest').disabled,false)
+  saved.branch='unsubmitted'
+  events.get('form:input')()
+  assert.equal(node('restore-latest').disabled,true)
+  saved.branch=branch
+  events.get('form:input')()
+  listError=true
+  await events.get('restore-latest:click')()
+  assert.deepEqual(requests.map(x=>x.key),['backup-restore-snapshots'])
+  listError=false
+  requests.length=0
+  await events.get('restore-latest:click')()
+  assert.deepEqual(requests.map(x=>x.key),['backup-restore-snapshots','backup-restore-download','backup-restore-status'])
+  assert.equal(requests[1].commit,latest)
+  assert.equal(node('restore-commit').value,latest)
+  assert.equal(node('restore-confirm').hidden,false)
+  assert.equal(node('restore-apply').disabled,true)
+  node('restore-clients').checked=true
+  events.get('restore-clients:change')()
+  assert.equal(node('restore-apply').disabled,false)
+  assert(!requests.some(x=>x.key==='backup-restore-apply'))
+})
