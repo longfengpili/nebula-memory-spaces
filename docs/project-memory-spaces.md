@@ -32,6 +32,24 @@ flowchart TB
 
 虚线表示画像引用正式记忆。各组画像按适用范围加载，原件仍从对应的记忆条目查看。
 
+## 用 Codex 手动巡检
+
+在运行星域的电脑上，用 Codex 打开星域安装目录。进入「设置 → 记忆巡检 → 用 Codex 手动处理」，使用已签发的有效授权，或点击签发并下载。重新签发或撤销会使旧授权失效。只向 Codex 提供授权文件的本机路径。
+
+首次连接时复制以下指令并替换路径。
+
+```text
+请读取星域的手动巡检规则。运行 node bin/nebula.mjs inspect connect --input "<授权文件完整路径>" 导入授权，再用 inspect status 回报实例、端口和待办数量。这次只核验连接。
+```
+
+核对实例与端口后，发送「处理星域待巡检任务，本次最多 10 项」。先核对队列，然后每次用 `inspect claim` 领取一项任务，用 `inspect finish --input <结果 JSON 路径>` 提交编号、租约与结果。队列为空或达到指定上限时，报告领取、建议、跳过、失败和剩余待办数量。初次核验授权与查看状态都只读，不会领取任务。
+
+- 关系建议需给出两端连续原文、适用范围和判断依据。证据不足时提交 `skip`。只使用当前任务允许读取的材料。
+- 画像推荐需说明适用层级及适合提前加载的依据，并提供原正文中的连续摘录，最多 600 字。
+- 建议在星域「记忆审核」确认。MCP 客户端可用 `get_inspection_queue`、`claim_inspection_task` 和 `submit_inspection_result` 操作同一队列。
+
+授权默认存于 `~/.nebula-memory/inspection-auth.json`。CLI 的 `--auth-file` 和 `NEBULA_INSPECTOR_AUTH_FILE` 可指定路径。已有 data-agent 巡检授权可继续读取。
+
 ## 从空库使用星云原生业务记忆
 
 在「设置 → 记忆管理」（`/memory-settings`）的新建弹窗里登记空间、产品或场景。

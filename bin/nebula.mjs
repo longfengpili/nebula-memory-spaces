@@ -3,6 +3,7 @@
 const usage = `用法：node bin/nebula.mjs <命令> [选项]
   serve [--rotate-setup-code | --reset-admin-from-file <路径> | --restore-backup]
   mcp
+  inspect <命令> [选项]（使用 inspect --help 查看巡检命令）
   project <命令> [选项]（使用 project --help 查看项目命令）`
 
 const [command, ...args] = process.argv.slice(2)
@@ -15,6 +16,9 @@ try {
     if (args.length) throw new Error('MCP stdio 不接受额外参数')
     const { runStdio } = await import('../lib/mcp/stdio.mjs')
     await runStdio()
+  } else if (command === 'inspect') {
+    const { runInspectionCli } = await import('../lib/inspection/client.mjs')
+    await runInspectionCli(args)
   } else if (command === 'project') {
     const { runProjectCli } = await import('../lib/projects/project-cli.mjs')
     runProjectCli(args)

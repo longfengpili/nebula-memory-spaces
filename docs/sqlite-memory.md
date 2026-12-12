@@ -293,7 +293,7 @@ AI 巡检任务队列。主键为 `(dataset, id)`。data-agent HTTP 和 MCP 入�
 | `dataset` | 授权所属的实例标识，固定为 `main`，为表的主键。 |
 | `token_hash` | 巡检凭证的 SHA-256 摘要。签发新凭证时覆盖，撤销时删除这一行。 |
 
-客户端使用本机用户目录中的 `.data-agent/nebula-inspector.json` 保存授权信息。文件含原始凭证，应私下保存。
+客户端默认使用本机用户目录中的 `.nebula-memory/inspection-auth.json` 保存授权，可读取历史 `.data-agent/nebula-inspector.json`。文件含原始凭证，应保存在本机。
 
 ### `candidates`
 
