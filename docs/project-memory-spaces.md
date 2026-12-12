@@ -61,7 +61,7 @@ python -X utf8 -m data_agent memory setup bind --workspace studio-a --project-id
 
 新建项目默认开启自动记忆，可在创建时取消勾选。通过接口创建项目时，省略 `auto_memory` 也会默认开启。
 已登记项目沿用原项目开关。有效绑定默认继承该开关。data-agent 的 `python -m data_agent memory capture authorize` 和 `revoke` 只调整当前目录。自动收录须同时满足项目开关已开启、绑定有效、目录已授权或继承。data-agent 在分析交付收尾时从已保存的任务证据提取可复用口径，
-使用 `python -m data_agent memory capture delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。
+使用 `python -m data_agent memory capture delivered` 自动写入星云正式项目记忆，并保留原分析审核状态。交付请求只附当前任务已核验且获准归档的原件，合计最多 8 MiB。签发后可从星域归档查看证据。
 条目随即参与项目检索并进入星图。此前进入收件箱的待确认项目候选可在记忆总览的「业务记忆」处理。
 
 data-agent 可通过 `python -m data_agent memory workflow` 提出空间记忆候选。在「记忆审核」页核对正文、原件和适用项目后，点「通过并发布」即可直接发布。选择「审核不通过」时填写原因，候选移到「审核未通过」。原件和审核记录可继续查看，修订稿重新送审后会进入待处理队列。星域记录审核途径、结论和时间。个人升级仍通过 data-agent 工作流提交确认依据。

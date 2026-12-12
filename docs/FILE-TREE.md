@@ -110,7 +110,7 @@ nebula-memory-spaces/
 │   ├── delivery/
 │   │   ├── capture-comparison.mjs  # 核验候选与现行口径，按设置触发 AI 比对
 │   │   ├── capture-receipts.mjs  # 保存并读取交付和逐候选收录回执
-│   │   ├── data-agent-setup.mjs  # 处理 data-agent 本机登记和安装路径接入
+│   │   ├── delivery-evidence.mjs  # 核验并归档 data-agent 提交的交付原件
 │   │   └── task-delivery.mjs  # 读取已绑定任务的交付摘要、证据和收录状态
 │   ├── engines/
 │   │   ├── hindsight-settings.mjs  # 读取与保存 Hindsight 连接和运行配置

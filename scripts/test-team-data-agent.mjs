@@ -10,7 +10,6 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { DataAgentSetup } from '../lib/delivery/data-agent-setup.mjs'
 import { TeamGateway } from '../lib/team/team-access-gateway.mjs'
 import { importTeamConnection } from '../lib/team-client.mjs'
 import { fileURLToPath } from 'node:url'
@@ -97,11 +96,11 @@ try {
     const registration=name==='b' ? await register('--work-directory',work,'--retry-binding') : await register(...target)
     assert.equal(registration.status,'connected')
     const binding=await cli(['memory'],'check-binding')
-    const adapter=new DataAgentSetup({root:cwd,index})
-    const directories=await adapter.directories()
-    assert.equal(directories.available,true)
+    const directories=JSON.parse((await exec(python,[
+      '-X','utf8','-m','data_agent','memory','setup','--index',index,'directories'
+    ],{cwd,env})).stdout)
     assert.deepEqual(directories.items.map(row=>row.context_id),[binding.scope.context_id])
-    const proof=await adapter.verifyDelivery({task_id:'T001',kind:'calculation'},{work_directory:work,data_agent_index:index},cwd)
+    const proof=await cli(['memory','capture'],'verify-delivery',['--task-id','T001','--kind','calculation'])
     assert.deepEqual(proof.items.map(row=>row.concept_key),['demo-signal'])
     assert.deepEqual(binding.scope,{workspace_id,project_id,context_id:binding.scope.context_id})
     assert.match(binding.scope.context_id,/^C[0-9]+$/)

@@ -86,7 +86,7 @@ function businessAccess(operation, method) {
   if (method !== 'GET' && (operation.includes('backup') || ['issue-inspection-authorization','revoke-inspection-authorization'].includes(operation))) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'compare-memory-candidate') return '本机同源；项目须核验绑定与收录授权'
   if (['capture-receipt','homepage-delivery'].includes(operation)) return '本机同源 + 目录绑定核验'
-  if (operation === 'capture') return '本机同源 + 绑定核验与 data-agent 交付证据'
+  if (operation === 'capture') return '本机本人连接 + 目录绑定与版本化原件核验'
   if (['relation-pair','relation-advice','relation-ai-status','relation-ai-claim','relation-ai-finish'].includes(operation)) return '本机同源 + 原生空间目录绑定'
   if (operation === 'legacy-archive-file') return '仅历史归档链接；仍校验可见性'
   if (operation === 'archive-file') return '本机同源 + 归档可见性'

@@ -7,6 +7,7 @@ import test from 'node:test'
 import { createHash, randomUUID } from 'node:crypto'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
+import { receiveLocalDelivery } from '../lib/delivery/delivery-evidence.mjs'
 import { readCaptureReceipt } from '../lib/delivery/capture-receipts.mjs'
 import { deliverySourceId } from '../lib/storage/source-archive.mjs'
 import { homepageSummary } from '../lib/presentation/homepage-summary.mjs'
@@ -26,7 +27,7 @@ test('交付详情只读取当前绑定任务列出的证据，保留未知、�
   const calc = project+'calculations/T001/'
   let verified = true
   const service = {workspace:()=>({}),bindings:()=>[{owner:'data-agent',project_id:'project',context_id:'ctx',work_directory:work}],
-    verifyBinding(){if (!verified) throw Error('已撤销')}}
+    bindingPlatform(){return work}, verifyBinding(){if (!verified) throw Error('已撤销')}}
   const read = (kind, file) => deliveryDetail(service, JSON.stringify(kind==='formal' ? scope : [...scope,kind]),file)
   write(calc+'result.md','- 状态：已自检，未独立审核')
   write(project+'calculations/dispatch-only/coordination.json',{})
@@ -113,6 +114,22 @@ test('签发后的原始证据独立于本地变更，未归档的变更只报�
   for (const f of files) fs.writeFileSync(f.source,'变化后的字节')
   assert.equal(Buffer.from(deliveryDetail(service,key,'analysis.sql').data,'base64').toString(),'SELECT 1')
   assert.throws(()=>deliveryDetail(service,key,'result.md'),/与星域签发版本不同/)
+
+  const secondId='T078', ref='calculations/'+secondId+'/result.md'
+  const result='- 状态：已自检，未独立审核。\n测试签发'
+  const evidence={ref,sha256:createHash('sha256').update(result).digest('hex')}
+  const input={...scope,kind,task_id:secondId,receipt_version:1,items:[],decisions:[],
+    task_summary:{kind,task_id:secondId,review_status:'self_checked',review_ref:ref,deliverables:[ref],evidence:[evidence]},
+    originals:[{ref,base64:Buffer.from(result).toString('base64')}]}
+  assert.throws(()=>receiveLocalDelivery(service,scope,{...input,originals:[{ref,base64:'YQ=='}]}),/摘要/)
+  assert.equal(readCaptureReceipt(service,input),null)
+  const signed=receiveLocalDelivery(service,scope,input)
+  assert.equal(receiveLocalDelivery(service,scope,input).receipt_id,signed.receipt_id)
+  fs.renameSync(work_directory, path.join(root,'moved-project'))
+  const archivedKey=JSON.stringify([workspace_id,project_id,context_id,secondId,kind])
+  assert.equal(deliveryDetail(service,archivedKey).receiptId,signed.receipt_id)
+  assert.equal(Buffer.from(deliveryDetail(service,archivedKey,'result.md').data,'base64').toString(),result)
+  assert.throws(()=>deliveryDetail(service,JSON.stringify([workspace_id,project_id,'C999',secondId,kind])),/绑定不存在/)
 })
 
 test('旧绑定按原工作目录核验迁入用户索引的项目身份，重登后固定 UUID', t=>{
