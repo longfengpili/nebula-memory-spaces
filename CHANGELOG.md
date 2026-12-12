@@ -10,6 +10,12 @@
 Docs / Chore / Test / Build / CI 类提交也会列出，便于追溯改动来源。
 
 
+## [Unreleased]
+
+### Changed
+
+- 星域独立分配项目编号，经本机本人连接接收目录登记。撤销由星域处理，保留旧上下文编号供历史追溯。
+
 ## [2.0.3](https://github.com/yb-zhai/agent-memory/compare/v2.0.2...v2.0.3) (2026-11-26)
 
 ### Fixed

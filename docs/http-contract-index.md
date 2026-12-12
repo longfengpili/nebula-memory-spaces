@@ -56,7 +56,7 @@
 | `relation-inspector-finish` | POST | `/api/inspections/tasks/:id/results` | 实例 | 本机同源 + 实例 ID、Bearer 巡检授权 | SQLite 巡检凭据与任务队列 | HTTP、MCP、data-agent |
 | `inspection-findings` | GET | `/api/inspections/findings` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |
 | `create-inspection-run` | POST | `/api/inspections/runs` | 实例或指定项目 | 本机同源；画像推荐须网页同源凭据 | SQLite 关系维护设置与任务队列 | HTTP |
-| `settings-unbind` | DELETE | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id` | 目录绑定 | 本机同源 | 绑定登记及 data-agent 项目记录 | HTTP |
+| `settings-unbind` | DELETE | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id` | 目录绑定 | 本机同源 | 星域绑定撤销记录 | HTTP |
 | `global-recall` | GET | `/api/memories/search` | 全局或个人 | 本机同源 | 记忆目录、召回索引与检索历史 | HTTP、MCP |
 | `overview-search` | GET | `/api/memories/search` | 空间或项目 | 本机同源 | 业务记忆、召回索引与检索历史 | HTTP、MCP |
 | `search` | GET | `/api/memories/search` | 项目上下文 | 本机同源 | 业务记忆、召回索引与检索历史 | HTTP、MCP、data-agent |

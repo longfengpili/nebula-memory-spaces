@@ -21,7 +21,7 @@ const businessGroups = [
   ['实例或指定范围', 'SQLite AI Wiki 设置与发布版本', 'directory-settings directory-content directory-inspection'],
   ['全局或指定范围', 'AI Wiki 概览与发布历史', 'directory-library'],
   ['项目上下文', '已发布项目记忆及内置模型运行记录', 'project-directory-draft'],
-  ['目录绑定', '绑定登记及 data-agent 项目记录', 'settings-unbind'],
+  ['目录绑定', '星域绑定撤销记录', 'settings-unbind'],
   ['全局或个人', '记忆目录、召回索引与检索历史', 'global-recall'],
   ['空间或项目', '业务记忆、召回索引与检索历史', 'overview-search'],
   ['项目上下文', '业务记忆、召回索引与检索历史', 'search'],

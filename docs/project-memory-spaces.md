@@ -37,12 +37,11 @@ flowchart TB
 在「设置 → 记忆管理」（`/memory-settings`）的新建弹窗里登记空间、产品或场景。
 空间和项目可修改显示名称。在 data-agent 中选择该业务目录要接入的空间和项目，再由 data-agent 发起绑定。
 同一个星云项目可接入多个业务目录，每个目录有独立上下文。在「设置 → 记忆管理」选择项目后，页面的「已绑定的业务目录」
-会显示电脑名、业务路径与状态。本机有效目录可逐个解绑，解绑会停止该目录的检索和自动入库。星图仍可查看已收录的原文。
+会显示电脑名、业务路径与状态。本机目录可逐个撤销绑定。撤销在星域立即生效，停止该目录的检索和自动入库。data-agent 在核验绑定时同步撤销，重新绑定使用新上下文。星图仍可查看已收录的原文。
 星域用保存在用户目录 `~/.nebula-memory-device.json` 的本机标识区分设备。该文件独立于记忆数据目录，换电脑恢复记忆时由新电脑生成自己的标识。
 其他电脑的路径由原电脑核验。旧记录缺少设备标识时显示「设备未登记」，确认原目录确属本机后可从 data-agent 执行 `--claim-device` 补登记。
 在另一台电脑从 data-agent 接入原空间和项目。任一有效绑定都能检索该项目的已确认记忆，包括旧目录离线前的口径。结果保留来源上下文，原交付证据按其来源另行核对访问授权。如同步目录带来了失效的旧绑定，经用户确认可用 `--new-context` 分配新编号；平台安装路径随设备登记。本机安装路径变化且旧路径失效时，经用户确认可用 `--reattach-platform` 更新。
-如需指定本机接入程序，启动星云前设置 `NEBULA_DATA_AGENT_ROOT` 为含 `data_agent/__main__.py` 的平台根目录绝对路径，
-并使用当前环境可运行的 Python。
+项目编号由星域分配。data-agent 通过已认领实例的本人连接发起目录绑定。
 
 也可以用命令创建原生空间：
 
@@ -53,7 +52,7 @@ node bin/nebula.mjs project create --native --workspace studio-a --name "公司 
 在 data-agent 平台根目录运行绑定命令，为已登记的业务目录分配上下文。
 
 ```powershell
-python -X utf8 -m data_agent memory setup bind --workspace studio-a --project-id P000001 --nebula-root "<记忆星域工程目录>" --work-directory "<data-agent 已登记的业务目录>"
+python -X utf8 -m data_agent memory setup bind --workspace studio-a --project-id P000001 --work-directory "<data-agent 已登记的业务目录>"
 ```
 
 连接只使用 data-agent 的项目索引和绑定；候选、正文、授权、空间审核及升级记录由星云保存在
