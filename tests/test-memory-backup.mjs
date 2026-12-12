@@ -6,10 +6,10 @@ import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { defaultBackupDirectory, MemoryBackup, nextBackupDelay } from '../lib/memory-backup.mjs'
-import { backupGit, publishBackupCommit, saveKnowledgeCommit } from '../lib/backup-git.mjs'
-import { verifyRootSnapshot } from '../lib/backup-root.mjs'
-import { backupHash, backupManifest, readBackupRevision } from '../lib/backup-snapshot.mjs'
+import { defaultBackupDirectory, MemoryBackup, nextBackupDelay } from '../lib/backup/memory-backup.mjs'
+import { backupGit, publishBackupCommit, saveKnowledgeCommit } from '../lib/backup/backup-git.mjs'
+import { verifyRootSnapshot } from '../lib/backup/backup-root.mjs'
+import { backupHash, backupManifest, readBackupRevision } from '../lib/backup/backup-snapshot.mjs'
 
 const sampleRemote = 'https://github.com/example/private-memory.git'
 
@@ -133,7 +133,7 @@ test('local Git commit survives failed push and existing commit can be pushed af
   }
   const clone = path.join(temp,'clone')
   await backupGit(temp,['-c','core.autocrlf=false','clone','--quiet',remote,clone])
-  const { readBackupCommit } = await import('../lib/backup-git.mjs')
+  const { readBackupCommit } = await import('../lib/backup/backup-git.mjs')
   const manifest = await readBackupCommit(clone,'HEAD')
   assert.equal(manifest.format,3)
   await verifyRootSnapshot(clone,manifest)
@@ -204,7 +204,7 @@ test('migration retires only the three legacy control files and keeps the manife
   await backup.start('backup')
   assert.equal((await backup.status()).error,null)
   assert.deepEqual((await fs.readdir(directory)).toSorted(),['.git','README.md','nebula.sqlite3'].toSorted())
-  const {readBackupCommit}=await import('../lib/backup-git.mjs')
+  const {readBackupCommit}=await import('../lib/backup/backup-git.mjs')
   const latest=await readBackupCommit(directory,'HEAD')
   assert.equal(latest.format,3)
   await verifyRootSnapshot(directory,latest)
@@ -287,8 +287,8 @@ test('split Git backs up one scheduled snapshot after 12:00, exports meaningful 
 
   const clone=path.join(temp,'downloaded')
   await backupGit(temp,['-c','core.autocrlf=false','clone','--quiet','--single-branch','--branch','backup/daily',remote,clone])
-  const {readBackupCommit}=await import('../lib/backup-git.mjs')
-  const {inspectRestoredDatabase}=await import('../lib/restore-archive.mjs')
+  const {readBackupCommit}=await import('../lib/backup/backup-git.mjs')
+  const {inspectRestoredDatabase}=await import('../lib/backup/restore-archive.mjs')
   for (const commit of [second.pushed_commit,before.local_commit]) {
     await backupGit(clone,['checkout','--quiet','--detach',commit])
     const manifest=await readBackupCommit(clone,commit)

@@ -13,11 +13,11 @@ test('用户目录默认、旧数据迁移提示与显式覆盖', t => {
   const lib = path.join(root, 'repo', 'lib')
   const previous = path.join(root, 'repo', '.nebula-memory-data')
   const target = path.join(home, '.nebula-memory-data')
-  fs.mkdirSync(lib, { recursive:true })
+  fs.mkdirSync(path.join(lib, 'backup'), { recursive:true })
   fs.mkdirSync(home)
   const module = path.join(lib, 'storage-paths.mjs')
   fs.copyFileSync(new URL('../lib/storage-paths.mjs', import.meta.url), module)
-  fs.copyFileSync(new URL('../lib/restore-journal.mjs', import.meta.url), path.join(lib,'restore-journal.mjs'))
+  fs.copyFileSync(new URL('../lib/backup/restore-journal.mjs', import.meta.url), path.join(lib,'backup','restore-journal.mjs'))
 
   const values = [
     target, path.join(target, 'ordinary', 'personal-profile'), path.join(target, 'ordinary', 'mcp')

@@ -9,14 +9,14 @@ import { randomUUID, createHash } from 'node:crypto'
 import { test } from 'node:test'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { captureMemoryBackup } from '../lib/backup-snapshot.mjs'
-import { backupGit } from '../lib/backup-git.mjs'
-import { inspectRestoredDatabase } from '../lib/restore-archive.mjs'
-import { MemoryRestore } from '../lib/memory-restore.mjs'
-import { switchMemoryRestore } from '../lib/restore-worker.mjs'
-import { readRestoreReport, restorePaths } from '../lib/restore-journal.mjs'
+import { captureMemoryBackup } from '../lib/backup/backup-snapshot.mjs'
+import { backupGit } from '../lib/backup/backup-git.mjs'
+import { inspectRestoredDatabase } from '../lib/backup/restore-archive.mjs'
+import { MemoryRestore } from '../lib/backup/memory-restore.mjs'
+import { switchMemoryRestore } from '../lib/backup/restore-worker.mjs'
+import { readRestoreReport, restorePaths } from '../lib/backup/restore-journal.mjs'
 
-import { MemoryBackup } from '../lib/memory-backup.mjs'
+import { MemoryBackup } from '../lib/backup/memory-backup.mjs'
 
 const commit='a'.repeat(40)
 const remote='https://github.com/example/private.git'
@@ -141,7 +141,7 @@ test('the first subsequent launch repairs interrupted directory switching from t
   await fs.writeFile(path.join(live,'interrupted.md'),'Staged data')
   const id=randomUUID()
   await fs.writeFile(restorePaths(live).lock,JSON.stringify({id,root:live,stage,commit,parent_pid:0,worker_pid:0}))
-  const {enforceRestoreStartup}=await import('../lib/restore-journal.mjs')
+  const {enforceRestoreStartup}=await import('../lib/backup/restore-journal.mjs')
   assert.equal(enforceRestoreStartup(live),live)
   assert.equal(readRestoreReport(live).phase,'failed')
   await fs.access(path.join(live,'nebula.sqlite3'))
