@@ -7,8 +7,8 @@ import path from 'node:path'
 import { once } from 'node:events'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { handleRemoteMcp } from '../lib/team-remote-mcp.mjs'
-import { mcpTools } from '../lib/team-mcp-tools.mjs'
+import { handleRemoteMcp } from '../lib/team/team-remote-mcp.mjs'
+import { mcpTools } from '../lib/team/team-mcp-tools.mjs'
 
 test('Streamable HTTP 协商、通知、团队工具与逐范围授权', async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-remote-'))

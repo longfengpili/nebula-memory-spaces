@@ -10,7 +10,7 @@ import path from 'node:path'
 import { promisify } from 'node:util'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { TeamGateway } from '../lib/team-access-gateway.mjs'
+import { TeamGateway } from '../lib/team/team-access-gateway.mjs'
 import { importTeamConnection } from '../lib/team-client.mjs'
 import { fileURLToPath } from 'node:url'
 

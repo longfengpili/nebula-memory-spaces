@@ -11,7 +11,7 @@ import {fileURLToPath} from 'node:url'
 import {createInterface} from 'node:readline'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
-import {TeamGateway} from '../lib/team-access-gateway.mjs'
+import {TeamGateway} from '../lib/team/team-access-gateway.mjs'
 
 test('同一凭证从 MCP 和 HTTP 查询一致，撤权拒绝在途写入', async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'team-members-'))

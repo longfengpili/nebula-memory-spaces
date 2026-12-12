@@ -4,14 +4,14 @@ import {createHash,randomBytes} from 'node:crypto'
 import {mkdtempSync,rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
-import {TeamAccess} from '../lib/team-access.mjs'
-import {TeamOAuth} from '../lib/team-oauth.mjs'
+import {TeamAccess} from '../lib/team/team-access.mjs'
+import {TeamOAuth} from '../lib/team/team-oauth.mjs'
 import {OwnerConnections} from '../lib/owner-connections.mjs'
 import http from 'node:http'
 import {once} from 'node:events'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
-import {TeamGateway} from '../lib/team-access-gateway.mjs'
+import {TeamGateway} from '../lib/team/team-access-gateway.mjs'
 
 test('本地客户端按类型保留最近一次访问，重新打开授权库后仍可查看', t => {
   const dir = mkdtempSync(path.join(tmpdir(),'owner-activity-'))

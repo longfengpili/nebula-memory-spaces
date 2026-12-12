@@ -21,11 +21,11 @@
 
 | 问题 | 从哪里开始 | 现有验证 |
 | --- | --- | --- |
-| 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 工具](../../../mcp-server.mjs) · [团队网关](../../../lib/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) |
-| 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/delivery/capture-comparison.mjs) · [原生记忆工作流](../../../lib/projects/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/storage/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
+| 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 工具](../../../mcp-server.mjs) · [团队网关](../../../lib/team/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) |
+| 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/delivery/capture-comparison.mjs) · [原生记忆工作流](../../../lib/projects/native-memory.mjs) · [团队交付](../../../lib/team/team-delivery.mjs) · [资料原件](../../../lib/storage/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
 | 入库后怎样核对收录回执、修订和原件 | [交付回执](../../../lib/delivery/capture-receipts.mjs) · [记忆修订](../../../lib/reviews/memory-revision-history.mjs) · [原件归档](../../../lib/storage/source-archive.mjs) | [本机交付测试](../../../tests/test-task-delivery.mjs) · [团队交付测试](../../../tests/test-team-delivery.mjs) · [旧库迁移与归档测试](../../../tests/test-upgrade-memory-sqlite.mjs) |
 | 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/recall/project-recall.mjs) · [画像存储](../../../lib/profiles/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
-| 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relations/relation-maintenance.mjs) · [队列事务](../../../lib/inspection/job-queue.mjs) · [内置模型执行](../../../lib/inspection/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
+| 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relations/relation-maintenance.mjs) · [队列事务](../../../lib/inspection/job-queue.mjs) · [内置模型执行](../../../lib/inspection/inspection-model.mjs) · [团队巡检适配](../../../lib/team/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
 | 本机巡检 Agent 和经本机 HTTP 转发的 MCP 怎样操作队列 | [实例授权与路由](../../../lib/project-memory-http.mjs) · [本机队列操作](../../../lib/inspection/instance-inspection.mjs) | [本机实例巡检 HTTP 回归](../../../tests/test-relation-workflow.mjs) |
 | 同项目新增匹配怎样核对快照与原文 | [关系巡检建议规则](../../../lib/relations/relation-ai-advice.mjs)中的 `adviceSnapshot`、`revalidateAdvicePair`、`readAdviceQuotes` 和 `buildAdviceCandidate` | [建议规则测试](../../../tests/test-relation-ai-advice.mjs) · [端到端工作流](../../../tests/test-relation-workflow.mjs) |
 | 审核后什么会生效 | [审核资源与分派](../../../lib/reviews/review-resources.mjs) · [关系审核](../../../lib/relations/relation-maintenance.mjs#L1028) · [SQLite 事务](../../../lib/memory-database.mjs#L98) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
@@ -59,9 +59,9 @@
 | --- | --- | --- |
 | 1 | 同项目新增匹配试点 | [领取](../../../lib/relations/relation-maintenance.mjs#L845)与[回传分派](../../../lib/relations/relation-maintenance.mjs#L896)处理关系、画像和升级，[队列](../../../lib/inspection/job-queue.mjs#L211)负责领取，[回传事务](../../../lib/inspection/job-queue.mjs#L231)处理租约和回执。试点只收拢关系任务的快照、原文和候选规则。 |
 | 2 | 开发地图、术语表和 PR 检查 | [契约索引测试](../../../tests/test-http-contract-index.mjs) 已校验路由登记和索引同步。应用试点的查找路径与测试命令，验证开发地图能链接到负责规则的位置。核对 [API 文档中的历史检索说明](../../API.md#L58) 与 [历史 Wiki 搜证用例](../../../tests/test-pilot-recall.mjs#L348) 的表述。这个调整可以随证据明确的 PR 小步完成。 |
-| 3 | 沿流程收拢 HTTP 编排 | [本机 HTTP](../../../lib/project-memory-http.mjs) 处理路由、身份、巡检、Wiki、审核和入库；[团队入口](../../../lib/team-inspection.mjs) 有自身的权限及租约包装。等试点验证业务规则的接缝后，择一条流程移出编排，并逐入口验证接口。 |
+| 3 | 沿流程收拢 HTTP 编排 | [本机 HTTP](../../../lib/project-memory-http.mjs) 处理路由、身份、巡检、Wiki、审核和入库；[团队入口](../../../lib/team/team-inspection.mjs) 有自身的权限及租约包装。等试点验证业务规则的接缝后，择一条流程移出编排，并逐入口验证接口。 |
 | 4 | 整理 Wiki 搜证与质量巡检 | [搜证](../../../lib/recall/wiki-evidence.mjs) 同时处理可见原文、历史条件、三篇预算、引文复核及反馈。先用专项测试锁住这些行为，再决定是否拆分选择证据、校验答案和登记反馈的内部职责。 |
-| 5 | 评估入库与存储职责 | [本机入库比对](../../../lib/project-memory-http.mjs#L611) 与 [团队交付](../../../lib/team-delivery.mjs#L115) 的模型调用条件有差异。核对两种入口的授权、修订、回执和原件兼容，记录可以共享的职责。 |
+| 5 | 评估入库与存储职责 | [本机入库比对](../../../lib/project-memory-http.mjs#L611) 与 [团队交付](../../../lib/team/team-delivery.mjs#L115) 的模型调用条件有差异。核对两种入口的授权、修订、回执和原件兼容，记录可以共享的职责。 |
 
 试点验证后沿用表中顺序。第三至第五项的具体范围和验收见下方执行计划。
 
@@ -140,8 +140,8 @@ node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs
 
 | 环节 | 本机 | 团队 |
 | --- | --- | --- |
-| 候选比对 | [本机 HTTP](../../../lib/project-memory-http.mjs) 核对绑定和收录授权，规则结果存疑且允许调用时才请求模型。写入前再次核对授权。 | [团队入口](../../../lib/team-operations.mjs) 检查成员范围与读写授权。团队项目交付按登记范围使用规则比对。 |
-| 证据与归档 | [本机交付适配](../../../lib/delivery/data-agent-setup.mjs) 复核绑定目录里的交付资料。需要归档时，提交事务内复制依据。带回执版本的交付校验摘要。 | [团队交付](../../../lib/team-delivery.mjs) 校验随请求上传的字节、文件范围和 SHA-256。重试复核同一档案，并保留提交人的凭据来源。 |
+| 候选比对 | [本机 HTTP](../../../lib/project-memory-http.mjs) 核对绑定和收录授权，规则结果存疑且允许调用时才请求模型。写入前再次核对授权。 | [团队入口](../../../lib/team/team-operations.mjs) 检查成员范围与读写授权。团队项目交付按登记范围使用规则比对。 |
+| 证据与归档 | [本机交付适配](../../../lib/delivery/data-agent-setup.mjs) 复核绑定目录里的交付资料。需要归档时，提交事务内复制依据。带回执版本的交付校验摘要。 | [团队交付](../../../lib/team/team-delivery.mjs) 校验随请求上传的字节、文件范围和 SHA-256。重试复核同一档案，并保留提交人的凭据来源。 |
 | 收录与回执 | 带回执版本的交付共用 [收录回执](../../../lib/delivery/capture-receipts.mjs) 和 [原生记忆写入](../../../lib/projects/native-memory.mjs)。 | 使用同一写入和回执逻辑，读取时额外核对成员与上下文的授权。 |
 
 两种项目交付已共享口径比对、正式写入、回执及原件存储。授权、模型使用条件及证据取得方式继续由各入口负责。验证分别覆盖本机等价复用与冲突、团队断线重试、正式记忆修订、旧 SQLite 数据迁移和归档原件的哈希。团队回归关闭并重开 SQLite 后，先查回执、冲突和当前修订，再核对原件字节及哈希，最后验证重试仍返回初次签发的结果。

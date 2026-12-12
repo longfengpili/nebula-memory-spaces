@@ -5,7 +5,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { TeamGateway } from '../lib/team-access-gateway.mjs'
+import { TeamGateway } from '../lib/team/team-access-gateway.mjs'
 
 test('成员身份只展示当前凭据的范围，修改或撤销后立即生效', async t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-identity-'))

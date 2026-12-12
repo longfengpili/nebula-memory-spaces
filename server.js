@@ -28,7 +28,7 @@ import { fileURLToPath } from 'node:url'
 import { MemoryEngine, MODES } from './lib/engine.mjs'
 import { nextBackupDelay } from './lib/backup/memory-backup.mjs'
 let projectHttp
-import { TeamGateway } from './lib/team-access-gateway.mjs'
+import { TeamGateway } from './lib/team/team-access-gateway.mjs'
 import { ModeController, ModeStore } from './lib/mode-runtime.mjs'
 import { supervise } from './lib/mode-supervisor.mjs'
 import { maintainDirectories } from './lib/wiki/directory-inspection.mjs'

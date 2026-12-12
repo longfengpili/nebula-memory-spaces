@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
 import { once } from 'node:events'
-import { teamToolCall } from '../lib/team-mcp.mjs'
+import { teamToolCall } from '../lib/team/team-mcp.mjs'
 
 test('MCP 查询和画像严格转发到配置的接入端',async t=>{
   const calls=[]

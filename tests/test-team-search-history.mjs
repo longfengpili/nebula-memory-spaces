@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
-import { storeTeamSearch,readTeamSearch } from '../lib/team-search-history.mjs'
+import { storeTeamSearch,readTeamSearch } from '../lib/team/team-search-history.mjs'
 test('检索快照按接入隔离，缩小权限后旧快照不可读',()=>{
   const db=new DatabaseSync(':memory:')
   try {

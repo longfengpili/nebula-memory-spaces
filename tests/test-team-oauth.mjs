@@ -4,8 +4,8 @@ import {mkdtempSync, rmSync} from 'node:fs'
 import {tmpdir} from 'node:os'
 import path from 'node:path'
 import {randomBytes, createHash} from 'node:crypto'
-import {TeamAccess} from '../lib/team-access.mjs'
-import {TeamOAuth} from '../lib/team-oauth.mjs'
+import {TeamAccess} from '../lib/team/team-access.mjs'
+import {TeamOAuth} from '../lib/team/team-oauth.mjs'
 
 test('PKCE、客户端、资源、类型与一次性交换绑定，授权变更立即生效', t => {
   const dir = mkdtempSync(path.join(tmpdir(),'team-oauth-'))
