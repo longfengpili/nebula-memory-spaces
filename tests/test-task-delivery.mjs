@@ -9,7 +9,7 @@ import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { readCaptureReceipt } from '../lib/capture-receipts.mjs'
 import { deliverySourceId } from '../lib/source-archive.mjs'
-import { homepageSummary } from '../lib/homepage-summary.mjs'
+import { homepageSummary } from '../lib/presentation/homepage-summary.mjs'
 import { calculations, deliveryDetail } from '../lib/task-delivery.mjs'
 
 test('交付详情只读取当前绑定任务列出的证据，保留未知、逐候选结果和实际交付副本', t => {
