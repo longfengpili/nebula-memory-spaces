@@ -5,7 +5,7 @@ import path from 'node:path'
 import test from 'node:test'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
-import {reviewQueue,reviewDetail,reviewDecision} from '../lib/review-resources.mjs'
+import {reviewQueue,reviewDetail,reviewDecision} from '../lib/reviews/review-resources.mjs'
 
 test('个人、空间关系增量发现、审核以及周期复核限定在同层同空间',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-relation-layer-'))

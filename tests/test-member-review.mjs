@@ -13,7 +13,7 @@ import {TeamGateway} from '../lib/team-access-gateway.mjs'
 import {runTeamOperation} from '../lib/team-operations.mjs'
 import {reviewEvents} from '../lib/team-provenance.mjs'
 import {reviewOwner} from '../lib/team-admin-history.mjs'
-import {typedReviewId} from '../lib/review-resources.mjs'
+import {typedReviewId} from '../lib/reviews/review-resources.mjs'
 
 test('管理员独占审核，旧成员授权不能登录或提交决定',async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-review-test-'))

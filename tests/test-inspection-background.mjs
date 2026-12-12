@@ -63,7 +63,7 @@ test('后台任务直接从未绑定项目记忆排队，生成升级和画像�
   assert.equal(model.status().counts.suggested,1,'正式后台启动定时器应无须手动操作完成第一条')
   for(let i=0;i<2;i++) await model.run()
   assert.deepEqual(seen.sort(),['promote_workspace','recommend_profile'])
-  const {reviewQueue}=await import('../lib/review-resources.mjs')
+  const {reviewQueue}=await import('../lib/reviews/review-resources.mjs')
   assert.deepEqual(reviewQueue(service,{},true).items.map(s=>s.review_type).sort(),['profile','promotion'])
   assert.equal(service.native.workspaceProfilePages(workspace_id,project_id,[]).length,0)
   assert.equal(service.profile({workspace_id,project_id}).items.length,0)
