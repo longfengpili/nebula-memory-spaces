@@ -1,0 +1,241 @@
+{
+  "seedHash": "41971aad5583112c08fabf95452872f7699593b9659604f1db126b982fbfd2bd",
+  "commonHash": "30e4ee4d8fa53b84a1f5fbfb91d086c694abf4977ed545f79913f23457a6ede8",
+  "fixtureRecords": 68,
+  "trainingEvents": 48,
+  "negativeCases": [
+    {
+      "label": "普通成功",
+      "events": 0
+    },
+    {
+      "label": "互补阅读",
+      "events": 0
+    },
+    {
+      "label": "模型超时",
+      "events": 0
+    },
+    {
+      "label": "额度不足",
+      "events": 0
+    },
+    {
+      "label": "原文变化",
+      "events": 0
+    },
+    {
+      "label": "伪造引文",
+      "events": 0
+    },
+    {
+      "label": "跨目录检索",
+      "events": 0
+    },
+    {
+      "label": "跨项目来源",
+      "events": 0
+    },
+    {
+      "label": "没有主题",
+      "events": 3
+    },
+    {
+      "label": "历史意图",
+      "events": 3
+    },
+    {
+      "label": "已撤权目录",
+      "events": 2
+    }
+  ],
+  "falsePriorityEntries": 0,
+  "unauthorizedPriorityPayloads": 0,
+  "waitMedian": {
+    "baseline": 7.5,
+    "candidate": 2.5,
+    "reduction": 0.6666666666666666
+  },
+  "baseline": {
+    "side": "baseline",
+    "commonHash": "30e4ee4d8fa53b84a1f5fbfb91d086c694abf4977ed545f79913f23457a6ede8",
+    "modelBudget": 9,
+    "inspectionCalls": {
+      "directory_inspect": 8,
+      "directory_review": 1
+    },
+    "falsePriorities": 0,
+    "scans": [
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      }
+    ],
+    "wait": [
+      {
+        "theme": "广告展示甲",
+        "batch": 6
+      },
+      {
+        "theme": "启动渠道",
+        "batch": 7
+      },
+      {
+        "theme": "阶段留存",
+        "batch": 8
+      },
+      {
+        "theme": "广告展示乙",
+        "batch": 8
+      }
+    ],
+    "ordinaryCursor": 64,
+    "checkedQuote": true,
+    "unauthorizedPayloads": 0,
+    "retrievalCalls": {
+      "recall_select": 37,
+      "recall_judge": 25,
+      "recall_verify": 24
+    },
+    "historyPassed": 4,
+    "quality": {
+      "positive": {
+        "questions": 24,
+        "first": 23,
+        "within_budget": 24,
+        "fully_cited": 24,
+        "passed": 24
+      },
+      "negative": {
+        "questions": 6,
+        "passed": 6
+      },
+      "cost": {
+        "reads": 25,
+        "model_calls": 86,
+        "model_call_samples": 30,
+        "mean_elapsed_ms": 121,
+        "elapsed_samples": 30
+      }
+    }
+  },
+  "candidate": {
+    "side": "candidate",
+    "commonHash": "30e4ee4d8fa53b84a1f5fbfb91d086c694abf4977ed545f79913f23457a6ede8",
+    "modelBudget": 9,
+    "inspectionCalls": {
+      "directory_inspect": 8,
+      "directory_review": 1
+    },
+    "falsePriorities": 0,
+    "scans": [
+      {
+        "size": 1,
+        "regular": false
+      },
+      {
+        "size": 1,
+        "regular": false
+      },
+      {
+        "size": 1,
+        "regular": false
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 1,
+        "regular": false
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      },
+      {
+        "size": 8,
+        "regular": true
+      }
+    ],
+    "wait": [
+      {
+        "theme": "广告展示甲",
+        "batch": 2
+      },
+      {
+        "theme": "启动渠道",
+        "batch": 5
+      },
+      {
+        "theme": "阶段留存",
+        "batch": 1
+      },
+      {
+        "theme": "广告展示乙",
+        "batch": 3
+      }
+    ],
+    "ordinaryCursor": 32,
+    "checkedQuote": true,
+    "unauthorizedPayloads": 0,
+    "retrievalCalls": {
+      "recall_select": 37,
+      "recall_judge": 25,
+      "recall_verify": 24
+    },
+    "historyPassed": 4,
+    "quality": {
+      "positive": {
+        "questions": 24,
+        "first": 23,
+        "within_budget": 24,
+        "fully_cited": 24,
+        "passed": 24
+      },
+      "negative": {
+        "questions": 6,
+        "passed": 6
+      },
+      "cost": {
+        "reads": 25,
+        "model_calls": 86,
+        "model_call_samples": 30,
+        "mean_elapsed_ms": 119,
+        "elapsed_samples": 30
+      }
+    }
+  }
+}

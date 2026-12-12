@@ -6,6 +6,7 @@ import {test} from 'node:test'
 import {directoryInventory,directoryKey,directorySnapshot} from '../lib/project-directory.mjs'
 import {compileWiki} from '../lib/directory-wiki.mjs'
 import {pilotRecall} from '../lib/pilot-recall.mjs'
+import {readWikiFeedback,wikiPriorityCandidates} from '../lib/wiki-inspection-priority.mjs'
 
 const project={workspace_id:'secretpagetile',project_id:'P000001'}
 const scope={...project,context_id:'C003'}
@@ -57,8 +58,23 @@ test('一次项目证据检索把补查、原文和最终引用存到同一条�
   const {run,service}=fixture(t)
   const {ProjectMemory}=await import('../lib/project-memory.mjs')
   const {SearchHistory}=await import('../lib/search-history.mjs')
-  service.searchHistory=new SearchHistory(service.root)
-  service.resolve=()=>({scope,pages:service.resolveProfile().pages})
+  const {MemoryDatabase}=await import('../lib/memory-database.mjs')
+  const {DatabaseSync}=await import('node:sqlite')
+  service.database=new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>service.database.close())
+  const published=service.configRecord
+  service.configRecord=(kind,key)=>key==='wiki-inspection-feedback' ? service.database.readRecord(kind,'',key) : published(kind,key)
+  service.saveConfigRecord=(kind,key,value)=>service.database.writeRecord(kind,'',key,value,true)
+  service.bindings=()=>[scope]
+  service.verifyBinding=(_,binding)=>binding
+  service.searchHistory=new SearchHistory(service.root,service.database)
+  const work=path.dirname(service.root)
+  for (const task_id of ['T101','T102','T103']) {
+    const folder=path.join(work,'.data-agent','analysis-runs',task_id,'planning')
+    fs.mkdirSync(folder,{recursive:true})
+    fs.writeFileSync(path.join(folder,'task-registration.json'),JSON.stringify({task_id,started_at:'2026-01-01T00:00:00Z'}))
+  }
+  service.resolve=()=>({scope,pages:service.resolveProfile().pages,work_directory:work})
   service.layered=()=>({pages:service.resolveProfile().pages})
   service.search=ProjectMemory.prototype.search.bind(service)
   service.searchPages=args=>({scope,hits:args.query==='补查词'?[{id:'two',path:'two',title:'two'}]:[]})
@@ -68,7 +84,8 @@ test('一次项目证据检索把补查、原文和最终引用存到同一条�
   })
   service.inspectionModel.recallEvidence=async ({task})=>({status:'ok',reply:task==='recall_verify' ?
     {supported:true,gap:''} : {enough:true,answer:'已找到口径',gap:'',cites:['1.1']}})
-  const result=await run({fallback_terms:JSON.stringify(['补查词'])})
+  const fallback_terms=JSON.stringify(['补查词'])
+  const result=await run({fallback_terms,task_id:'T101'})
   const rows=service.searchHistory.rows()
   assert.equal(rows.length,1)
   assert.equal(rows[0].query,'ordinary question')
@@ -78,6 +95,12 @@ test('一次项目证据检索把补查、原文和最终引用存到同一条�
   assert.ok(rows[0].evidence.trace.elapsed_ms>=0)
   assert.equal(rows[0].evidence.citations[0].path,'two')
   assert.equal(result.evidence_request,undefined)
+  await run({fallback_terms,task_id:'T101'})
+  await run({fallback_terms,task_id:'T102'})
+  await run({fallback_terms,task_id:'T103'})
+  assert.equal(service.searchHistory.rows().length,1)
+  assert.equal(readWikiFeedback(service,Date.now()).events.length,3)
+  assert.equal(wikiPriorityCandidates(service,Date.now())[0].score,3)
 })
 
 
