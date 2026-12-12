@@ -162,6 +162,29 @@ test('复核仅驳回额外限定时，用同一原文修订并再次复核',asy
   assert.equal(new Set(calls.map(call=>call.id)).size,4)
 })
 
+test('模型复核期间来源版本变化时，保留原召回且不返回旧引文',async t=>{
+  const {run,service,pages,reads}=fixture(t)
+  const calls=[]
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    calls.push(task)
+    if (task==='recall_verify') {
+      assert.equal(input.citations[0].quote,'original one')
+      pages[0].definition='修订后的原文'
+      return {status:'ok',reply:{supported:true,gap:''}}
+    }
+    return {status:'ok',reply:{enough:true,answer:'原版的计算口径',gap:'',cites:['1.1']}}
+  }
+  const {hits,evidence}=await run()
+  assert.deepEqual(hits,[{path:'one'}])
+  assert.deepEqual(calls,['recall_judge','recall_verify'])
+  assert.deepEqual(reads,['one'])
+  assert.equal(evidence.status,'incomplete')
+  assert.equal(evidence.reason,'source_changed')
+  assert.equal(evidence.answer,'')
+  assert.deepEqual(evidence.citations,[])
+  assert.deepEqual(evidence.trace.decisions,[])
+})
+
 
 test('跨业务目录的私有标题、摘要和原文在交给模型前被排除',async t=>{
   const {run,service,reads}=fixture(t)
