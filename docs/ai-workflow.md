@@ -159,7 +159,7 @@ flowchart LR
 | 归并与复核 | 同一来源、同一修订的候选先去重。原文同时支持互补内容时可以合并，有更准确稿时选择更准确的一稿，冲突或证据不足时暂缓。再复核引文、范围和实际改动。 |
 | 应用与复查 | 有证据且通过复核的目录修订可自动应用。有歧义的结构调整可在 Wiki 巡检记录中人工采纳或驳回。处理前重新核对当前 Wiki 与来源版本，历史记录保留发布结果和依据。 |
 
-Wiki 自动维护可以补建和刷新已启用范围的目录。开启质量巡检后，普通批次最多检查 8 个条目，也可手动检查下一批。目录版本变化会重新核对，已完成且无待处理项的范围可在七天后再次检查。巡检处理的是 Wiki 主题、摘要、归属和关联，引用的原件继续按其版本保存。 [Wiki 接口与审核](API.md#搜索与画像读取) · [Wiki 生成规则](../lib/project-directory.mjs) · [Wiki 质量巡检实现](../lib/directory-inspection.mjs)
+Wiki 自动维护可以补建和刷新已启用范围的目录。开启质量巡检后，普通批次最多检查 8 个条目，也可手动检查下一批。目录版本变化会重新核对，已完成且无待处理项的范围可在七天后再次检查。巡检处理的是 Wiki 主题、摘要、归属和关联，引用的原件继续按其版本保存。 [Wiki 接口与审核](API.md#搜索与画像读取) · [Wiki 生成规则](../lib/wiki/project-directory.mjs) · [Wiki 质量巡检实现](../lib/wiki/directory-inspection.mjs)
 
 ## 六、谁可以执行，结果在哪里看
 
@@ -181,6 +181,7 @@ Wiki 自动维护可以补建和刷新已启用范围的目录。开启质量巡
 | 巡检参数、问题证据、候选审核 | [星域关系链维护](relation-maintenance.md) |
 | 接口、搜索结果、Wiki 和审核字段 | [API 架构与接口索引](API.md) · [HTTP 契约索引](http-contract-index.md) |
 | 从业务场景查代码和回归测试 | [开发地图](superpowers/plans/2026-12-12-nebula-refactoring.md#开发地图) · [术语表](superpowers/plans/2026-12-12-nebula-refactoring.md#术语表) |
+| 业务目录和工程入口怎样迁移 | [目录与入口迁移方案](superpowers/plans/2026-12-12-nebula-lib-migration.md) |
 | 模型配置记录、巡检表与审核回执 | [SQLite 存储与表结构](sqlite-memory.md) |
 | 外部助手和团队范围 | [MCP 接入](MCP.md) · [团队接入](团队接入.md) |
 | 正式分析开工时如何加载画像 | [data-agent 正式项目分析加载画像](https://github.com/longfengpili/data-agent/blob/main/memory-scopes-guide.md#正式项目分析加载画像) |

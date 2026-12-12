@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import {readWikiFeedback, recordWikiFeedback, wikiPriorityCandidates, finishWikiPriority, wikiPriorityWork} from '../lib/wiki-inspection-priority.mjs'
-import {directoryInventory, directoryKey, directorySnapshot, publishDirectory} from '../lib/project-directory.mjs'
-import {maintainDirectories, directoryInspectionState} from '../lib/directory-inspection.mjs'
+import {readWikiFeedback, recordWikiFeedback, wikiPriorityCandidates, finishWikiPriority, wikiPriorityWork} from '../lib/wiki/wiki-inspection-priority.mjs'
+import {directoryInventory, directoryKey, directorySnapshot, publishDirectory} from '../lib/wiki/project-directory.mjs'
+import {maintainDirectories, directoryInspectionState} from '../lib/wiki/directory-inspection.mjs'
 
 const day=86_400_000
 const now=20*day

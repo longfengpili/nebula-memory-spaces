@@ -3,10 +3,10 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {test} from 'node:test'
-import {directoryInventory,directoryKey,directorySnapshot} from '../lib/project-directory.mjs'
-import {compileWiki} from '../lib/directory-wiki.mjs'
+import {directoryInventory,directoryKey,directorySnapshot} from '../lib/wiki/project-directory.mjs'
+import {compileWiki} from '../lib/wiki/directory-wiki.mjs'
 import {pilotRecall,recallWikiEvidence} from '../lib/pilot-recall.mjs'
-import {readWikiFeedback,wikiPriorityCandidates} from '../lib/wiki-inspection-priority.mjs'
+import {readWikiFeedback,wikiPriorityCandidates} from '../lib/wiki/wiki-inspection-priority.mjs'
 
 const project={workspace_id:'secretpagetile',project_id:'P000001'}
 const scope={...project,context_id:'C003'}
@@ -407,7 +407,7 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   const {createServer}=await import('node:http')
   const {once}=await import('node:events')
   const {MemoryDatabase}=await import('../lib/memory-database.mjs')
-  const {configureDirectory,publishDirectory}=await import('../lib/project-directory.mjs')
+  const {configureDirectory,publishDirectory}=await import('../lib/wiki/project-directory.mjs')
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-wiki-web-'))
   const database=path.join(root,'data')
   const previous=process.env.NEBULA_SPACES_DIR

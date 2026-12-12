@@ -1,6 +1,6 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
-import {directoryInventory,directoryKey,directoryLibrary,directorySnapshot,directoryState,migrateContextDirectories,projectDirectoryDraft,publishDirectory,refreshDirectory} from '../lib/project-directory.mjs'
+import {directoryInventory,directoryKey,directoryLibrary,directorySnapshot,directoryState,migrateContextDirectories,projectDirectoryDraft,publishDirectory,refreshDirectory} from '../lib/wiki/project-directory.mjs'
 
 import {modelRequest} from '../lib/inspection-model-provider.mjs'
 
