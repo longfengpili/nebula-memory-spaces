@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {compileWiki, projectWiki} from '../lib/directory-wiki.mjs'
-import {selectFromWiki} from '../lib/directory-wiki-recall.mjs'
+import {compileWiki, projectWiki} from '../lib/wiki/directory-wiki.mjs'
+import {selectFromWiki} from '../lib/wiki/directory-wiki-recall.mjs'
 
 const entry=(id,context=null)=>({id,title:'留存 '+id,topic:'留存',summary:'摘要 '+id,quote:'引文 '+id,
   version:'v1',source_context_id:context})

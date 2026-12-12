@@ -7,7 +7,7 @@ import {test} from 'node:test'
 import {InspectionModel} from '../lib/inspection-model.mjs'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
-import {configureDirectory,directoryState,refreshDirectory} from '../lib/project-directory.mjs'
+import {configureDirectory,directoryState,refreshDirectory} from '../lib/wiki/project-directory.mjs'
 import {pilotRecall} from '../lib/pilot-recall.mjs'
 import {reviewQueue,reviewDecision} from '../lib/review-resources.mjs'
 

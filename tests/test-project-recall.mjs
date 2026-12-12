@@ -354,7 +354,7 @@ test('指定版本严格筛选，最近收录单独启用且保留同概念冲�
 
 test('历史 Wiki 网页证据可以重新打开授权旧版原文',async t=>{
   const {service,scope}=setup(t,{sqlite:true})
-  const {configureDirectory}=await import('../lib/project-directory.mjs')
+  const {configureDirectory}=await import('../lib/wiki/project-directory.mjs')
   const {recallWikiEvidence}=await import('../lib/pilot-recall.mjs')
   const {workspace_id,project_id}=scope
   const project={workspace_id,project_id}

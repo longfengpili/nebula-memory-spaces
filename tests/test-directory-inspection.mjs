@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import {test} from 'node:test'
-import {configureDirectory,directoryKey,directoryState,refreshDirectory} from '../lib/project-directory.mjs'
-import {directoryInspectionState,inspectDirectory,maintainDirectories,reviewDirectoryFinding} from '../lib/directory-inspection.mjs'
+import {configureDirectory,directoryKey,directoryState,refreshDirectory} from '../lib/wiki/project-directory.mjs'
+import {directoryInspectionState,inspectDirectory,maintainDirectories,reviewDirectoryFinding} from '../lib/wiki/directory-inspection.mjs'
 
 const scope={workspace_id:'secretpagetile',project_id:'P000001'}
 function fixture() {
@@ -311,7 +311,7 @@ test('同源候选只产生一个归并稿，独立核验后发布并保留全�
 })
 
 test('验收稿重放应幂等，历史记录保持原样，变化的目录必须暂缓覆盖',async()=>{
-  const {applyDirectoryPreview}=await import('../lib/directory-reconciliation.mjs')
+  const {applyDirectoryPreview}=await import('../lib/wiki/directory-reconciliation.mjs')
   const {service,pages}=fixture()
   pages.push({path:'native/b',title:'观察窗口',definition:'满二十四小时再统计。'})
   await refreshDirectory(service,scope)

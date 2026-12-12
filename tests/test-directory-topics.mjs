@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import {inspectDirectory,directoryInspectionState,reviewDirectoryFinding} from '../lib/directory-inspection.mjs'
-import {directoryState,refreshDirectory} from '../lib/project-directory.mjs'
-import * as topics from '../lib/project-directory.mjs'
-import {compileWiki,projectWiki} from '../lib/directory-wiki.mjs'
+import {inspectDirectory,directoryInspectionState,reviewDirectoryFinding} from '../lib/wiki/directory-inspection.mjs'
+import {directoryState,refreshDirectory} from '../lib/wiki/project-directory.mjs'
+import * as topics from '../lib/wiki/project-directory.mjs'
+import {compileWiki,projectWiki} from '../lib/wiki/directory-wiki.mjs'
 
 const scope={workspace_id:'synthetic-wiki',project_id:'P000001'}
 const page=(id,title,concept_key,context_id=null)=>({path:'native/'+id,title,concept_key,source_context_id:context_id,
