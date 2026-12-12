@@ -47,7 +47,7 @@ flowchart TB
 也可以用命令创建原生空间：
 
 ```powershell
-node scripts/project-memory.mjs create --native --workspace studio-a --name "公司 A"
+node bin/nebula.mjs project create --native --workspace studio-a --name "公司 A"
 ```
 
 data-agent 通过 `tools/nebula_setup.py bind` 为已登记目录分配上下文并完成接入。
@@ -74,8 +74,8 @@ data-agent 可通过 `tools/nebula_memory.py workflow` 提出空间记忆候选�
 先在记忆星域工程目录创建一个工作空间：
 
 ```powershell
-node scripts/project-memory.mjs create --workspace personal --name "个人"
-node scripts/project-memory.mjs create --workspace studio-a --name "公司 A"
+node bin/nebula.mjs project create --workspace personal --name "个人"
+node bin/nebula.mjs project create --workspace studio-a --name "公司 A"
 ```
 
 在该公司的 data-agent 平台目录执行连接。仅在明确接入历史空间时附加 `--legacy`：
@@ -139,8 +139,8 @@ node scripts/source-archive.mjs --source-id "<来源编号>" --version "<版本>
 data-agent 负责交付证据核对和发起空间记忆候选。项目画像也可以用现有 CLI 标记：
 
 ```powershell
-node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "<业务目录>" --page "knowledge/memory/P000001/时区.md" --profile
-node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "<业务目录>" --page "knowledge/memory/P000001/漏斗.md" --alias "注册漏斗" --alias "dws_funnel_di" --version v2
+node bin/nebula.mjs project annotate --workspace studio-a --work-directory "<业务目录>" --page "knowledge/memory/P000001/时区.md" --profile
+node bin/nebula.mjs project annotate --workspace studio-a --work-directory "<业务目录>" --page "knowledge/memory/P000001/漏斗.md" --alias "注册漏斗" --alias "dws_funnel_di" --version v2
 ```
 
 标记只对当前项目上下文和当前确认版本生效。原文修订后重新核对和标记。可用
@@ -166,13 +166,13 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 删除历史不会删除记忆。历史不复制记忆正文或附件。
 升级时同时重启网页、MCP 等可能记录检索的旧进程。新版首次写历史时自动合并旧 JSON 文件，旧文件原地保留作备份。之后查询、删除和清空只使用 `query.jsonl`。
 
-- 前台运行 `node server.js`，访问 `http://127.0.0.1:8898/memories`，默认「全部记忆」搜索当前可见的个人画像、个人知识、业务知识和资料原件。选择空间和项目可切换到项目检索。项目搜索涵盖当前已绑定的目录，data-agent 仍按各自目录检索。两个范围都返回四路召回结果，且各自遵循适用范围。原 `/projects` 链接跳转到此处。
+- 前台运行 `node bin/nebula.mjs serve`，访问 `http://127.0.0.1:8898/memories`，默认「全部记忆」搜索当前可见的个人画像、个人知识、业务知识和资料原件。选择空间和项目可切换到项目检索。项目搜索涵盖当前已绑定的目录，data-agent 仍按各自目录检索。两个范围都返回四路召回结果，且各自遵循适用范围。原 `/projects` 链接跳转到此处。
 - 立体星图以个人为中心，空间内部以空间记忆为中心。总览默认就地展开最近更新和最近检索的空间，
   重合时只展开一个。点空间或项目可以进入，拖动旋转，滚轮或双指缩放。
-- CLI 运行 `node scripts/project-memory.mjs search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。
+- CLI 运行 `node bin/nebula.mjs project search --workspace studio-a --work-directory "<业务目录>" --query "注册漏斗" --top-k 5`。
   Python 入口为 `python -X utf8 scripts/knowledge_memory_search.py`，后续参数相同。需要主动重建索引时添加 `--rebuild`；
   日常查询会根据当前 Markdown 文件变化自动刷新。
-- MCP 客户端以 `node <工程目录>/mcp-server.mjs` 启动本地源码。使用 `get_applicable_profiles` 按个人、空间和项目范围查看适用画像，可用 `layer` 只看一层。
+- MCP 客户端以 `node <工程目录>/bin/nebula.mjs mcp` 启动本地源码。使用 `get_applicable_profiles` 按个人、空间和项目范围查看适用画像，可用 `layer` 只看一层。
   调用 `search_memories` 或读取项目范围画像时，传入 `workspace_id` 及 `work_directory`，或一并指定 `project_id` 与 `context_id`。
   经固定空间的客户端可配置 `NEBULA_WORKSPACE_ID`。默认未配置该变量时，普通工具使用原来的默认库。
 - HTTP 通过同源本地 `/api` 提供空间、项目、画像、搜索、关系及原文查询。

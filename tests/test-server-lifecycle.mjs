@@ -11,7 +11,7 @@ test('程序化导入根入口保留原有导出且不启动监管进程', t => 
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-import-'))
   t.after(() => fs.rmSync(root, {recursive:true,force:true}))
   const dataDir = path.join(root,'spaces')
-  const entry = new URL('../server.js',import.meta.url).href
+  const entry = new URL('../lib/runtime/index.mjs',import.meta.url).href
   const script = 'import {start, MemoryNebulaServer, VERSION, loadConfig} from ' + JSON.stringify(entry) +
     '; console.log(JSON.stringify([typeof start,typeof MemoryNebulaServer,typeof VERSION,typeof loadConfig]))'
   const result = spawnSync(process.execPath,['--input-type=module','-e',script],{
@@ -35,7 +35,7 @@ test('服务仅复用健康实例，占用时拒绝启动，停止后可在原�
   delete environment.MEMORY_NEBULA_DATA_DIR
   t.mock.property(process, 'env', environment)
   t.mock.method(os, 'homedir', () => root)
-  const { start } = await import('../server.js')
+  const { start } = await import('../lib/runtime/index.mjs')
   const occupied = http.createServer((req,res) => { res.writeHead(404); res.end() })
   occupied.listen(0, '127.0.0.1')
   await once(occupied, 'listening')

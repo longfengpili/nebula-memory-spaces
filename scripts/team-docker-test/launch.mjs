@@ -23,7 +23,7 @@ const adminFile = '/fixture/private/test-admin'
 if (!fs.existsSync(adminFile)) fs.writeFileSync(adminFile, randomBytes(32).toString('hex'), {flag:'wx', mode:0o600})
 const secret = fs.readFileSync(adminFile, 'utf8')
 fs.writeFileSync('/run/phase2-admin', secret, {mode: 0o600})
-const child = spawn(process.execPath, ['server.js'], {stdio: 'inherit', env: {...process.env, NEBULA_ADMIN_TOKEN: secret}})
+const child = spawn(process.execPath, ['bin/nebula.mjs','serve'], {stdio: 'inherit', env: {...process.env, NEBULA_ADMIN_TOKEN: secret}})
 const tls = {key: fs.readFileSync('/fixture/private/server.key'), cert: fs.readFileSync('/fixture/private/server.pem')}
 const gateway = https.createServer(tls, (req, res) => {
   const upstream = http.request({hostname:'127.0.0.1', port:8898, path:req.url, method:req.method, headers:{...req.headers,'x-forwarded-proto':'https'}}, reply => {

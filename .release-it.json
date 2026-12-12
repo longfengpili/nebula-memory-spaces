@@ -84,7 +84,7 @@
   },
   "hooks": {
     "before:init": [
-      "node --check server.js",
+      "node --check bin/nebula.mjs",
       "node scripts/check-encoding.mjs --all --strict",
       "node scripts/check-readme-version.mjs --strict",
       "node tests/release-changelog.mjs"

@@ -50,7 +50,7 @@ footer{font-size:14px;color:var(--muted);margin-top:24px}
 </style></head><body><main><section class="hero" id="diagram" aria-labelledby="title">
 <header><div><h1 id="title">记忆星域 API 架构</h1><p>四种接入方式共用本机服务。点击业务分组可查看每个接口的用途。</p></div><code class="status">127.0.0.1:8898</code></header>
 <div class="inputs"><div class="input"><b>星域网页</b><span>记忆总览、星图、画像配置与候选审核</span></div>
-<div class="input"><b>AI 助手 · MCP</b><span>stdio 连接 <code>mcp-server.mjs</code>，工具转调 HTTP</span></div>
+<div class="input"><b>AI 助手 · MCP</b><span>stdio 连接 <code>nebula mcp</code>，工具转调 HTTP</span></div>
 <div class="input"><b>data-agent</b><span>按已绑定上下文检索。正式分析先读取三级画像</span><span>首次目录绑定由本地 CLI 发起</span></div>
 <div class="input"><b>导入脚本</b><span>Python、PowerShell 等直接提交个人、空间或项目资料</span></div></div>
 <div class="router"><div><b>星域 HTTP 服务</b><small>按范围校验请求，分发检索、画像、写入与管理操作</small></div><code>本机业务前缀 /api</code></div>

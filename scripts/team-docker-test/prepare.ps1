@@ -10,7 +10,7 @@ foreach ($dir in @('app/scripts','private','client-a','client-b','live')) {
     New-Item -ItemType Directory -Path (Join-Path $Fixture $dir) | Out-Null
 }
 [IO.File]::WriteAllText((Join-Path $Fixture 'scope.json'), '{}')
-foreach ($entry in @('server.js','lib','memory','web','package.json','shared','panel.html','icon.svg')) {
+foreach ($entry in @('bin','lib','memory','web','package.json','shared','panel.html','icon.svg')) {
     Copy-Item -LiteralPath (Join-Path $repo $entry) -Destination "$Fixture/app" -Recurse
 }
 Copy-Item -LiteralPath $PSScriptRoot -Destination "$Fixture/app/scripts" -Recurse

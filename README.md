@@ -9,10 +9,12 @@
 需要 **Node.js 24 或更高版本**，星域使用其内置的 SQLite。Windows 可直接下载并安装对应架构的 .msi 安装包，无需 nvm。安装后重新打开终端，运行 `node -v` 确认版本，再在星域仓库根目录启动服务。[下载 Node.js 24](https://nodejs.org/dist/latest-v24.x/)
 
 ```powershell
-node server.js
+node bin/nebula.mjs serve
 ```
 
 从首页查看最近的召回及命中路径，到「记忆总览」搜索和阅读记忆，在「设置」管理空间、项目和目录接入。 [首页](http://127.0.0.1:8898/) · [记忆总览](http://127.0.0.1:8898/memories) · [设置](http://127.0.0.1:8898/memory-settings)
+
+同一入口还支持 `node bin/nebula.mjs mcp` 和 `node bin/nebula.mjs project --help`。通过 npm 安装交付包后，使用 `nebula serve`、`nebula mcp` 和 `nebula project`。data-agent 的本机目录登记需要使用已切换到 `project` 子命令的版本。
 
 ## 记忆怎么归类
 
@@ -34,7 +36,7 @@ node server.js
 
 [API 架构与接口索引](docs/API.md)涵盖 HTTP 路由、三级画像、MCP 和 data-agent 接入。 [交互式接口图解](docs/api-architecture.html)可下载后用浏览器打开。
 
-- **MCP**。先启动本机星云，再让客户端通过 `mcp-server.mjs` 接入。MCP 和网页共用检索与权限规则。检索可限定空间或项目，写入时需指定记忆归属。 [MCP 接入说明](docs/MCP.md)
+- **MCP**。先启动本机星云，再让客户端通过 `node bin/nebula.mjs mcp` 接入。MCP 和网页共用检索与权限规则。检索可限定空间或项目，写入时需指定记忆归属。 [MCP 接入说明](docs/MCP.md)
 - **data-agent**。先在星云创建空间和项目，再通过 data-agent 绑定已登记的业务目录。同一项目可接入多个目录，每个目录有自己的上下文。项目自动记忆可按需授权，正式分析会读取适用画像。 [工作空间与项目记忆使用说明](docs/project-memory-spaces.md)
 
 ## 本地数据

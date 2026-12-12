@@ -26,7 +26,7 @@ test('候选业务库打不开时，独立启动器恢复云初始化并继续�
     NEBULA_SPACES_DIR:data, MEMORY_NEBULA_PORT:String(port), MEMORY_NEBULA_DISABLE_HINDSIGHT:'1'}
   delete env.NEBULA_TEAM_MODE
   delete env.NEBULA_SETUP_CODE_FILE
-  const child = spawn(process.execPath, [fileURLToPath(new URL('../server.js', import.meta.url))],
+  const child = spawn(process.execPath, [fileURLToPath(new URL('../bin/nebula.mjs', import.meta.url)),'serve'],
     {env, windowsHide:true, stdio:'ignore'})
   const closed = once(child, 'close')
   t.after(async () => {

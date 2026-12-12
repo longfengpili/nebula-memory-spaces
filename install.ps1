@@ -254,8 +254,7 @@ function Copy-FileVerified([string]$from, [string]$to, [string]$kind) {
 
 function Get-OwnedServers {
     # Only installer-managed Node/Electron sidecars qualify: the executable must
-    # be a known runtime and server.js must be the first argument after it.
-    # Merely opening/editing/referencing server.js must never get a process killed.
+    # take the installed entry as the first argument. The new CLI must use serve.
     $found = @()
     $processes = @(Get-CimInstance Win32_Process -ErrorAction Stop)
     foreach ($process in $processes) {
@@ -263,14 +262,16 @@ function Get-OwnedServers {
         if ($image -notin @('node.exe', 'DeepSeek Harness.exe')) { continue }
         $command = [string]$process.CommandLine
         if (-not $command) { continue }
-        $match = [regex]::Match($command, '^\s*(?:"[^"]+"|\S+)\s+(?:"(?<entry>[^"]+)"|(?<entry>\S+))(?:\s+|$)')
+        $match = [regex]::Match($command, '^\s*(?:"[^"]+"|\S+)\s+(?:"(?<entry>[^"]+)"|(?<entry>\S+))(?=\s|$)(?:\s+(?:"(?<action>[^"]+)"|(?<action>\S+)))?')
         if (-not $match.Success) { continue }
         $entry = $match.Groups['entry'].Value
         try {
             if (-not [System.IO.Path]::IsPathRooted($entry)) { continue }
             $entry = [System.IO.Path]::GetFullPath($entry)
         } catch { continue }
-        if ($entry -notmatch 'dsh-nebula-memory[\\/]server\.js$') { continue }
+        $legacyServer = $entry -match 'dsh-nebula-memory[\\/]server\.js$'
+        $serveCommand = $entry -match 'dsh-nebula-memory[\\/]bin[\\/]nebula\.mjs$' -and $match.Groups['action'].Value -eq 'serve'
+        if (-not ($legacyServer -or $serveCommand)) { continue }
         if (Test-SameOrChild $entry $DshHome) { $found += $process }
     }
     return @($found)
@@ -349,7 +350,7 @@ function Invoke-HealthCheck([string]$runtime, [string]$serverPath, [string]$logD
         [Environment]::SetEnvironmentVariable('MEMORY_NEBULA_DATA_DIR', $DataDir, 'Process')
         [Environment]::SetEnvironmentVariable('MEMORY_NEBULA_DISABLE_HINDSIGHT', '1', 'Process')
         [Environment]::SetEnvironmentVariable('DSH_HOME', $DshHome, 'Process')
-        $process = Start-Process -FilePath $runtime -ArgumentList ('"{0}"' -f $serverPath) `
+        $process = Start-Process -FilePath $runtime -ArgumentList ('"{0}" serve' -f $serverPath) `
             -WorkingDirectory $installRoot -PassThru -WindowStyle Hidden `
             -RedirectStandardOutput $stdout -RedirectStandardError $stderr
 
@@ -514,7 +515,7 @@ if ($versionSourceText -notmatch 'package\.json') {
     throw $msg
 }
 
-foreach ($f in @('index.js', 'client.js', 'server.js', 'panel.html', 'cordis.patch.yml')) {
+foreach ($f in @('bin/nebula.mjs', 'lib/plugin/host.mjs', 'lib/plugin/client.js', 'panel.html', 'cordis.patch.yml')) {
     if (-not (Test-Path -LiteralPath (Join-Path $source $f))) { throw "插件文件缺失：$f" }
 }
 if (-not (Test-Path -LiteralPath $manifestPath)) {
@@ -671,7 +672,7 @@ try {
     $manifest.dsh.profile | Add-Member -NotePropertyName bundles -NotePropertyValue @($bundles) -Force
     [System.IO.File]::WriteAllText($manifestPath, ($manifest | ConvertTo-Json -Depth 20), $utf8NoBom)
 
-    $health = Invoke-HealthCheck $runtime (Join-Path $installRoot 'server.js') $backupDir $pkg.version
+    $health = Invoke-HealthCheck $runtime (Join-Path $installRoot 'bin\nebula.mjs') $backupDir $pkg.version
     [System.IO.File]::WriteAllText((Join-Path $backupDir 'health.json'), ($health | ConvertTo-Json -Depth 5), $utf8NoBom)
     Write-Host "新版健康检查通过：version=$($health.version)，units=$($health.units)，links=$($health.links)" -ForegroundColor Green
 

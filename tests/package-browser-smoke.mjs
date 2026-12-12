@@ -43,7 +43,7 @@ async function verify(root) {
         original:{filename:'source.md',base64:bytes.toString('base64'),sha256:createHash('sha256').update(bytes).digest('hex')},
         notes:[{title,concept_key:'package-test',scope:'离线验收',definition}]})
     } finally {service.database.close()}
-    server = await (await load('server.js')).start()
+    server = await (await load('lib/runtime/index.mjs')).start()
     assert.ok(!server.reused)
     browser = await chromium.launch({channel:process.env.NEBULA_TEST_BROWSER || undefined})
     const page = await browser.newPage()

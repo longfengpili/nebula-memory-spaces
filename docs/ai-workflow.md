@@ -181,7 +181,8 @@ Wiki 自动维护可以补建和刷新已启用范围的目录。开启质量巡
 | 巡检参数、问题证据、候选审核 | [星域关系链维护](relation-maintenance.md) |
 | 接口、搜索结果、Wiki 和审核字段 | [API 架构与接口索引](API.md) · [HTTP 契约索引](http-contract-index.md) |
 | 从业务场景查代码和回归测试 | [开发地图](superpowers/plans/2026-12-12-nebula-refactoring.md#开发地图) · [术语表](superpowers/plans/2026-12-12-nebula-refactoring.md#术语表) |
-| 业务目录和工程入口怎样迁移 | [目录与入口迁移方案](superpowers/plans/2026-12-12-nebula-lib-migration.md) |
+| 当前怎样启动服务、MCP 和项目命令 | [当前启动命令](../README.md#快速开始) · [MCP 接入](MCP.md) |
+| 如何回查业务目录迁移 | [目录与入口迁移记录](superpowers/plans/2026-12-12-nebula-lib-migration.md#执行记录) |
 | 模型配置记录、巡检表与审核回执 | [SQLite 存储与表结构](sqlite-memory.md) |
 | 外部助手和团队范围 | [MCP 接入](MCP.md) · [团队接入](团队接入.md) |
 | 正式分析开工时如何加载画像 | [data-agent 正式项目分析加载画像](https://github.com/longfengpili/data-agent/blob/main/memory-scopes-guide.md#正式项目分析加载画像) |

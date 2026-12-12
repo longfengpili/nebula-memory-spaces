@@ -32,7 +32,7 @@ const scope = { scope: 'project', workspace_id: grant.workspace_id, project_id: 
 
 function tool(name, args, expectError = false) {
   const request = { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name, arguments: args } }
-  const response = spawnSync(process.execPath, ['/nebula/mcp-server.mjs'], {
+  const response = spawnSync(process.execPath, ['/nebula/bin/nebula.mjs','mcp'], {
     encoding: 'utf8', input: JSON.stringify(request) + '\n', timeout: 25000,
     env: { ...process.env, NEBULA_TEAM_URL: origin, NEBULA_TEAM_TOKEN: token }
   })

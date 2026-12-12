@@ -7,7 +7,7 @@
 ```bash
 git clone https://github.com/longfengpili/nebula-memory-spaces.git
 cd nebula-memory-spaces
-node server.js          # 无需 npm install
+node bin/nebula.mjs serve          # 无需 npm install
 ```
 
 **克隆后请立刻装一次提交前钩子**（只需一次，每个克隆各装一次）：
@@ -41,9 +41,11 @@ PowerShell 编码、性能测量、评测数据落盘等场景下踩过的坑与
 
 | 使用方式 | 入口 | 核对方式 |
 |---|---|---|
-| 源码工作台 | `node server.js` | 打开本机首页与记忆总览 |
-| DSH 插件 | `install.ps1` 安装源码树，宿主加载 `index.js`、`client.js` 和 `cordis.patch.yml` | 检查离线包中的宿主入口与页面资源 |
-| MCP 客户端 | 启动本机服务后使用 `node mcp-server.mjs` | 通过 stdio 执行 initialize，配置见 `docs/MCP.md` |
+| 源码工作台 | `node bin/nebula.mjs serve` | 打开本机首页与记忆总览 |
+| DSH 插件 | `install.ps1` 安装源码树，宿主加载 `lib/plugin/host.mjs`、`lib/plugin/client.js` 和 `cordis.patch.yml` | 检查离线包中的宿主入口与页面资源 |
+| MCP 客户端 | 启动本机服务后使用 `node bin/nebula.mjs mcp` | 通过 stdio 执行 initialize，配置见 `docs/MCP.md` |
+
+DSH 从 `exports["./client"].default` 读取浏览器构建。`node: null` 阻止 Node.js 将同一路径作为库入口。 [DSH 加载约定](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/client-modules.md#the-scan)
 
 `package.json` 的 `files` 定义 npm 离线包内容。更改入口后运行 `node --test tests/test-package.mjs`。
 
@@ -67,7 +69,7 @@ PowerShell 编码、性能测量、评测数据落盘等场景下踩过的坑与
 回归测试在 `tests/`，召回质量评测、基准脚本与结果在 `evals/`。使用 `npm test` 运行回归测试。提交涉及页面或运行入口的改动前，还应验证本机服务：
 
 ```bash
-node server.js
+node bin/nebula.mjs serve
 curl http://127.0.0.1:8898/healthz        # 应返回 service: dsh-nebula-memory
 curl http://127.0.0.1:8898/api/runtime/state          # 应返回合法 JSON
 ```
@@ -114,15 +116,15 @@ curl http://127.0.0.1:8898/api/runtime/state          # 应返回合法 JSON
 
 ### 版本号只有一个权威来源
 
-**`package.json` 的 `version` 是唯一真源。** `server.js` 在启动时读取它得到 `VERSION`，
+**`package.json` 的 `version` 是唯一真源。** `lib/server-config.mjs` 读取它得到 `VERSION`，
 不再写死常量。
 
 这一点很重要：历史上 `server.js` 里有一个写死的 `VERSION` 常量，1.3.9 和 1.3.10
 两次发版忘了同步，导致健康检查判定失败、所有升级被静默回滚，缺陷也因此被掩盖了一天多
 （详见 [docs/工程经验记录.md](docs/工程经验记录.md) 第 14 条）。改成单一真源后这个问题从根上不存在了。
 
-`install.ps1` 在安装前会校验：`version` 是合法 SemVer，且 `server.js` 确实从
-`package.json` 读取版本。若你在 `server.js` 里重新写死常量，安装会被拒绝。
+`install.ps1` 在安装前会校验：`version` 是合法 SemVer，且 `lib/server-config.mjs` 确实从
+`package.json` 读取版本。若你在 `lib/server-config.mjs` 里重新写死常量，安装会被拒绝。
 ### 发版时的文档版本检查
 
 DSH 插件版本以 `package.json` 的 `version` 为准。根目录 README 省略插件版本表时，发版前的 README 版本检查会跳过该项。
@@ -356,7 +358,7 @@ chore: 生成图标（青色 / 紫色 / 黄色三套配色）
 
 发版前请至少验证：
 
-- 启动正常：`node server.js` 后 `curl http://127.0.0.1:8898/healthz` 返回 `service: dsh-nebula-memory`
+- 启动正常：`node bin/nebula.mjs serve` 后 `curl http://127.0.0.1:8898/healthz` 返回 `service: dsh-nebula-memory`
 - 版本一致：`/healthz` 返回的 `version` 等于 `package.json` 的 `version`
 - 旧版数据可读：用旧版写入的记忆，新版升级后仍能召回
 - `nodes.jsonl` / `edges.jsonl` 未被安装器替换

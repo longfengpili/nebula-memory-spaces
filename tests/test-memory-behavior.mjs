@@ -114,7 +114,7 @@ test('MCP 阻止未迁移旧库的读写，保留旧命名空间及其原文', {
   const env = { ...process.env, HOME:root, USERPROFILE:root, NEBULA_OWNER_DIRECTORY:path.join(root,'owners'),
     NEBULA_DATA_DIR:memoryDir, NEBULA_SPACES_DIR:spaces, NEBULA_WORKSPACE_ID:'default' }
   for (const key of ['NEBULA_INSTANCE_ID','NEBULA_TEAM_URL','NEBULA_TEAM_TOKEN']) delete env[key]
-  const child = spawn(process.execPath, ['mcp-server.mjs'], {
+  const child = spawn(process.execPath, ['bin/nebula.mjs','mcp'], {
     env,
     stdio:['pipe', 'pipe', 'inherit']
   })
