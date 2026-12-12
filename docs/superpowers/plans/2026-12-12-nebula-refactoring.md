@@ -8,7 +8,7 @@
 
 **现状依据**　只读诊断基于 `6871f52`。职责和操作流程见 [星域 AI 工作指南](../../ai-workflow.md)，传输入口见 [HTTP 契约索引](../../http-contract-index.md)。
 
-**当前状态**　计划和试点 A 已合并。试点 B 已完成本地实现与定向验证，等待独立审核。
+**当前状态**　试点 A、B 已合并。后续按开发地图与 PR 检查、HTTP 编排、Wiki 搜证、入库与存储评估的顺序推进。
 
 ## 全局约束
 
@@ -29,7 +29,25 @@
 | 审核后什么会生效 | [审核资源与分派](../../../lib/review-resources.mjs) · [关系审核](../../../lib/relation-maintenance.mjs#L1028) · [SQLite 事务](../../../lib/memory-database.mjs#L98) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
 | Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/project-directory.mjs) · [搜证与反馈](../../../lib/pilot-recall.mjs) · [Wiki 巡检](../../../lib/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
 
-**统一用语**　待办是等待执行的任务，租约是限时领取凭据，候选是等待审核的建议，正式关系是通过审核后可按权限参与召回的关联。关系巡检中的来源快照用于复验两端的修订和已有关系，候选与正式关系分别拥有各自的状态。
+## 术语表
+
+| 术语 | 在同项目关系巡检中的含义 |
+| --- | --- |
+| 待办 | 等待执行的任务，记录两端来源及领取状态。 |
+| 租约 | 限时领取凭据。重新领取后，旧凭据不能回传。 |
+| 来源快照 | 记录两端来源修订和已有关系，供领取与回传时复验。 |
+| 候选 | 带证据的巡检建议。待审时不参与正式召回，处理后仍保留候选及其状态。 |
+| 正式关系 | 已写入的记忆关联，按可见范围参与召回。巡检候选须通过审核后才能写入正式关系。 |
+| 回执 | 一次任务回传的处理记录。重复提交可复用已记录的结果。 |
+
+## 重构 PR 检查
+
+提交 PR 前，先过 [推送前自检](../../../CONTRIBUTING.md#推送前先自检发现问题就停下)，再核对本次重构的证据。
+
+- 标明只调整哪条流程，列出影响的调用入口、保持的契约和回退方式。
+- 附上 Node.js 版本、实际运行的验收命令和结果。涉及权限、租约、版本、引用或发布时，覆盖相应的异常路径。
+- 核对开发地图的链接及对应测试名，使维护者能从流程找到规则和回归入口。
+- 由独立 Reviewer 按当前提交审核。合并前再核对审核对应的提交和远端检查。
 
 ## 重构顺序与进入条件
 
@@ -123,5 +141,5 @@ git diff --check
 | 只读诊断 | 已完成 | 基线 `6871f52`，定向测试 128 项通过。 |
 | Markdown 计划 | 已合并 | [PR #2](https://github.com/longfengpili/nebula-memory-spaces/pull/2)。 |
 | PR A　特征测试 | 已合并 | [PR #3](https://github.com/longfengpili/nebula-memory-spaces/pull/3)，基线 `8abd05d`。 |
-| PR B　实现收拢 | 待独立审核 | [PR #4](https://github.com/longfengpili/nebula-memory-spaces/pull/4)。Node.js 24.21.0，重构前 52 项定向测试通过，重构后 54 项通过。查找结果见上方验收题。 |
-| 后续优先级复盘 | 待试点 | 根据试点结果再定范围与顺序。 |
+| PR B　实现收拢 | 已合并 | [PR #4](https://github.com/longfengpili/nebula-memory-spaces/pull/4)，主线 `6908da7`。Node.js 24.21.0，重构前 52 项、重构后 54 项定向测试通过。独立审核通过，实际合并树的巡检、契约和备份恢复回归共 66 项通过。 |
+| 试点复盘 | 已完成 | 连续引文规则可从开发地图直接定位到独立模块，外部接口回归仍能沿用。下一步先验证 HTTP 编排接缝，再整理 Wiki 搜证，最后核对入库和存储。现有证据支持按职责收拢局部流程。 |
