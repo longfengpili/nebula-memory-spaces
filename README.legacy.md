@@ -350,7 +350,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\install.ps1
 
 ![数据链全景：两条写入链 + 两套召回](docs/data-link.png)
 
-> 两图为可交互 SVG 源文件渲染，源码见 [docs/architecture-source.html](docs/architecture-source.html)（含全部数字出处，与代码逐项核对过）。
+> 这两张图记录早期 DSH 插件的运行结构。当前统一入口、正式 SQLite 和后台任务见[工程架构图解](docs/architecture-source.html)。
 
 ---
 
