@@ -55,7 +55,7 @@ console.log(identity)
 
 在四路模式下，检索响应包含词法、时间、关系、画像的明细。命中的记忆可以带 `profile_kind` 标记。正式分析的画像背景通过独立接口获取，搜索的 `top_k` 只限制关键词命中数量。
 
-记忆总览先展示四路结果。已启用 AI Wiki 的项目搜索可返回 `evidence_request`，同源页面使用其中的 `id` 和 `token` 调用 `POST /api/search-history/{id}/evidence`，获得与本机 data-agent 共用流程生成的 `evidence`。该流程最多读取三篇原文，结果附在原检索历史中。指定版本或业务时点时，Wiki 核对只读取符合版本、生效期及访问范围的原文，也可找到符合条件的已替代条目。最近收录或按更新时间筛选的搜索只走四路召回。全库搜索可从已启用 Wiki 的项目命中进入项目核对。
+记忆总览先展示四路结果。已启用 AI Wiki 的项目搜索可返回 `evidence_request`，同源页面使用其中的 `id` 和 `token` 调用 `POST /api/search-history/{id}/evidence`，获得与本机 data-agent 共用流程生成的 `evidence`。该流程最多读取三篇原文，结果附在原检索历史中。历史 Wiki 核对始终校验访问范围。指定版本时核对版本，指定业务时点时核对生效期，两项均指定时同时核对。符合条件的已替代条目也可进入核对。最近收录或按更新时间筛选的搜索只走四路召回。全库搜索可从已启用 Wiki 的项目命中进入项目核对。
 
 SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式更新时间，候选仍按四路规则排序。全库、个人、空间和项目的更新时间浏览用 `GET /api/memories/updates`，按更新时间倒序返回 `hits`。参数为范围 ID、可选 `updated_after` 和 `limit`，默认 10 条。分类字段 `owner_level` 与 `entry_type` 分别表达归属和条目类型。
 
