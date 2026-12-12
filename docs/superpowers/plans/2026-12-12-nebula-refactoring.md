@@ -24,7 +24,7 @@
 | 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 工具](../../../mcp-server.mjs) · [团队网关](../../../lib/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) |
 | 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/capture-comparison.mjs) · [原生记忆工作流](../../../lib/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
 | 入库后怎样核对收录回执、修订和原件 | [交付回执](../../../lib/capture-receipts.mjs) · [记忆修订](../../../lib/memory-revision-history.mjs) · [原件归档](../../../lib/source-archive.mjs) | [本机交付测试](../../../tests/test-task-delivery.mjs) · [团队交付测试](../../../tests/test-team-delivery.mjs) · [旧库迁移与归档测试](../../../tests/test-upgrade-memory-sqlite.mjs) |
-| 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/recall/project-recall.mjs) · [画像存储](../../../lib/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
+| 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/recall/project-recall.mjs) · [画像存储](../../../lib/profiles/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
 | 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relation-maintenance.mjs) · [队列事务](../../../lib/relation-ai-jobs.mjs) · [内置模型执行](../../../lib/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
 | 本机巡检 Agent 和经本机 HTTP 转发的 MCP 怎样操作队列 | [实例授权与路由](../../../lib/project-memory-http.mjs) · [本机队列操作](../../../lib/instance-inspection.mjs) | [本机实例巡检 HTTP 回归](../../../tests/test-relation-workflow.mjs) |
 | 同项目新增匹配怎样核对快照与原文 | [关系巡检建议规则](../../../lib/relation-ai-advice.mjs)中的 `adviceSnapshot`、`revalidateAdvicePair`、`readAdviceQuotes` 和 `buildAdviceCandidate` | [建议规则测试](../../../tests/test-relation-ai-advice.mjs) · [端到端工作流](../../../tests/test-relation-workflow.mjs) |
@@ -83,7 +83,7 @@
 
 **试点 B 查找结果**　从开发地图中的「同项目新增匹配」直接进入 [`relation-ai-advice.mjs`](../../../lib/relation-ai-advice.mjs)。连续引文核验在 `readAdviceQuotes`，先去除两端空白，再分别在对应原文中查找连续片段。`adviceSnapshot` 和 `revalidateAdvicePair` 负责快照，`buildAdviceCandidate` 保留两端修订、引文和去重标识。新增匹配的入口仍经 [`relation-maintenance.mjs`](../../../lib/relation-maintenance.mjs) 的 `currentAiPair` 或 `draftAdvice` 调用这些规则。
 
-关系任务在领取时复验可用范围与快照。绑定目录的 HTTP 回传、本机巡检 Agent、经实例 HTTP 转发的 MCP、内置模型和团队巡检，只有回传带建议的结果时才校验双端连续原文。直接提交关系建议也走同一引文校验。队列租约、重复回传和候选写入事务继续由 [`relation-ai-jobs.mjs`](../../../lib/relation-ai-jobs.mjs) 与现有写入点负责。候选由人工确认后生效。本题核对的是关系建议的双端连续原文。[Wiki 段号](../../../lib/wiki/directory-inspection.mjs)和[画像推荐引文](../../../lib/profile-recommendations.mjs#L105)沿用各自的校验入口。改动共享引文规则时，还应复跑跨项目和已有关系复核。
+关系任务在领取时复验可用范围与快照。绑定目录的 HTTP 回传、本机巡检 Agent、经实例 HTTP 转发的 MCP、内置模型和团队巡检，只有回传带建议的结果时才校验双端连续原文。直接提交关系建议也走同一引文校验。队列租约、重复回传和候选写入事务继续由 [`relation-ai-jobs.mjs`](../../../lib/relation-ai-jobs.mjs) 与现有写入点负责。候选由人工确认后生效。本题核对的是关系建议的双端连续原文。[Wiki 段号](../../../lib/wiki/directory-inspection.mjs)和[画像推荐引文](../../../lib/profiles/profile-recommendations.mjs#L105)沿用各自的校验入口。改动共享引文规则时，还应复跑跨项目和已有关系复核。
 
 ```powershell
 node --test tests/test-relation-ai-advice.mjs tests/test-relation-workflow.mjs tests/test-team-inspection.mjs tests/test-relation-inspection.mjs tests/test-relation-inspection-layers.mjs
