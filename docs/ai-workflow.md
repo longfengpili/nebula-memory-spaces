@@ -180,6 +180,7 @@ Wiki 自动维护可以补建和刷新已启用范围的目录。开启质量巡
 | 日常使用、范围、画像、原件和版本 | [工作空间与项目记忆](project-memory-spaces.md) |
 | 巡检参数、问题证据、候选审核 | [星域关系链维护](relation-maintenance.md) |
 | 接口、搜索结果、Wiki 和审核字段 | [API 架构与接口索引](API.md) · [HTTP 契约索引](http-contract-index.md) |
+| 从业务场景查代码和回归测试 | [开发地图](superpowers/plans/2026-12-12-nebula-refactoring.md#开发地图) · [术语表](superpowers/plans/2026-12-12-nebula-refactoring.md#术语表) |
 | 模型配置记录、巡检表与审核回执 | [SQLite 存储与表结构](sqlite-memory.md) |
 | 外部助手和团队范围 | [MCP 接入](MCP.md) · [团队接入](团队接入.md) |
 | 正式分析开工时如何加载画像 | [data-agent 正式项目分析加载画像](https://github.com/longfengpili/data-agent/blob/main/memory-scopes-guide.md#正式项目分析加载画像) |
