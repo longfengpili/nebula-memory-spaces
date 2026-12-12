@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {test} from 'node:test'
-import {ModeStore,ModeController,confirmationWindow} from '../lib/mode-runtime.mjs'
+import {ModeStore,ModeController,confirmationWindow} from '../lib/runtime/mode-runtime.mjs'
 
 function fixture(t, env) {
   const directory = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-mode-'))

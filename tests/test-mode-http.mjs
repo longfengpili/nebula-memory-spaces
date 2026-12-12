@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { createServer, request } from 'node:http'
 import { once } from 'node:events'
 import { test } from 'node:test'
-import { createModeHttp } from '../lib/mode-http.mjs'
+import { createModeHttp } from '../lib/runtime/mode-http.mjs'
 
 const origin = 'https://nebula.example'
 const proxy = {host:'nebula.example','x-forwarded-proto':'https'}

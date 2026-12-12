@@ -1,10 +1,27 @@
 import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import fs from 'node:fs'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
+
+test('程序化导入根入口保留原有导出且不启动监管进程', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-import-'))
+  t.after(() => fs.rmSync(root, {recursive:true,force:true}))
+  const dataDir = path.join(root,'spaces')
+  const entry = new URL('../server.js',import.meta.url).href
+  const script = 'import {start, MemoryNebulaServer, VERSION, loadConfig} from ' + JSON.stringify(entry) +
+    '; console.log(JSON.stringify([typeof start,typeof MemoryNebulaServer,typeof VERSION,typeof loadConfig]))'
+  const result = spawnSync(process.execPath,['--input-type=module','-e',script],{
+    encoding:'utf8',timeout:6000,
+    env:{...process.env,NEBULA_SPACES_DIR:dataDir,MEMORY_NEBULA_PORT:'0',MEMORY_NEBULA_DISABLE_HINDSIGHT:'1'}
+  })
+  assert.equal(result.status,0,result.error?.message || result.stderr)
+  assert.deepEqual(JSON.parse(result.stdout),['function','function','string','function'])
+  assert.equal(fs.existsSync(dataDir+'.mode'),false)
+})
 
 test('服务仅复用健康实例，占用时拒绝启动，停止后可在原端口重新启动', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-lifecycle-'))

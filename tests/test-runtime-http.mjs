@@ -27,7 +27,7 @@ test('运行状态、设置、SSE、引擎与上游探测使用各自的接口',
   const schedule={schedulerEnabled:false,mode:'auto',on:'23:00',off:'08:00',autoThreshold:12,externalSetting:42}
   fs.writeFileSync(scheduleFile,JSON.stringify(schedule))
   const {MemoryNebulaServer}=await import('../server.js')
-  const {runtimeRoutes}=await import('../lib/runtime-http-routes.mjs')
+  const {runtimeRoutes}=await import('../lib/runtime/runtime-http-routes.mjs')
   const calls=[],triggers=[]
   const upstream=http.createServer((req,res)=>{
     calls.push([req.method,req.url,req.headers.authorization])
