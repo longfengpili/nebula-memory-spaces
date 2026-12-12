@@ -123,5 +123,5 @@ git diff --check
 | 只读诊断 | 已完成 | 基线 `6871f52`，定向测试 128 项通过。 |
 | Markdown 计划 | 已合并 | [PR #2](https://github.com/longfengpili/nebula-memory-spaces/pull/2)。 |
 | PR A　特征测试 | 已合并 | [PR #3](https://github.com/longfengpili/nebula-memory-spaces/pull/3)，基线 `8abd05d`。 |
-| PR B　实现收拢 | 待独立审核 | Node.js 24.21.0。重构前 52 项定向测试通过，重构后 54 项通过。查找结果见上方验收题。 |
+| PR B　实现收拢 | 待独立审核 | [PR #4](https://github.com/longfengpili/nebula-memory-spaces/pull/4)。Node.js 24.21.0，重构前 52 项定向测试通过，重构后 54 项通过。查找结果见上方验收题。 |
 | 后续优先级复盘 | 待试点 | 根据试点结果再定范围与顺序。 |
