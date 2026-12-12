@@ -358,7 +358,8 @@ function Invoke-HealthCheck([string]$runtime, [string]$serverPath, [string]$logD
         while ([DateTime]::UtcNow -lt $deadline) {
             if ($process.HasExited) { break }
             try {
-                $candidate = Invoke-RestMethod "http://127.0.0.1:$port/healthz" -TimeoutSec 2
+                # 受管进程的 /healthz 只报告存活和使用模式，安装需要引擎就绪与版本。
+                $candidate = Invoke-RestMethod "http://127.0.0.1:$port/api/runtime/state" -TimeoutSec 2
                 if ($candidate.service -eq 'dsh-nebula-memory' -and $candidate.ready -eq $true) { $health = $candidate; break }
             } catch { Start-Sleep -Milliseconds 250 }
         }
@@ -585,7 +586,7 @@ if ($DryRun) {
     Write-Host '  1. 停止当前 DSH_HOME 对应的旧面板服务'
     Write-Host "  2. 备份并逐文件校验记忆、配置、清单和旧代码到 $backupBase"
     Write-Host '  3. 通过暂存目录替换两份插件代码'
-    Write-Host '  4. 用独立端口启动新版并检查 /healthz'
+    Write-Host '  4. 用独立端口启动新版并核对引擎就绪与版本'
     Write-Host "  5. 失败则恢复代码、配置、清单和记忆；成功后保留最近 $KeepBackups 份备份"
     exit 0
 }
