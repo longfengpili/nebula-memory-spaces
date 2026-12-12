@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
-import { scheduleInspectionSources } from '../lib/inspection-schedule.mjs'
+import { scheduleInspectionSources } from '../lib/inspection/inspection-schedule.mjs'
 
 test('按修改时间和来源分页，默认仅检查启用后，并在选择补查时包含存量',()=>{
   const db=new DatabaseSync(':memory:')

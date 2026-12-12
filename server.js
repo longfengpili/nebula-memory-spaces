@@ -40,7 +40,7 @@ import { ordinaryNodePrefix } from './lib/presentation/ordinary-diagram.mjs'
 import { memoryDatabaseFile } from './lib/memory-database.mjs'
 import { assertPersonalProfileReady, memoryDataRoot } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/presentation/legacy-stats.mjs'
-import * as keyVault from './lib/key-vault.mjs'
+import * as keyVault from './lib/inspection/key-vault.mjs'
 import { readHindsightSettings, runtimeHome, saveHindsightSettings } from './lib/hindsight-settings.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { RelationAiJobs,relationAiSchema } from '../lib/relation-ai-jobs.mjs'
+import { RelationAiJobs,relationAiSchema } from '../lib/inspection/job-queue.mjs'
 import { inspectionSelection,publicLease } from '../lib/team-inspection.mjs'
 
 test('巡检只统计和领取明确授权的层级与关联项目',()=>{
