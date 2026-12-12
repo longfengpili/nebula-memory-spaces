@@ -8,7 +8,7 @@
 
 **现状依据**　只读诊断基于 `6871f52`。职责和操作流程见 [星域 AI 工作指南](../../ai-workflow.md)，传输入口见 [HTTP 契约索引](../../http-contract-index.md)。
 
-**当前状态**　试点 A、B 已合并。后续按开发地图与 PR 检查、HTTP 编排、Wiki 搜证、入库与存储评估的顺序推进。
+**当前状态**　试点、开发地图、HTTP 编排与 Wiki 搜证已完成。最后一批记录入库与存储边界，并以全量回归作为收尾验收。
 
 ## 全局约束
 
@@ -23,6 +23,7 @@
 | --- | --- | --- |
 | 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 工具](../../../mcp-server.mjs) · [团队网关](../../../lib/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) |
 | 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/capture-comparison.mjs) · [原生记忆工作流](../../../lib/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
+| 入库后怎样核对收录回执、修订和原件 | [交付回执](../../../lib/capture-receipts.mjs) · [记忆修订](../../../lib/memory-revision-history.mjs) · [原件归档](../../../lib/source-archive.mjs) | [本机交付测试](../../../tests/test-task-delivery.mjs) · [团队交付测试](../../../tests/test-team-delivery.mjs) · [旧库迁移与归档测试](../../../tests/test-upgrade-memory-sqlite.mjs) |
 | 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/project-recall.mjs) · [画像存储](../../../lib/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
 | 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relation-maintenance.mjs) · [队列事务](../../../lib/relation-ai-jobs.mjs) · [内置模型执行](../../../lib/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
 | 本机巡检 Agent 和经本机 HTTP 转发的 MCP 怎样操作队列 | [实例授权与路由](../../../lib/project-memory-http.mjs) · [本机队列操作](../../../lib/instance-inspection.mjs) | [本机实例巡检 HTTP 回归](../../../tests/test-relation-workflow.mjs) |
@@ -59,9 +60,9 @@
 | 2 | 开发地图、术语表和 PR 检查 | [契约索引测试](../../../tests/test-http-contract-index.mjs) 已校验路由登记和索引同步。应用试点的查找路径与测试命令，验证开发地图能链接到负责规则的位置。核对 [API 文档中的历史检索说明](../../API.md#L58) 与 [历史 Wiki 搜证用例](../../../tests/test-pilot-recall.mjs#L293) 的表述。这个调整可以随证据明确的 PR 小步完成。 |
 | 3 | 沿流程收拢 HTTP 编排 | [本机 HTTP](../../../lib/project-memory-http.mjs) 处理路由、身份、巡检、Wiki、审核和入库；[团队入口](../../../lib/team-inspection.mjs) 有自身的权限及租约包装。等试点验证业务规则的接缝后，择一条流程移出编排，并逐入口验证接口。 |
 | 4 | 整理 Wiki 搜证与质量巡检 | [搜证](../../../lib/pilot-recall.mjs) 同时处理可见原文、历史条件、三篇预算、引文复核及反馈。先用专项测试锁住这些行为，再决定是否拆分选择证据、校验答案和登记反馈的内部职责。 |
-| 5 | 评估入库与存储职责 | [本机入库](../../../lib/project-memory-http.mjs#L631) 与 [团队交付](../../../lib/team-delivery.mjs#L115) 的模型调用条件有差异。先核对两种入口的契约、修订和回执，分别验证 SQLite 与归档文件的历史兼容，再决定共享范围。存储变化单独提案审核。 |
+| 5 | 评估入库与存储职责 | [本机入库比对](../../../lib/project-memory-http.mjs#L611) 与 [团队交付](../../../lib/team-delivery.mjs#L115) 的模型调用条件有差异。核对两种入口的授权、修订、回执和原件兼容，记录可以共享的职责。 |
 
-第二项中的试点导航和必要检查可随试点完成。第三至第五项按试点结果重新排序，再分别制定实施计划。
+试点验证后沿用表中顺序。第三至第五项的具体范围和验收见下方执行计划。
 
 ## 工程结构的分阶段调整
 
@@ -109,18 +110,18 @@ node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs
 
 **主要验证位置**　[关系工作流测试](../../../tests/test-relation-workflow.mjs)、[团队巡检测试](../../../tests/test-team-inspection.mjs)。路由已有共用测试时优先扩充现有验证入口。
 
-- [ ] 从现有测试逐项映射上表六个行为，记下对应测试与已有覆盖。重点核对团队入口从领取到回传的正常路径及旧租约被拒绝的路径。
-- [ ] 仅给缺少证据的行为补特征测试。现有行为已符合预期时，先在未重构的实现上通过新增用例；发现实际分歧时，先记录并请用户决定期望行为。
-- [ ] 核对测试使用临时数据库和模拟模型，并运行下方定向命令。PR 记录测试证据，保留原有实现与接口行为。
+- [x] 从现有测试逐项映射上表六个行为，记下对应测试与已有覆盖。重点核对团队入口从领取到回传的正常路径及旧租约被拒绝的路径。
+- [x] 给缺少证据的行为补特征测试，并在未重构的实现上通过新增用例。
+- [x] 使用临时数据库和模拟模型运行定向验证，在 PR 记录测试证据。
 
 ### PR B　收拢同项目关系任务规则
 
 **主要实现位置**　[关系维护](../../../lib/relation-maintenance.mjs)。复用 [队列实现](../../../lib/relation-ai-jobs.mjs) 和 [审核入口](../../../lib/review-resources.mjs) 提供的现有规则。仅在实现复杂度能集中时引入内部模块。
 
-- [ ] 从领取和回传的调用链定位任务专属逻辑。保留 `claimAi`、`claimAiInstance`、`finishAi`、`finishAiInstance` 的接口和现有调用者，明确内部逻辑如何复用共享校验。
-- [ ] 将同项目关系任务的快照和候选处理收拢到可定位的位置。保留队列回传事务及现有候选写入点，保持跨项目、画像、升级和既有关系复核的执行路径。
-- [ ] 用 PR A 的行为用例验证收拢前后结果。核对暂存差异仅落在试点需要的实现、测试和导航说明。
-- [ ] 完成上方「工程结构验收题」，把具体定位结果和遇到的歧义写回本计划。
+- [x] 从领取和回传的调用链定位任务专属逻辑。保留 `claimAi`、`claimAiInstance`、`finishAi`、`finishAiInstance` 的接口和现有调用者，明确内部逻辑如何复用共享校验。
+- [x] 将同项目关系任务的快照和候选处理收拢到可定位的位置。保留队列回传事务及现有候选写入点，保持跨项目、画像、升级和既有关系复核的执行路径。
+- [x] 用 PR A 的行为用例验证收拢前后结果。核对暂存差异仅落在试点需要的实现、测试和导航说明。
+- [x] 完成上方「工程结构验收题」，把具体定位结果和遇到的歧义写回本计划。
 
 ### 第 3 项　本机实例巡检 HTTP 编排
 
@@ -133,6 +134,18 @@ node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs
 先固定模型复核期间及判答交接时来源变化的行为，再提取模型提示、段号解析和答案判定等同步规则。网页和 data-agent 继续复用 [搜证流程](../../../lib/pilot-recall.mjs)，由它按原时序调用模型并复验来源。证据选择、可见范围、历史过滤、三篇原文预算、反馈写入时点和巡检排序仍由原有流程控制。
 
 复跑搜证、历史、Wiki 回归、质量巡检和反馈优先级测试。重点核对模型请求次序、引文对应原文、来源变化时清空旧引文，以及保留四路召回。回退本 PR 即可恢复原代码位置。
+
+### 第 5 项　入库与存储评估
+
+| 环节 | 本机 | 团队 |
+| --- | --- | --- |
+| 候选比对 | [本机 HTTP](../../../lib/project-memory-http.mjs) 核对绑定和收录授权，规则结果存疑且允许调用时才请求模型。写入前再次核对授权。 | [团队入口](../../../lib/team-operations.mjs) 检查成员范围与读写授权。团队项目交付按登记范围使用规则比对。 |
+| 证据与归档 | [本机交付适配](../../../lib/data-agent-setup.mjs) 复核绑定目录里的交付资料。需要归档时，提交事务内复制依据。带回执版本的交付校验摘要。 | [团队交付](../../../lib/team-delivery.mjs) 校验随请求上传的字节、文件范围和 SHA-256。重试复核同一档案，并保留提交人的凭据来源。 |
+| 收录与回执 | 带回执版本的交付共用 [收录回执](../../../lib/capture-receipts.mjs) 和 [原生记忆写入](../../../lib/native-memory.mjs)。 | 使用同一写入和回执逻辑，读取时额外核对成员与上下文的授权。 |
+
+两种项目交付已共享口径比对、正式写入、回执及原件存储。授权、模型使用条件及证据取得方式继续由各入口负责。验证分别覆盖本机等价复用与冲突、团队断线重试、正式记忆修订、旧 SQLite 数据迁移和归档原件的哈希。团队回归关闭并重开 SQLite 后，先查回执、冲突和当前修订，再核对原件字节及哈希，最后验证重试仍返回初次签发的结果。
+
+本阶段交付评估和回归。现有实现已具备可定位的共用边界，收尾沿用现有 SQLite 表、归档目录及 `lib/`、`web/`、`tests/` 顶层布局。若以后出现跨入口重复规则或目录查找的实测问题，再依据当时的证据另行评估。
 
 ## 验证、回退与进度
 
@@ -159,3 +172,5 @@ git diff --check
 | 试点复盘 | 已完成 | 连续引文规则可从开发地图直接定位到独立模块，外部接口回归仍能沿用。下一步先验证 HTTP 编排接缝，再整理 Wiki 搜证，最后核对入库和存储。现有证据支持按职责收拢局部流程。 |
 | 开发地图与 PR 检查 | 已合并 | [PR #5](https://github.com/longfengpili/nebula-memory-spaces/pull/5)，主线 `5136bc9`。68 项阶段回归通过，最终合并预览的 15 项定向用例通过。 |
 | 本机巡检 HTTP 编排 | 已合并 | [PR #6](https://github.com/longfengpili/nebula-memory-spaces/pull/6)，主线 `0ff2d63`。62 项最终合并预览用例通过。 |
+| Wiki 搜证判答与复核 | 已合并 | [PR #7](https://github.com/longfengpili/nebula-memory-spaces/pull/7)，主线 `69b48dd`。53 项最终合并预览用例通过，包含来源可见性变化的回归。 |
+| 入库与存储收尾 | 已完成评估 | 结论见第 5 项。定向、全量及独立审核证据记录在收尾 PR。 |
