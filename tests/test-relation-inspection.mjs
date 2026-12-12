@@ -6,7 +6,7 @@ import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { MemoryDatabase, memoryDatabaseFile } from '../lib/memory-database.mjs'
-import { SourceArchive, deliverySourceId } from '../lib/source-archive.mjs'
+import { SourceArchive, deliverySourceId } from '../lib/storage/source-archive.mjs'
 import { inspectRelations } from '../lib/relations/relation-inspection.mjs'
 
 const id = (key, workspace = 'workspace-a') => 'business:' + JSON.stringify([workspace, 'native/' + key])

@@ -10,7 +10,7 @@ import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { MemoryRelations } from '../lib/relations/memory-relations.mjs'
-import { SourceArchive } from '../lib/source-archive.mjs'
+import { SourceArchive } from '../lib/storage/source-archive.mjs'
 import { handleTeamInspection } from '../lib/team-inspection.mjs'
 import { auditRelations, checkMaintenancePath } from '../lib/relations/relation-maintenance.mjs'
 

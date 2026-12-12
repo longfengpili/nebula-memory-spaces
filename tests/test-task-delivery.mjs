@@ -8,7 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { readCaptureReceipt } from '../lib/delivery/capture-receipts.mjs'
-import { deliverySourceId } from '../lib/source-archive.mjs'
+import { deliverySourceId } from '../lib/storage/source-archive.mjs'
 import { homepageSummary } from '../lib/presentation/homepage-summary.mjs'
 import { calculations, deliveryDetail } from '../lib/delivery/task-delivery.mjs'
 

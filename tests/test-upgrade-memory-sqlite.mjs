@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process'
 import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { SourceArchive } from '../lib/source-archive.mjs'
+import { SourceArchive } from '../lib/storage/source-archive.mjs'
 
 function oldDatabase(t, { unknown=false, sources=true } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-upgrade-test-'))
