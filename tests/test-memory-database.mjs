@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { NativeMemory } from '../lib/native-memory.mjs'
+import { NativeMemory } from '../lib/projects/native-memory.mjs'
 import { importLegacyRecords } from '../scripts/lib/import-legacy-records.mjs'
 
 test('正式正文独立存储，分范围读取最近更新记录', () => {
