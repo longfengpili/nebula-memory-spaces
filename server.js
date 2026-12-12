@@ -41,7 +41,7 @@ import { memoryDatabaseFile } from './lib/memory-database.mjs'
 import { assertPersonalProfileReady, memoryDataRoot } from './lib/storage-paths.mjs'
 import { LegacyStats, recencyWeight } from './lib/presentation/legacy-stats.mjs'
 import * as keyVault from './lib/inspection/key-vault.mjs'
-import { readHindsightSettings, runtimeHome, saveHindsightSettings } from './lib/hindsight-settings.mjs'
+import { readHindsightSettings, runtimeHome, saveHindsightSettings } from './lib/engines/hindsight-settings.mjs'
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url))
 let searchHistory = new SearchHistory()
