@@ -27,7 +27,7 @@ test('同一凭证从 MCP 和 HTTP 查询一致，撤权拒绝在途写入', asy
   const {token,credential}=gate.access.issue({actor_id:'wang',actor_name:'小王',client:'测试 MCP',grants:[
     {layer:'personal',permissions:['read_memory','write_memory','read_profile','write_profile']}]})
   const headers={authorization:'Bearer '+token,'content-type':'application/json'}
-  const proc=spawn(process.execPath,[fileURLToPath(new URL('../mcp-server.mjs',import.meta.url))],
+  const proc=spawn(process.execPath,[fileURLToPath(new URL('../bin/nebula.mjs',import.meta.url)),'mcp'],
     {env:{...process.env,NEBULA_TEAM_URL:url,NEBULA_TEAM_TOKEN:token,NEBULA_WORKSPACE_ID:'space-default'},stdio:['pipe','pipe','inherit'],windowsHide:true})
   t.after(()=>proc.kill())
   const replies=createInterface({input:proc.stdout})[Symbol.asyncIterator]()

@@ -12,7 +12,7 @@
  *   E close() 触发压缩 → 报告文件变化
  *   F 压缩后冷启动 + 再次召回（同查询集，前后对比）
  *   G 小库（新建 100 条）＝ namespace 新子库的规模与路径
- *   H MCP stdio 端到端（spawn mcp-server.mjs，20 次往返）
+ *   H MCP stdio 端到端（启动 nebula mcp，20 次往返）
  *
  * 用法：node evals/bench.mjs [数据目录]
  * 结果 JSON 写入 evals/bench-results.json。
@@ -219,7 +219,7 @@ async function main() {
 
   // ── H MCP stdio 端到端（基于压缩后副本） ──
   {
-    const child = spawn(process.execPath, [path.join(ROOT, 'mcp-server.mjs')], {
+    const child = spawn(process.execPath, [path.join(ROOT, 'bin', 'nebula.mjs'), 'mcp'], {
       env: { ...process.env, NEBULA_DATA_DIR: SB },
       stdio: ['pipe', 'pipe', 'pipe'],
     })

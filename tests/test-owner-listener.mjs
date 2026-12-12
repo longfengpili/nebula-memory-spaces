@@ -101,7 +101,7 @@ test('current-user IPC runs memory tools, verified deliveries and receipts',asyn
     const response=await python(['-c',source,JSON.stringify(payload)])
     assert(response.stdout.trim())
   }
-  const mcp=spawn(process.execPath,['mcp-server.mjs'],{env:{...process.env,NEBULA_SPACES_DIR:''},windowsHide:true,stdio:['pipe','pipe','inherit']})
+  const mcp=spawn(process.execPath,['bin/nebula.mjs','mcp'],{env:{...process.env,NEBULA_SPACES_DIR:''},windowsHide:true,stdio:['pipe','pipe','inherit']})
   const lines=[]
   mcp.stdout.on('data',chunk=>lines.push(chunk))
   mcp.stdin.end(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name:'search_memories',arguments:{query:'synthetic-owner-ipc',scope:'personal'}}})+'\n')

@@ -11,7 +11,7 @@
 ```mermaid
 flowchart TB
     Web["星域网页 · 总览、设置和审核"] --> HTTP
-    MCP["AI 助手 · MCP stdio"] --> Bridge["mcp-server.mjs"]
+    MCP["AI 助手 · MCP stdio"] --> Bridge["nebula mcp"]
     Bridge --> HTTP
     Agent["data-agent · 分析流程"] --> Client["nebula_memory.py"]
     Client --> HTTP
@@ -184,10 +184,10 @@ MCP 的 `submit_memory` 和 HTTP 写入共用同一套比对。等价口径返�
 
 - **网页**直接调用 HTTP。普通关键词检索默认按全局、空间或项目范围，设置页另有画像配置和目录管理。
 - **MCP**通过 stdio 接入。`search_memories` 返回所选范围的结构化命中、召回明细和查询诊断。`get_applicable_profiles` 按个人、空间或项目范围读取适用画像，`create_profile` 创建画像，`submit_memory` 提交知识记忆，`get_memory_stats` 返回目录统计。详见 [MCP 接入说明](MCP.md)。
-- **data-agent**读写通过本机 HTTP。首次绑定由 data-agent 调用星域 CLI `scripts/project-memory.mjs register`。正式任务首次检索前自动加载三类画像并保存快照。普通业务检索使用绑定文件确定 `context` 范围。
+- **data-agent**读写通过本机 HTTP。首次绑定由 data-agent 调用星域 CLI `node bin/nebula.mjs project register`。正式任务首次检索前自动加载三类画像并保存快照。普通业务检索使用绑定文件确定 `context` 范围。
 - **导入脚本**直接指定归属空间和项目，或写入个人知识，可按任务需要使用资料导入接口。
 
-完整路由以[路由定义](../lib/memory-http-routes.mjs)和[服务入口](../server.js)为准。
+完整路由以[路由定义](../lib/memory-http-routes.mjs)和[服务实现](../lib/runtime/server.mjs)为准。
 
 ### 分析交付回执
 

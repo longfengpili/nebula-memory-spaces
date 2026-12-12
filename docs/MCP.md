@@ -6,14 +6,14 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 
 ## 本机 stdio 连接
 
-先运行星云 `node server.js`，再在 MCP 客户端中配置本地源码入口。例如：
+先运行星云 `node bin/nebula.mjs serve`，再在 MCP 客户端中配置本地源码入口。例如：
 
 ```json
 {
   "mcpServers": {
     "nebula-memory": {
       "command": "node",
-      "args": ["/path/to/nebula-memory-spaces/mcp-server.mjs"],
+      "args": ["/path/to/nebula-memory-spaces/bin/nebula.mjs", "mcp"],
       "env": { "MEMORY_NEBULA_PORT": "8898" }
     }
   }

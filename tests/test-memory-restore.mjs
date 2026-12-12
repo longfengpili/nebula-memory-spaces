@@ -169,7 +169,7 @@ test('backup settings and restore HTTP resources enforce origin, job identity an
   process.env.NEBULA_SPACES_DIR=root
   MemoryDatabase.prepare(root).close()
   const {activateSqliteProjectMemory}=await import('../lib/project-memory-http.mjs')
-  const {MemoryNebulaServer}=await import('../server.js')
+  const {MemoryNebulaServer}=await import('../lib/runtime/index.mjs')
   const service=activateSqliteProjectMemory()
   service.backup=new MemoryBackup(root,service.database.db,{stateDirectory:path.join(temp,'state'),defaultDirectory:directory})
   service.restore=new MemoryRestore(root,service.database.db,{backup:service.backup})

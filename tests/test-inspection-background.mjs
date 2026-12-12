@@ -52,7 +52,7 @@ test('后台任务直接从未绑定项目记忆排队，生成升级和画像�
     {id:'fresh',project_id,context_id:null,level:'project',status:'confirmed',title:'漏斗分母',
       scope:'空间全部产品',concept_key:'funnel',definition:'使用进入关卡的用户数。',confirmed_at:new Date().toISOString()})
   service.native.save(workspace_id,state)
-  const {MemoryNebulaServer}=await import('../server.js')
+  const {MemoryNebulaServer}=await import('../lib/runtime/index.mjs')
   const clock=Object.assign(Object.create(MemoryNebulaServer.prototype),{inspectionModel:model,cfg:{refreshMs:60000}})
   MemoryNebulaServer.prototype.startTimers.call(clock,maintenance)
   t.after(()=>{clearTimeout(clock.relationStartup);clearInterval(clock.relationTimer);clearInterval(clock.timer)})

@@ -80,7 +80,7 @@ test('真实客户端入口使用当前系统用户凭据，第二次调用无�
       }
     })
     async function invokeClient() {
-      const args = type === 'mcp' ? ['mcp-server.mjs'] : ['--input-type=module', '-e',
+      const args = type === 'mcp' ? ['bin/nebula.mjs','mcp'] : ['--input-type=module', '-e',
         "import { teamApiRequest } from './lib/team-client.mjs'; console.log(JSON.stringify(await teamApiRequest('stats')))"]
       const child = spawn(process.execPath, args, { env, windowsHide:true, cwd:new URL('../', import.meta.url) })
       let output = '', errors = ''

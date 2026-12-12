@@ -47,7 +47,18 @@ if ($DryRun) {
 
 # ---- stop the panel server -------------------------------------------------
 $servers = Get-CimInstance Win32_Process -ErrorAction SilentlyContinue |
-    Where-Object { $_.CommandLine -and $_.CommandLine -match 'dsh-nebula-memory[\\/]server\.js' }
+    Where-Object {
+        $image = if ($_.ExecutablePath) { [System.IO.Path]::GetFileName($_.ExecutablePath) } else { $_.Name }
+        if ($image -notin @('node.exe', 'DeepSeek Harness.exe') -or -not $_.CommandLine) { return $false }
+        $match = [regex]::Match($_.CommandLine, '^\s*(?:"[^"]+"|\S+)\s+(?:"(?<entry>[^"]+)"|(?<entry>\S+))(?=\s|$)(?:\s+(?:"(?<action>[^"]+)"|(?<action>\S+)))?')
+        if (-not $match.Success) { return $false }
+        $entry = $match.Groups['entry'].Value
+        if (-not [System.IO.Path]::IsPathRooted($entry)) { return $false }
+        try { $entry = [System.IO.Path]::GetFullPath($entry) } catch { return $false }
+        if ($entry -in @((Join-Path $installRoot 'server.js'), (Join-Path $moduleDir 'server.js'))) { return $true }
+        return $match.Groups['action'].Value -eq 'serve' -and
+            $entry -in @((Join-Path $installRoot 'bin\nebula.mjs'), (Join-Path $moduleDir 'bin\nebula.mjs'))
+    }
 foreach ($server in $servers) {
     try {
         Stop-Process -Id $server.ProcessId -Force -ErrorAction Stop

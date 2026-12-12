@@ -16,7 +16,7 @@ on:
       - 'scripts/check-hindsight-compat.mjs'
       - 'scripts/self-test.mjs'
       - 'lib/engine.mjs'
-      - 'server.js'
+      - 'bin/nebula.mjs'
       - 'lib/runtime/server.mjs'
       - '.github/workflows/hindsight-compat.yml'
   push:
@@ -25,7 +25,7 @@ on:
       - 'scripts/check-hindsight-compat.mjs'
       - 'scripts/self-test.mjs'
       - 'lib/engine.mjs'
-      - 'server.js'
+      - 'bin/nebula.mjs'
       - 'lib/runtime/server.mjs'
   workflow_dispatch:
 

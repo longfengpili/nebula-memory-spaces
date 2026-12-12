@@ -9,7 +9,7 @@
 
 | 部分 | 许可 | 说明 |
 |---|---|---|
-| **项目源代码**（`server.js`、`lib/` 中的项目代码、`memory/`、`panel.html`、`index.js` 等） | **MIT** | 见 [LICENSE](LICENSE)。可自由使用、修改、分发、商用 |
+| **项目源代码**（`bin/nebula.mjs`、`lib/` 中的项目代码、`memory/`、`panel.html` 等） | **MIT** | 见 [LICENSE](LICENSE)。可自由使用、修改、分发、商用 |
 | **文档与图片**（`docs/` 下除下列声明外的全部、`assets/icon.*`） | **MIT** | 随项目一同授权 |
 | **KaTeX**（`web/vendor/katex/katex.min.js`） | **MIT**（上游） | 随包分发的公式渲染器，保留 [KaTeX 许可](web/vendor/katex/LICENSE) |
 | **Hindsight**（可选的双引擎后端） | **MIT**（上游） | 独立项目，**不随本仓库分发**，见第 1 节 |

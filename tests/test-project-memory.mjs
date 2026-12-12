@@ -117,14 +117,14 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   fs.writeFileSync(legacyLedger, '')
   const args = { ...a.scope, query: '注册漏斗' }
   const expected = service.search(args)
-  const cli = execFileSync(process.execPath, ['scripts/project-memory.mjs', 'search', '--workspace', 'alpha',
+  const cli = execFileSync(process.execPath, ['bin/nebula.mjs', 'project', 'search', '--workspace', 'alpha',
     '--work-directory', a.project, '--query', args.query], { encoding: 'utf8', env })
   assert.deepEqual(JSON.parse(cli), expected)
 
   const oldRoot = process.env.NEBULA_SPACES_DIR
   process.env.NEBULA_SPACES_DIR = service.root
   const { handleProjectMemory } = await import('../lib/project-memory-http.mjs')
-  const { MemoryNebulaServer } = await import('../server.js')
+  const { MemoryNebulaServer } = await import('../lib/runtime/index.mjs')
   t.after(() => {
     if (oldRoot === undefined) delete process.env.NEBULA_SPACES_DIR
     else process.env.NEBULA_SPACES_DIR = oldRoot
@@ -488,7 +488,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
 
 
   env.MEMORY_NEBULA_PORT = String(server.address().port)
-  const child = spawn(process.execPath, ['mcp-server.mjs'], { env, stdio: ['pipe', 'pipe', 'inherit'] })
+  const child = spawn(process.execPath, ['bin/nebula.mjs','mcp'], { env, stdio: ['pipe', 'pipe', 'inherit'] })
   t.after(async () => {
     if (child.exitCode === null) {
       const closed = once(child, 'exit')

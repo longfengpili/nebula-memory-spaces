@@ -137,7 +137,7 @@ try {
   const hits=await b.cli('nebula_memory','search',['--query','合成测试窗口'])
   assert.ok(hits.hits.length)
   const mcp=await activate('mcp-reader','mcp',[{layer:'project',workspace_id,project_id,permissions:['read_memory']}])
-  const rpc=exec(process.execPath,[fileURLToPath(new URL('../mcp-server.mjs',import.meta.url))],
+  const rpc=exec(process.execPath,[fileURLToPath(new URL('../bin/nebula.mjs',import.meta.url)),'mcp'],
     {env:{...process.env,NEBULA_TEAM_URL:url,NEBULA_TEAM_TOKEN:mcp.token},timeout:20000})
   rpc.child.stdin.end(JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{
     name:'search_memories',arguments:{scope:'project',workspace_id,project_id,query:'合成测试窗口'}}})+'\n')

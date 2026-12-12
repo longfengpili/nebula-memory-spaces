@@ -13,7 +13,7 @@
 
 > **🚀 小白想直接用？看 [快速上手（保姆级教程）](docs/快速上手.md)** —— 不写代码，跟着做就能用上。
 >
-> 运行 `node server.js` 可启动本地面板。插件用户可查看[接入说明](#4-作为-dsh-插件可视化面板)。
+> 运行 `node bin/nebula.mjs serve` 可启动本地面板。插件用户可查看[接入说明](#4-作为-dsh-插件可视化面板)。
 
 ![Nebula Memory 记忆星云面板 — 实时动画](docs/demo.gif)
 
@@ -51,7 +51,7 @@
 | 用 DSH，但只想要记忆工具、不要面板 | **方式 3** MCP Server → [跳到该节](#3-作为-mcp-server接入-claude--cursor--chatgpt--grok--gemini-等) | 挂 `nebula-memory-mcp` | ❌ | ❌ |
 | 用 **Claude / Cursor / ChatGPT** 等 | **方式 3** MCP Server | `npx nebula-memory-mcp` | ❌ | ❌ |
 | 写 **Node.js** 代码要嵌进去 | **方式 1** 作为库 → [跳到该节](#1-作为库nodejs任何模型可用) | `import { NebulaMemory }` | ❌ | ❌ |
-| 别的**语言 / 进程**要读写，或想裸起面板 | **方式 2** HTTP 服务 → [跳到该节](#2-作为独立-http-服务) | `node server.js` → `:8898` | ✅ | ✅（可选） |
+| 别的**语言 / 进程**要读写，或想裸起面板 | **方式 2** HTTP 服务 → [跳到该节](#2-作为独立-http-服务) | `node bin/nebula.mjs serve` → `:8898` | ✅ | ✅（可选） |
 
 #### 方式 4（DSH 插件）的三种装法——**任选一种，装的是同一个东西**
 
@@ -72,7 +72,7 @@
 > **DSH 用户就装方式 4**：那是完整集成包（面板 + 双引擎 + 安装脚本），
 > 和方式 3 的 MCP 版是**两个不同的包**——MCP 版只有记忆工具，没有面板、没有双引擎。
 >
-> **面板不是方式 4 独有的**：方式 2 直接 `node server.js` 起的也是同一个面板服务（同一个 `server.js`），
+> **面板不是方式 4 独有的**：方式 2 直接 `node bin/nebula.mjs serve` 起的也是同一个面板服务（同一个星域服务），
 > 区别只在方式 4 额外做了 DSH 插件接入（左侧栏入口、安装/回滚脚本）。
 
 ## 快速开始
@@ -80,7 +80,7 @@
 ```bash
 git clone https://github.com/longfengpili/nebula-memory-spaces.git
 cd nebula-memory-spaces
-node server.js
+node bin/nebula.mjs serve
 ```
 
 打开 [记忆星域面板](http://127.0.0.1:8898/)，从首页进入「记忆总览」或「记忆管理」。默认数据目录和项目记忆配置见 [工作空间与项目记忆使用说明](docs/project-memory-spaces.md)。
@@ -267,11 +267,11 @@ await memory.close()
 
 ### 2. 作为独立 HTTP 服务
 
-在仓库根目录运行 `node server.js`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/api/engine/recall`、`/api/profiles`、`/api/runtime/state`、`/api/runtime/events`）和 SSE 实时推流。默认 `/api/profiles` 通过 `layer` 和 `source_type` 指定画像归属和来源；要检索所有可见记忆，使用 `/api/memories/search?scope=global`。
+在仓库根目录运行 `node bin/nebula.mjs serve`。服务监听 `127.0.0.1:8898`，同一端口提供记忆星域面板、REST API（`/api/engine/recall`、`/api/profiles`、`/api/runtime/state`、`/api/runtime/events`）和 SSE 实时推流。默认 `/api/profiles` 通过 `layer` 和 `source_type` 指定画像归属和来源；要检索所有可见记忆，使用 `/api/memories/search?scope=global`。
 
 ### 3. 作为 MCP Server（接入 Claude / Cursor / ChatGPT / Grok / Gemini 等）
 
-先启动本机星云，再让客户端通过 `node <工程目录>/mcp-server.mjs` 接入。MCP 和网页共用一套可见记忆，`recall` 使用统一检索，`remember` 需要明确选择个人画像、个人知识或业务知识。
+先启动本机星云，再让客户端通过 `node <工程目录>/bin/nebula.mjs mcp` 接入。MCP 和网页共用一套可见记忆，`recall` 使用统一检索，`remember` 需要明确选择个人画像、个人知识或业务知识。
 
 ### 多 Agent 共享记忆
 
