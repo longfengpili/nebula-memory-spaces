@@ -7,6 +7,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { createHash, randomUUID } from 'node:crypto'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { memoryRevisionDraft, submitMemoryRevision } from '../lib/manual-memory-revisions.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { teamDelivery } from '../lib/team-delivery.mjs'
 
@@ -103,10 +104,25 @@ test('两个客户端交付时，断线重试复用逐条回执，冲突候选�
   assert.equal(items.filter(i=>i.task_id==='T1').length,3)
   assert.deepEqual(items.filter(i=>i.concept_key==='shared').map(i=>i.task_id).sort(),['T2','T3'])
 
+  const pending=results.find(receipt=>receipt.outcomes[0].status==='conflict_pending')
+  const conflictKey={kind:pending.kind,task_id:pending.task_id,receipt_id:pending.receipt_id}
+  const conflictReceipt=deliver('receipt',conflictKey)
+  assert.equal(conflictReceipt.outcomes[0].current_status,'conflict_pending')
+
+  const memoryId=retried.outcomes[0].memory_id
+  const {expected_revision,snapshot}=memoryRevisionDraft(service,memoryId)
+  assert.equal(submitMemoryRevision(service,{id:memoryId,expected_revision,title:'修订后的标题',
+    body:snapshot.body,scope:snapshot.scope,reason:'测试正式记忆修订'}).status,'published')
+  const firstKey={kind:first.kind,task_id:first.task_id,receipt_id:retried.receipt_id}
+  const revisedReceipt=deliver('receipt',firstKey)
+  assert.equal(revisedReceipt.outcomes[0].memory_version,1)
+  assert.equal(revisedReceipt.outcomes[0].current_version,2)
+
   service.database.close()
   service = new ProjectMemory(root,{deviceFile})
-  assert.deepEqual(deliver('receipt',{kind:first.kind,task_id:first.task_id}),recovered)
-  assert.deepEqual(await post(first),retried)
+  assert.deepEqual(deliver('receipt',firstKey),revisedReceipt)
+  assert.deepEqual(deliver('receipt',conflictKey),conflictReceipt)
+  assert.equal(memoryRevisionDraft(service,memoryId).snapshot.title,'修订后的标题')
   const expected=first.originals[0]
   const archived=service.sourceArchive.deliveryDocument(scope,first.task_id,first.kind)
   assert.equal(archived.files.length,1)
@@ -115,4 +131,5 @@ test('两个客户端交付时，断线重试复用逐条回执，冲突候选�
   assert.equal(file.name,expected.ref)
   assert.deepEqual(bytes,Buffer.from(expected.base64,'base64'))
   assert.equal(createHash('sha256').update(bytes).digest('hex'),first.task_summary.evidence[0].sha256)
+  assert.deepEqual(await post(first),retried)
 })
