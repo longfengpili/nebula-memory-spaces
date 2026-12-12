@@ -31,7 +31,7 @@
 | 审核后什么会生效 | [审核资源与分派](../../../lib/reviews/review-resources.mjs) · [关系审核](../../../lib/relations/relation-maintenance.mjs#L1028) · [SQLite 事务](../../../lib/memory-database.mjs#L98) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
 | Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/wiki/project-directory.mjs) · [搜证与反馈](../../../lib/recall/wiki-evidence.mjs) · [Wiki 巡检](../../../lib/wiki/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
 | Wiki 搜证怎样从模型段号生成引文并复核答案 | [判答与引文复核](../../../lib/wiki/evidence-judgment.mjs) · [原文读取及版本复验](../../../lib/recall/wiki-evidence.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 回归测试](../../../tests/test-wiki-regression.mjs) |
-| Wiki 新来源怎样归类，错合并怎样复核 | [主题匹配与归类](../../../lib/wiki/topics.mjs) · [主题审核](../../../lib/wiki/directory-topic-review.mjs) | [主题匹配测试](../../../tests/test-directory-topics.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) |
+| Wiki 新来源怎样归类，错合并怎样复核 | [主题匹配与归类](../../../lib/wiki/topics.mjs) · [主题审核](../../../lib/wiki/directory-topic-review.mjs) · [审核记录](../../../lib/wiki/topic-review-records.mjs) | [主题匹配测试](../../../tests/test-directory-topics.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) |
 
 ## 术语表
 
