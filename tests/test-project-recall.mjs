@@ -11,7 +11,7 @@ import { ProjectMemory } from '../lib/project-memory.mjs'
 import { projectRecallIntent } from '../lib/recall/project-recall.mjs'
 import { readRecallSettings } from '../lib/recall/recall-settings.mjs'
 
-import { reviewDecision, reviewQueue } from '../lib/review-resources.mjs'
+import { reviewDecision, reviewQueue } from '../lib/reviews/review-resources.mjs'
 
 function setup(t, { sqlite = false } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-project-recall-'))

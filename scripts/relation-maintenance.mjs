@@ -1,6 +1,6 @@
 
 import fs from 'node:fs'
-import { typedReviewId } from '../lib/review-resources.mjs'
+import { typedReviewId } from '../lib/reviews/review-resources.mjs'
 import path from 'node:path'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { parseArgs } from 'node:util'

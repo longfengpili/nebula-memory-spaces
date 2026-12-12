@@ -7,7 +7,7 @@ import path from 'node:path'
 import test from 'node:test'
 import { createHash, randomUUID } from 'node:crypto'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { memoryRevisionDraft, submitMemoryRevision } from '../lib/manual-memory-revisions.mjs'
+import { memoryRevisionDraft, submitMemoryRevision } from '../lib/reviews/manual-memory-revisions.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { teamDelivery } from '../lib/team-delivery.mjs'
 

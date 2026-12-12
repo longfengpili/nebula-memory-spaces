@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { reviewQueue, reviewDecision, reviewSource } from '../lib/review-resources.mjs'
+import { reviewQueue, reviewDecision, reviewSource } from '../lib/reviews/review-resources.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 
 test('画像推荐按范围和版本去重，只有人工可启用，并拦截过期来源', t=>{

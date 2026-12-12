@@ -9,7 +9,7 @@ import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { SourceArchive } from '../lib/source-archive.mjs'
-import { readMemoryHistory } from '../lib/memory-revision-history.mjs'
+import { readMemoryHistory } from '../lib/reviews/memory-revision-history.mjs'
 
 const sourceCli = fileURLToPath(new URL('../scripts/source-archive.mjs', import.meta.url))
 

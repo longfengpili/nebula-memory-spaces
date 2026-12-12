@@ -14,7 +14,7 @@ import { SourceArchive } from '../lib/source-archive.mjs'
 import { handleTeamInspection } from '../lib/team-inspection.mjs'
 import { auditRelations, checkMaintenancePath } from '../lib/relation-maintenance.mjs'
 
-import { reviewQueue, reviewDetail, reviewDecision, reviewSource } from '../lib/review-resources.mjs'
+import { reviewQueue, reviewDetail, reviewDecision, reviewSource } from '../lib/reviews/review-resources.mjs'
 
 const workspace_id = 'studio'
 const project_id = 'P000001'

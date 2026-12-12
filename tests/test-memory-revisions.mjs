@@ -73,7 +73,7 @@ test('生效区间按目录上下文留存，其他目录和全局正文版本�
 
 test('记忆修订读取旧库基线和明确替代链，历史正文需通过可见条目访问', async t => {
   const { ProjectMemory } = await import('../lib/project-memory.mjs')
-  const { readMemoryHistory } = await import('../lib/memory-revision-history.mjs')
+  const { readMemoryHistory } = await import('../lib/reviews/memory-revision-history.mjs')
   const db = fixture(t)
   const service = Object.create(ProjectMemory.prototype)
   service.database = db
@@ -123,8 +123,8 @@ test('空间记忆仅调整适用产品时仍保存一版', t => {
 
 test('手动修订保留原证据、历史和异议，来源变化后画像需复核', async t => {
   const { ProjectMemory } = await import('../lib/project-memory.mjs')
-  const { memoryRevisionDraft, submitMemoryRevision } = await import('../lib/manual-memory-revisions.mjs')
-  const { reviewQueue, reviewDecision } = await import('../lib/review-resources.mjs')
+  const { memoryRevisionDraft, submitMemoryRevision } = await import('../lib/reviews/manual-memory-revisions.mjs')
+  const { reviewQueue, reviewDecision } = await import('../lib/reviews/review-resources.mjs')
   const { ProfileSelections } = await import('../lib/profiles/profile-selections.mjs')
   const db = fixture(t)
   const service = Object.create(ProjectMemory.prototype)
@@ -195,7 +195,7 @@ test('手动修订保留原证据、历史和异议，来源变化后画像需�
 
 test('空间画像复用记忆修订读取，保留旧正文且支持相邻版本对比', async t => {
   const { ProjectMemory } = await import('../lib/project-memory.mjs')
-  const { readMemoryHistory } = await import('../lib/memory-revision-history.mjs')
+  const { readMemoryHistory } = await import('../lib/reviews/memory-revision-history.mjs')
   const database = fixture(t)
   const service = Object.create(ProjectMemory.prototype)
   service.database = database

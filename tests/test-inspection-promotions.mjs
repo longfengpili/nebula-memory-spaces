@@ -9,7 +9,7 @@ import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
 import {configureDirectory,directoryState,refreshDirectory} from '../lib/wiki/project-directory.mjs'
 import {pilotRecall} from '../lib/recall/wiki-evidence.mjs'
-import {reviewQueue,reviewDecision} from '../lib/review-resources.mjs'
+import {reviewQueue,reviewDecision} from '../lib/reviews/review-resources.mjs'
 
 test('C003 和未绑定项目的两级升级、目录更新、目标范围与个人授权',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-promote-'))
