@@ -8,7 +8,7 @@
 
 **现状依据**　只读诊断基于 `6871f52`。职责和操作流程见 [星域 AI 工作指南](../../ai-workflow.md)，传输入口见 [HTTP 契约索引](../../http-contract-index.md)。
 
-**当前状态**　待用户审核计划。计划 PR 仅收录本文。两个试点 PR 均在用户确认后启动。
+**当前状态**　计划和试点 A 已合并。试点 B 已完成本地实现与定向验证，等待独立审核。
 
 ## 全局约束
 
@@ -25,6 +25,7 @@
 | 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/capture-comparison.mjs) · [原生记忆工作流](../../../lib/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
 | 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/project-recall.mjs) · [画像存储](../../../lib/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
 | 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relation-maintenance.mjs) · [队列事务](../../../lib/relation-ai-jobs.mjs) · [内置模型执行](../../../lib/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
+| 同项目新增匹配怎样核对快照与原文 | [关系巡检建议规则](../../../lib/relation-ai-advice.mjs)中的 `adviceSnapshot`、`revalidateAdvicePair`、`readAdviceQuotes` 和 `buildAdviceCandidate` | [建议规则测试](../../../tests/test-relation-ai-advice.mjs) · [端到端工作流](../../../tests/test-relation-workflow.mjs) |
 | 审核后什么会生效 | [审核资源与分派](../../../lib/review-resources.mjs) · [关系审核](../../../lib/relation-maintenance.mjs#L1052) · [SQLite 事务](../../../lib/memory-database.mjs#L105) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
 | Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/project-directory.mjs) · [搜证与反馈](../../../lib/pilot-recall.mjs) · [Wiki 巡检](../../../lib/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
 
@@ -57,6 +58,15 @@
 > 改巡检引文规则该去哪、会影响哪些入口、要跑哪些测试？
 
 合格答案应给出可核对的文件路径和负责规则的函数，列出实际受影响的调用入口，并附上覆盖规则和回传行为的具体测试命令。记录从地图出发的查找路径和遇到的歧义，作为是否继续调整目录的依据。
+
+**试点 B 查找结果**　从开发地图中的「同项目新增匹配」直接进入 [`relation-ai-advice.mjs`](../../../lib/relation-ai-advice.mjs)。连续引文核验在 `readAdviceQuotes`，先去除两端空白，再分别在对应原文中查找连续片段。`adviceSnapshot` 和 `revalidateAdvicePair` 负责快照，`buildAdviceCandidate` 保留两端修订、引文和去重标识。新增匹配的入口仍经 [`relation-maintenance.mjs`](../../../lib/relation-maintenance.mjs) 的 `currentAiPair` 或 `draftAdvice` 调用这些规则。
+
+同一连续引文规则由绑定目录的 HTTP 领取和回传、直接提交关系建议、本机巡检 Agent 与 MCP、内置模型和团队巡检入口复用。队列租约、重复回传和候选写入事务继续由 [`relation-ai-jobs.mjs`](../../../lib/relation-ai-jobs.mjs) 与现有写入点负责。候选由人工确认后生效。查找时需要区分关系建议的双端连续引文、Wiki 的原文段号与画像引文，各有独立入口。改动共享引文规则时，还应复跑跨项目和已有关系复核覆盖。
+
+```powershell
+node --test tests/test-relation-ai-advice.mjs tests/test-relation-workflow.mjs tests/test-team-inspection.mjs tests/test-relation-inspection.mjs tests/test-relation-inspection-layers.mjs
+node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs tests/test-http-contract-index.mjs
+```
 
 ## 试点设计与审核重点
 
@@ -111,7 +121,7 @@ git diff --check
 | 项目 | 状态 | 记录 |
 | --- | --- | --- |
 | 只读诊断 | 已完成 | 基线 `6871f52`，定向测试 128 项通过。 |
-| Markdown 计划 | 待审核 | 用户确认计划后再开始试点。 |
-| PR A　特征测试 | 待开始 | 待填写测试映射、验证结果及 PR 链接。 |
-| PR B　实现收拢 | 待开始 | 待填写导航验收、兼容核对及 PR 链接。 |
+| Markdown 计划 | 已合并 | [PR #2](https://github.com/longfengpili/nebula-memory-spaces/pull/2)。 |
+| PR A　特征测试 | 已合并 | [PR #3](https://github.com/longfengpili/nebula-memory-spaces/pull/3)，基线 `8abd05d`。 |
+| PR B　实现收拢 | 待独立审核 | Node.js 24.21.0。重构前 52 项定向测试通过，重构后 54 项通过。查找结果见上方验收题。 |
 | 后续优先级复盘 | 待试点 | 根据试点结果再定范围与顺序。 |
