@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { profileRevision } from '../lib/profile-selections.mjs'
+import { profileRevision } from '../lib/profiles/profile-selections.mjs'
 
 test('SQLite 写入、画像选择、项目全文检索及更新时间浏览共用正式库', t=>{
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-sqlite-'))

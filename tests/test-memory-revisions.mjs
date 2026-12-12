@@ -125,7 +125,7 @@ test('手动修订保留原证据、历史和异议，来源变化后画像需�
   const { ProjectMemory } = await import('../lib/project-memory.mjs')
   const { memoryRevisionDraft, submitMemoryRevision } = await import('../lib/manual-memory-revisions.mjs')
   const { reviewQueue, reviewDecision } = await import('../lib/review-resources.mjs')
-  const { ProfileSelections } = await import('../lib/profile-selections.mjs')
+  const { ProfileSelections } = await import('../lib/profiles/profile-selections.mjs')
   const db = fixture(t)
   const service = Object.create(ProjectMemory.prototype)
   service.database = db
