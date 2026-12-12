@@ -395,7 +395,11 @@ test('本机实例巡检 HTTP 验证授权，重领后拒绝旧租约并复用�
   const {activateSqliteProjectMemory,handleProjectMemory}=await import('../lib/project-memory-http.mjs')
   const service=activateSqliteProjectMemory()
   const db=service.database
-  const listener=createServer((req,res)=>handleProjectMemory(req,res,new URL(req.url,'http://'+req.headers.host)))
+  const listener=createServer(async (req,res)=>{
+    if (await handleProjectMemory(req,res,new URL(req.url,'http://'+req.headers.host))) return
+    res.writeHead(404,{'content-type':'application/json'})
+    res.end(JSON.stringify({error:'未匹配到巡检路由'}))
+  })
   t.after(async ()=>{
     listener.closeAllConnections()
     listener.close()
