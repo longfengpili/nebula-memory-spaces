@@ -26,7 +26,7 @@
 | 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/project-recall.mjs) · [画像存储](../../../lib/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
 | 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relation-maintenance.mjs) · [队列事务](../../../lib/relation-ai-jobs.mjs) · [内置模型执行](../../../lib/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
 | 同项目新增匹配怎样核对快照与原文 | [关系巡检建议规则](../../../lib/relation-ai-advice.mjs)中的 `adviceSnapshot`、`revalidateAdvicePair`、`readAdviceQuotes` 和 `buildAdviceCandidate` | [建议规则测试](../../../tests/test-relation-ai-advice.mjs) · [端到端工作流](../../../tests/test-relation-workflow.mjs) |
-| 审核后什么会生效 | [审核资源与分派](../../../lib/review-resources.mjs) · [关系审核](../../../lib/relation-maintenance.mjs#L1052) · [SQLite 事务](../../../lib/memory-database.mjs#L105) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
+| 审核后什么会生效 | [审核资源与分派](../../../lib/review-resources.mjs) · [关系审核](../../../lib/relation-maintenance.mjs#L1028) · [SQLite 事务](../../../lib/memory-database.mjs#L105) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
 | Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/project-directory.mjs) · [搜证与反馈](../../../lib/pilot-recall.mjs) · [Wiki 巡检](../../../lib/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
 
 **统一用语**　待办是等待执行的任务，租约是限时领取凭据，候选是等待审核的建议，正式关系是通过审核后可按权限参与召回的关联。关系巡检中的来源快照用于复验两端的修订和已有关系，候选与正式关系分别拥有各自的状态。
@@ -61,7 +61,7 @@
 
 **试点 B 查找结果**　从开发地图中的「同项目新增匹配」直接进入 [`relation-ai-advice.mjs`](../../../lib/relation-ai-advice.mjs)。连续引文核验在 `readAdviceQuotes`，先去除两端空白，再分别在对应原文中查找连续片段。`adviceSnapshot` 和 `revalidateAdvicePair` 负责快照，`buildAdviceCandidate` 保留两端修订、引文和去重标识。新增匹配的入口仍经 [`relation-maintenance.mjs`](../../../lib/relation-maintenance.mjs) 的 `currentAiPair` 或 `draftAdvice` 调用这些规则。
 
-同一连续引文规则由绑定目录的 HTTP 领取和回传、直接提交关系建议、本机巡检 Agent 与 MCP、内置模型和团队巡检入口复用。队列租约、重复回传和候选写入事务继续由 [`relation-ai-jobs.mjs`](../../../lib/relation-ai-jobs.mjs) 与现有写入点负责。候选由人工确认后生效。查找时需要区分关系建议的双端连续引文、Wiki 的原文段号与画像引文，各有独立入口。改动共享引文规则时，还应复跑跨项目和已有关系复核覆盖。
+关系任务在领取时复验可用范围与快照。绑定目录的 HTTP 回传、本机巡检 Agent、经实例 HTTP 转发的 MCP、内置模型和团队巡检，只有回传带建议的结果时才校验双端连续原文。直接提交关系建议也走同一引文校验。队列租约、重复回传和候选写入事务继续由 [`relation-ai-jobs.mjs`](../../../lib/relation-ai-jobs.mjs) 与现有写入点负责。候选由人工确认后生效。开发地图已将关系建议的双端原文与 Wiki 段号、画像引文分别指向各自入口。改动共享引文规则时，还应复跑跨项目和已有关系复核。
 
 ```powershell
 node --test tests/test-relation-ai-advice.mjs tests/test-relation-workflow.mjs tests/test-team-inspection.mjs tests/test-relation-inspection.mjs tests/test-relation-inspection-layers.mjs
