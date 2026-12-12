@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'node:http'
-import { InspectionModel } from '../lib/inspection-model.mjs'
+import { InspectionModel } from '../lib/inspection/inspection-model.mjs'
 
 async function fixture(t, handler) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-model-test-'))

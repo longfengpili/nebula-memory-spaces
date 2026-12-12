@@ -5,7 +5,7 @@ import path from 'node:path'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { relationAiSchema } from '../lib/relation-ai-jobs.mjs'
+import { relationAiSchema } from '../lib/inspection/job-queue.mjs'
 import { memoryRootFingerprint } from '../lib/storage-paths.mjs'
 import { migrateRelationMaintenance } from '../lib/relations/relation-maintenance-store.mjs'
 

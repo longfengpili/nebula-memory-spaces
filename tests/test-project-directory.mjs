@@ -2,7 +2,7 @@ import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {directoryInventory,directoryKey,directoryLibrary,directorySnapshot,directoryState,migrateContextDirectories,projectDirectoryDraft,publishDirectory,refreshDirectory} from '../lib/wiki/project-directory.mjs'
 
-import {modelRequest} from '../lib/inspection-model-provider.mjs'
+import {modelRequest} from '../lib/inspection/inspection-model-provider.mjs'
 
 const scope={workspace_id:'space',project_id:'P1',context_id:'C1'}
 const page={path:'native/1',title:'注册日',definition:'统计日按 UTC 计算。',scope:'产品'}
