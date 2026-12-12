@@ -1,10 +1,10 @@
 import fs from 'node:fs'
 import { pathToFileURL } from 'node:url'
 import { routes } from '../lib/memory-http-routes.mjs'
-import { runtimeRoutes } from '../lib/runtime-http-routes.mjs'
+import { runtimeRoutes } from '../lib/runtime/runtime-http-routes.mjs'
 
 const index = new URL('../docs/http-contract-index.md', import.meta.url)
-const server = new URL('../server.js', import.meta.url)
+const server = new URL('../lib/runtime/server.mjs', import.meta.url)
 
 // Every operation needs an explicit scope and storage owner. Adding a route
 // without choosing one must fail the check, even if the document is regenerated.
