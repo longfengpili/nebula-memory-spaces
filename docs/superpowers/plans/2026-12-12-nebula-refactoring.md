@@ -21,7 +21,7 @@
 
 | 问题 | 从哪里开始 | 现有验证 |
 | --- | --- | --- |
-| 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 工具](../../../mcp-server.mjs) · [团队网关](../../../lib/team/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) |
+| 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 根入口](../../../mcp-server.mjs) · [MCP stdio 握手和工具分派](../../../lib/mcp/stdio.mjs) · [团队网关](../../../lib/team/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) · [MCP 本机回归](../../../tests/test-project-memory.mjs) |
 | Web 怎样启动、切换模式与退出 | [根入口](../../../server.js) · [服务启动](../../../lib/runtime/server.mjs) · [命令行与工作进程](../../../lib/runtime/server-cli.mjs) | [生命周期测试](../../../tests/test-server-lifecycle.mjs) · [模式回退测试](../../../tests/test-mode-recovery.mjs) |
 | 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/delivery/capture-comparison.mjs) · [原生记忆工作流](../../../lib/projects/native-memory.mjs) · [团队交付](../../../lib/team/team-delivery.mjs) · [资料原件](../../../lib/storage/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
 | 入库后怎样核对收录回执、修订和原件 | [交付回执](../../../lib/delivery/capture-receipts.mjs) · [记忆修订](../../../lib/reviews/memory-revision-history.mjs) · [原件归档](../../../lib/storage/source-archive.mjs) | [本机交付测试](../../../tests/test-task-delivery.mjs) · [团队交付测试](../../../tests/test-team-delivery.mjs) · [旧库迁移与归档测试](../../../tests/test-upgrade-memory-sqlite.mjs) |
