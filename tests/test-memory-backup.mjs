@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { defaultBackupDirectory, MemoryBackup, nextBackupDelay } from '../lib/memory-backup.mjs'
-import { backupGit, publishBackupCommit } from '../lib/backup-git.mjs'
+import { backupGit, publishBackupCommit, saveKnowledgeCommit } from '../lib/backup-git.mjs'
 import { verifyRootSnapshot } from '../lib/backup-root.mjs'
 import { backupHash, backupManifest, readBackupRevision } from '../lib/backup-snapshot.mjs'
 
@@ -244,11 +244,12 @@ test('split Git backs up one scheduled snapshot after 12:00, exports meaningful 
   assert.match(before.local_commit,/^[a-f0-9]{40}$/)
   assert.match(before.error,/模拟推送失败/)
   const firstKnowledge = await backupGit(remote,['rev-parse','refs/heads/knowledge'])
-  const projection = await backupGit(remote,['show','knowledge:knowledge.jsonl'])
-  assert.match(projection,/第一版说明/)
-  assert.match(projection,/S000321/)
-  assert.match(projection,/"relation"/)
-  assert.equal(await backupGit(remote,['ls-tree','--name-only','knowledge']),'knowledge.jsonl')
+  const contents = (await backupGit(remote,['ls-tree','-r','--name-only','knowledge'])).split(/\r?\n/)
+  const entry = contents.find(name=>name.startsWith('entries/'))
+  assert.match(await backupGit(remote,['show','knowledge:'+entry]),/第一版说明/)
+  assert.match(await backupGit(remote,['show','knowledge:sources.jsonl']),/S000321/)
+  assert.match(await backupGit(remote,['show','knowledge:relations.jsonl']),/"relation"/)
+  assert.ok(contents.every(name=>name===entry || ['profiles.jsonl','relations.jsonl','sources.jsonl'].includes(name)))
 
   db.prepare("UPDATE source_archives SET updated_at=? WHERE id=?").run('2026-12-13T01:57:00Z',saved.id.split(':')[1])
   db.prepare("INSERT INTO app_settings(kind,key,value) VALUES ('settings','qa','1')").run()
@@ -269,7 +270,7 @@ test('split Git backs up one scheduled snapshot after 12:00, exports meaningful 
   assert.notEqual(second.pushed_commit,before.local_commit)
   assert.equal(await backupGit(remote,['rev-list','--count','refs/heads/backup/daily']),'2')
   assert.equal(await backupGit(remote,['rev-list','--count','refs/heads/knowledge']),'2')
-  const difference=await backupGit(remote,['diff','knowledge~1','knowledge','--','knowledge.jsonl'])
+  const difference=await backupGit(remote,['diff','knowledge~1','knowledge','--',entry,'relations.jsonl'])
   assert.match(difference,/-.*第一版说明/)
   assert.match(difference,/\+.*第二版说明/)
   assert.match(difference,/\+.*update/)
@@ -301,4 +302,67 @@ test('split Git backs up one scheduled snapshot after 12:00, exports meaningful 
   }
   await fs.writeFile(path.join(clone,'sources','S000321','v001','0'),'corrupted')
   await assert.rejects(verifyRootSnapshot(clone,await readBackupCommit(clone)),/校验失败/)
+})
+
+test('knowledge Markdown migration preserves old commits, writes sentence diffs and retries a mixed push',async t=>{
+  const {temp,directory} = await fixture(t)
+  const remote = path.join(temp,'remote')
+  await fs.mkdir(remote)
+  await fs.mkdir(directory)
+  await backupGit(remote,['init','--bare','--initial-branch=main'])
+  await backupGit(directory,['init','--initial-branch=backup/daily'])
+  await backupGit(directory,['config','user.name','Nebula Tests'])
+  await backupGit(directory,['config','user.email','tests@example.invalid'])
+
+  const key = ['stable-entry',null,null,null,null]
+  const filename = 'entries/stable-entry.md'
+  const fence = ['```md','    ```','段内文本。原样保留。','```'].join('\n')
+  const inlineCode = '`示例\n段内文本。原样保留。\n结束`'
+  const original = '第一句。原来分页。最后一句。\n\n- **列表** 保留这句。原来一次一页。\n\n'+fence+'\n\n'+inlineCode+'\n\n| 列名 | 值 |\n| --- | --- |\n| 原句。表格保持。 | 是 |'
+  const revised = original.replace('原来分页。','现在整表滚动。').replace('原来一次一页。','现在固定表头。')
+  const serialize = (title,body,extras=[])=>[{kind:'knowledge',key,title,body,status:'published',record:{scope:'personal'}},...extras].map(row=>JSON.stringify(row)).join('\n')+'\n'
+  const oldHead = async (content,parent) => {
+    const blob = await backupGit(directory,['hash-object','-w','--stdin'],{input:content})
+    const tree = await backupGit(directory,['mktree'],{input:'100644 blob '+blob+'\tknowledge.jsonl\n'})
+    const commit = await backupGit(directory,['commit-tree',tree,...(parent?['-p',parent]:[]),'-F','-'],{input:'旧知识导出\n\nNebula-Knowledge: 1\n'})
+    await backupGit(directory,['update-ref','refs/heads/knowledge',commit])
+    return commit
+  }
+  const old = await oldHead(serialize('旧标题',original))
+  const pending = await oldHead(serialize('Current sample title',original),old)
+  const records = [{kind:'archive',key:['archive-id','v007',null,null,null],title:'报告.html'},
+    {kind:'source',key:['archive-id','v007',0,null,null],name:'报告.html',size:42,sha256:'a'.repeat(64)}]
+  const current = serialize('Current sample title',revised,records)
+  const head = await saveKnowledgeCommit(directory,current)
+  const baseline = await backupGit(directory,['rev-parse',head+'^'])
+  assert.equal(await backupGit(directory,['rev-parse',baseline+'^']),pending)
+  assert.equal(await backupGit(directory,['rev-parse',pending+'^']),old)
+  assert.equal(await backupGit(directory,['show',pending+':knowledge.jsonl']),serialize('Current sample title',original).trimEnd())
+  assert.equal(await saveKnowledgeCommit(directory,serialize('Current sample title',revised,records.toReversed())),head)
+  const markdown = await backupGit(directory,['show',head+':'+filename])
+  assert.ok(markdown.includes('# Current sample title'))
+  assert.ok(markdown.includes(fence))
+  assert.ok(markdown.includes(inlineCode))
+  assert.ok(markdown.includes('| 原句。表格保持。 | 是 |'))
+  const diff = await backupGit(directory,['diff',baseline,head,'--',filename])
+  assert.match(diff,/^-原来分页。$/m)
+  assert.match(diff,/^\+现在整表滚动。$/m)
+  assert.match(diff,/^-  原来一次一页。$/m)
+  assert.match(diff,/^\+  现在固定表头。$/m)
+  assert.doesNotMatch(diff,/^[+-].*(第一句|段内文本|表格保持)/m)
+  assert.match(await backupGit(directory,['show',head+':sources.jsonl']),/"v007".*"报告\.html"/)
+  const renamed = await saveKnowledgeCommit(directory,serialize('换个标题',revised,records))
+  assert.equal(await backupGit(directory,['diff','--name-status',head,renamed]),'M\t'+filename)
+
+  await assert.rejects(publishBackupCommit(directory,remote,'knowledge',async()=>{throw Error('模拟推送中断')}),/模拟推送中断/)
+  assert.equal(await backupGit(remote,['rev-parse','--verify','refs/heads/knowledge'],{allowFailure:true}),null)
+  assert.equal(await publishBackupCommit(directory,remote,'knowledge',async()=>{}),renamed)
+  assert.equal(await backupGit(remote,['rev-parse','refs/heads/knowledge']),renamed)
+
+  const prohibited = await backupGit(directory,['hash-object','-w','--stdin'],{input:'private snapshot'})
+  const badTree = await backupGit(directory,['mktree'],{input:'100644 blob '+prohibited+'\tnebula.sqlite3\n'})
+  const invalid = await backupGit(directory,['commit-tree',badTree,'-p',renamed,'-F','-'],{input:'伪造导出\n\nNebula-Knowledge: 2\n'})
+  await backupGit(directory,['update-ref','refs/heads/knowledge',invalid])
+  await assert.rejects(publishBackupCommit(directory,remote,'knowledge',async()=>{}),/非知识/)
+  assert.equal(await backupGit(remote,['rev-parse','refs/heads/knowledge']),renamed)
 })
