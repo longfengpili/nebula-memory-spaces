@@ -26,7 +26,7 @@ import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
-import { nextBackupDelay } from './lib/memory-backup.mjs'
+import { nextBackupDelay } from './lib/backup/memory-backup.mjs'
 let projectHttp
 import { TeamGateway } from './lib/team-access-gateway.mjs'
 import { ModeController, ModeStore } from './lib/mode-runtime.mjs'
