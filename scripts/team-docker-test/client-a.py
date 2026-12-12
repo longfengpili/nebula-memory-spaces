@@ -9,7 +9,7 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
-from data_agent.memory import cli as memory
+from data_agent.memory.connections.http import get_json
 from data_agent.memory.connections import team
 
 origin = os.environ["TEST_ORIGIN"]
@@ -83,7 +83,7 @@ def run():
         team.read_token = lambda ref: token_file.read_text() if token_file.exists() else None
         team.write_token = lambda ref, token: token_file.write_text(token)
         identity = team.import_connection(
-            Path("/fixture/access.nebula"), fetch=memory._get_json, trust_origin=origin
+            Path("/fixture/access.nebula"), fetch=get_json, trust_origin=origin
         )
         assert identity["client_type"] == "data-agent"
     os.environ.update(NEBULA_TEAM_URL=origin, NEBULA_TEAM_TOKEN=token_file.read_text())

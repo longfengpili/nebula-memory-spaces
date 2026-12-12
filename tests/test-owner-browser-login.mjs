@@ -42,20 +42,20 @@ test('浏览器本人登录、系统凭据保存、业务授权与网页撤销',
   for (const kind of ['data-agent','api']) {
     const script = `
 import sys, pathlib, ctypes, json
-from data_agent.memory import cli as memory
+from data_agent.memory.connections.http import get_json
 from data_agent.memory.connections import login, team, vault
 folder, origin, kind = pathlib.Path(sys.argv[1]), sys.argv[2], sys.argv[3]
 team.connection_file = lambda: folder / 'data-agent.json'
 login.webbrowser.open = lambda url: print(url, flush=True) or True
-result = login.login(origin, kind, fetch=memory._get_json)
+result = login.login(origin, kind, fetch=get_json)
 config, address, reference = team._read_connection(folder / (kind+'.json'))
 try:
     token = vault.read_token(reference)
     assert len(token) == 43 and token not in json.dumps(config)
     assert result['actor_id'] == 'instance-owner' and result['client_type'] == kind
-    assert team._verified_identity(memory._get_json, config, address, token) == result
+    assert team._verified_identity(get_json, config, address, token) == result
     try:
-        memory._get_json(origin+'/api/team/grants',headers={'Authorization':'Bearer '+token})
+        get_json(origin+'/api/team/grants',headers={'Authorization':'Bearer '+token})
         raise AssertionError('tool credential accessed grants')
     except ValueError:
         pass
