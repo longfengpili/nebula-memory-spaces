@@ -43,7 +43,8 @@ test('异机交付只使用当前授权的登记、固定证据和回执', async
 test('两个客户端交付时，断线重试复用逐条回执，冲突候选保留各自任务来源', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(),'team-delivery-retry-'))
   MemoryDatabase.prepare(root).close()
-  const service = new ProjectMemory(root,{deviceFile:path.join(root,'device.json')})
+  const deviceFile = path.join(root,'device.json')
+  let service = new ProjectMemory(root,{deviceFile})
   t.after(()=>{service.database.close(); fs.rmSync(root,{recursive:true,force:true})})
   const {workspace_id} = service.management.createWorkspace({name:'测试'})
   const {project_id} = service.management.createProject({workspace_id,name:'项目',project_type:'product'})
@@ -101,4 +102,17 @@ test('两个客户端交付时，断线重试复用逐条回执，冲突候选�
   const items = service.native.load(workspace_id).items
   assert.equal(items.filter(i=>i.task_id==='T1').length,3)
   assert.deepEqual(items.filter(i=>i.concept_key==='shared').map(i=>i.task_id).sort(),['T2','T3'])
+
+  service.database.close()
+  service = new ProjectMemory(root,{deviceFile})
+  assert.deepEqual(deliver('receipt',{kind:first.kind,task_id:first.task_id}),recovered)
+  assert.deepEqual(await post(first),retried)
+  const expected=first.originals[0]
+  const archived=service.sourceArchive.deliveryDocument(scope,first.task_id,first.kind)
+  assert.equal(archived.files.length,1)
+  const file=service.sourceArchive.file(archived.archive_id,String(archived.files[0].index))
+  const bytes=fs.readFileSync(file.path)
+  assert.equal(file.name,expected.ref)
+  assert.deepEqual(bytes,Buffer.from(expected.base64,'base64'))
+  assert.equal(createHash('sha256').update(bytes).digest('hex'),first.task_summary.evidence[0].sha256)
 })
