@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { SourceArchive } from '../lib/source-archive.mjs'
+import { SourceArchive } from '../lib/storage/source-archive.mjs'
 import { readLegacyMemory } from './lib/read-legacy-nebula.mjs'
 import { importLegacyRecords } from './lib/import-legacy-records.mjs'
 

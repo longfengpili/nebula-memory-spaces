@@ -4,7 +4,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { SourceArchive } from '../lib/source-archive.mjs'
+import { SourceArchive } from '../lib/storage/source-archive.mjs'
 
 test('原件归档保留原字节，重试幂等，同版本内容冲突时保留已登记快照', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-source-'))

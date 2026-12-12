@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import { parseArgs } from 'node:util'
 import { MemoryDatabase, memoryDatabaseFile } from '../lib/memory-database.mjs'
 import { memoryDataRoot } from '../lib/storage-paths.mjs'
-import { SourceArchive } from '../lib/source-archive.mjs'
+import { SourceArchive } from '../lib/storage/source-archive.mjs'
 
 const legacyPaths = ['ordinary', 'source-archive', 'business-memory', 'native-personal', 'metadata',
   'workspaces', 'workspace-search-activity', 'search-history', 'memory-relations.json',

@@ -5,7 +5,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { isDeepStrictEqual, parseArgs } from 'node:util'
 import { MemoryDatabase, memoryDatabaseFile, memorySchemaVersion } from '../lib/memory-database.mjs'
-import { SourceArchive } from '../lib/source-archive.mjs'
+import { SourceArchive } from '../lib/storage/source-archive.mjs'
 
 const workspaceKinds = ['workspaces','names','attachments','workspace-search-activity']
 const knownKinds = new Set([...workspaceKinds,'bindings','search_history','search_profile_snapshots',

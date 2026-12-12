@@ -8,7 +8,7 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import test from 'node:test'
 import { fileURLToPath } from 'node:url'
-import { SourceArchive } from '../lib/source-archive.mjs'
+import { SourceArchive } from '../lib/storage/source-archive.mjs'
 import { readMemoryHistory } from '../lib/reviews/memory-revision-history.mjs'
 
 const sourceCli = fileURLToPath(new URL('../scripts/source-archive.mjs', import.meta.url))
