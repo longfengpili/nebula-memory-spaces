@@ -146,7 +146,7 @@ node scripts/project-memory.mjs annotate --workspace studio-a --work-directory "
 标记只对当前项目上下文和当前确认版本生效。原文修订后重新核对和标记。可用
 `--no-profile`、`--clear-aliases` 或 `--clear-versions` 清除对应标记。
 原生业务默认使用四路召回。词法区分标题、概念标识、别名、适用范围和正文，检索历史可查看排序原因。
-业务同义词在 `lib/retrieval-query.mjs` 维护，项目别名跟随已登记条目。
+业务同义词在 `lib/recall/retrieval-query.mjs` 维护，项目别名跟随已登记条目。
 总览分别处理业务口径、方法说明和原件意图，引用的其他资料可单独显示。来源编号及明确版本按原值匹配。
 关系召回只从可靠词法命中出发。时间匹配支持指定版本与最近收录。
 问题中的单一版本号可用于筛选，也可用 `--version` 明确指定。主结果仅纳入该版本的业务口径。

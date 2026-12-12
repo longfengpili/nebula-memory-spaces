@@ -3,9 +3,9 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { buildLexicalIndex, LexicalIndexCache } from '../lib/project-lexical.mjs'
+import { buildLexicalIndex, LexicalIndexCache } from '../lib/recall/project-lexical.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { recallProject } from '../lib/project-recall.mjs'
+import { recallProject } from '../lib/recall/project-recall.mjs'
 
 const note = (path,title,definition,extra={})=>({ path,title,definition,scope:'',aliases:[],versions:[],
   level:'project',confirmed_at:'2026-09-01', ...extra })

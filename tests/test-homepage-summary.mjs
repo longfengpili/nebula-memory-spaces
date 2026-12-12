@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { homepageSummary } from '../lib/homepage-summary.mjs'
-import { SearchHistory } from '../lib/search-history.mjs'
+import { SearchHistory } from '../lib/recall/search-history.mjs'
 
 test('首页从已核验的绑定汇总，并按在途优先且只关联选中任务的知识使用记录', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-homepage-test-'))

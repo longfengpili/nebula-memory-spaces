@@ -7,8 +7,8 @@ import { once } from 'node:events'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { SearchHistory, businessSearchSnapshot } from '../lib/search-history.mjs'
-import { recallProject } from '../lib/project-recall.mjs'
+import { SearchHistory, businessSearchSnapshot } from '../lib/recall/search-history.mjs'
+import { recallProject } from '../lib/recall/project-recall.mjs'
 
 const snapshotFile = history => path.join(history.root, 'query.jsonl')
 const legacyFile = (history, id) => path.join(history.root, id + '.json')
@@ -188,7 +188,7 @@ test('多个进程写入同一个历史文件，独立查询不丢失，共用�
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-lock-'))
   t.after(() => fs.rmSync(root, { recursive:true, force:true }))
   const worker = `
-    import { SearchHistory } from ${JSON.stringify(new URL('../lib/search-history.mjs', import.meta.url).href)}
+    import { SearchHistory } from ${JSON.stringify(new URL('../lib/recall/search-history.mjs', import.meta.url).href)}
     import { once } from 'node:events'
     const [root, label] = process.argv.slice(1)
     await once(process.stdin, 'data')
