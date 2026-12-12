@@ -435,8 +435,10 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
     notes:[{title:'活跃人数',concept_key:'active-users',scope:'UTC 日',definition:'按 UTC 日去重活跃用户'}]})
   configureDirectory(service,{enabled:true,scopes:[projectScope]})
   const operations=[]
+  const duplicateRead=Promise.withResolvers()
   service.inspectionModel.recallEvidence=async ({task,input})=>{
     operations.push(task)
+    if (operations.length===1) await duplicateRead.promise
     if (task==='recall_select') return {status:'ok',reply:{id:input.catalog[0].id}}
     if (task==='recall_verify') return {status:'ok',reply:{supported:true,gap:''}}
     return {status:'ok',reply:{enough:true,answer:'按 UTC 日去重活跃用户',gap:'',cites:[input.documents[0].paragraphs.at(-1).ref]}}
@@ -452,7 +454,8 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
     return response.json()
   }
   const read=async (request,headers={})=>fetch(origin+'/api/search-history/'+request.id+'/evidence',{
-    method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify({token:request.token})})
+    method:'POST',headers:{'content-type':'application/json',...headers},body:JSON.stringify({token:request.token}),
+    signal:AbortSignal.timeout(5000)})
   const sameOrigin={origin,'sec-fetch-site':'same-origin'}
   const first=await get('活跃人数')
   assert.equal(first.hits[0].title,'活跃人数')
@@ -460,9 +463,21 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   assert.ok(first.evidence_request)
   assert.deepEqual(operations,[])
   assert.equal((await read(first.evidence_request)).status,403)
-  const result=await read(first.evidence_request,sameOrigin)
+  const history=service.searchHistory
+  const readSaved=history.get.bind(history)
+  let tokenReads=0
+  history.get=id=>{
+    const row=readSaved(id)
+    if (id===first.evidence_request.id && ++tokenReads===2) duplicateRead.resolve()
+    return row
+  }
+  const [result,duplicate]=await Promise.all([read(first.evidence_request,sameOrigin),read(first.evidence_request,sameOrigin)])
+    .finally(()=>{ history.get=readSaved; duplicateRead.resolve() })
   assert.equal(result.status,200,await result.clone().text())
+  assert.equal(duplicate.status,200,await duplicate.clone().text())
   const {evidence}=await result.json()
+  assert.deepEqual(await duplicate.json(),{evidence})
+  assert.equal(tokenReads,2)
   assert.equal(evidence.status,'sufficient',JSON.stringify(evidence))
   assert.equal(evidence.citations[0].quote,'按 UTC 日去重活跃用户')
   const document=await fetch(origin+'/api/memories/'+encodeURIComponent(evidence.citations[0].id))
@@ -494,8 +509,23 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   assert.equal(wikiEvidence.status,'sufficient')
   assert.equal(wikiEvidence.citations[0].route,'directory')
   assert.deepEqual(wikiEvidence.trace.directory.map(step=>step.step),['topic','source'])
+  assert.deepEqual(operations,['recall_judge','recall_verify','recall_select','recall_select','recall_judge','recall_verify'])
+  const withGap=await get('活跃统计的证据缺口')
+  const feedbackEvidence=[]
+  const writeConfig=service.saveConfigRecord.bind(service)
+  service.saveConfigRecord=(kind,key,...args)=>{
+    if (key==='wiki-inspection-feedback') feedbackEvidence.push(history.get(withGap.evidence_request.id).evidence)
+    return writeConfig(kind,key,...args)
+  }
+  service.inspectionModel.recallEvidence=async ({task,input})=>task==='recall_select'
+    ? {status:'ok',reply:{id:input.catalog[0].id}}
+    : {status:'ok',reply:{enough:false,answer:'',gap:'缺少支持这一限定的证据',cites:[]}}
+  const reportedGap=await read(withGap.evidence_request,sameOrigin)
+  assert.equal(reportedGap.status,200,await reportedGap.clone().text())
+  const missingEvidence=(await reportedGap.json()).evidence
+  assert.equal(missingEvidence.status,'insufficient')
+  assert.deepEqual(feedbackEvidence,[missingEvidence])
   configureDirectory(service,{enabled:false,scopes:[projectScope]})
   assert.deepEqual(await (await read(repeated.evidence_request,sameOrigin)).json(),{evidence:null})
   assert.equal((await get('活跃人数')).evidence_request,undefined)
-  assert.deepEqual(operations,['recall_judge','recall_verify','recall_select','recall_select','recall_judge','recall_verify'])
 })
