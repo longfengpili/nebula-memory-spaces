@@ -160,6 +160,9 @@ MCP 的 `submit_memory` 和 HTTP 写入共用同一套比对。等价口径返�
 | 下载与校验 | `POST /api/restores/downloads`、`GET /api/restores/status` | 提交所选 `commit`，轮询状态，等到 `ready` 后可应用 |
 | 取消或应用 | `DELETE /api/restores/{id}`、`POST /api/restores/{id}/apply` | 取消时通过路径定位恢复任务。应用须确认 `clients_closed=true`，覆盖已有数据还须确认 `replace_existing=true` |
 
+备份设置选择新的独立 Git 工作目录及 `backup/daily` 分支时，自动备份在北京时间每天 12:00 生成 SQLite 和原件快照。启动时若尚未完成最近一期备份，补存当时的状态。开启自动推送后，远端使用 `backup/daily` 保存恢复点，使用 `knowledge` 保存可读的 `knowledge.jsonl`。知识、画像、已登记关系或原件元数据变化时才更新知识分支。两分支的推送状态分别登记，恢复选择 `backup/daily`。既有备份目标按原配置运行。
+
+
 设置页发起的写请求必须来自同源网页。带正文时使用 JSON，取消恢复支持空正文。服务切换记忆库期间，仅接受 `GET /healthz` 和 `GET /api/restores/status`。其他请求返回 503。恢复状态包含阶段、任务编号和失败原因，重启完成后可读取最终回执。
 
 ## 已接入客户端的切换

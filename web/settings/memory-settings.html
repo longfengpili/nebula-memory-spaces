@@ -717,7 +717,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
             <label for="backup-branch">目标分支<input id="backup-branch" name="branch" value="main"></label>
           </div>
           <div class="backup-automation">
-            <label class="toggle"><input name="auto_backup" type="checkbox"><span>自动备份<small>每 5 分钟检查一次记忆库和文档是否有待备份变更。</small></span></label>
+            <label class="toggle"><input name="auto_backup" type="checkbox"><span>自动备份<small id="backup-auto-schedule">每 5 分钟检查一次记忆库和文档是否有待备份变更。</small></span></label>
             <label class="toggle"><input name="auto_push" type="checkbox"><span>自动推送<small>将已保存的本地备份提交同步到已确认的 GitHub 私库。</small></span></label>
           </div>
           <div class="actions"><button class="primary" type="submit">保存设置</button></div>
@@ -2667,7 +2667,10 @@ function showBackup() {
   byId('backup-controls').disabled = !state || waiting;
   const edited = backupEdited();
   const canPush = Boolean(state?.settings.git && state.settings.remote);
-  const canRetry = canPush && state.pending_push;
+  const canRetry = canPush && (state.pending_push || state.knowledge_pending_push);
+  byId('backup-auto-schedule').textContent = state?.daily_time
+    ? '北京时间每天 '+state.daily_time+' 备份 SQLite 和原件。'
+    : '每 5 分钟检查一次记忆库和文档是否有待备份变更。';
   byId('backup-now').disabled = !state || waiting || edited;
   byId('backup-now').classList.toggle('primary',Boolean(state && !canPush));
   byId('backup-push').hidden = Boolean(state && !canPush);

@@ -26,7 +26,7 @@ import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 
 import { MemoryEngine, MODES } from './lib/engine.mjs'
-import { backupInterval } from './lib/memory-backup.mjs'
+import { nextBackupDelay } from './lib/memory-backup.mjs'
 let projectHttp
 import { TeamGateway } from './lib/team-access-gateway.mjs'
 import { ModeController, ModeStore } from './lib/mode-runtime.mjs'
@@ -1217,9 +1217,11 @@ export async function start(overrides = {}, modeController = null) {
     instance.ready = true
     instance.startTimers(relationMaintenance)
     if (memoryBackup) {
-      const runBackup = () => !memoryRestore?.applying && memoryBackup.start('auto')?.catch(error=>console.error('记忆库备份后台任务异常：'+error.name))
-      instance.backupTimer = setInterval(runBackup,backupInterval)
-      instance.backupTimer.unref()
+      const runBackup = () => {
+        if (!memoryRestore?.applying) memoryBackup.start('auto')?.catch(error=>console.error('记忆库备份后台任务异常：'+error.name))
+        instance.backupTimer = setTimeout(runBackup,nextBackupDelay(Date.now()))
+        instance.backupTimer.unref()
+      }
       runBackup()
     }
     console.log(`[memory-nebula] http://127.0.0.1:${instance.port}/ (${instance.engine.mode})`)

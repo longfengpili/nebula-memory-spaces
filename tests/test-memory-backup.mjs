@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { defaultBackupDirectory, MemoryBackup } from '../lib/memory-backup.mjs'
+import { defaultBackupDirectory, MemoryBackup, nextBackupDelay } from '../lib/memory-backup.mjs'
 import { backupGit, publishBackupCommit } from '../lib/backup-git.mjs'
 import { verifyRootSnapshot } from '../lib/backup-root.mjs'
 import { backupHash, backupManifest, readBackupRevision } from '../lib/backup-snapshot.mjs'
@@ -209,4 +209,96 @@ test('migration retires only the three legacy control files and keeps the manife
   assert.equal(latest.format,3)
   await verifyRootSnapshot(directory,latest)
   assert.equal((await readBackupCommit(directory,'HEAD^')).format,2)
+})
+
+test('split Git backs up one scheduled snapshot after 12:00, exports meaningful changes and retries the same commit', async t => {
+  let clock = '2026-12-12T03:59:00Z' // December 12, 11:59 in Beijing.
+  assert.equal(nextBackupDelay(Date.parse(clock)),60_000)
+  let failedBranch = 'backup/daily'
+  let remote
+  const options = {
+    now: () => new Date(clock),
+    verifyPrivate: async () => {},
+    publish: async (directory, url, branch, verify) => {
+      if (branch === failedBranch) throw new Error('模拟推送失败')
+      return publishBackupCommit(directory, remote, branch, verify)
+    },
+  }
+  const {root,temp,directory,db,dbProject,backup} = await fixture(t,options)
+  remote = path.join(temp,'remote')
+  await fs.mkdir(remote)
+  await backupGit(remote,['init','--bare','--initial-branch=main'])
+  await fs.mkdir(directory)
+  await backupGit(directory,['init','--initial-branch=backup/daily'])
+  await backupGit(directory,['config','user.name','Nebula Tests'])
+  await backupGit(directory,['config','user.email','tests@example.invalid'])
+  await backup.configure({directory,git:true,auto_backup:true,auto_push:true,remote:sampleRemote,branch:'backup/daily'})
+  const source = path.join(root,'example.txt')
+  await fs.writeFile(source,'source bytes')
+  dbProject.sourceArchive.save({id:'S000321',version:'v001',title:'验收原件',files:[{name:'原件.txt',source}]})
+  await fs.unlink(source)
+  const saved = dbProject.sourceArchive.savePersonalKnowledge({title:'验收知识',text:'第一版说明'})
+  db.exec("INSERT INTO memory_relations(position,value) VALUES (1,'{\"from\":\"a\",\"to\":\"b\",\"type\":\"related\"}')")
+  await backup.start('auto')
+  const before = await backup.status()
+  assert.match(before.local_commit,/^[a-f0-9]{40}$/)
+  assert.match(before.error,/模拟推送失败/)
+  const firstKnowledge = await backupGit(remote,['rev-parse','refs/heads/knowledge'])
+  const projection = await backupGit(remote,['show','knowledge:knowledge.jsonl'])
+  assert.match(projection,/第一版说明/)
+  assert.match(projection,/S000321/)
+  assert.match(projection,/"relation"/)
+  assert.equal(await backupGit(remote,['ls-tree','--name-only','knowledge']),'knowledge.jsonl')
+
+  db.prepare("UPDATE source_archives SET updated_at=? WHERE id=?").run('2026-12-13T01:57:00Z',saved.id.split(':')[1])
+  db.prepare("INSERT INTO app_settings(kind,key,value) VALUES ('settings','qa','1')").run()
+  dbProject.searchHistory.record({operation:'overview-search',client:'web',query:'仅运行日志',
+    hits:[],scope:{kind:'personal'}})
+  const restarted = new MemoryBackup(root,db,{stateDirectory:path.join(temp,'state'),...options})
+  failedBranch = null
+  await restarted.start('auto')
+  assert.equal((await restarted.status()).pushed_commit,before.local_commit)
+  assert.equal(await backupGit(remote,['rev-parse','refs/heads/knowledge']),firstKnowledge)
+
+  db.prepare("UPDATE source_archives SET body=? WHERE id=?").run('第二版说明',saved.id.split(':')[1])
+  db.prepare("UPDATE memory_relations SET value=? WHERE position=1").run(JSON.stringify({from:'a',to:'b',type:'update'}))
+  clock = '2026-12-12T04:05:00Z'
+  await restarted.start('auto')
+  const second=await restarted.status()
+  assert.equal(second.error,null)
+  assert.notEqual(second.pushed_commit,before.local_commit)
+  assert.equal(await backupGit(remote,['rev-list','--count','refs/heads/backup/daily']),'2')
+  assert.equal(await backupGit(remote,['rev-list','--count','refs/heads/knowledge']),'2')
+  const difference=await backupGit(remote,['diff','knowledge~1','knowledge','--','knowledge.jsonl'])
+  assert.match(difference,/-.*第一版说明/)
+  assert.match(difference,/\+.*第二版说明/)
+  assert.match(difference,/\+.*update/)
+  await restarted.start('auto')
+  assert.equal((await restarted.status()).pushed_commit,second.pushed_commit)
+
+  clock = '2026-12-13T04:00:00Z'
+  await restarted.start('auto')
+  const third = await restarted.status()
+  assert.equal(third.error,null)
+  assert.notEqual(third.pushed_commit,second.pushed_commit)
+  assert.equal(await backupGit(remote,['rev-list','--count','refs/heads/backup/daily']),'3')
+  assert.equal(await backupGit(remote,['rev-list','--count','refs/heads/knowledge']),'2')
+
+  const clone=path.join(temp,'downloaded')
+  await backupGit(temp,['-c','core.autocrlf=false','clone','--quiet','--single-branch','--branch','backup/daily',remote,clone])
+  const {readBackupCommit}=await import('../lib/backup-git.mjs')
+  const {inspectRestoredDatabase}=await import('../lib/restore-archive.mjs')
+  for (const commit of [second.pushed_commit,before.local_commit]) {
+    await backupGit(clone,['checkout','--quiet','--detach',commit])
+    const manifest=await readBackupCommit(clone,commit)
+    await verifyRootSnapshot(clone,manifest)
+    assert.doesNotThrow(()=>inspectRestoredDatabase(clone,manifest))
+    const isolated=new ProjectMemory(clone)
+    try {
+      assert.match(isolated.sourceArchive.document(saved.id).text,/第[一二]版说明/)
+      assert.equal(await fs.readFile(isolated.sourceArchive.file('source-archive:S000321:v001','0').path,'utf8'),'source bytes')
+    } finally { isolated.database.close() }
+  }
+  await fs.writeFile(path.join(clone,'sources','S000321','v001','0'),'corrupted')
+  await assert.rejects(verifyRootSnapshot(clone,await readBackupCommit(clone)),/校验失败/)
 })
