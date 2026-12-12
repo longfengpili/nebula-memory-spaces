@@ -31,7 +31,7 @@
 | 本机巡检 Agent 和经本机 HTTP 转发的 MCP 怎样操作队列 | [实例授权与路由](../../../lib/project-memory-http.mjs) · [本机队列操作](../../../lib/inspection/instance-inspection.mjs) | [本机实例巡检 HTTP 回归](../../../tests/test-relation-workflow.mjs) |
 | 同项目新增匹配怎样核对快照与原文 | [关系巡检建议规则](../../../lib/relations/relation-ai-advice.mjs)中的 `adviceSnapshot`、`revalidateAdvicePair`、`readAdviceQuotes` 和 `buildAdviceCandidate` | [建议规则测试](../../../tests/test-relation-ai-advice.mjs) · [端到端工作流](../../../tests/test-relation-workflow.mjs) |
 | 审核后什么会生效 | [审核资源与分派](../../../lib/reviews/review-resources.mjs) · [关系审核](../../../lib/relations/relation-maintenance.mjs#L1028) · [SQLite 事务](../../../lib/memory-database.mjs#L98) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
-| Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/wiki/project-directory.mjs) · [搜证与反馈](../../../lib/recall/wiki-evidence.mjs) · [Wiki 巡检](../../../lib/wiki/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
+| Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/wiki/project-directory.mjs) · [网页搜证和历史保存](../../../lib/recall/overview-wiki-evidence.mjs) · [搜证与反馈](../../../lib/recall/wiki-evidence.mjs) · [Wiki 巡检](../../../lib/wiki/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
 | Wiki 搜证怎样从模型段号生成引文并复核答案 | [判答与引文复核](../../../lib/wiki/evidence-judgment.mjs) · [原文读取及版本复验](../../../lib/recall/wiki-evidence.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 回归测试](../../../tests/test-wiki-regression.mjs) |
 | Wiki 新来源怎样归类，错合并怎样复核 | [主题匹配与归类](../../../lib/wiki/topics.mjs) · [主题审核](../../../lib/wiki/directory-topic-review.mjs) · [审核记录](../../../lib/wiki/topic-review-records.mjs) | [主题匹配测试](../../../tests/test-directory-topics.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) |
 
@@ -63,7 +63,7 @@
 | 2 | 开发地图、术语表和 PR 检查 | [契约索引测试](../../../tests/test-http-contract-index.mjs) 已校验路由登记和索引同步。应用试点的查找路径与测试命令，验证开发地图能链接到负责规则的位置。核对 [API 文档中的历史检索说明](../../API.md#L58) 与 [历史 Wiki 搜证用例](../../../tests/test-pilot-recall.mjs#L348) 的表述。这个调整可以随证据明确的 PR 小步完成。 |
 | 3 | 沿流程收拢 HTTP 编排 | [本机 HTTP](../../../lib/project-memory-http.mjs) 处理路由、身份、巡检、Wiki、审核和入库；[团队入口](../../../lib/team/team-inspection.mjs) 有自身的权限及租约包装。等试点验证业务规则的接缝后，择一条流程移出编排，并逐入口验证接口。 |
 | 4 | 整理 Wiki 搜证与质量巡检 | [搜证](../../../lib/recall/wiki-evidence.mjs) 同时处理可见原文、历史条件、三篇预算、引文复核及反馈。先用专项测试锁住这些行为，再决定是否拆分选择证据、校验答案和登记反馈的内部职责。 |
-| 5 | 评估入库与存储职责 | [本机入库比对](../../../lib/project-memory-http.mjs#L611) 与 [团队交付](../../../lib/team/team-delivery.mjs#L115) 的模型调用条件有差异。核对两种入口的授权、修订、回执和原件兼容，记录可以共享的职责。 |
+| 5 | 评估入库与存储职责 | [本机入库比对](../../../lib/project-memory-http.mjs#L580) 与 [团队交付](../../../lib/team/team-delivery.mjs#L115) 的模型调用条件有差异。核对两种入口的授权、修订、回执和原件兼容，记录可以共享的职责。 |
 
 试点验证后沿用表中顺序。第三至第五项的具体范围和验收见下方执行计划。
 
