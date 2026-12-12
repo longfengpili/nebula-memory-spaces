@@ -116,7 +116,7 @@ flowchart LR
 3. AI 从原文写出答案与引文，再复核引文能否支持所述结论、条件和排除项。项目实际使用的口径需要该项目的原文支撑。
 4. 结果附在检索历史。状态包括 `sufficient`（证据足够）、`partial`（只支持部分答案）、`insufficient`（证据不足）和 `incomplete`（流程未完成）。四路结果可独立查看。
 
-[四路召回和业务时点](project-memory-spaces.md#四路召回设置) · [检索与画像接口](API.md#搜索与画像读取) · [Wiki 原文核对实现](../lib/pilot-recall.mjs)
+[四路召回和业务时点](project-memory-spaces.md#四路召回设置) · [检索与画像接口](API.md#搜索与画像读取) · [Wiki 原文核对实现](../lib/recall/wiki-evidence.mjs)
 
 ## 五、巡检具体查什么
 

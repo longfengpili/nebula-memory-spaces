@@ -5,11 +5,11 @@ import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { globalRecall } from '../lib/global-recall.mjs'
+import { globalRecall } from '../lib/recall/global-recall.mjs'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { projectRecallIntent } from '../lib/project-recall.mjs'
-import { readRecallSettings } from '../lib/recall-settings.mjs'
+import { projectRecallIntent } from '../lib/recall/project-recall.mjs'
+import { readRecallSettings } from '../lib/recall/recall-settings.mjs'
 
 import { reviewDecision, reviewQueue } from '../lib/review-resources.mjs'
 
@@ -355,7 +355,7 @@ test('指定版本严格筛选，最近收录单独启用且保留同概念冲�
 test('历史 Wiki 网页证据可以重新打开授权旧版原文',async t=>{
   const {service,scope}=setup(t,{sqlite:true})
   const {configureDirectory}=await import('../lib/wiki/project-directory.mjs')
-  const {recallWikiEvidence}=await import('../lib/pilot-recall.mjs')
+  const {recallWikiEvidence}=await import('../lib/recall/wiki-evidence.mjs')
   const {workspace_id,project_id}=scope
   const project={workspace_id,project_id}
   const state=service.native.load(workspace_id)

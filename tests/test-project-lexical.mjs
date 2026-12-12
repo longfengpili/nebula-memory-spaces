@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { buildLexicalIndex, LexicalIndexCache } from '../lib/project-lexical.mjs'
-import { understandQuery } from '../lib/retrieval-query.mjs'
+import { buildLexicalIndex, LexicalIndexCache } from '../lib/recall/project-lexical.mjs'
+import { understandQuery } from '../lib/recall/retrieval-query.mjs'
 
 const page = (id, title, definition, fields = {}) => ({
   path:id, concept_key:id, aliases:[], scope:'', title, definition, ...fields

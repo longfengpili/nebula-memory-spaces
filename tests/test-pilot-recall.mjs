@@ -5,7 +5,7 @@ import path from 'node:path'
 import {test} from 'node:test'
 import {directoryInventory,directoryKey,directorySnapshot} from '../lib/wiki/project-directory.mjs'
 import {compileWiki} from '../lib/wiki/directory-wiki.mjs'
-import {pilotRecall,recallWikiEvidence} from '../lib/pilot-recall.mjs'
+import {pilotRecall,recallWikiEvidence} from '../lib/recall/wiki-evidence.mjs'
 import {readWikiFeedback,wikiPriorityCandidates} from '../lib/wiki/wiki-inspection-priority.mjs'
 
 const project={workspace_id:'secretpagetile',project_id:'P000001'}
@@ -57,7 +57,7 @@ test('原问无结果时，补查词沿用 data-agent 身份并读到首个命�
 test('一次项目证据检索把补查、原文和最终引用存到同一条历史',async t=>{
   const {run,service}=fixture(t)
   const {ProjectMemory}=await import('../lib/project-memory.mjs')
-  const {SearchHistory}=await import('../lib/search-history.mjs')
+  const {SearchHistory}=await import('../lib/recall/search-history.mjs')
   const {MemoryDatabase}=await import('../lib/memory-database.mjs')
   const {DatabaseSync}=await import('node:sqlite')
   service.database=new MemoryDatabase(new DatabaseSync(':memory:'))
@@ -388,7 +388,7 @@ test('历史 Wiki 只向模型发送符合版本和生效期的授权原文，�
 
 test('网页复用已有命中和证据流程，并排除其他不可见目录',async t=>{
   const {service,reads}=fixture(t)
-  const {wikiEvidenceEligible}=await import('../lib/pilot-recall.mjs')
+  const {wikiEvidenceEligible}=await import('../lib/recall/wiki-evidence.mjs')
   const args={...project,query:'ordinary question'}
   const original={scope:project,hits:[{path:'one'}],recall:{lexical:[],time:[],graph:[],profile:[]}}
   service.search=()=>assert.fail('已有四路命中不应再查一次')

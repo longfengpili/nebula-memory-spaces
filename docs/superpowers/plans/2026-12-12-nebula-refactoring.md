@@ -24,13 +24,13 @@
 | 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 工具](../../../mcp-server.mjs) · [团队网关](../../../lib/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) |
 | 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/capture-comparison.mjs) · [原生记忆工作流](../../../lib/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
 | 入库后怎样核对收录回执、修订和原件 | [交付回执](../../../lib/capture-receipts.mjs) · [记忆修订](../../../lib/memory-revision-history.mjs) · [原件归档](../../../lib/source-archive.mjs) | [本机交付测试](../../../tests/test-task-delivery.mjs) · [团队交付测试](../../../tests/test-team-delivery.mjs) · [旧库迁移与归档测试](../../../tests/test-upgrade-memory-sqlite.mjs) |
-| 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/project-recall.mjs) · [画像存储](../../../lib/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
+| 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/recall/project-recall.mjs) · [画像存储](../../../lib/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
 | 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relation-maintenance.mjs) · [队列事务](../../../lib/relation-ai-jobs.mjs) · [内置模型执行](../../../lib/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
 | 本机巡检 Agent 和经本机 HTTP 转发的 MCP 怎样操作队列 | [实例授权与路由](../../../lib/project-memory-http.mjs) · [本机队列操作](../../../lib/instance-inspection.mjs) | [本机实例巡检 HTTP 回归](../../../tests/test-relation-workflow.mjs) |
 | 同项目新增匹配怎样核对快照与原文 | [关系巡检建议规则](../../../lib/relation-ai-advice.mjs)中的 `adviceSnapshot`、`revalidateAdvicePair`、`readAdviceQuotes` 和 `buildAdviceCandidate` | [建议规则测试](../../../tests/test-relation-ai-advice.mjs) · [端到端工作流](../../../tests/test-relation-workflow.mjs) |
 | 审核后什么会生效 | [审核资源与分派](../../../lib/review-resources.mjs) · [关系审核](../../../lib/relation-maintenance.mjs#L1028) · [SQLite 事务](../../../lib/memory-database.mjs#L98) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
-| Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/wiki/project-directory.mjs) · [搜证与反馈](../../../lib/pilot-recall.mjs) · [Wiki 巡检](../../../lib/wiki/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
-| Wiki 搜证怎样从模型段号生成引文并复核答案 | [判答与引文复核](../../../lib/wiki/evidence-judgment.mjs) · [原文读取及版本复验](../../../lib/pilot-recall.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 回归测试](../../../tests/test-wiki-regression.mjs) |
+| Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/wiki/project-directory.mjs) · [搜证与反馈](../../../lib/recall/wiki-evidence.mjs) · [Wiki 巡检](../../../lib/wiki/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
+| Wiki 搜证怎样从模型段号生成引文并复核答案 | [判答与引文复核](../../../lib/wiki/evidence-judgment.mjs) · [原文读取及版本复验](../../../lib/recall/wiki-evidence.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 回归测试](../../../tests/test-wiki-regression.mjs) |
 | Wiki 新来源怎样归类，错合并怎样复核 | [主题匹配与归类](../../../lib/wiki/topics.mjs) · [主题审核](../../../lib/wiki/directory-topic-review.mjs) | [主题匹配测试](../../../tests/test-directory-topics.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) |
 
 ## 术语表
@@ -60,7 +60,7 @@
 | 1 | 同项目新增匹配试点 | [领取](../../../lib/relation-maintenance.mjs#L845)与[回传分派](../../../lib/relation-maintenance.mjs#L896)处理关系、画像和升级，[队列](../../../lib/relation-ai-jobs.mjs#L211)负责领取，[回传事务](../../../lib/relation-ai-jobs.mjs#L231)处理租约和回执。试点只收拢关系任务的快照、原文和候选规则。 |
 | 2 | 开发地图、术语表和 PR 检查 | [契约索引测试](../../../tests/test-http-contract-index.mjs) 已校验路由登记和索引同步。应用试点的查找路径与测试命令，验证开发地图能链接到负责规则的位置。核对 [API 文档中的历史检索说明](../../API.md#L58) 与 [历史 Wiki 搜证用例](../../../tests/test-pilot-recall.mjs#L348) 的表述。这个调整可以随证据明确的 PR 小步完成。 |
 | 3 | 沿流程收拢 HTTP 编排 | [本机 HTTP](../../../lib/project-memory-http.mjs) 处理路由、身份、巡检、Wiki、审核和入库；[团队入口](../../../lib/team-inspection.mjs) 有自身的权限及租约包装。等试点验证业务规则的接缝后，择一条流程移出编排，并逐入口验证接口。 |
-| 4 | 整理 Wiki 搜证与质量巡检 | [搜证](../../../lib/pilot-recall.mjs) 同时处理可见原文、历史条件、三篇预算、引文复核及反馈。先用专项测试锁住这些行为，再决定是否拆分选择证据、校验答案和登记反馈的内部职责。 |
+| 4 | 整理 Wiki 搜证与质量巡检 | [搜证](../../../lib/recall/wiki-evidence.mjs) 同时处理可见原文、历史条件、三篇预算、引文复核及反馈。先用专项测试锁住这些行为，再决定是否拆分选择证据、校验答案和登记反馈的内部职责。 |
 | 5 | 评估入库与存储职责 | [本机入库比对](../../../lib/project-memory-http.mjs#L611) 与 [团队交付](../../../lib/team-delivery.mjs#L115) 的模型调用条件有差异。核对两种入口的授权、修订、回执和原件兼容，记录可以共享的职责。 |
 
 试点验证后沿用表中顺序。第三至第五项的具体范围和验收见下方执行计划。
@@ -132,7 +132,7 @@ node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs
 
 ### 第 4 项　Wiki 搜证与质量巡检
 
-先固定模型复核期间及判答交接时来源变化的行为，再提取模型提示、段号解析和答案判定等同步规则。网页和 data-agent 继续复用 [搜证流程](../../../lib/pilot-recall.mjs)，由它按原时序调用模型并复验来源。证据选择、可见范围、历史过滤、三篇原文预算、反馈写入时点和巡检排序仍由原有流程控制。
+先固定模型复核期间及判答交接时来源变化的行为，再提取模型提示、段号解析和答案判定等同步规则。网页和 data-agent 继续复用 [搜证流程](../../../lib/recall/wiki-evidence.mjs)，由它按原时序调用模型并复验来源。证据选择、可见范围、历史过滤、三篇原文预算、反馈写入时点和巡检排序仍由原有流程控制。
 
 复跑搜证、历史、Wiki 回归、质量巡检和反馈优先级测试。重点核对模型请求次序、引文对应原文、来源变化时清空旧引文，以及保留四路召回。回退本 PR 即可恢复原代码位置。
 
