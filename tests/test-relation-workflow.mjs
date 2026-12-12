@@ -3,11 +3,13 @@ import fs from 'node:fs'
 import { createHash } from 'node:crypto'
 import os from 'node:os'
 import path from 'node:path'
+import { Readable } from 'node:stream'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { MemoryRelations } from '../lib/memory-relations.mjs'
 import { SourceArchive } from '../lib/source-archive.mjs'
+import { handleTeamInspection } from '../lib/team-inspection.mjs'
 import { auditRelations, checkMaintenancePath } from '../lib/relation-maintenance.mjs'
 
 import { reviewQueue, reviewDetail, reviewDecision, reviewSource } from '../lib/review-resources.mjs'
@@ -309,6 +311,77 @@ test('后台 AI 默认关闭，启用后增量任务去重，建议仍需要人�
   assert.deepEqual(relations.stored(),[])
   m.review({ ...choices(candidate_id),decision:'confirm' })
   assert.equal(relations.stored().length,1)
+})
+
+test('团队入口重领同项目新增巡检，旧租约失效且有效回传只登记一个待审候选', async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  const {db,state,relations}=setup(t)
+  const maintenance=db.relationMaintenance
+  const earlier=row('old','分母取首关闯关人数')
+  const later=row('new','分母取同组全部新增人数')
+  db.saveBusiness(workspace_id,{...state,items:[earlier]})
+  maintenance.configureAi({enabled:true,max_pairs:1})
+  db.saveBusiness(workspace_id,{...state,items:[earlier,later]})
+  const [ruleCandidate]=maintenance.list(scope)
+  assert.equal(ruleCandidate.type,'difference')
+  assert.equal(ruleCandidate.status,'pending')
+
+  const principal={id:'team-member',grants:[{layer:'project',...scope,permissions:['inspect']}]}
+  const service={database:db}
+  async function call(pathname,body) {
+    const req=Readable.from(body===undefined ? [] : [Buffer.from(JSON.stringify(body))])
+    req.method=body===undefined ? 'GET' : 'POST'
+    let response
+    const res={
+      writeHead(statusCode) { response={statusCode} },
+      end(text) { response.body=JSON.parse(text) }
+    }
+    assert.equal(await handleTeamInspection({req,res,url:{pathname},principal,service}),true)
+    return response
+  }
+
+  const base='/api/team/inspections'
+  assert.deepEqual(await call(base),{statusCode:200,body:{counts:{pending:1}}})
+  const claimed=await call(base+'/claims',{capabilities:['match_new']})
+  assert.equal(claimed.statusCode,200)
+  const first=claimed.body.job
+  assert.equal(first.task,'match_new')
+  assert.deepEqual(first.endpoints.map(item=>item.id).sort(),[aiId(earlier.id),aiId(later.id)].sort())
+  assert.equal(maintenance.claimAi(aiScope),null)
+
+  t.mock.timers.setTime(Date.parse(first.lease_expires_at)+1)
+  const reclaimed=await call(base+'/claims',{capabilities:['match_new']})
+  assert.equal(reclaimed.statusCode,200)
+  const second=reclaimed.body.job
+  assert.equal(second.id,first.id)
+  assert.notEqual(second.lease,first.lease)
+  const result={
+    action:'add',type:'difference',reason:'分母口径不同',
+    quotes:{from:second.endpoints[0].body,to:second.endpoints[1].body}
+  }
+  const submission={id:second.id,lease:second.lease,result}
+  assert.equal((await call(base+'/results',{...submission,lease:first.lease})).statusCode,403)
+  assert.equal(maintenance.detail({...scope,id:ruleCandidate.id}).ai,undefined)
+
+  const finished=await call(base+'/results',submission)
+  assert.deepEqual(finished,{statusCode:200,body:{id:second.id,status:'done',candidate_id:ruleCandidate.id}})
+  assert.deepEqual(await call(base+'/results',submission),finished)
+  assert.deepEqual(await call(base),{statusCode:200,body:{counts:{done:1}}})
+  const candidates=maintenance.list(scope)
+  assert.equal(candidates.length,1)
+  const [candidate]=candidates
+  assert.equal(candidate.status,'pending')
+  assert.ok(candidate.rule)
+  assert.equal(candidate.evidence,ruleCandidate.evidence)
+  assert.equal(candidate.ai.reason,result.reason)
+  assert.deepEqual(Object.values(candidate.ai.quotes).sort(),[earlier.definition,later.definition].sort())
+  assert.deepEqual(relations.stored(),[])
+
+  const [review]=reviewQueue(service,{...scope,kind:'relation'},false).items
+  const confirmed=reviewDecision(service,{review_id:review.review_id,...choices(candidate.id),decision:'confirm'},false)
+  assert.equal(confirmed.status,'confirmed')
+  assert.equal(confirmed.decisions.length,1)
+  assert.deepEqual(relations.stored().map(relation=>relation.type),['difference'])
 })
 
 test('每周后台 AI 为存量关系复核和发现排队，单次任务有上限', t=>{
