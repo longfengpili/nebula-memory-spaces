@@ -1,0 +1,101 @@
+# 星域重构计划
+
+> 给执行者。先取得用户对试点的审核结论，再按写作计划与执行计划的流程推进。在独立工作树中使用小 PR，逐项记录验证命令、结果和 PR 链接。
+
+**目标**　让维护者和 AI 能从业务场景找到代码入口及验证路径，把同一条业务规则集中到能独立测试的位置。
+
+**第一批试点**　关系巡检的同项目新增匹配（`match_new`），范围从领取待办、复验快照到生成待审候选。人工确认只作为集成验收路径。
+
+**现状依据**　只读诊断基于 `6871f52`。职责和操作流程见 [星域 AI 工作指南](../../ai-workflow.md)，传输入口见 [HTTP 契约索引](../../http-contract-index.md)。
+
+**当前状态**　待用户审核计划。计划 PR 仅收录本文。两个试点 PR 均在用户确认后启动。
+
+## 全局约束
+
+- 使用 Node.js 24 或更高版本，维持项目零第三方运行时依赖。开发环境应通过 `node --version` 确认所用版本。
+- 保持网页、MCP、data-agent 和团队入口各自已有的权限、请求字段、响应状态和错误行为。维护原有 SQLite 结构、快照规则、历史数据和审核语义。
+- 使用临时 SQLite 数据库、可控时钟和模拟模型验证。发布和部署独立于本计划。
+- 变更在独立工作树中提交，通过小 PR 进入 `main`。每个 PR 写清范围、验证结果、依赖和回退方式。
+
+## 开发地图
+
+| 问题 | 从哪里开始 | 现有验证 |
+| --- | --- | --- |
+| 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 工具](../../../mcp-server.mjs) · [团队网关](../../../lib/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) |
+| 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/capture-comparison.mjs) · [原生记忆工作流](../../../lib/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
+| 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/project-recall.mjs) · [画像存储](../../../lib/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
+| 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relation-maintenance.mjs) · [队列事务](../../../lib/relation-ai-jobs.mjs) · [内置模型执行](../../../lib/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
+| 审核后什么会生效 | [审核资源与分派](../../../lib/review-resources.mjs) · [关系审核](../../../lib/relation-maintenance.mjs#L1052) · [SQLite 事务](../../../lib/memory-database.mjs#L105) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [成员审核测试](../../../tests/test-member-review.mjs) |
+| Wiki 如何生成、找原文、再触发巡检 | [目录生成与发布](../../../lib/project-directory.mjs) · [搜证与反馈](../../../lib/pilot-recall.mjs) · [Wiki 巡检](../../../lib/directory-inspection.mjs) · [反馈优先级](../../../lib/wiki-inspection-priority.mjs) | [搜证测试](../../../tests/test-pilot-recall.mjs) · [Wiki 巡检测试](../../../tests/test-directory-inspection.mjs) · [优先级测试](../../../tests/test-wiki-inspection-priority.mjs) |
+
+**统一用语**　待办是等待执行的任务，租约是限时领取凭据，候选是等待审核的建议，正式关系是通过审核后可按权限参与召回的关联。关系巡检中的来源快照用于复验两端的修订和已有关系，候选与正式关系分别拥有各自的状态。
+
+## 重构顺序与进入条件
+
+| 顺序 | 工作 | 源码依据与进入条件 |
+| --- | --- | --- |
+| 1 | 同项目新增匹配试点 | [领取与回传分派](../../../lib/relation-maintenance.mjs#L860) 同时处理关系、画像和升级，[队列](../../../lib/relation-ai-jobs.mjs#L211) 已负责租约和事务。用户审核通过后，只收拢关系任务专属的快照、原文和候选规则。 |
+| 2 | 开发地图、术语表和 PR 检查 | [契约索引测试](../../../tests/test-http-contract-index.mjs) 已校验路由登记和索引同步。应用试点的查找路径与测试命令，验证开发地图能链接到负责规则的位置。核对 [API 文档中的历史检索说明](../../API.md#L58) 与 [历史 Wiki 搜证用例](../../../tests/test-pilot-recall.mjs#L293) 的表述。这个调整可以随证据明确的 PR 小步完成。 |
+| 3 | 沿流程收拢 HTTP 编排 | [本机 HTTP](../../../lib/project-memory-http.mjs) 处理路由、身份、巡检、Wiki、审核和入库；[团队入口](../../../lib/team-inspection.mjs) 有自身的权限及租约包装。等试点验证业务规则的接缝后，择一条流程移出编排，并逐入口验证接口。 |
+| 4 | 整理 Wiki 搜证与质量巡检 | [搜证](../../../lib/pilot-recall.mjs) 同时处理可见原文、历史条件、三篇预算、引文复核及反馈。先用专项测试锁住这些行为，再决定是否拆分选择证据、校验答案和登记反馈的内部职责。 |
+| 5 | 评估入库与存储职责 | [本机入库](../../../lib/project-memory-http.mjs#L631) 与 [团队交付](../../../lib/team-delivery.mjs#L115) 的模型调用条件有差异。先核对两种入口的契约、修订和回执，分别验证 SQLite 与归档文件的历史兼容，再决定共享范围。存储变化单独提案审核。 |
+
+第二项中的试点导航和必要检查可随试点完成。第三至第五项按试点结果重新排序，再分别制定实施计划。
+
+## 试点设计与审核重点
+
+用同一个已确认的项目上下文，追踪一份 `match_new` 待办。现有本机与团队适配继续核对调用者、项目授权和租约；现有队列继续独占领取、重试、任务终态及回执事务。关系任务专属的工作是复验两端范围和修订、校验连续原文、生成关系候选。优先复用现有 `currentAiPair`、`draftAdvice` 和候选去重逻辑，按证据决定内部模块位置。
+
+| 场景 | 合并前需要验证的结果 |
+| --- | --- |
+| 同一租约重复回传 | 返回同一候选或既有回执，两端证据、候选和后续审核记录各保留原有语义。 |
+| 租约过期或被重新领取 | 旧租约回传失败，合法的新租约可以继续处理。 |
+| 领取后原文、已有关系或可见范围变化 | 回传或审核重新核对，旧候选按现有规则失效。 |
+| 规则先产生同类候选，随后 AI 回传 | 保留同一个候选及规则、AI 两种证据来源。 |
+| 候选完成后由人工确认 | 回传阶段只生成待审项；通过现有审核路径才写正式关系和回执。 |
+| 使用团队入口与本机入口验收 | 同一许可场景下候选结论一致。团队的成员范围、外部租约凭据和既有错误响应仍由其入口核对。 |
+
+已有证据见 [增量去重与人工确认](../../../tests/test-relation-workflow.mjs#L284)、[重领与失效](../../../tests/test-relation-workflow.mjs#L333)、[实例及旧目录回执兼容](../../../tests/test-relation-workflow.mjs#L628) 和 [团队范围与租约测试](../../../tests/test-team-inspection.mjs)。对环境敏感的业务用例应继续使用隔离的临时数据。
+
+## 执行计划
+
+### PR A　固定试点接口行为
+
+**主要验证位置**　[关系工作流测试](../../../tests/test-relation-workflow.mjs)、[团队巡检测试](../../../tests/test-team-inspection.mjs)。路由已有共用测试时优先扩充现有验证入口。
+
+- [ ] 从现有测试逐项映射上表六个行为，记下对应测试与已有覆盖。重点核对团队入口从领取到回传的正常路径及旧租约被拒绝的路径。
+- [ ] 仅给缺少证据的行为补特征测试。现有行为已符合预期时，先在未重构的实现上通过新增用例；发现实际分歧时，先记录并请用户决定期望行为。
+- [ ] 核对测试使用临时数据库和模拟模型，并运行下方定向命令。PR 记录测试证据，保留原有实现与接口行为。
+
+### PR B　收拢同项目关系任务规则
+
+**主要实现位置**　[关系维护](../../../lib/relation-maintenance.mjs)。复用 [队列实现](../../../lib/relation-ai-jobs.mjs) 和 [审核入口](../../../lib/review-resources.mjs) 提供的现有规则。仅在实现复杂度能集中时引入内部模块。
+
+- [ ] 从领取和回传的调用链定位任务专属逻辑。保留 `claimAi`、`claimAiInstance`、`finishAi`、`finishAiInstance` 的接口和现有调用者，明确内部逻辑如何复用共享校验。
+- [ ] 将同项目关系任务的快照和候选处理收拢到可定位的位置。保留队列回传事务及现有候选写入点，保持跨项目、画像、升级和既有关系复核的执行路径。
+- [ ] 用 PR A 的行为用例验证收拢前后结果。核对暂存差异仅落在试点需要的实现、测试和导航说明。
+- [ ] 让一个未参与改动的人或 AI 按开发地图找到「调整关系引文校验」的权威位置，指出受影响入口和验证命令。把查找路径和遇到的歧义写回本计划。
+
+## 验证、回退与进度
+
+只读诊断在 Node.js 24.22.3 上执行两组定向测试，结果为 **128 项通过**。包括关系流程、模型、团队巡检与审核、入库、四路召回和 Wiki。以下是后续试点的最小复跑入口，具体 PR 再列增补命令和结果。
+
+```powershell
+node --version
+node --test tests/test-relation-workflow.mjs tests/test-team-inspection.mjs tests/test-relation-inspection.mjs tests/test-relation-inspection-layers.mjs
+node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs tests/test-http-contract-index.mjs
+node scripts/check-encoding.mjs --all --strict
+git diff --check
+```
+
+模型测试使用本机临时监听端口。若宿主限制连接、硬链接或原件测试目录的重命名，先区分环境错误，再在宿主允许的临时环境复跑。资格与结果以实际测试记录为准。
+
+试点保持 SQLite 结构和公开协议，已合并的实现变更可按对应 PR 回退。回退后复跑试点用例并核对同一任务的租约、候选和审核回执。PR B 合并后先评估定位步骤是否减少、已有测试是否能通过外部接口复用，再决定下一项的范围。
+
+| 项目 | 状态 | 记录 |
+| --- | --- | --- |
+| 只读诊断 | 已完成 | 基线 `6871f52`，定向测试 128 项通过。 |
+| Markdown 计划 | 待审核 | 用户确认计划后再开始试点。 |
+| PR A　特征测试 | 待开始 | 待填写测试映射、验证结果及 PR 链接。 |
+| PR B　实现收拢 | 待开始 | 待填写导航验收、兼容核对及 PR 链接。 |
+| 后续优先级复盘 | 待试点 | 根据试点结果再定范围与顺序。 |
