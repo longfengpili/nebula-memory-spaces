@@ -15,7 +15,7 @@ function fixture() {
         ({id,topic:'充值留存',summary:'回访',quote:'【S1】'}))}}),
       recallEvidence:async job=>job.task==='directory_review' ? {status:'ok',reply:{decisions:job.input.map(({id})=>
         ({id,supported:true,reason:'原文明确使用有效事件'}))}} : {status:'ok',reply:{findings:[{
-        id:'native/a',topic:'活跃留存',summary:'按有效事件判断回访',reason:'回访口径与主题不相符',quote:'回访用有效事件判断。'
+        id:'native/a',topic:'活跃留存',summary:'按有效事件判断回访',reason:'回访口径与主题不相符',quote:'【S1.1】'
       }]}}
     }}
   configureDirectory(service,{enabled:true,scopes:[scope],inspection:true})
@@ -88,6 +88,67 @@ test('批次校验失败不前移游标，有自动重试计划时才报告等�
   assert.equal((await inspectDirectory(service,scope,60000)).status,'retry_scheduled')
   assert.equal((await inspectDirectory(service,scope,61000)).status,'inspected')
   assert.equal(directoryInspectionState(service,scope).status,'checked')
+})
+
+test('自动巡检一轮跳过空范围、查完的范围和等待重试的范围',async()=>{
+  const {service,pages}=fixture()
+  const empty={...scope,project_id:'P000002'}
+  const complete={...scope,project_id:'P000003'}
+  const retry={...scope,project_id:'P000004'}
+  service.resolveProfile=({project_id})=>({pages:project_id===empty.project_id ? [] : pages})
+  configureDirectory(service,{scopes:[empty,complete,retry,scope]})
+  for (const item of [complete,retry,scope]) await refreshDirectory(service,item)
+  const week=7*24*60*60*1000, now=week+1000
+  const saveAudit=(item,audit)=>service.saveConfigRecord('settings',directoryKey(item)+'/inspection',{
+    version:directoryState(service,item).version,cursor:0,findings:[],...audit})
+  saveAudit(complete,{cursor:1,completedAt:1001})
+  saveAudit(retry,{retryAt:now+5000})
+  const called=[]
+  service.inspectionModel.recallEvidence=async job=>{
+    called.push(job.scope.project_id)
+    return {status:'ok',reply:{findings:[]}}
+  }
+  assert.equal((await maintainDirectories(service,now)).status,'inspected')
+  assert.deepEqual(called,[scope.project_id])
+  assert.equal(directoryState(service,empty).version,null)
+  assert.equal((await maintainDirectories(service,now+1)).status,'inspected')
+  assert.deepEqual(called,[scope.project_id,complete.project_id])
+  assert.equal(await maintainDirectories(service,now+4999),undefined)
+  assert.equal((await maintainDirectories(service,now+5000)).status,'inspected')
+  assert.deepEqual(called,[scope.project_id,complete.project_id,retry.project_id])
+})
+
+test('一批最多八条，巡检只接受本条原文段号并保存原句',async()=>{
+  const {service,pages}=fixture()
+  pages[0].definition='只统计首日用户。回访用有效事件判断。'
+  for (let i=1;i<9;i++) pages.push({...pages[0],path:'native/item-'+i})
+  await refreshDirectory(service,scope)
+  const sizes=[]
+  const changes=[]
+  const badQuotes=['【S2.2】','【S1.999】','回访用有效事件判断。']
+  service.inspectionModel.recallEvidence=async job=>{
+    if (job.task==='directory_review') {
+      changes.push(job.input[0].candidate.quote)
+      return {status:'ok',reply:{decisions:job.input.map(({id})=>({id,supported:true,reason:'引文支持正文'}))}}
+    }
+    const entries=job.input
+    sizes.push(entries.length)
+    assert.match(entries[0].body,/【S1\.2】回访用有效事件判断。/)
+    if (sizes.length===5) return {status:'ok',reply:{findings:[]}}
+    const quote=badQuotes.shift() ?? '【S1.2】'
+    return {status:'ok',reply:{findings:[{id:entries[0].id,topic:'活跃留存',summary:'按有效事件判断回访',
+      reason:'回访口径与主题不相符',quote}]}}
+  }
+  for (const at of [1000,61000,121000]) {
+    assert.equal((await inspectDirectory(service,scope,at)).status,'retry_scheduled')
+    assert.equal(directoryInspectionState(service,scope).checked,0)
+  }
+  assert.equal((await inspectDirectory(service,scope,181000)).status,'inspected')
+  assert.equal(directoryInspectionState(service,scope).checked,8)
+  assert.equal((await inspectDirectory(service,scope,182000)).status,'inspected')
+  assert.deepEqual(sizes,[8,8,8,8,1])
+  assert.deepEqual(changes,['回访用有效事件判断。'])
+  assert.equal(directoryInspectionState(service,scope).findings[0].quote,changes[0])
 })
 
 const auditKey=directoryKey(scope)+'/inspection'
@@ -175,10 +236,10 @@ test('137 条历史建议分批清空，应用不重置检查进度或丢失处�
     sizes.push(input.length)
     return {status:'ok',reply:{decisions:input.map(row=>({id:row.id,supported:true,reason:'当前原文支持'}))}}
   }
-  for (let offset=0;offset<137;offset+=4) await inspectDirectory(service,scope,200+offset)
+  for (let offset=0;offset<137;offset+=8) await inspectDirectory(service,scope,200+offset)
   const state=directoryInspectionState(service,scope)
-  assert.equal(sizes.length,35)
-  assert.ok(sizes.slice(0,-1).every(size=>size===4))
+  assert.equal(sizes.length,18)
+  assert.ok(sizes.slice(0,-1).every(size=>size===8))
   assert.equal(sizes.at(-1),1)
   assert.equal(state.applied_findings,137)
   assert.equal(state.checked,137)
@@ -190,18 +251,18 @@ test('137 条历史建议分批清空，应用不重置检查进度或丢失处�
 test('同源候选超过单批条数仍作为一个归并组核验',async()=>{
   const {service}=fixture()
   await refreshDirectory(service,scope)
-  legacyFindings(service,Array.from({length:5},(_,i)=>({summary:'互相不同的口径 '+i})))
+  legacyFindings(service,Array.from({length:9},(_,i)=>({summary:'互相不同的口径 '+i})))
   service.inspectionModel.recallEvidence=async job=>{
     if (job.task==='directory_reconcile') {
       assert.equal(job.input.length,1)
-      assert.equal(job.input[0].candidates.length,5)
+      assert.equal(job.input[0].candidates.length,9)
       return {status:'ok',reply:{drafts:[{id:'old-0',action:'hold',reason:'候选口径不同，原文未裁定'}]}}
     }
     return {status:'ok',reply:{decisions:[{id:'old-0',supported:true,reason:'缺少可区分的证据'}]}}
   }
   await inspectDirectory(service,scope,200)
   const state=directoryInspectionState(service,scope)
-  assert.equal(state.deferred_findings,5)
+  assert.equal(state.deferred_findings,9)
   assert.equal(state.pending_findings,0)
   assert.equal(directoryState(service,scope).entries[0].topic,'充值留存')
 })
