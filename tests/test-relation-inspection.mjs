@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { createHash } from 'node:crypto'
 import { MemoryDatabase, memoryDatabaseFile } from '../lib/memory-database.mjs'
 import { SourceArchive, deliverySourceId } from '../lib/source-archive.mjs'
-import { inspectRelations } from '../lib/relation-inspection.mjs'
+import { inspectRelations } from '../lib/relations/relation-inspection.mjs'
 
 const id = (key, workspace = 'workspace-a') => 'business:' + JSON.stringify([workspace, 'native/' + key])
 const entryId = (key, workspace = 'workspace-a') => JSON.stringify([workspace, key])

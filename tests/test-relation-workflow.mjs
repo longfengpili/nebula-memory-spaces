@@ -9,10 +9,10 @@ import { Readable } from 'node:stream'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { MemoryRelations } from '../lib/memory-relations.mjs'
+import { MemoryRelations } from '../lib/relations/memory-relations.mjs'
 import { SourceArchive } from '../lib/source-archive.mjs'
 import { handleTeamInspection } from '../lib/team-inspection.mjs'
-import { auditRelations, checkMaintenancePath } from '../lib/relation-maintenance.mjs'
+import { auditRelations, checkMaintenancePath } from '../lib/relations/relation-maintenance.mjs'
 
 import { reviewQueue, reviewDetail, reviewDecision, reviewSource } from '../lib/reviews/review-resources.mjs'
 

@@ -3,7 +3,7 @@ import test from 'node:test'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
-import { MemoryRelations, latestSourceAnchors } from '../lib/memory-relations.mjs'
+import { MemoryRelations, latestSourceAnchors } from '../lib/relations/memory-relations.mjs'
 
 test('明确引用自动关联，内容相似的候选遵循空间，确认后持久化', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-relations-'))

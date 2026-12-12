@@ -4,7 +4,7 @@ import { typedReviewId } from '../lib/reviews/review-resources.mjs'
 import path from 'node:path'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { parseArgs } from 'node:util'
-import { auditRelations, checkMaintenancePath } from '../lib/relation-maintenance.mjs'
+import { auditRelations, checkMaintenancePath } from '../lib/relations/relation-maintenance.mjs'
 import { memoryRootFingerprint } from '../lib/storage-paths.mjs'
 
 const usage = '用法：node scripts/relation-maintenance.mjs audit|candidates|show|review --data-root <数据根> [参数]'

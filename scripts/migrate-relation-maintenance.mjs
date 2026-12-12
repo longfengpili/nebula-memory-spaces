@@ -1,7 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import { parseArgs } from 'node:util'
-import { migrateRelationMaintenance } from '../lib/relation-maintenance-store.mjs'
+import { migrateRelationMaintenance } from '../lib/relations/relation-maintenance-store.mjs'
 import { memoryRootFingerprint } from '../lib/storage-paths.mjs'
 
 const usage = '用法：node scripts/migrate-relation-maintenance.mjs --data-root <主库目录> --legacy-maintenance-file <旧 relations.sqlite3> [--legacy-data-root <旧实例的数据根>]'

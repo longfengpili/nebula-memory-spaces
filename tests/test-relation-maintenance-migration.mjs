@@ -7,7 +7,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { relationAiSchema } from '../lib/relation-ai-jobs.mjs'
 import { memoryRootFingerprint } from '../lib/storage-paths.mjs'
-import { migrateRelationMaintenance } from '../lib/relation-maintenance-store.mjs'
+import { migrateRelationMaintenance } from '../lib/relations/relation-maintenance-store.mjs'
 
 test('合库保留当前实例任务和回执，重复运行不重复导入，换数据根仍可打开', t=>{
   const base = fs.mkdtempSync(path.join(os.tmpdir(),'nebula-single-db-'))
