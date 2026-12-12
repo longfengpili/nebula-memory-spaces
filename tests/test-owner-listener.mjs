@@ -8,9 +8,9 @@ import path from 'node:path'
 import {promisify} from 'node:util'
 import {test} from 'node:test'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
-import {startOwnerListener} from '../lib/owner-listener.mjs'
-import {ownerDispatch} from '../lib/owner-dispatch.mjs'
-import {ownerRequest,resolveOwner} from '../lib/owner-client.mjs'
+import {startOwnerListener} from '../lib/owner/owner-listener.mjs'
+import {ownerDispatch} from '../lib/owner/owner-dispatch.mjs'
+import {ownerRequest,resolveOwner} from '../lib/owner/owner-client.mjs'
 import {resolveTeamClient,teamApiRequest} from '../lib/team-client.mjs'
 
 test('current-user IPC runs memory tools, verified deliveries and receipts',async t=>{

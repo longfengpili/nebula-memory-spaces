@@ -1200,8 +1200,8 @@ export async function start(overrides = {}, modeController = null) {
   try {
     await instance.init()
     if (modeController && instance.teamGateway) {
-      const {startOwnerListener}=await import('./lib/owner-listener.mjs')
-      const {ownerDispatch}=await import('./lib/owner-dispatch.mjs')
+      const {startOwnerListener}=await import('./lib/owner/owner-listener.mjs')
+      const {ownerDispatch}=await import('./lib/owner/owner-dispatch.mjs')
       const instanceId=modeController.status().instanceId
       const port=instance.port
       const dispatch=ownerDispatch({service:instance.teamGateway.service,port,instanceId,
