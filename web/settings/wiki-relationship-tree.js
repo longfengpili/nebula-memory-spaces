@@ -69,7 +69,7 @@ window.createWikiRelationshipTree = function createWikiRelationshipTree(containe
     if (!query) return topics
     return topics.filter(topic => {
       const ids = [...(topic.direct ?? []), ...(topic.children ?? []).flatMap(child => child.sources ?? [])]
-      const fields = [topic.title, ...(topic.children ?? []).map(child => child.title),
+      const fields = [topic.title, ...(topic.aliases ?? []), ...(topic.children ?? []).map(child => child.title),
         ...rowsFor(ids).flatMap(entry => [entry.title, entry.summary])]
       return fields.some(value => String(value ?? '').toLocaleLowerCase().includes(query))
     })
@@ -153,7 +153,8 @@ window.createWikiRelationshipTree = function createWikiRelationshipTree(containe
         control.append(name,make('span',count,'wiki-tree-child-count'),make('span',open?'−':'＋','wiki-tree-toggle'))
       } else {
         if (node.entry) control.setAttribute('aria-haspopup','dialog')
-        control.append(make('small',labels[node.type]),name)
+        const kind=node.type==='source' && node.entry.topic!==node.topic.title ? '关联来源' : labels[node.type]
+        control.append(make('small',kind),name)
       }
       stage.append(control)
       positions.set(node.id,{x:width*graph.columns[node.level],y:node.y,element:control})

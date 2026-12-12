@@ -68,6 +68,7 @@ test('巡检收到知识页的可核验摘要，自动应用后重建受影响�
   }
   await inspectDirectory(service,scope)
   assert.equal(directoryState(service,scope).wiki.groups.length,0)
+  assert.deepEqual(directoryState(service,scope).entries.map(row=>row.topic),['充值留存','充值留存'])
   assert.equal(await maintainDirectories(service).then(result=>result.status),'updated')
   assert.equal(directoryState(service,scope).wiki_pending,0)
   assert.equal(directoryInspectionState(service,scope).applied_findings,1)
@@ -131,7 +132,7 @@ test('一批最多八条，巡检只接受本条原文段号并保存原句',asy
       changes.push(job.input[0].candidate.quote)
       return {status:'ok',reply:{decisions:job.input.map(({id})=>({id,supported:true,reason:'引文支持正文'}))}}
     }
-    const entries=job.input
+    const entries=Array.isArray(job.input) ? job.input : job.input.entries
     sizes.push(entries.length)
     assert.match(entries[0].body,/【S1\.2】回访用有效事件判断。/)
     if (sizes.length===5) return {status:'ok',reply:{findings:[]}}

@@ -59,6 +59,8 @@ console.log(identity)
 
 SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式更新时间，候选仍按四路规则排序。全库、个人、空间和项目的更新时间浏览用 `GET /api/memories/updates`，按更新时间倒序返回 `hits`。参数为范围 ID、可选 `updated_after` 和 `limit`，默认 10 条。分类字段 `owner_level` 与 `entry_type` 分别表达归属和条目类型。
 
+Wiki 单范围巡检接口 `GET /api/settings/ai-directories/inspections` 的 `topic_reviews` 返回新增归类、移位、合并、拆分和关联建议与引文依据。管理员通过同源 `POST` 向同一接口传 `review_id` 与 `decision`（`accept` 或 `reject`），多个归类选项时可传 `target_topic`。采纳前重新核对来源版本和当前主题。相同证据的驳回建议沿用原处理记录。
+
 | 读取内容 | 接口与范围 |
 | --- | --- |
 | 管理画像 | `GET /api/profiles?scope=personal/workspace/project`。空间层传 `workspace_id`，项目层另传 `project_id`，可选 `context_id`。`items` 是已启用条目，`entries` 包含可管理的画像与来源，条目的 `layer` 表示归属层级。 |

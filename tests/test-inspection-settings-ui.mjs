@@ -101,7 +101,15 @@ test('目录巡检展示自动更新、暂缓及对应依据', () => {
   assert.match(inspector,/已自动更新[\s\S]*暂缓更新[\s\S]*待自动处理/)
   assert.match(inspector,/finding\.resolution_reason \|\| finding\.reason/)
   assert.match(inspector,/text\('blockquote',finding\.quote\)/)
-  assert.doesNotMatch(inspector,/review_id|\[\['accept'/)
+  const sourceFindings=inspector.split('for (const finding of ')[1]
+  assert.doesNotMatch(sourceFindings,/review_id|\[\['accept'/)
+})
+
+test('主题归类复盘展示依据，单独提交管理员决定', () => {
+  const inspector=settings.split('async function loadDirectoryInspection()')[1].split('async function directoryAction(')[0]
+  assert.match(inspector,/response\.topic_reviews/)
+  assert.match(inspector,/text\('blockquote',source\.quote\)/)
+  assert.match(inspector,/review_id:item\.id,decision,target_topic:target\?\.value/)
 })
 
 test('目录归并保留处理类型、原建议数量和引文记录', () => {

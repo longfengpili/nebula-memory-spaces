@@ -2065,9 +2065,58 @@ async function loadDirectoryInspection() {
   const audit=byId('directory-audit');
   audit.replaceChildren();
   const grouped=response.reconciliations ?? [];
-  const decisions={applied:'已自动更新',unchanged:'Wiki 无需改动',merged:'已归并',deferred:'暂缓更新',pending:'待自动处理',accepted:'已人工采纳',rejected:'已人工驳回'};
+  const topics=response.topic_reviews ?? [];
+  const decisions={applied:'已自动更新',unchanged:'Wiki 无需改动',merged:'已归并',deferred:'暂缓更新',pending:'待自动处理',accepted:'已人工采纳',rejected:'已人工驳回',stale:'来源已变化 · 待重新复盘'};
   const groupActions={dedup:'去重',merge:'合并',choose:'择优',hold:'暂缓'};
-  byId('directory-audit-details').hidden=!records.length && !grouped.length;
+  byId('directory-audit-details').hidden=!records.length && !grouped.length && !topics.length;
+  if (topics.length) {
+    const actions={classify:'新增归类',move:'条目移位',merge:'合并主题',split:'拆分主题',link:'关联其他主题'};
+    audit.append(text('h3','主题归类复盘'));
+    for (const item of [...topics].sort((a,b)=>Number(b.status==='pending')-Number(a.status==='pending') || b.at-a.at)) {
+      const card=document.createElement('article');
+      card.className='directory-finding';
+      card.append(text('h4',actions[item.kind] ?? '主题归类'),
+        text('p',item.status==='pending' ? '待确认' : decisions[item.status] ?? '已记录'),
+        text('p',[item.from,item.to].filter(Boolean).join(' → ')),text('p',item.reason));
+      if (item.moves?.length>1) {
+        const list=document.createElement('ul');
+        for (const move of item.moves) list.append(text('li',move.title ?? move.id));
+        card.append(list);
+      }
+      for (const source of item.sources) {
+        card.append(text('p',source.title,'muted'),text('blockquote',source.quote));
+      }
+      if (item.status==='pending') {
+        let target;
+        if (item.options.length>1) {
+          const label=text('label','归入主题');
+          target=document.createElement('select');
+          for (const value of item.options) {
+            const option=text('option',value);
+            option.value=value;
+            target.append(option);
+          }
+          target.value=item.to;
+          label.append(target);
+          card.append(label);
+        }
+        const buttons=document.createElement('div');
+        buttons.className='actions';
+        for (const [decision,label] of [['accept','采纳'],['reject','驳回']]) {
+          const button=text('button',label);
+          button.type='button';
+          button.addEventListener('click',()=>directoryAction(async()=>{
+            report('directory-inspection-error','');
+            await api('directory-inspection',{body:{...scope,review_id:item.id,decision,target_topic:target?.value}});
+            await loadDirectoryInspection();
+          },'directory-inspection-error'));
+          buttons.append(button);
+        }
+        card.append(buttons);
+      }
+      audit.append(card);
+    }
+  }
   if (grouped.length) {
     audit.append(text('h3','归并记录'));
     for (const record of [...grouped].sort((a,b)=>b.at-a.at)) {
