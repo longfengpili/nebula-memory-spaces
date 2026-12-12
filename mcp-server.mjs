@@ -1,5 +1,5 @@
 import { resolveTeamClient } from './lib/team-client.mjs'
-import {ownerRequest,resolveOwner} from './lib/owner-client.mjs'
+import {ownerRequest,resolveOwner} from './lib/owner/owner-client.mjs'
 import {AsyncLocalStorage} from 'node:async_hooks'
 import { teamToolCall } from './lib/team/team-mcp.mjs'
 import fs from 'node:fs'
