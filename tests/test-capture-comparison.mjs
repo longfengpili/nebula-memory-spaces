@@ -7,7 +7,7 @@ import path from 'node:path'
 import { createServer } from 'node:http'
 import { once } from 'node:events'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { compareCapture } from '../lib/capture-comparison.mjs'
+import { compareCapture } from '../lib/delivery/capture-comparison.mjs'
 
 const input = { scope:'project', workspace_id:'work', project_id:'P1', context_id:'C1',
   concept_key:'level-funnel', definition:'按 user_level 统计关卡到达', applicability:'正式关卡' }
