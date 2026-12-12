@@ -45,6 +45,8 @@ PowerShell 编码、性能测量、评测数据落盘等场景下踩过的坑与
 | DSH 插件 | `install.ps1` 安装源码树，宿主加载 `lib/plugin/host.mjs`、`lib/plugin/client.js` 和 `cordis.patch.yml` | 检查离线包中的宿主入口与页面资源 |
 | MCP 客户端 | 启动本机服务后使用 `node bin/nebula.mjs mcp` | 通过 stdio 执行 initialize，配置见 `docs/MCP.md` |
 
+DSH 从 `exports["./client"].default` 读取浏览器构建。`node: null` 阻止 Node.js 将同一路径作为库入口。 [DSH 加载约定](https://github.com/deepseek-ai/deepseek-harness/blob/master/docs/subsystems/client-modules.md#the-scan)
+
 `package.json` 的 `files` 定义 npm 离线包内容。更改入口后运行 `node --test tests/test-package.mjs`。
 
 ## 硬性约束

@@ -12,7 +12,7 @@
   "bin": { "nebula": "./bin/nebula.mjs" },
   "exports": {
     ".": "./lib/plugin/host.mjs",
-    "./client": "./lib/plugin/client.js",
+    "./client": { "node": null, "default": "./lib/plugin/client.js" },
     "./runtime": "./lib/runtime/index.mjs",
     "./projects": "./lib/project-memory.mjs",
     "./team": "./lib/team-client.mjs",

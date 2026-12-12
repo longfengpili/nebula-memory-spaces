@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import test from 'node:test'
 
-test('离线交付包含插件、服务和 MCP 入口，排除测试与评测', () => {
+test('离线交付包含插件、服务和 MCP 入口，排除测试与评测', async () => {
   const cwd = fileURLToPath(new URL('../', import.meta.url))
   const windows = process.platform === 'win32'
   const command = windows ? 'cmd.exe' : 'npm'
@@ -15,8 +15,11 @@ test('离线交付包含插件、服务和 MCP 入口，排除测试与评测', 
   const manifest = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
   assert.deepEqual(manifest.bin, {'nebula':'./bin/nebula.mjs'})
   assert.equal(manifest.main, './lib/plugin/host.mjs')
+  for (const entry of ['client','server','team-client','project-memory']) {
+    await assert.rejects(import(`dsh-nebula-memory/${entry}`), {code:'ERR_PACKAGE_PATH_NOT_EXPORTED'})
+  }
   assert.deepEqual(manifest.exports, {
-    '.':'./lib/plugin/host.mjs', './client':'./lib/plugin/client.js', './runtime':'./lib/runtime/index.mjs',
+    '.':'./lib/plugin/host.mjs', './client':{node:null,default:'./lib/plugin/client.js'}, './runtime':'./lib/runtime/index.mjs',
     './projects':'./lib/project-memory.mjs', './team':'./lib/team-client.mjs', './package.json':'./package.json',
   })
   for (const path of ['index.js','client.js','server.js','mcp-server.mjs','scripts/project-memory.mjs']) {
