@@ -3,7 +3,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { homepageSummary } from '../lib/homepage-summary.mjs'
+import { homepageSummary } from '../lib/presentation/homepage-summary.mjs'
 import { SearchHistory } from '../lib/recall/search-history.mjs'
 
 test('首页从已核验的绑定汇总，并按在途优先且只关联选中任务的知识使用记录', () => {

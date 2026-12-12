@@ -54,7 +54,7 @@ test('用户目录默认、旧数据迁移提示与显式覆盖', t => {
 
 test('网页默认库迁到个人画像后保留正文、关系引用和单一目录入口', async t => {
   const { NebulaMemory } = await import('../memory/index.mjs')
-  const { OrdinaryDiagram, ordinaryNodePrefix } = await import('../lib/ordinary-diagram.mjs')
+  const { OrdinaryDiagram, ordinaryNodePrefix } = await import('../lib/presentation/ordinary-diagram.mjs')
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-profile-migrate-'))
   t.after(() => fs.rmSync(root, { recursive:true, force:true }))
   const source = path.join(root, 'ordinary', 'default')
