@@ -214,6 +214,28 @@ test('多个进程写入同一个历史文件，独立查询不丢失，共用�
   assert.equal(rows.filter(row => row.query === '共用查询').length, 1)
 })
 
+test('扫描检索历史锁遇到 Windows 临时共享冲突时继续获取锁', { skip:process.platform !== 'win32' }, t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-sharing-'))
+  t.after(() => fs.rmSync(root, { recursive:true, force:true }))
+  const history = new SearchHistory(root)
+  const lock = path.join(history.root, '.query.jsonl.lock')
+  const rename = fs.renameSync
+  const scan = fs.readdirSync
+  let attempts = 0, scans = 0
+  t.mock.method(fs, 'renameSync', (from, to) => {
+    if (to === lock && attempts++ === 0) throw Object.assign(new Error('模拟占锁冲突'), { code:'EPERM' })
+    return rename(from,to)
+  })
+  t.mock.method(fs, 'readdirSync', (directory, options) => {
+    if (directory === lock && scans++ === 0) throw Object.assign(new Error('模拟扫描锁冲突'), { code:'EPERM' })
+    return scan(directory,options)
+  })
+  assert.equal(history.withWriteLock(() => '已获得锁'), '已获得锁')
+  assert.equal(attempts,2)
+  assert.equal(scans,1)
+  assert.equal(fs.existsSync(lock),false)
+})
+
 test('进程退出后遗留的写锁可恢复', async t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-history-abandoned-'))
   t.after(() => fs.rmSync(root, { recursive:true, force:true }))
