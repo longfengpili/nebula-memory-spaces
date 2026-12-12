@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import { createServer } from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -382,6 +384,79 @@ test('团队入口重领同项目新增巡检，旧租约失效且有效回传�
   assert.equal(confirmed.status,'confirmed')
   assert.equal(confirmed.decisions.length,1)
   assert.deepEqual(relations.stored().map(relation=>relation.type),['difference'])
+})
+
+test('本机实例巡检 HTTP 验证授权，重领后拒绝旧租约并复用已提交的回执', async t=>{
+  t.mock.timers.enable({apis:['Date'],now:Date.now()})
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-instance-inspection-http-'))
+  const previous=process.env.NEBULA_SPACES_DIR
+  process.env.NEBULA_SPACES_DIR=root
+  MemoryDatabase.prepare(root).close()
+  const {activateSqliteProjectMemory,handleProjectMemory}=await import('../lib/project-memory-http.mjs')
+  const service=activateSqliteProjectMemory()
+  const db=service.database
+  const listener=createServer((req,res)=>handleProjectMemory(req,res,new URL(req.url,'http://'+req.headers.host)))
+  t.after(async ()=>{
+    listener.closeAllConnections()
+    listener.close()
+    await service.inspectionModel.stop()
+    db.close()
+    if (previous===undefined) delete process.env.NEBULA_SPACES_DIR
+    else process.env.NEBULA_SPACES_DIR=previous
+    fs.rmSync(root,{recursive:true,force:true})
+  })
+  const maintenance=db.relationMaintenance
+  maintenance.configure({enabled:true})
+  db.writeRecord('workspaces','',workspace_id,workspace,false)
+  const state={projects:{[project_id]:{name:'测试项目'}}}
+  const earlier=row('old','分母取首关闯关人数')
+  const later=row('new','分母取同组全部新增人数')
+  db.saveBusiness(workspace_id,{...state,items:[earlier]})
+  maintenance.configureAi({enabled:true,max_pairs:1})
+  db.saveBusiness(workspace_id,{...state,items:[earlier,later]})
+  const [candidate]=maintenance.list(scope)
+
+  listener.listen(0,'127.0.0.1')
+  await once(listener,'listening')
+  const origin='http://127.0.0.1:'+listener.address().port
+  async function call(endpoint,options,status) {
+    const response=await fetch(origin+'/api/inspections/'+endpoint,options)
+    const body=await response.json()
+    assert.equal(response.status,status,JSON.stringify(body))
+    return body
+  }
+  const panel={origin,'sec-fetch-site':'same-origin','content-type':'application/json'}
+  await call('authorization',{method:'POST'},403)
+  const {authorization}=await call('authorization',{method:'POST',headers:panel},200)
+  const headers={'x-nebula-inspector-instance':authorization.instance_id,authorization:'Bearer '+authorization.token,
+    'content-type':'application/json'}
+  const post=(endpoint,input,status=200)=>call(endpoint,{method:'POST',headers,body:JSON.stringify(input)},status)
+  await call('queue',{},403)
+  await call('queue',{headers:{...headers,'x-nebula-inspector-instance':'different'}},403)
+  const status=await call('queue',{headers},200)
+  assert.equal(status.instance_id,authorization.instance_id)
+  assert.equal(status.result.counts.pending,1)
+  const invalid=await post('claims',{capabilities:[]},400)
+  assert.equal(invalid.error,'巡检任务类型无效')
+
+  const {result:{job:first}}=await post('claims',{capabilities:['match_new']})
+  assert.equal(first.task,'match_new')
+  t.mock.timers.setTime(Date.parse(first.lease_expires_at)+1)
+  const {result:{job:second}}=await post('claims',{capabilities:['match_new']})
+  assert.equal(second.id,first.id)
+  assert.notEqual(second.lease,first.lease)
+  const endpoint='tasks/'+second.id+'/results'
+  const result={action:'add',type:'difference',reason:'分母口径不同',
+    quotes:{from:second.endpoints[0].body,to:second.endpoints[1].body}}
+  const expired=await post(endpoint,{lease:first.lease,result},400)
+  assert.match(expired.error,/失效/)
+  const finished=await post(endpoint,{lease:second.lease,result})
+  assert.deepEqual(finished,{instance_id:authorization.instance_id,result:{id:second.id,status:'done',candidate_id:candidate.id}})
+  assert.deepEqual(await post(endpoint,{lease:second.lease,result}),finished)
+  assert.equal(maintenance.list(scope).length,1)
+  assert.deepEqual(service.relations.stored(),[])
+  await call('authorization',{method:'DELETE',headers:panel},200)
+  await call('queue',{headers},403)
 })
 
 test('每周后台 AI 为存量关系复核和发现排队，单次任务有上限', t=>{
