@@ -22,7 +22,7 @@
 | 问题 | 从哪里开始 | 现有验证 |
 | --- | --- | --- |
 | 网页、MCP 或团队请求从哪里进入 | [HTTP 路由](../../../lib/memory-http-routes.mjs) · [本机 HTTP](../../../lib/project-memory-http.mjs) · [MCP 工具](../../../mcp-server.mjs) · [团队网关](../../../lib/team-access-gateway.mjs) | [HTTP 契约索引测试](../../../tests/test-http-contract-index.mjs) |
-| 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/capture-comparison.mjs) · [原生记忆工作流](../../../lib/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
+| 提交后为什么复用、冲突或收录 | [入库比对](../../../lib/capture-comparison.mjs) · [原生记忆工作流](../../../lib/projects/native-memory.mjs) · [团队交付](../../../lib/team-delivery.mjs) · [资料原件](../../../lib/source-archive.mjs) | [入库比对测试](../../../tests/test-capture-comparison.mjs) |
 | 入库后怎样核对收录回执、修订和原件 | [交付回执](../../../lib/capture-receipts.mjs) · [记忆修订](../../../lib/reviews/memory-revision-history.mjs) · [原件归档](../../../lib/source-archive.mjs) | [本机交付测试](../../../tests/test-task-delivery.mjs) · [团队交付测试](../../../tests/test-team-delivery.mjs) · [旧库迁移与归档测试](../../../tests/test-upgrade-memory-sqlite.mjs) |
 | 为什么会命中某条记忆或读取某个版本 | [项目范围与检索](../../../lib/project-memory.mjs) · [四路召回](../../../lib/recall/project-recall.mjs) · [画像存储](../../../lib/profiles/profile-storage.mjs) | [项目召回测试](../../../tests/test-project-recall.mjs) · [画像存储测试](../../../tests/test-profile-storage.mjs) |
 | 巡检怎样排队、领取和回传 | [关系维护与编排](../../../lib/relation-maintenance.mjs) · [队列事务](../../../lib/relation-ai-jobs.mjs) · [内置模型执行](../../../lib/inspection-model.mjs) · [团队巡检适配](../../../lib/team-inspection.mjs) | [关系工作流测试](../../../tests/test-relation-workflow.mjs) · [团队巡检测试](../../../tests/test-team-inspection.mjs) · [模型测试](../../../tests/test-inspection-model.mjs) |
@@ -142,7 +142,7 @@ node --test tests/test-inspection-model.mjs tests/test-inspection-model-http.mjs
 | --- | --- | --- |
 | 候选比对 | [本机 HTTP](../../../lib/project-memory-http.mjs) 核对绑定和收录授权，规则结果存疑且允许调用时才请求模型。写入前再次核对授权。 | [团队入口](../../../lib/team-operations.mjs) 检查成员范围与读写授权。团队项目交付按登记范围使用规则比对。 |
 | 证据与归档 | [本机交付适配](../../../lib/data-agent-setup.mjs) 复核绑定目录里的交付资料。需要归档时，提交事务内复制依据。带回执版本的交付校验摘要。 | [团队交付](../../../lib/team-delivery.mjs) 校验随请求上传的字节、文件范围和 SHA-256。重试复核同一档案，并保留提交人的凭据来源。 |
-| 收录与回执 | 带回执版本的交付共用 [收录回执](../../../lib/capture-receipts.mjs) 和 [原生记忆写入](../../../lib/native-memory.mjs)。 | 使用同一写入和回执逻辑，读取时额外核对成员与上下文的授权。 |
+| 收录与回执 | 带回执版本的交付共用 [收录回执](../../../lib/capture-receipts.mjs) 和 [原生记忆写入](../../../lib/projects/native-memory.mjs)。 | 使用同一写入和回执逻辑，读取时额外核对成员与上下文的授权。 |
 
 两种项目交付已共享口径比对、正式写入、回执及原件存储。授权、模型使用条件及证据取得方式继续由各入口负责。验证分别覆盖本机等价复用与冲突、团队断线重试、正式记忆修订、旧 SQLite 数据迁移和归档原件的哈希。团队回归关闭并重开 SQLite 后，先查回执、冲突和当前修订，再核对原件字节及哈希，最后验证重试仍返回初次签发的结果。
 
