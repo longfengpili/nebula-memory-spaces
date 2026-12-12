@@ -2,6 +2,8 @@
 
 > 执行时沿用独立工作树、小 PR 和侧栏独立 Reviewer。每个 PR 完成对应的验证和复审后，再按当前授权进入合并及下一批。使用 [前一期重构计划](2026-12-12-nebula-refactoring.md) 的开发地图和审核约定。
 
+代码合并记录与联合验收见[执行记录](#执行记录)。
+
 **目标**　让维护者能按业务定位实现、调用入口和回归测试，并把 Web、MCP 和插件启动各自归到可独立测试的模块。
 
 **实施顺序**　先完成阶段 B 的业务目录迁移，再做阶段 C 的工程入口调整。B 的每个迁移 PR 同步更新已有入口的导入路径。涉及合并、拆分或抽象的内容调整按前置回归、独立 PR、独立复审的顺序实施。C 分别抽出 Web 服务、MCP stdio 和 DSH 宿主的启动实现，再统一验证安装后的使用方式。
@@ -237,3 +239,47 @@ git diff --check
 - 每个迁移、内容和工程入口 PR 都能独立验证。出现回归时先定位当前行为及实际差异。需要回退时按授权回退相应的主线合并提交，并复跑该组入口。若后续 PR 已依赖其新路径，按依赖逆序回退受影响的 PR。阶段 C 的回退以 B 的已验证主线作为基线。
 - 主线验收记录列出 PR 链接、基准与最终 SHA、简单变更说明、测试命令、结果及独立审核结论。记录未执行的专项平台验收和后续发布状态。
 - 最终收尾确认全部旧文件和新文件的归属，记录实际发生的合并和拆分。以阶段 C 的联合验收确认工程入口和离线安装包，再用开发地图复测定位题，保存最终的差异及回归证据。
+
+## 执行记录
+
+业务迁移从 `0f88b70` 开始，最后一批代码合入 `cb8eaf0`。每个 PR 从上一批合入后的远端主线出发，由独立 Reviewer 核对最终开发 SHA，再验证 GitHub 合并预览和主线合并树。下表记录所有代码 PR 的审核与回归结果，测试命令详见各 PR。
+
+| PR | 调整 | 基准 | 审核提交 | 合并提交 | 合并预览回归 |
+| --- | --- | --- | --- | --- | --- |
+| [#9](https://github.com/longfengpili/nebula-memory-spaces/pull/9) | 迁移 Wiki 目录、主题和巡检 | `0f88b70` | `0668bbe` | `d7f875a` | 90 通过，浏览器验收通过 |
+| [#10](https://github.com/longfengpili/nebula-memory-spaces/pull/10) | 迁移四路召回、检索历史和 Wiki 搜证 | `d7f875a` | `11d08bf` | `b2bb0dc` | 73 通过 |
+| [#11](https://github.com/longfengpili/nebula-memory-spaces/pull/11) | 迁移星图与面板展示数据 | `b2bb0dc` | `3733840` | `d03f559` | 46 通过 |
+| [#12](https://github.com/longfengpili/nebula-memory-spaces/pull/12) | 迁移个人、空间和项目画像 | `d03f559` | `d5e15a6` | `d57e61d` | 19 通过 |
+| [#13](https://github.com/longfengpili/nebula-memory-spaces/pull/13) | 迁移审核及记忆修订 | `d57e61d` | `4b06b59` | `37e2b4c` | 19 通过 |
+| [#14](https://github.com/longfengpili/nebula-memory-spaces/pull/14) | 迁移项目和记忆读写 | `37e2b4c` | `f810720` | `d3edb12` | 18 通过 |
+| [#15](https://github.com/longfengpili/nebula-memory-spaces/pull/15) | 迁移入库比对与交付回执 | `d3edb12` | `6517de3` | `f2cb012` | 15 通过 |
+| [#16](https://github.com/longfengpili/nebula-memory-spaces/pull/16) | 迁移记忆关系和候选规则 | `f2cb012` | `e83b412` | `54e950d` | 49 通过 |
+| [#17](https://github.com/longfengpili/nebula-memory-spaces/pull/17) | 迁移巡检队列、模型和升级 | `54e950d` | `24b4ecf` | `9a64e22` | 49 通过 |
+| [#18](https://github.com/longfengpili/nebula-memory-spaces/pull/18) | 迁移备份与恢复 Worker | `9a64e22` | `b2f8110` | `0b62a22` | 28 通过 |
+| [#19](https://github.com/longfengpili/nebula-memory-spaces/pull/19) | 迁移资料原件、旧库迁移和存储工具 | `0b62a22` | `d2046a1` | `e93a97f` | 38 通过 |
+| [#20](https://github.com/longfengpili/nebula-memory-spaces/pull/20) | 迁移团队服务端与权限适配 | `e93a97f` | `eee43ed` | `e62bd7a` | 24 通过 |
+| [#21](https://github.com/longfengpili/nebula-memory-spaces/pull/21) | 迁移本人连接及本机凭据 | `e62bd7a` | `0561e4d` | `5f1ebdc` | 14 通过，1 跳过 |
+| [#22](https://github.com/longfengpili/nebula-memory-spaces/pull/22) | 迁移本地与 Hindsight 引擎 | `5f1ebdc` | `6c9b30c` | `c02cbca` | 326 通过，1 跳过 |
+| [#23](https://github.com/longfengpili/nebula-memory-spaces/pull/23) | 抽出 Wiki 主题审核记录 | `c02cbca` | `0dab0c6` | `a9bc9ec` | 49 通过 |
+| [#24](https://github.com/longfengpili/nebula-memory-spaces/pull/24) | 抽出 Web 运行时与 CLI | `a9bc9ec` | `a2bb26f` | `77f0641` | 32 通过 |
+| [#25](https://github.com/longfengpili/nebula-memory-spaces/pull/25) | 抽出本机 MCP stdio | `77f0641` | `fb2a8d7` | `02c640b` | 20 通过 |
+| [#26](https://github.com/longfengpili/nebula-memory-spaces/pull/26) | 抽出 DSH 插件宿主 | `02c640b` | `c353df1` | `3cb0ff1` | 327 通过，1 跳过 |
+| [#27](https://github.com/longfengpili/nebula-memory-spaces/pull/27) | 修复 Windows 旧检索历史写锁 | `3cb0ff1` | `6bd2ae7` | `8be3e90` | 38 通过 |
+| [#28](https://github.com/longfengpili/nebula-memory-spaces/pull/28) | 修复离线安装就绪探针 | `8be3e90` | `b652ae6` | `2d950b9` | 12 通过 |
+| [#29](https://github.com/longfengpili/nebula-memory-spaces/pull/29) | 抽出网页 Wiki 搜证编排 | `2d950b9` | `ea06adb` | `cb8eaf0` | 328 通过，1 跳过 |
+
+### 联合验收
+
+- 基线 `lib/` 有 111 个文件，100 个归入业务或运行目录，11 个留在 `lib/` 根目录。新增 Web 运行时、Web CLI、MCP stdio、DSH 宿主四个模块，另新增 Wiki 主题审核记录和网页 Wiki 搜证编排两个模块。最终 `lib/` 共 117 个文件。
+- 在 Node.js 24.21.0 上，全量回归 328 通过，1 跳过，0 失败。跳过的是由环境变量控制的 Windows 本人浏览器验收项，已在 #21 的独立运行中完成，15 项全过。#21 的 macOS Keychain 也由独立 GitHub macOS runner 实测通过。
+- 同一 npm 包完成 Chromium 登录、搜索、查看正文和健康检查，同时通过 MCP stdio 握手、工具列表和 SQLite 检索、实际单人切换团队模式并确认、失败回退、恢复进程与原件 SHA-256 校验，以及 PowerShell 5.1 的安装演练、实际安装和配置登记。
+- 本机缺少 DeepSeek Harness 客户端。模拟宿主调用实际包入口，已验证复用运行中的实例、拉起根服务、页面可达和卸载后服务仍可用。真实客户端内加载插件和打开面板待验证。
+- 开发地图已复走新增来源归类、错合并复核和段号回到原文三题。前两题相对试点前均由两次文件定位缩短到一次，段号解析保持一次定位。打开网页原文还需沿读取入口追踪。
+
+### 内容调整的选择
+
+- Wiki 主题归类与主题审核记录分别维护。网页搜证编排归入召回模块，HTTP 入口保留来源核验、参数解析和响应映射。同令牌合并、旧令牌拒绝、证据存入历史再登记反馈都有回归覆盖。
+- 同项目和跨项目的任务计划已在关系维护模块相邻集中。计划、结果校验及直接引用核验共用范围和引用规则，拆开会增加跨文件共享接口。图修订模块单独登记 SQLite 触发器，邻居模块负责缓存约束和读取，两者继续独立。
+- 本机与团队继续调用现有 `compareCapture` 和 `captureDelivery`，共享规则由现有入口承载。验收发现的 Windows 文件锁竞争和安装就绪探针问题分别通过独立 PR 修复。
+
+以上验收使用隔离数据和本机临时端口。8898 正式服务和正式数据未在本次切换。
