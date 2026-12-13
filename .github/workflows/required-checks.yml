@@ -1,0 +1,25 @@
+name: Nebula CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  required:
+    name: Nebula required checks
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check encoding and line endings
+        run: node scripts/check-encoding.mjs --all --strict
+      - name: Run regression tests
+        run: npm test
