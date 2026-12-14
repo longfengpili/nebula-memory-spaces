@@ -8,6 +8,7 @@ import path from 'node:path'
 import { Readable } from 'node:stream'
 import { test } from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
+import { RelationAiJobs, relationAiSchema } from '../lib/inspection/job-queue.mjs'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { MemoryRelations } from '../lib/relations/memory-relations.mjs'
 import { SourceArchive } from '../lib/storage/source-archive.mjs'
@@ -480,6 +481,48 @@ test('每周后台 AI 为存量关系复核和发现排队，单次任务有上�
   assert.deepEqual(jobs.map(job=>job.task).sort(),['discover_existing','review_existing'])
   assert.equal(m.claimAi(aiScope,at+week+1001),null)
   assert.equal(m.finishAi({ ...aiScope,id:jobs[0].id,lease:jobs[0].lease,result:{skip:true} },at+week+1002).status,'done')
+})
+
+test('手动巡检在固定到期边界拒绝旧租约，重领后的结果只登记一次', t=>{
+  const db = new DatabaseSync(':memory:')
+  t.after(()=>db.close())
+  db.exec(relationAiSchema)
+  const jobs = new RelationAiJobs({dataset:'test',withConnection:run=>run(db)})
+  const at = Date.parse('2026-12-14T12:00:00Z')
+  jobs.configure(true,1,at)
+  assert.equal(jobs.enqueue([{
+    scope:{...scope,context_id:'C001'},
+    groups:[[{id:'resume',task:'match_new'}],[{id:'timeout',task:'match_new'}]]
+  }],at,at),2)
+
+  const action = t.mock.fn(()=>({status:'done',candidate_id:'candidate'}))
+  const first = jobs.claim(null,at)
+  const expires = at + 5 * 60 * 1000
+  assert.equal(Date.parse(first.lease_expires_at),expires)
+  assert.throws(()=>jobs.finish(null,first.id,first.lease,expires,action),/失效.*重新领取/)
+  const second = jobs.claim(null,expires)
+  assert.equal(second.id,first.id)
+  assert.equal(second.attempt,2)
+  assert.notEqual(second.lease,first.lease)
+  assert.throws(()=>jobs.finish(null,first.id,first.lease,expires,action),/失效/)
+  assert.equal(action.mock.callCount(),0)
+
+  const lastValid = Date.parse(second.lease_expires_at) - 1
+  const receipt = jobs.finish(null,second.id,second.lease,lastValid,action)
+  assert.deepEqual(receipt,{id:second.id,status:'done',candidate_id:'candidate'})
+  assert.deepEqual(jobs.finish(null,second.id,second.lease,lastValid,action),receipt)
+  assert.throws(()=>jobs.finish(null,first.id,first.lease,lastValid,action),/失效/)
+
+  const timeout = jobs.claim(null,lastValid)
+  const retry = jobs.claim(null,Date.parse(timeout.lease_expires_at))
+  const final = jobs.claim(null,Date.parse(retry.lease_expires_at))
+  assert.equal(final.id,'timeout')
+  assert.equal(final.attempt,3)
+  const finalExpiry = Date.parse(final.lease_expires_at)
+  assert.equal(jobs.claim(null,finalExpiry),null)
+  assert.equal(jobs.status().counts.failed,1)
+  assert.throws(()=>jobs.finish(null,final.id,final.lease,finalExpiry,action),/失效/)
+  assert.equal(action.mock.callCount(),1)
 })
 
 test('后台 AI 支持限次重试、超时重领、暂停和修订失效', t=>{
