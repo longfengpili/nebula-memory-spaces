@@ -48,6 +48,13 @@ flowchart TB
 - 画像推荐需说明适用层级及适合提前加载的依据，并提供原正文中的连续摘录，最多 600 字。
 - 建议在星域「记忆审核」确认。MCP 客户端可用 `get_inspection_queue`、`claim_inspection_task` 和 `submit_inspection_result` 操作同一队列。
 
+### 手动巡检中断后恢复
+
+1. 先用 `node bin/nebula.mjs inspect status` 核对实例、端口和队列状态，确认原授权仍有效、巡检仍开启。查看原领取响应中的任务编号 `id` 和到期时间 `lease_expires_at`。租约自领取起有效 5 分钟，到期时刻起失效。
+2. 租约仍有效时，核对当前证据后，用原任务编号和租约执行 `node bin/nebula.mjs inspect finish --input "<结果 JSON 路径>"`。如果提交后断线且租约仍有效，可以重传同一份结果。已登记的结果会返回原回执，只登记一次。
+3. 租约已到期或回传提示领取失效时，执行 `node bin/nebula.mjs inspect claim`，由队列按当前策略分配任务。只有重领到同一 `id`，且重新核对当前证据、版本和适用范围后原结论仍成立，才可复用已有分析。更新结果 JSON 中的 `lease` 后再回传，旧租约已失效。
+4. 若领到其他任务，按新任务及其证据独立分析。若队列没有返回任务，报告当前状态并结束本次处理。
+
 授权默认存于 `~/.nebula-memory/inspection-auth.json`。CLI 的 `--auth-file` 和 `NEBULA_INSPECTOR_AUTH_FILE` 可指定路径。已有 data-agent 巡检授权可继续读取。
 
 ## 从空库使用星云原生业务记忆
