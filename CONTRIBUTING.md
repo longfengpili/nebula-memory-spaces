@@ -49,6 +49,33 @@ DSH 从 `exports["./client"].default` 读取浏览器构建。`node: null` 阻�
 
 `package.json` 的 `files` 定义 npm 离线包内容。更改入口后运行 `node --test tests/test-package.mjs`。
 
+## Windows 本机独立服务发布
+
+源码检出须先同步到要发布的分支。Windows 发布入口是 `scripts/deploy.sh`，需要 Git for Windows 自带的 Git Bash、Node.js 24+ 和 Windows PowerShell 5.1。把发布配置保存到本机仓库以外的 JSON 文件中。以下路径和端口仅作示例，选用空闲端口和独立数据目录先验证。
+
+```json
+{
+  "repository": "C:/nebula/source",
+  "releaseDir": "C:/nebula/releases",
+  "dataDir": "C:/nebula/memory",
+  "port": 18898,
+  "ref": "refs/heads/main"
+}
+```
+
+`repository` 提供已同步的 Git 提交，`releaseDir` 保存独立的代码版本、状态和启动日志，`dataDir` 指向持久化的星域数据。三个目录分开。可用 `startupTimeoutSeconds` 调整就绪等待时间，默认 25 秒。
+
+```powershell
+$profilePath = 'C:/nebula/release-profile.json'
+$commit = git rev-parse HEAD
+& "C:/Program Files/Git/bin/bash.exe" scripts/deploy.sh $profilePath deploy $commit
+& "C:/Program Files/Git/bin/bash.exe" scripts/deploy.sh $profilePath current
+& "C:/Program Files/Git/bin/bash.exe" scripts/deploy.sh $profilePath health $commit
+& "C:/Program Files/Git/bin/bash.exe" scripts/deploy.sh $profilePath rollback $previousCommit
+```
+
+`current` 输出已登记的完整提交号。首次部署成功后，可在工作台按顺序填写本机 Git Bash 可执行文件、仓库相对路径 scripts/deploy.sh 和本机配置文件路径。工作台会追加操作及提交号。`health` 核对提交号、实际监听进程和服务版本。`deploy` 的候选版本未就绪时会尝试恢复上一版，命令仍以失败退出并报出恢复结果。已有独立服务占用端口时，发布入口会拒绝接管。其他操作成功时标准输出为空，退出码为 0。失败以非零退出码和标准错误返回原因。回滚切换程序代码，继续使用同一个数据目录。涉及数据库结构变更时，先单独备份数据并核对旧版兼容性。
+
 ## 硬性约束
 
 1. **不引入运行时依赖。**`package.json` 的 `dependencies` 必须保持为空。插件要能「解压即用、离线可跑」。
