@@ -128,11 +128,14 @@
       const item = getItem(hit.id) ?? hit
       const category = item.level === 'ordinary' && row.scope?.workspace === '个人画像'
         ? 'profile' : NebulaGalaxy.memoryCategory(item)
-      const name = button(hit.title || hit.path || hit.id || '未知条目', () => openHit(getItem(hit.id), name))
+      const name = button(hit.title || hit.path || hit.id || '未知条目', () => openHit(!preview && hit.revision_id
+        ? {...item,title:hit.title ?? item.title,history_revision_id:hit.revision_id,revision_number:hit.revision_number}
+        : getItem(hit.id),name))
       name.disabled = !hit.id
       if (hit.id) name.title = hit.id
-      li.append(name, text('span',
-        NebulaGalaxy.categoryLabels[category] ?? (hit.level === 'hindsight' ? 'Hindsight' : ''), 'muted'))
+      const metadata = [NebulaGalaxy.categoryLabels[category] ?? (hit.level === 'hindsight' ? 'Hindsight' : ''),
+        !preview && nebulaRevisionLabel(hit.revision_number)].filter(Boolean).join(' · ')
+      li.append(name,text('span',metadata,'muted'))
       if (hit.id || hit.path) li.append(text('code', hit.id ?? hit.path, 'history-key'))
       if (hit.reason) li.append(text('p',hit.reason,'muted'))
       ordered.append(li)

@@ -39,12 +39,16 @@ function memoryRevisionDiffItems(oldLines,newLines) {
   return result.concat(mark('same',oldLines.slice(oldLines.length-end)));
 }
 
-function createMemoryRevisionView(container, api) {
+function nebulaRevisionLabel(number) {
+  return Number.isSafeInteger(number) && number > 0 ? '第 '+number+' 版' : '版本未记录';
+}
+
+function createMemoryRevisionView(container, api, showHistoricalBody) {
   let item, signal, loaded, selection;
   const labels = { baseline:'现存基线', published:'首次发布', updated:'内容修订', superseded:'被新条目替代' };
   const fields = {
     title:'标题', scope:'适用范围', target_scope:'适用对象', targets:'指定项目', versions:'适用版本', validity:'生效条件', source_ids:'来源记忆',
-    evidence_refs:'证据引用', archive_id:'归档原件', source_sha256:'原件校验值', superseded_by:'替代条目'
+    evidence_refs:'证据引用', archive_id:'归档原件', source_sha256:'原件校验值', superseded_by:'替代条目', enabled:'启用状态'
   };
   const element = (tag, text, cls) => {
     const node = document.createElement(tag);
@@ -55,7 +59,7 @@ function createMemoryRevisionView(container, api) {
   const versionLabel = row => {
     const date = formatNebulaTime(row.changed_at,true);
     const description = row.track === 'context' ? '目录生效条件' : labels[row.kind];
-    return [date,description].filter(Boolean).join(' · ');
+    return [row.version && nebulaRevisionLabel(row.version),date,description].filter(Boolean).join(' · ');
   };
   const fieldValue = value => {
     if (value == null || value === '' || Array.isArray(value) && !value.length) return '未登记';
@@ -196,7 +200,8 @@ function createMemoryRevisionView(container, api) {
     const targetNames = {all_projects:'全部项目',all_products:'全部产品',selected_projects:'指定项目'};
     const changes = element('ul',null,'memory-revision-attribute-list');
     for (const [key,caption] of Object.entries(fields)) {
-      const display = value=>fieldValue(key === 'target_scope' ? targetNames[value] ?? value : value);
+      const display = value=>fieldValue(key === 'target_scope' ? targetNames[value] ?? value
+        : key === 'enabled' && typeof value==='boolean' ? (value?'启用':'停用') : value);
       const from = display(previous.snapshot[key]), to = display(current.snapshot[key]);
       if (from === to) continue;
       const row = element('li');
@@ -215,6 +220,14 @@ function createMemoryRevisionView(container, api) {
     const active = signal;
     writeStatus('正在读取修订…');
     try {
+      if (item.history_revision_id) {
+        const {revision,previous} = await api('memory-revision',{id:item.id,revision_id:item.history_revision_id},active);
+        if (!active.aborted) {
+          show(revision,previous,{current:false,headings:['检索时版本','上一版']});
+          showHistoricalBody?.(revision);
+        }
+        return;
+      }
       const {supported,revisions} = await api('memory-revisions',{id:item.id},active);
       if (active.aborted) return;
       if (!supported || !revisions.length) {
@@ -225,8 +238,9 @@ function createMemoryRevisionView(container, api) {
       const label = element('label','比较版本','memory-revision-picker');
       label.append(select);
       label.hidden = revisions.length < 3;
+      const current = revisions.findIndex(row=>row.current);
       for (const [index, revision] of revisions.entries()) {
-        const caption = index === 0 ? '当前版' : '历史版本 '+index;
+        const caption = revision.current ? '当前版' : '';
         select.add(new Option([caption,versionLabel(revision)].filter(Boolean).join(' · '),index));
       }
       const output = element('div',null,'memory-revision-output');
@@ -239,18 +253,20 @@ function createMemoryRevisionView(container, api) {
         try {
           const {revision,previous} = await api('memory-revision',{id:item.id,revision_id},active);
           if (active.aborted || ticket !== selection) return;
-          show(revision,previous,{current:index === 0,target:output});
+          show(revision,previous,{current:revision.current,target:output});
         } catch (error) {
           if (!active.aborted && ticket === selection) status.textContent = error.message;
         }
       }
       select.addEventListener('change',()=>open(Number(select.value)));
       container.replaceChildren(label,output);
-      await open(0);
+      select.value = String(Math.max(0,current));
+      await open(Number(select.value));
     } catch (error) {
       if (active.aborted) return;
       loaded = false;
       writeStatus(error.message);
+      if (item.history_revision_id) showHistoricalBody?.(null,error.message);
     }
   }
   function show(revision,previous,{current = true,target = container,headings} = {}) {

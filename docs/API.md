@@ -70,6 +70,8 @@ Wiki 单范围巡检接口 `GET /api/settings/ai-directories/inspections` 的 `t
 | 查看可用范围及项目汇总 | `GET /api/profiles/scopes`、`GET /api/profiles/overview`。 |
 | 适用画像 | `GET /api/profiles/applicable`。必传 `scope`，可用 `layer` 只读取一层。项目范围可只传空间和项目，也可附目录上下文。 |
 
+画像列表、适用画像和修订列表附带可读的 `revision_number`，当前修订可附 `revision_at`。引用画像的自身编号记录选用状态，来源编号在 `source.revision_number`，选用时确认的来源编号在历史快照中。`revision` 和 `expected_revision` 继续用原指纹处理并发编辑。旧记录缺少可核验的版号时省略对应字段。
+
 正式分析加载全部适用且有效的画像。个人画像须开启「用于正式分析」。不同定义的同概念业务画像通过 `conflicts` 返回，并附双方来源，待当前任务确认采用方式。
 
 ## 写入、配置与审核
@@ -148,6 +150,8 @@ MCP 的 `submit_memory` 和 HTTP 写入共用同一套比对。等价口径返�
 | 后台任务与连接 | `GET/PATCH /api/settings/worker`、`GET/PATCH /api/settings/connections`。连接设置仅读取密钥配置状态与掩码。 |
 | 探测 Hindsight | `POST /api/integrations/hindsight/probes`。可选请求体传临时地址和密钥，本次检测结束后舍弃。 |
 | 底层引擎 | `GET /api/engine/recall` 召回，`POST /api/engine/compactions` 整理日志。普通库支持 `POST /api/engine/observations` 和 `POST /api/engine/consolidations`。 |
+
+记忆详情和新版检索历史附带 `revision_number`、`revision_id` 及可用的 `revision_at`。详情有待审修订时另返回 `pending_revision_number`，正式版号继续指向已发布正文。检索历史保留当次记忆修订与实际加载的画像编号，读取时继续核对来源可见性。业务适用版本和原件版本各自沿用原编号。
 
 ## 备份与恢复
 
