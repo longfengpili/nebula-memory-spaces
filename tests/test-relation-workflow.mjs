@@ -511,6 +511,9 @@ test('手动巡检在固定到期边界拒绝旧租约，重领后的结果只�
   const receipt = jobs.finish(null,second.id,second.lease,lastValid,action)
   assert.deepEqual(receipt,{id:second.id,status:'done',candidate_id:'candidate'})
   assert.deepEqual(jobs.finish(null,second.id,second.lease,lastValid,action),receipt)
+  assert.throws(()=>jobs.finish(null,second.id,second.lease,lastValid+1,action),/失效.*重新领取/)
+  db.prepare('UPDATE relation_ai_jobs SET lease_until=NULL WHERE id=?').run(second.id)
+  assert.throws(()=>jobs.finish(null,second.id,second.lease,lastValid,action),/失效.*重新领取/)
   assert.throws(()=>jobs.finish(null,first.id,first.lease,lastValid,action),/失效/)
 
   const timeout = jobs.claim(null,lastValid)
