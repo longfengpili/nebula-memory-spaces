@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -94,12 +94,29 @@ test('switches and rolls back standalone releases without replacing persistent d
   const first = fixture(repository, '1.0.0', true)
   const next = fixture(repository, '1.0.1', true)
   const bad = fixture(repository, '1.0.2', false)
+  const testScript = path.join(root, 'deploy.sh')
+  const testLib = path.join(root, 'lib')
+  mkdirSync(testLib)
+  copyFileSync(script, testScript)
+  const loseReceipt = path.join(root, 'lose-restore-receipt')
+  const launcher = readFileSync(new URL('../scripts/lib/start-standalone.mjs', import.meta.url), 'utf8')
+  const launchEntry = 'function launch(folder, log, dataDir, port) {'
+  assert.ok(launcher.includes(launchEntry))
+  writeFileSync(path.join(testLib, 'start-standalone.mjs'), launcher.replace(launchEntry, [
+    launchEntry,
+    "  const flag = " + JSON.stringify(loseReceipt),
+    "  if (basename(folder) === " + JSON.stringify(first) + " && existsSync(flag) && !existsSync(flag + '.used')) {",
+    "    writeFileSync(flag + '.used', 'ok')",
+    "    return",
+    "  }",
+  ].join('\n')))
+
   const listener = await listen()
   const port = listener.address().port
   const profile = path.join(root, '部署 配置.json')
   writeFileSync(profile, JSON.stringify({ repository, releaseDir, dataDir, port, startupTimeoutSeconds: 5 }))
   const run = async (verb, commit) => {
-    const args = [script, profile, verb]
+    const args = [testScript, profile, verb]
     if (commit) args.push(commit)
     return (await exec(bash, args, { windowsHide: true, timeout: 45_000 })).stdout.trim()
   }
@@ -140,4 +157,39 @@ test('switches and rolls back standalone releases without replacing persistent d
   assert.equal(await run('current'), first)
   await run('health', first)
   assert.equal(readFileSync(path.join(dataDir, 'starts.txt'), 'utf8'), '1.0.0\n1.0.1\n1.0.2\n1.0.1\n1.0.0\n')
+
+  const statePath = path.join(releaseDir, 'state.json')
+  const readState = () => JSON.parse(readFileSync(statePath, 'utf8'))
+  const last = readState()
+  const saveInterruptedRestore = (active, pending) => writeFileSync(statePath, JSON.stringify({
+    ...last, active, pending,
+  }))
+
+  // Simulate a parent exit after the restored process passed its startup handshake.
+  saveInterruptedRestore(last.active, last.active)
+  await assert.rejects(run('rollback', bad), /回滚目标/)
+  assert.deepEqual(readState().pending, last.active)
+  await run('rollback', first)
+  assert.equal(readState().active.pid, last.active.pid)
+  assert.equal(readState().previous, next)
+  assert.equal(readState().pending, null)
+  await run('health', first)
+
+  // The previous script could overwrite the active record before a launch receipt arrived.
+  const restored = readState()
+  process.kill(restored.active.pid)
+  saveInterruptedRestore(null, { commit: first, version: '1.0.0' })
+  await run('rollback', first)
+  assert.equal(await run('current'), first)
+  assert.equal(readState().previous, next)
+  await run('health', first)
+
+  writeFileSync(loseReceipt, 'ok')
+  await assert.rejects(run('deploy', bad), /自动回滚失败.*无法获得星域启动回执/)
+  assert.equal(readState().active.commit, first)
+  assert.equal(readState().pending.commit, first)
+  assert.equal(readState().previous, next)
+  await run('rollback', first)
+  assert.equal(await run('current'), first)
+  await run('health', first)
 })

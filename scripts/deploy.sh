@@ -191,6 +191,15 @@ function Start-Release([string]$Revision, [string]$Version) {
     throw "星域 $Revision 未通过就绪检查。诊断日志：$log.err.log"
 }
 
+function Confirm-Release($Record) {
+    if ($state.active -and $state.active.commit -cne $Record.commit) {
+        $state.previous = $state.active.commit
+    }
+    $state.active = $Record
+    $state.pending = $null
+    Save-State
+}
+
 function Switch-Release([string]$Revision, [string]$Version) {
     $old = $state.active
     if ($old -and $old.commit -ceq $Revision -and (Test-ReleaseHealth $old)) { return }
@@ -200,17 +209,15 @@ function Switch-Release([string]$Revision, [string]$Version) {
     Stop-Release $old
     try {
         $candidate = Start-Release $Revision $Version
-        $state.active = $candidate
-        $state.pending = $null
-        if ($old -and $old.commit -cne $Revision) { $state.previous = $old.commit }
-        Save-State
+        Confirm-Release $candidate
     } catch {
         $failure = $_.Exception.Message
         try {
             if (!$candidate) { $candidate = $state.pending }
             Stop-Release $candidate
             $state.pending = $null
-            $state.active = $null
+            # Retain the last active identity in state.json during a restoration attempt.
+            $state.active = $old
             $state.previous = $previous
             if ($old) { $state.active = Start-Release $old.commit $old.version }
             $state.pending = $null
@@ -250,6 +257,19 @@ try {
         $state.pending = $saved.pending
         $state.previous = $saved.previous
     }
+    if ($Operation -eq 'rollback') {
+        # Older scripts could persist a restoration with no active record.
+        $legacyRestore = !$state.active -and $state.previous -and $Commit -ceq $state.pending.commit
+        if (!$legacyRestore -and $Commit -cne $state.previous -and $Commit -cne $state.active.commit) {
+            throw '回滚目标必须是上一发布版本或当前登记版本。'
+        }
+        $rollbackVersion = Get-PackageVersion (Get-ReleasePath $Commit)
+        if ($Commit -ceq $state.pending.commit -and (Test-ReleaseHealth $state.pending)) {
+            Confirm-Release $state.pending
+            return
+        }
+        if ($legacyRestore) { $state.active = @{ commit = $Commit; version = $rollbackVersion } }
+    }
     if ($state.pending) {
         if ($Operation -in 'current', 'health') { throw '检测到未完成的发布，重新执行 deploy 或 rollback 以恢复。' }
         Stop-Release $state.pending
@@ -272,10 +292,7 @@ try {
             Switch-Release $Commit $version
         }
         'rollback' {
-            if ($Commit -cne $state.previous -and $Commit -cne $state.active.commit) {
-                throw '回滚目标必须是上一发布版本或当前登记版本。'
-            }
-            Switch-Release $Commit (Get-PackageVersion (Get-ReleasePath $Commit))
+            Switch-Release $Commit $rollbackVersion
         }
     }
 } finally { $lock.Dispose() }
