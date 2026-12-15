@@ -35,12 +35,12 @@
 
   function profileEntry(item,historical) {
     const card = element('details');
-    card.append(element('summary',item.title || '画像条目'));
+    card.append(element('summary',[item.title || '画像条目',nebulaRevisionLabel(item.revision_number)].join(' · ')));
     if (item.definition) card.append(element('p',item.definition,'applicable-profile-content'));
     if (item.applicability?.reason) card.append(element('p',item.applicability.reason,'muted'));
     for (const source of item.sources ?? [item.source].filter(Boolean)) {
       const evidence = [source.confirmation_ref,source.selection?.confirmation_ref,
-        source.revision && '修订 ' + source.revision].filter(Boolean);
+        !item.authored && source.revision_number && '来源 · '+nebulaRevisionLabel(source.revision_number)].filter(Boolean);
       if (evidence.length) card.append(element('p',evidence.join(' · '),'muted'));
       if (source.id) {
         const original = element('button',historical ? '查看当前来源原文' : '查看来源原文');

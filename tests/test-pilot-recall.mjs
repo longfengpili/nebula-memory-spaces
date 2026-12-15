@@ -77,6 +77,9 @@ test('一次项目证据检索把补查、原文和最终引用存到同一条�
   service.resolve=()=>({scope,pages:service.resolveProfile().pages,work_directory:work})
   service.layered=()=>({pages:service.resolveProfile().pages})
   service.search=ProjectMemory.prototype.search.bind(service)
+  service.searchRevisionSnapshot=ProjectMemory.prototype.searchRevisionSnapshot.bind(service)
+  service.profileAccess=()=>[]
+  service.captureApplicableProfiles=ProjectMemory.prototype.captureApplicableProfiles.bind(service)
   service.searchPages=args=>({scope,hits:args.query==='补查词'?[{id:'two',path:'two',title:'two'}]:[]})
   service.recordSpaceSearch=()=>{}
   service.saveProjectSearch=(args,result,resolved,client,operation,token)=>service.searchHistory.record({

@@ -93,8 +93,46 @@ test('记忆修订读取旧库基线和明确替代链，历史正文需通过�
   assert.deepEqual(result.revisions.map(item=>[item.entry,item.kind]),[['new','published'],['old','superseded'],['old','baseline']])
   assert.equal(Object.hasOwn(result.revisions[0].snapshot,'body'),false)
   assert.equal(readMemoryHistory(service,{id,entry:'old',track:'memory',version:'1'}).revision.snapshot.body,'旧正文')
+  assert.equal(readMemoryHistory(service,{id:'business:["studio","native/old"]',entry:'old',track:'memory',version:'1'}).revision.snapshot.body,'旧正文')
   assert.throws(()=>readMemoryHistory(service,{id,entry:'other',track:'memory',version:'1'}),/找不到/)
   assert.throws(()=>readMemoryHistory(service,{id:'business:["studio","native/old"]'}),/找不到/)
+})
+
+test('检索历史固定已命中记忆和实际加载画像的版号，旧记录不猜测', async t => {
+  const {SearchHistory} = await import('../lib/recall/search-history.mjs')
+  const {memoryRevisionInfo} = await import('../lib/reviews/memory-revision-history.mjs')
+  const db = fixture(t)
+  const history = new SearchHistory('.',db)
+  const entry = memory('personal')
+  db.putMemory(entry)
+  const id = 'business:["personal","personal/personal"]'
+  const hit = {id,title:entry.title,...memoryRevisionInfo(db,id)}
+  db.putMemory({...entry,body:'新正文'})
+  history.record({query:'首次报告',client:'web',scope:{kind:'global'},options:{},hits:[hit],
+    profiles:[{name:'项目',profile:{scope:{workspace_id:'studio',project_id:'P001'},personal:[{revision_number:1,title:'项目背景'}]}}]})
+  const [record] = history.rows()
+  assert.equal(history.get(record.id).hits[0].revision_number,1)
+  assert.equal(history.get(record.id).hits[0].revision_id,'["personal","memory",1]')
+  assert.equal(history.loadProfiles(record)[0].profile.personal[0].revision_number,1)
+  history.record({query:'旧引擎',client:'web',scope:{kind:'global'},options:{},hits:[{id:'ordinary:old',title:'旧条目'}]})
+  assert.equal(history.rows().find(row=>row.query==='旧引擎').hits[0].revision_number,undefined)
+})
+
+test('评分后发现 SQLite 外部写入时，保留命中但省略不能确定的版号', async t=>{
+  const {ProjectMemory} = await import('../lib/project-memory.mjs')
+  const service=Object.create(ProjectMemory.prototype)
+  const db=fixture(t)
+  service.database=db
+  service.captureApplicableProfiles=()=>[{name:'画像快照'}]
+  const entry=memory('personal')
+  db.putMemory(entry)
+  const id='business:["personal","personal/personal"]'
+  const result={hits:[{id,title:entry.title}],profile_access:[]}
+  const before=db.dataVersion()
+  db.dataVersion=()=>before+1
+  assert.deepEqual(service.searchRevisionSnapshot(result,{},before),[])
+  assert.equal(result.hits[0].revision_number,undefined)
+  assert.equal(result.hits[0].title,entry.title)
 })
 
 test('逐行差异保留未修改行并标记增删，长正文有界', async () => {
@@ -124,6 +162,7 @@ test('空间记忆仅调整适用产品时仍保存一版', t => {
 test('手动修订保留原证据、历史和异议，来源变化后画像需复核', async t => {
   const { ProjectMemory } = await import('../lib/project-memory.mjs')
   const { memoryRevisionDraft, submitMemoryRevision } = await import('../lib/reviews/manual-memory-revisions.mjs')
+  const historyModule = await import('../lib/reviews/memory-revision-history.mjs')
   const { reviewQueue, reviewDecision } = await import('../lib/reviews/review-resources.mjs')
   const { ProfileSelections } = await import('../lib/profiles/profile-selections.mjs')
   const db = fixture(t)
@@ -164,6 +203,9 @@ test('手动修订保留原证据、历史和异议，来源变化后画像需�
   const request={...input,body:'第三版口径',expected_revision:memoryRevisionDraft(service,projectId).expected_revision}
   const pending=submitMemoryRevision(service,request)
   assert.equal(pending.status,'pending')
+  assert.equal(historyModule.memoryRevisionInfo(db,projectId,{pending:true}).revision_number,2)
+  assert.equal(historyModule.memoryRevisionInfo(db,projectId,{pending:true}).pending_revision_number,3)
+  assert.equal(historyModule.memoryRevisionInfo(db,projectId).pending_revision_number,undefined)
   assert.deepEqual(submitMemoryRevision(service,request),pending)
   assert.equal(db.memory(project.id).body,input.body)
   assert.equal(reviewQueue(service,{kind:'conflict',workspace_id:'other'},true).items.length,0)
@@ -172,6 +214,8 @@ test('手动修订保留原证据、历史和异议，来源变化后画像需�
   assert.throws(()=>reviewDecision(service,decision,false),/不允许/)
   assert.equal(reviewDecision(service,decision,true).status,'confirmed')
   assert.equal(db.memory(project.id).body,request.body)
+  assert.equal(historyModule.memoryRevisionInfo(db,projectId,{pending:true}).revision_number,3)
+  assert.equal(historyModule.memoryRevisionInfo(db,projectId,{pending:true}).pending_revision_number,undefined)
   assert.equal(db.memory('["studio","peer"]').body,'旧正文')
 
   for (const [id,entry] of [
@@ -187,9 +231,21 @@ test('手动修订保留原证据、历史和异议，来源变化后画像需�
       const [profile]=service.personalMemoryProfileEntries()
       service.setPersonalProfile({id:profile.id,enabled:true,expected_revision:profile.source.revision})
       assert.equal(service.personalMemoryProfileEntries()[0].selected,true)
+      assert.equal(service.personalProfile().items[0].revision_number,1)
+      assert.equal(service.personalProfile().items[0].source.revision_number,1)
     }
     assert.equal(submitMemoryRevision(service,{...input,id,expected_revision:memoryRevisionDraft(service,id).expected_revision}).status,'published')
-    if (entry.owner_level==='personal') assert.equal(service.personalMemoryProfileEntries()[0].state,'stale')
+    if (entry.owner_level==='personal') {
+      const [stale] = service.personalMemoryProfileEntries()
+      assert.equal(stale.state,'stale')
+      assert.equal(stale.revision_number,1)
+      assert.equal(stale.source.revision_number,2)
+      assert.equal(stale.selected_snapshot.revision_number,1)
+      assert.deepEqual(service.personalProfile().items,[])
+      service.setPersonalProfile({id:stale.id,enabled:true,expected_revision:stale.source.revision})
+      assert.equal(service.personalProfile().items[0].revision_number,2)
+      assert.equal(service.personalProfile().items[0].source.revision_number,2)
+    }
   }
 })
 
@@ -205,6 +261,7 @@ test('空间画像复用记忆修订读取，保留旧正文且支持相邻版�
   const updated = service.updateAuthoredProfile({profile_id:old.id,expected_revision:old.revision,
     text:'保留目录\n原件 v006\n新增指标口径'})
   const exact = service.authoredProfileRevisions(old.id).revisions
+  assert.deepEqual(exact.map(row=>row.revision_number),[2,1])
   assert.deepEqual(exact.map(row=>row.revision),[updated.revision,old.revision])
 
   const {supported,revisions} = readMemoryHistory(service,{id:old.id})
@@ -215,6 +272,7 @@ test('空间画像复用记忆修订读取，保留旧正文且支持相邻版�
   assert.equal(revisions[0].snapshot.target_scope,'all_projects')
   const compared = readMemoryHistory(service,{id:old.id,entry:old.id,track:'profile',version:'2'})
   assert.equal(compared.revision.snapshot.body,'保留目录\n原件 v006\n新增指标口径')
+  assert.equal(compared.revision.snapshot.enabled,true)
   assert.equal(compared.previous.snapshot.body,'保留目录\n原件 v005')
   assert.equal(readMemoryHistory(service,{id:old.id,entry:old.id,track:'profile',version:'1'}).previous,null)
   assert.throws(()=>readMemoryHistory(service,{id:old.id,entry:'another',track:'profile',version:'2'}),/找不到/)

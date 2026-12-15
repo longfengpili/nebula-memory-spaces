@@ -110,6 +110,7 @@
     const historyUI=createMemoryRevisionView(body,(operation,args,signal)=>api(operation,args,false,signal))
     historyUI.reset(item,controller.signal)
     history.addEventListener('toggle',()=>{if(history.open) void historyUI.load()})
+    return history
   }
   function showSelectedSnapshot(item) {
     const saved=item.selected_snapshot
@@ -125,10 +126,10 @@
     comparison=new AbortController()
     historyUI.reset({id:item.source.id},comparison.signal)
     historyUI.show({
-      kind:'updated',
+      kind:'updated',version:item.source.revision_number,
       snapshot:{title:item.title,body:item.definition,scope:item.scope,versions:item.source.versions,
         target_scope:item.target_scope,targets:item.targets,validity:item.validity}
-    },{kind:'published',changed_at:saved.at,snapshot:saved}, {headings:['来源最新版','原选用版本']})
+    },{kind:'published',version:saved.revision_number,changed_at:saved.at,snapshot:saved}, {headings:['来源最新版','原选用版本']})
     history.open=true
   }
   function show(item,readonly=false) {
@@ -137,13 +138,30 @@
     const feedback=element('p',null,'warning')
     feedback.setAttribute('role','alert')
     const referenceView=view==='sources' && item.source?.id
+    const versionLabel=nebulaRevisionLabel(item.revision_number)
+    let revisionsPanel
     const meta=[labels[item.profile_kind],readonly?'本次加载':stateLabel(item),
       item.authored?'独立画像':'引用记忆',targetLabel(item)].filter(Boolean).join(' · ')
     if (!referenceView) {
-      detail.append(element('h2',title(item)),element('p',meta,'muted'))
+      const heading=element('div',null,'profile-detail-heading')
+      heading.append(element('h2',title(item)))
+      heading.append(readonly || !item.revision_number ? element('span',versionLabel,'profile-version-tag') :
+        Object.assign(action(versionLabel,()=>{
+          if (!revisionsPanel) return
+          revisionsPanel.open=true
+          revisionsPanel.querySelector('summary').focus()
+        }),{className:'profile-version-tag'}))
+      detail.append(heading,element('p',[meta,formatNebulaTime(item.revision_at,true)].filter(Boolean).join(' · '),'muted'))
       detail.append(textBody((item.state==='stale' || !item.selected) && item.selected_snapshot?.body !== undefined
         ? item.selected_snapshot.body : item.definition))
       if (!item.authored && item.source?.id) {
+        const saved=item.selected_snapshot
+        const sourceNumber=saved?.revision_number ?? (readonly || item.selected && item.state==='eligible' ? item.source.revision_number : undefined)
+        if (item.selected || saved || readonly) {
+          const source=[`已选用来源 · ${nebulaRevisionLabel(sourceNumber)}`]
+          if (item.state==='stale') source.push('来源已更新 · 待重新确认 · 已暂停加载')
+          detail.append(element('p',source.join(' · '),item.state==='stale'?'warning':'muted'))
+        }
         const link=element('a','打开来源原文')
         link.href='/memories?' + new URLSearchParams({memory:item.source.id})
         detail.append(link)
@@ -160,7 +178,7 @@
           profile_id:item.id,enabled:!item.selected,expected_revision:item.source.revision
         },item.id,feedback)))
       detail.append(buttons,feedback)
-      showAuthoredHistory(item)
+      revisionsPanel=showAuthoredHistory(item)
       return
     }
     if(item.selected) buttons.append(action('取消选用',event=>toggleReference(event.currentTarget,item,false,feedback)))
@@ -171,15 +189,26 @@
     showSelectedSnapshot(item)
     if (item.selected || item.selected_snapshot) {
       const {history,body}=comparisonPanel('选用记录')
+      revisionsPanel=history
       history.addEventListener('toggle',async ()=>{
         if (!history.open || body.childElementCount) return
         try {
           const {revisions}=await api('profile-revisions',{profile_id:item.profile_id})
           if (!history.isConnected) return
-          for (const version of revisions) {
-            body.append(element('h3',version.enabled?'已选用':'已取消选用'))
-            if (version.at) body.append(element('p',formatNebulaTime(version.at,true),'muted'))
-            if (version.text) body.append(textBody(version.text))
+          const historyUI=createMemoryRevisionView(body)
+          const snapshot=version=>({version:version.revision_number,changed_at:version.at,
+            reason:version.confirmation_ref,kind:'updated',snapshot:{title:version.title,body:version.text ?? '',enabled:version.enabled}})
+          for (const [index,version] of revisions.entries()) {
+            const row=element('details'),comparison=element('div')
+            const label=[nebulaRevisionLabel(version.revision_number),version.enabled?'已选用':'已取消选用',
+              version.source_revision_number&&'来源 · '+nebulaRevisionLabel(version.source_revision_number),formatNebulaTime(version.at,true)]
+            row.append(element('summary',label.filter(Boolean).join(' · ')),comparison)
+            row.addEventListener('toggle',()=>{
+              if (row.open && !comparison.childElementCount) historyUI.show(snapshot(version),
+                revisions[index+1] ? snapshot(revisions[index+1]) : null,{current:version.current,target:comparison})
+            })
+            body.append(row)
+            row.open=index===0
           }
         } catch(error) { if (history.isConnected) body.textContent=error.message }
       })
@@ -224,7 +253,9 @@
         button.title=title(item)
         const rowTitle=element('span',title(item),'profile-row-title')
         button.replaceChildren(rowTitle)
-        button.append(element('small',view==='actual'?(item.authored?'独立画像':'引用记忆'):stateLabel(item)))
+        const number=view==='sources'?item.source?.revision_number:item.revision_number
+        const state=view==='actual'?(item.authored?'独立画像':'引用记忆'):stateLabel(item)
+        button.append(element('small',[number!==undefined&&nebulaRevisionLabel(number),state].filter(Boolean).join(' · ')))
         li.append(button)
         list.append(li)
       }

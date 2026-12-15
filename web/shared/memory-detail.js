@@ -380,7 +380,27 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     return empty;
   }
   const memoryTabs = [...byId('memory-tabs').querySelectorAll('[role="tab"]')];
-  const revisionView = createMemoryRevisionView(byId('memory-revisions'),api);
+  const revisionView = createMemoryRevisionView(byId('memory-revisions'),api,(revision,error)=>{
+    if (error) {
+      byId('detail-body').textContent=error;
+      return;
+    }
+    const snapshot=revision.snapshot;
+    renderMemoryMarkdown(byId('detail-body'),{...snapshot,text:snapshot.body},
+      {id:snapshot.archive_id,title:snapshot.title});
+    renderArchiveFiles(byId('detail-files'),snapshot);
+    appendSourceVersions(byId('detail-status-tags'),snapshot.versions,snapshot.archive_id);
+  });
+  function appendSourceVersions(tags,versions,archiveId) {
+    const archiveVersion=/^source-archive:.+:(v\d+)$/.exec(archiveId ?? '')?.[1];
+    for (const label of [versions?.length ? '适用 '+versions.join('、') : '', archiveVersion ? '原件 '+archiveVersion : ''].filter(Boolean)) {
+      const tag=document.createElement('span');
+      tag.className='memory-status-tag';
+      tag.textContent=label;
+      tags.append(tag);
+    }
+    tags.hidden=!tags.childElementCount;
+  }
   function selectMemoryTab(active) {
     for (const tab of memoryTabs) {
       const selected = tab === active;
@@ -430,7 +450,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     const editButton=byId('edit-memory');
     editButton.hidden=true;
     editDraft=null;
-    if (!inline && /^business:\["[^"]+","(?:native|personal)\//.test(item.id)) {
+    if (!inline && !item.history_revision_id && /^business:\["[^"]+","(?:native|personal)\//.test(item.id)) {
       void api('memory-revisions',{id:item.id,edit:true},controller.signal).then(({ draft })=>{
         if (request===controller && !controller.signal.aborted && draft) {
           editDraft=draft;
@@ -443,6 +463,19 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     byId('detail-meta').textContent = [describeMemoryItem(item), confirmed].filter(Boolean).join(' · ');
     const tags = byId('detail-status-tags');
     tags.replaceChildren();
+    const revisionTab=memoryTabs.find(tab=>tab.id==='memory-revisions-tab');
+    function showVersion(number,date,label='') {
+      if (!number) return;
+      const tag=document.createElement('button');
+      tag.type='button';
+      tag.className='memory-status-tag';
+      tag.textContent=label+nebulaRevisionLabel(number);
+      if (date) tag.title=formatNebulaTime(date,true);
+      tag.addEventListener('click',()=>selectMemoryTab(revisionTab));
+      tags.append(tag);
+      tags.hidden=false;
+    }
+    if (item.history_revision_id) showVersion(item.revision_number,null,'检索时 · ');
     if (Object.hasOwn(memoryPublicationLabels, item.publication_mode)) {
       tags.append(memoryStatusTag('publication', '收录方式', memoryPublicationLabels[item.publication_mode]));
     }
@@ -457,21 +490,34 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     byId('memory-relations').hidden = true;
     byId('memory-manual').open = false;
     for (const id of ['memory-confirmed', 'memory-suggested', 'memory-manual-fields', 'related']) byId(id).replaceChildren();
-    selectMemoryTab(memoryTabs[0]);
+    selectMemoryTab(item.history_revision_id ? revisionTab : memoryTabs[0]);
     if (!detailDialog.open) {
       if (inline) detailDialog.setAttribute('open','');
       else detailDialog.showModal();
     }
     if (focusReading) memoryTabs[0].focus();
+    if (item.history_revision_id) {
+      byId('memory-relation-status').textContent='历史修订只记录正文、属性和原件。';
+      return;
+    }
     renderRelations(item, controller);
     try {
       const data = await api('catalog-source', { id:item.id,...item.source_request }, controller.signal);
       if (request !== controller || controller.signal.aborted) return;
+      showVersion(data.revision_number,data.revision_at);
+      appendSourceVersions(tags,item.versions ?? data.business_versions,data.archive_id ?? item.id);
+      if (data.pending_revision_number) {
+        const pending=document.createElement('span');
+        pending.className='memory-status-tag';
+        pending.textContent=nebulaRevisionLabel(data.pending_revision_number)+'待审核';
+        tags.append(pending);
+      }
+      tags.hidden=!tags.childElementCount;
       renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title:item.title });
       renderArchiveFiles(byId('detail-files'), data, item.id);
       if (data.manual_revision) {
         const { reason,evidence,review_required }=data.manual_revision;
-        tags.append(memoryStatusTag('manual','当前版本',[
+        tags.append(memoryStatusTag('manual','修订来源',[
           review_required?'人工修订 · 待独立复核':'人工修订',
           '修订原因为「'+reason+'」。'+(evidence?'补充证据为「'+evidence+'」。':'')
         ]));
