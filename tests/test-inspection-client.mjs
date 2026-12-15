@@ -9,6 +9,29 @@ import test from 'node:test'
 import { promisify } from 'node:util'
 
 const exec=promisify(execFile)
+
+test('巡检共用客户端保留异常响应的状态码并隐藏回包内容', async t=>{
+  const {requestInspection}=await import('../lib/inspection/client.mjs')
+  const authorization={port:8898,instance_id:'a'.repeat(64),token:'b'.repeat(43)}
+  const request=()=>requestInspection('relation-inspector-status',undefined,authorization)
+  const valid={instance_id:authorization.instance_id,result:{pending:1}}
+  const cases=[
+    [new Response('代理错误 '+authorization.token,{status:502}), '巡检请求失败（HTTP 502）'],
+    [new Response(null,{status:204}), '巡检响应为空（HTTP 204）'],
+    [Response.json({error:'巡检授权无效 '+authorization.token},{status:403}),
+      '巡检 Agent 授权无效，请核对目标实例和授权文件（HTTP 403）'],
+    [new Response('无效 JSON '+authorization.token), '巡检响应不是有效 JSON（HTTP 200）'],
+    [Response.json(null), '星域实例或巡检响应不匹配'],
+    [Response.json(valid), null],
+  ]
+  const fetchMock=t.mock.method(globalThis,'fetch')
+  for (const [response,message] of cases) {
+    fetchMock.mock.mockImplementationOnce(async()=>response,fetchMock.mock.callCount())
+    if (message) await assert.rejects(request(),{message})
+    else assert.deepEqual(await request(),valid)
+  }
+})
+
 test('星域命令独立核验授权、领取和回传巡检任务', async t=>{
   const folder=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-inspection-cli-'))
   const instance='a'.repeat(64),token='b'.repeat(43)
