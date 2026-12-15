@@ -388,6 +388,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     const snapshot=revision.snapshot;
     renderMemoryMarkdown(byId('detail-body'),{...snapshot,text:snapshot.body},
       {id:snapshot.archive_id,title:snapshot.title});
+    if (snapshot.scope) byId('detail-body').prepend(historicalScopeElement(snapshot.scope));
     renderArchiveFiles(byId('detail-files'),snapshot);
     appendSourceVersions(byId('detail-status-tags'),snapshot.versions,snapshot.archive_id);
   });

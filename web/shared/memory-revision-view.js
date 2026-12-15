@@ -43,6 +43,12 @@ function nebulaRevisionLabel(number) {
   return Number.isSafeInteger(number) && number > 0 ? '第 '+number+' 版' : '版本未记录';
 }
 
+function historicalScopeElement(scope) {
+  const paragraph = document.createElement('p');
+  paragraph.textContent = '适用范围 · ' + scope;
+  return paragraph;
+}
+
 function createMemoryRevisionView(container, api, showHistoricalBody) {
   let item, signal, loaded, selection;
   const labels = { baseline:'现存基线', published:'首次发布', updated:'内容修订', superseded:'被新条目替代' };
@@ -88,6 +94,7 @@ function createMemoryRevisionView(container, api, showHistoricalBody) {
       const cell = element('header',null,'memory-revision-column-title');
       cell.append(element('h3',label));
       if (row) cell.append(element('p',versionLabel(row),'muted'));
+      if (item?.history_revision_id && row?.snapshot.scope) cell.append(historicalScopeElement(row.snapshot.scope));
       return cell;
     };
     grid.append(heading(headings?.[1] ?? '上一版',previous),heading(headings?.[0] ?? currentTitle,revision));

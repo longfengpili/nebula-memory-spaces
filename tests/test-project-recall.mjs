@@ -363,7 +363,8 @@ test('历史引文与补查原文固定读取时的修订，撤回后不可回�
   const args={...scope,query:'原问',fallback_terms:JSON.stringify(['匹配专用词'])}
   const hit=service.search({...scope,query:'匹配专用词'}).hits[0]
   service.inspectionModel={recallEvidence:async ({task,input})=>({status:'ok',reply:task==='recall_verify'
-    ? {supported:true,gap:''} : {enough:true,answer:'匹配专用词',gap:'',cites:[input.documents[0].paragraphs.at(-1).ref]}})}
+    ? {supported:true,gap:''} : {enough:true,answer:'漏斗业务使用匹配专用词',gap:'',
+      cites:['匹配专用词','漏斗业务'].map(quote=>input.documents[0].paragraphs.find(p=>p.line===quote).ref)}})}
   const original=service.search(args,'data-agent',{evidenceRequest:()=> 'test-request'})
   assert.deepEqual(original.hits,[])
   const result=await recallWikiEvidence(service,args,original,{
@@ -374,18 +375,22 @@ test('历史引文与补查原文固定读取时的修订，撤回后不可回�
   assert.equal(service.searchHistory.saveEvidence(id,token,result.evidence),true)
   const {evidence}=service.searchHistory.get(id)
   assert.equal(evidence.status,'sufficient',JSON.stringify(evidence))
-  const [citation]=evidence.citations
+  const [citation,scopeCitation]=evidence.citations
+  assert.equal(scopeCitation.quote,'漏斗业务')
+  assert.equal(scopeCitation.revision_id,citation.revision_id)
   assert.equal(citation.quote,'匹配专用词')
   assert.equal(citation.revision_id,hit.revision_id)
   assert.equal(citation.revision_number,hit.revision_number)
   assert.equal(evidence.trace.reads[0].revision_id,citation.revision_id)
   const [entry,track,version]=JSON.parse(citation.revision_id)
   const current=service.database.memory(JSON.stringify([scope.workspace_id,entry]))
-  const changed={...current,body:'修改后的正文',record:{...current.record,definition:'修改后的正文'}}
+  const changed={...current,body:'修改后的正文',record:{...current.record,scope:'修改后的范围',definition:'修改后的正文'}}
   service.database.putMemory(changed)
   assert.match(service.source({...scope,path:hit.path}).text,/修改后的正文/)
   const read=()=>readMemoryHistory(service,{id:citation.id,entry,track,version})
-  assert.equal(read().revision.snapshot.body,citation.quote)
+  const {snapshot}=read().revision
+  assert.equal(snapshot.body,citation.quote)
+  assert.equal(snapshot.scope,scopeCitation.quote)
   service.database.putMemory({...changed,status:'pending'})
   assert.throws(read,/找不到/)
 })
