@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFile, execFileSync } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
@@ -43,6 +43,44 @@ async function listen() {
   return listener
 }
 
+async function waitForFixture(check) {
+  const until = Date.now() + 5000
+  while (!check()) {
+    if (Date.now() >= until) throw new Error('Standalone launcher fixture timed out')
+    await new Promise(resolve => setTimeout(resolve, 50))
+  }
+}
+
+test('records supervisor identity before launching and blocks startup after a receipt write failure', async () => {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'nebula-launch-receipt-test-'))
+  const folder = path.join(root, 'release')
+  mkdirSync(path.join(folder, 'bin'), { recursive: true })
+  writeFileSync(path.join(folder, 'bin', 'nebula.mjs'), [
+    "import { writeFileSync } from 'node:fs'",
+    "import { join } from 'node:path'",
+    "writeFileSync(join(process.env.NEBULA_SPACES_DIR, 'started'), 'ok')",
+  ].join('\n'))
+  const launcher = fileURLToPath(new URL('../scripts/lib/start-standalone.mjs', import.meta.url))
+  const launch = (log, data) => exec(process.execPath, [launcher, folder, log, data, '1'])
+  const allowed = path.join(root, 'allowed')
+  const denied = path.join(root, 'denied')
+  mkdirSync(allowed)
+  mkdirSync(denied)
+  const log = path.join(root, 'serve-' + 'a'.repeat(32))
+  const blockedLog = path.join(root, 'serve-' + 'b'.repeat(32))
+
+  await launch(log, allowed)
+  await waitForFixture(()=>existsSync(log + '.pid'))
+  await new Promise(resolve => setTimeout(resolve, 250))
+  assert.equal(existsSync(path.join(allowed, 'started')), false)
+  writeFileSync(log + '.start', readFileSync(log + '.pid', 'utf8'))
+  await waitForFixture(()=>existsSync(path.join(allowed, 'started')))
+  writeFileSync(blockedLog + '.pid.tmp', 'occupied')
+  await launch(blockedLog, denied)
+  await waitForFixture(()=>readFileSync(blockedLog + '.err.log', 'utf8').includes('EEXIST'))
+  assert.equal(existsSync(path.join(denied, 'started')), false)
+})
+
 test('switches and rolls back standalone releases without replacing persistent data', windowsOnly, async t => {
   const root = mkdtempSync(path.join(os.tmpdir(), 'nebula-release-test-'))
   const repository = path.join(root, 'source')
@@ -70,7 +108,7 @@ test('switches and rolls back standalone releases without replacing persistent d
     try {
       const state = JSON.parse(readFileSync(path.join(releaseDir, 'state.json'), 'utf8').replace(/^\uFEFF/, ''))
       for (const record of [state.active, state.pending]) {
-        if (record) process.kill(record.pid)
+        if (record?.pid) process.kill(record.pid)
       }
     } catch (error) {
       if (!['ENOENT', 'ESRCH'].includes(error.code)) throw error
@@ -82,6 +120,11 @@ test('switches and rolls back standalone releases without replacing persistent d
   await assert.rejects(run('deploy', first), error =>
     error.code === 1 && error.stdout === '' && /端口.*占用/.test(error.stderr))
   await new Promise(resolve => listener.close(resolve))
+  mkdirSync(releaseDir, { recursive: true })
+  writeFileSync(path.join(releaseDir, 'state.json'), JSON.stringify({
+    port, dataDir, active: null, pending: { commit: first, version: '1.0.0' }, previous: null,
+  }))
+  await assert.rejects(run('current'), /未完成的发布/)
   assert.equal(await run('deploy', first), '')
   assert.equal(await run('current'), first)
   assert.equal(await run('health', first), '')
