@@ -102,7 +102,7 @@ function Save-State {
 }
 
 function Get-OwnedProcess($Record) {
-    if (!$Record) { return }
+    if (!$Record -or !$Record.pid -or !$Record.started) { return }
     $process = Get-Process -Id $Record.pid -ErrorAction SilentlyContinue
     if ($process -and $process.StartTime.ToUniversalTime().Ticks.ToString() -ceq $Record.started) {
         return $process
@@ -156,6 +156,9 @@ function Start-Release([string]$Revision, [string]$Version) {
     $node = (Get-Command node.exe -CommandType Application | Select-Object -First 1).Source
     $launcher = Join-Path $env:DEPLOY_SCRIPT_DIR 'lib/start-standalone.mjs'
     $command = '"' + $node + '" "' + $launcher + '" "' + $folder + '" "' + $log + '" "' + $dataDir + '" ' + $port
+    # Persist the pending release before a supervisor can be created.
+    $state.pending = @{ commit = $Revision; version = $Version; log = $log }
+    Save-State
     # A WMI-created launcher does not inherit the caller's redirected handles.
     $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
     $launch = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{
@@ -170,22 +173,22 @@ function Start-Release([string]$Revision, [string]$Version) {
     $processId = Get-Content -LiteralPath "$log.pid" -Raw
     if ($processId -notmatch '^\d+$') { throw "星域启动回执无效：$log.pid" }
     $process = Get-Process -Id ([int]$processId)
-    try {
-        $state.pending = @{
-            commit = $Revision; version = $Version; pid = $process.Id
-            started = $process.StartTime.ToUniversalTime().Ticks.ToString()
-        }
-        Save-State
-        $deadline = [DateTime]::UtcNow.AddSeconds($timeout)
-        do {
-            if (Test-ReleaseHealth $state.pending) { return $state.pending }
-            Start-Sleep -Milliseconds 250
-        } while (!$process.HasExited -and [DateTime]::UtcNow -lt $deadline)
-        throw "星域 $Revision 未通过就绪检查。诊断日志：$log.err.log"
-    } catch {
-        if (!$process.HasExited -and !$state.pending) { $process.Kill() }
-        throw
+    $details = Get-CimInstance Win32_Process -Filter "ProcessId = $processId"
+    $marker = [regex]::Escape('--title=nebula-' + (Split-Path -Leaf $log))
+    if (!$details -or $details.CommandLine -cnotmatch "(?:^|\s)$marker(?:\s|$)") {
+        throw "星域启动回执无法核对进程归属。诊断日志：$log.err.log"
     }
+    $state.pending.pid = $process.Id
+    $state.pending.started = $process.StartTime.ToUniversalTime().Ticks.ToString()
+    Save-State
+    [IO.File]::WriteAllText("$log.start.tmp", [string]$process.Id)
+    [IO.File]::Move("$log.start.tmp", "$log.start")
+    $deadline = [DateTime]::UtcNow.AddSeconds($timeout)
+    do {
+        if (Test-ReleaseHealth $state.pending) { return $state.pending }
+        Start-Sleep -Milliseconds 250
+    } while (!$process.HasExited -and [DateTime]::UtcNow -lt $deadline)
+    throw "星域 $Revision 未通过就绪检查。诊断日志：$log.err.log"
 }
 
 function Switch-Release([string]$Revision, [string]$Version) {
