@@ -265,8 +265,9 @@ function createMemoryRevisionView(container, api, showHistoricalBody) {
     } catch (error) {
       if (active.aborted) return;
       loaded = false;
-      writeStatus(error.message);
-      if (item.history_revision_id) showHistoricalBody?.(null,error.message);
+      const message = item.history_revision_id ? '无法读取检索时的修订。' + error.message : error.message;
+      writeStatus(message);
+      if (item.history_revision_id) showHistoricalBody?.(null,message);
     }
   }
   function show(revision,previous,{current = true,target = container,headings} = {}) {

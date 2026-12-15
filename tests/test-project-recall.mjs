@@ -352,6 +352,44 @@ test('指定版本严格筛选，最近收录单独启用且保留同概念冲�
   assert.ok(!service.search({ ...scope, query:'留存统计' }).hits.some(hit => hit.reason.includes('最近收录')))
 })
 
+test('历史引文与补查原文固定读取时的修订，撤回后不可回读',async t=>{
+  const {service,scope}=setup(t,{sqlite:true})
+  const {recallWikiEvidence}=await import('../lib/recall/wiki-evidence.mjs')
+  const {readMemoryHistory}=await import('../lib/reviews/memory-revision-history.mjs')
+  const state=service.native.load(scope.workspace_id)
+  state.projects={...state.projects,[scope.project_id]:{name:'补查项目',type:'product'}}
+  state.types={...state.types,[scope.project_id]:'product'}
+  service.native.save(scope.workspace_id,state)
+  const args={...scope,query:'原问',fallback_terms:JSON.stringify(['匹配专用词'])}
+  const hit=service.search({...scope,query:'匹配专用词'}).hits[0]
+  service.inspectionModel={recallEvidence:async ({task,input})=>({status:'ok',reply:task==='recall_verify'
+    ? {supported:true,gap:''} : {enough:true,answer:'匹配专用词',gap:'',cites:[input.documents[0].paragraphs.at(-1).ref]}})}
+  const original=service.search(args,'data-agent',{evidenceRequest:()=> 'test-request'})
+  assert.deepEqual(original.hits,[])
+  const result=await recallWikiEvidence(service,args,original,{
+    searchFallback:()=>({hits:[hit]}),
+    readSource:row=>service.source({...scope,path:row.id}).text
+  })
+  const {id,token}=original.evidence_request
+  assert.equal(service.searchHistory.saveEvidence(id,token,result.evidence),true)
+  const {evidence}=service.searchHistory.get(id)
+  assert.equal(evidence.status,'sufficient',JSON.stringify(evidence))
+  const [citation]=evidence.citations
+  assert.equal(citation.quote,'匹配专用词')
+  assert.equal(citation.revision_id,hit.revision_id)
+  assert.equal(citation.revision_number,hit.revision_number)
+  assert.equal(evidence.trace.reads[0].revision_id,citation.revision_id)
+  const [entry,track,version]=JSON.parse(citation.revision_id)
+  const current=service.database.memory(JSON.stringify([scope.workspace_id,entry]))
+  const changed={...current,body:'修改后的正文',record:{...current.record,definition:'修改后的正文'}}
+  service.database.putMemory(changed)
+  assert.match(service.source({...scope,path:hit.path}).text,/修改后的正文/)
+  const read=()=>readMemoryHistory(service,{id:citation.id,entry,track,version})
+  assert.equal(read().revision.snapshot.body,citation.quote)
+  service.database.putMemory({...changed,status:'pending'})
+  assert.throws(read,/找不到/)
+})
+
 test('历史 Wiki 网页证据可以重新打开授权旧版原文',async t=>{
   const {service,scope}=setup(t,{sqlite:true})
   const {configureDirectory}=await import('../lib/wiki/project-directory.mjs')
