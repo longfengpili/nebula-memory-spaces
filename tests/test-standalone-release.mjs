@@ -94,6 +94,9 @@ test('switches and rolls back standalone releases without replacing persistent d
   const first = fixture(repository, '1.0.0', true)
   const next = fixture(repository, '1.0.1', true)
   const bad = fixture(repository, '1.0.2', false)
+  git(repository, 'switch', '-qc', 'unpublished')
+  const unpublished = fixture(repository, '1.1.0', true)
+  git(repository, 'switch', '-q', 'main')
   const testScript = path.join(root, 'deploy.sh')
   const testLib = path.join(root, 'lib')
   mkdirSync(testLib)
@@ -161,13 +164,16 @@ test('switches and rolls back standalone releases without replacing persistent d
   const statePath = path.join(releaseDir, 'state.json')
   const readState = () => JSON.parse(readFileSync(statePath, 'utf8'))
   const last = readState()
-  const saveInterruptedRestore = (active, pending) => writeFileSync(statePath, JSON.stringify({
-    ...last, active, pending,
-  }))
+  const saveInterruptedRestore = (active, pending, previous = last.previous) =>
+    writeFileSync(statePath, JSON.stringify({ ...last, active, pending, previous }))
 
   // Simulate a parent exit after the restored process passed its startup handshake.
   saveInterruptedRestore(last.active, last.active)
   await assert.rejects(run('rollback', bad), /回滚目标/)
+  assert.deepEqual(readState().pending, last.active)
+  await assert.rejects(run('deploy', 'f'.repeat(40)), /Git 命令失败|目标提交/)
+  assert.deepEqual(readState().pending, last.active)
+  await assert.rejects(run('deploy', unpublished), /目标提交不在配置的发布分支/)
   assert.deepEqual(readState().pending, last.active)
   await run('rollback', first)
   assert.equal(readState().active.pid, last.active.pid)
@@ -184,6 +190,43 @@ test('switches and rolls back standalone releases without replacing persistent d
   assert.equal(readState().previous, next)
   await run('health', first)
 
+  // A first release has no prior version. The interrupted restoration is still registered as pending.
+  const runningRecovery = readState().active
+  const { restoring: _, ...healthy } = runningRecovery
+  saveInterruptedRestore(null, healthy, null)
+  await run('rollback', first)
+  assert.equal(readState().active.pid, healthy.pid)
+  assert.equal(readState().previous, null)
+  assert.equal(readState().pending, null)
+  await run('health', first)
+
+  // Switching away from a healthy legacy recovery must retain its version for a later rollback.
+  saveInterruptedRestore(null, healthy)
+  await run('rollback', next)
+  assert.equal(readState().active.commit, next)
+  assert.equal(readState().previous, first)
+  await run('rollback', first)
+
+  // A failed switch must be able to restore that same legacy recovery.
+  saveInterruptedRestore(null, readState().active)
+  await assert.rejects(run('deploy', bad), /已恢复上一版本/)
+  assert.equal(readState().previous, next)
+  await run('health', first)
+
+  // A deployment of the same healthy recovery must reuse the running process.
+  const running = readState().active
+  saveInterruptedRestore(null, running, null)
+  await run('deploy', first)
+  assert.equal(readState().active.pid, running.pid)
+  assert.equal(readState().pending, null)
+
+  // An interrupted first restoration can have no PID or prior record.
+  process.kill(running.pid)
+  saveInterruptedRestore(null, { commit: first, version: '1.0.0', restoring: true }, null)
+  await assert.rejects(run('deploy', bad), /已恢复上一版本/)
+  await run('health', first)
+  saveInterruptedRestore(readState().active, null)
+
   writeFileSync(loseReceipt, 'ok')
   await assert.rejects(run('deploy', bad), /自动回滚失败.*无法获得星域启动回执/)
   assert.equal(readState().active.commit, first)
@@ -191,5 +234,40 @@ test('switches and rolls back standalone releases without replacing persistent d
   assert.equal(readState().previous, next)
   await run('rollback', first)
   assert.equal(await run('current'), first)
+  await run('health', first)
+
+  // A fresh first deployment had not started. A different failed release must not launch it as a fallback.
+  process.kill(readState().active.pid)
+  const initial = { commit: first, version: '1.0.0', restoring: false }
+  const starts = readFileSync(path.join(dataDir, 'starts.txt'), 'utf8')
+  saveInterruptedRestore(null, initial, null)
+  await assert.rejects(run('deploy', bad), error =>
+    /就绪检查/.test(error.stderr) && !/已恢复上一版本/.test(error.stderr))
+  assert.equal(readFileSync(path.join(dataDir, 'starts.txt'), 'utf8'), starts + '1.0.2\n')
+  assert.equal(readState().active, null)
+  assert.equal(readState().previous, null)
+
+  saveInterruptedRestore(null, initial, null)
+  await run('deploy', next)
+  assert.equal(readState().active.commit, next)
+  assert.equal(readState().previous, null)
+  await run('health', next)
+
+  // Older pending records can be ambiguous. Preserve them until the requested target is confirmed.
+  process.kill(readState().active.pid)
+  const ambiguousFailure = { commit: bad, version: '1.0.2' }
+  saveInterruptedRestore(null, ambiguousFailure, null)
+  const beforeRetry = readFileSync(path.join(dataDir, 'starts.txt'), 'utf8')
+  await assert.rejects(run('rollback', bad), error =>
+    /就绪检查/.test(error.stderr) && !/自动回滚失败|已恢复上一版本/.test(error.stderr))
+  assert.equal(readFileSync(path.join(dataDir, 'starts.txt'), 'utf8'), beforeRetry + '1.0.2\n')
+  assert.equal(readState().active, null)
+  assert.deepEqual(readState().pending, ambiguousFailure)
+  await assert.rejects(run('deploy', next), /先恢复待处理版本/)
+  assert.deepEqual(readState().pending, ambiguousFailure)
+
+  const ambiguous = { commit: first, version: '1.0.0' }
+  saveInterruptedRestore(null, ambiguous, null)
+  await run('rollback', first)
   await run('health', first)
 })
