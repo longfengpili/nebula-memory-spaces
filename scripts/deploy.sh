@@ -149,7 +149,7 @@ function Stop-Release($Record) {
     Wait-FreePort
 }
 
-function Start-Release([string]$Revision, [string]$Version) {
+function Start-Release([string]$Revision, [string]$Version, [Nullable[bool]]$Restoring = $false) {
     if (Test-PortInUse) { throw "端口 $port 已被占用，无法启动发布版本。" }
     $folder = Get-ReleasePath $Revision
     $log = Join-Path $releaseDir ('serve-' + [Guid]::NewGuid().ToString('N'))
@@ -157,7 +157,7 @@ function Start-Release([string]$Revision, [string]$Version) {
     $launcher = Join-Path $env:DEPLOY_SCRIPT_DIR 'lib/start-standalone.mjs'
     $command = '"' + $node + '" "' + $launcher + '" "' + $folder + '" "' + $log + '" "' + $dataDir + '" ' + $port
     # Persist the pending release before a supervisor can be created.
-    $state.pending = @{ commit = $Revision; version = $Version; log = $log }
+    $state.pending = @{ commit = $Revision; version = $Version; log = $log; restoring = $Restoring }
     Save-State
     # A WMI-created launcher does not inherit the caller's redirected handles.
     $startup = New-CimInstance -ClassName Win32_ProcessStartup -ClientOnly -Property @{ ShowWindow = [uint16]0 }
@@ -200,7 +200,7 @@ function Confirm-Release($Record) {
     Save-State
 }
 
-function Switch-Release([string]$Revision, [string]$Version) {
+function Switch-Release([string]$Revision, [string]$Version, $Unconfirmed) {
     $old = $state.active
     if ($old -and $old.commit -ceq $Revision -and (Test-ReleaseHealth $old)) { return }
 
@@ -208,19 +208,22 @@ function Switch-Release([string]$Revision, [string]$Version) {
     $candidate = $null
     Stop-Release $old
     try {
-        $candidate = Start-Release $Revision $Version
+        $restoring = if ($Unconfirmed) { $null } else { $false }
+        $candidate = Start-Release $Revision $Version $restoring
         Confirm-Release $candidate
     } catch {
         $failure = $_.Exception.Message
         try {
             if (!$candidate) { $candidate = $state.pending }
             Stop-Release $candidate
-            $state.pending = $null
+            $state.pending = $Unconfirmed
             # Retain the last active identity in state.json during a restoration attempt.
             $state.active = $old
             $state.previous = $previous
-            if ($old) { $state.active = Start-Release $old.commit $old.version }
-            $state.pending = $null
+            if ($old) {
+                $state.active = Start-Release $old.commit $old.version $true
+                $state.pending = $null
+            }
             Save-State
         } catch {
             throw "$failure 自动回滚失败：$($_.Exception.Message)"
@@ -257,24 +260,51 @@ try {
         $state.pending = $saved.pending
         $state.previous = $saved.previous
     }
+    # Older scripts could persist a restoration with no active record.
+    $unregisteredPending = !$state.active -and $state.pending
+    $legacyPending = $unregisteredPending -and $null -eq $state.pending.restoring
+    $samePending = $state.pending -and $Commit -ceq $state.pending.commit
+    $pendingHealthy = $false
     if ($Operation -eq 'rollback') {
-        # Older scripts could persist a restoration with no active record.
-        $legacyRestore = !$state.active -and $state.previous -and $Commit -ceq $state.pending.commit
-        if (!$legacyRestore -and $Commit -cne $state.previous -and $Commit -cne $state.active.commit) {
+        $pendingHealthy = $samePending -and (Test-ReleaseHealth $state.pending)
+        $resumeRestore = $unregisteredPending -and $samePending -and ($state.pending.restoring -ne $false -or $pendingHealthy)
+        if (!$resumeRestore -and $Commit -cne $state.previous -and $Commit -cne $state.active.commit) {
             throw '回滚目标必须是上一发布版本或当前登记版本。'
         }
         $rollbackVersion = Get-PackageVersion (Get-ReleasePath $Commit)
-        if ($Commit -ceq $state.pending.commit -and (Test-ReleaseHealth $state.pending)) {
+    }
+    $deployVersion = $null
+    if ($Operation -eq 'deploy' -and $state.pending) {
+        # Validate and stage the requested release before stopping an owned recovery process.
+        $deployVersion = Install-Release $Commit
+    }
+    $unconfirmedRetry = $null
+    if ($state.pending) {
+        if ($Operation -in 'current', 'health') { throw '检测到未完成的发布，重新执行 deploy 或 rollback 以恢复。' }
+        if (!$pendingHealthy -and ($samePending -or $unregisteredPending)) {
+            $pendingHealthy = Test-ReleaseHealth $state.pending
+        }
+        if ($samePending -and $pendingHealthy) {
             Confirm-Release $state.pending
             return
         }
-        if ($legacyRestore) { $state.active = @{ commit = $Commit; version = $rollbackVersion } }
-    }
-    if ($state.pending) {
-        if ($Operation -in 'current', 'health') { throw '检测到未完成的发布，重新执行 deploy 或 rollback 以恢复。' }
+
+        # A fresh launch without a health check cannot become the last good version.
+        $knownRestore = $state.pending.restoring -eq $true -or ($legacyPending -and $state.previous)
+        if ($unregisteredPending -and ($pendingHealthy -or $knownRestore)) {
+            $restoreVersion = Get-PackageVersion (Get-ReleasePath $state.pending.commit)
+            if ($restoreVersion -cne $state.pending.version) { throw '待恢复版本与已登记的版本不一致。' }
+            $state.active = $state.pending
+        } elseif ($legacyPending) {
+            if (!$samePending) { throw "旧版登记缺少发布阶段。请先恢复待处理版本 $($state.pending.commit)。" }
+            # Retain an unverified record until the requested retry passes its health check.
+            $unconfirmedRetry = $state.pending
+        }
         Stop-Release $state.pending
-        $state.pending = $null
-        Save-State
+        if (!$unconfirmedRetry) {
+            $state.pending = $null
+            Save-State
+        }
     }
     switch ($Operation) {
         'current' {
@@ -288,11 +318,11 @@ try {
         }
         'deploy' {
             if (!$state.active -and (Test-PortInUse)) { throw "端口 $port 已被占用，拒绝接管现有服务。" }
-            $version = Install-Release $Commit
-            Switch-Release $Commit $version
+            if (!$deployVersion) { $deployVersion = Install-Release $Commit }
+            Switch-Release $Commit $deployVersion $unconfirmedRetry
         }
         'rollback' {
-            Switch-Release $Commit $rollbackVersion
+            Switch-Release $Commit $rollbackVersion $unconfirmedRetry
         }
     }
 } finally { $lock.Dispose() }
