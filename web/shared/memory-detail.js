@@ -386,6 +386,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       return;
     }
     const snapshot=revision.snapshot;
+    if (revision.track==='profile' && snapshot.title) byId('detail-title').textContent=snapshot.title;
     renderMemoryMarkdown(byId('detail-body'),{...snapshot,text:snapshot.body},
       {id:snapshot.archive_id,title:snapshot.title});
     renderArchiveFiles(byId('detail-files'),snapshot);
@@ -504,6 +505,8 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     try {
       const data = await api('catalog-source', { id:item.id,...item.source_request }, controller.signal);
       if (request !== controller || controller.signal.aborted) return;
+      const title=data.title || item.title;
+      byId('detail-title').textContent=title;
       showVersion(data.revision_number,data.revision_at);
       appendSourceVersions(tags,item.versions ?? data.business_versions,data.archive_id ?? item.id);
       if (data.pending_revision_number) {
@@ -513,7 +516,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
         tags.append(pending);
       }
       tags.hidden=!tags.childElementCount;
-      renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title:item.title });
+      renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title });
       renderArchiveFiles(byId('detail-files'), data, item.id);
       if (data.manual_revision) {
         const { reason,evidence,review_required }=data.manual_revision;
