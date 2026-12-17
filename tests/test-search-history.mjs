@@ -289,6 +289,52 @@ test('新检索令牌保护已重跑记录，列表只读状态，详情保留�
   assert.equal(summary.evidence_status,'partial')
 })
 
+test('历史命中、引文和过程链接使用各自记录的修订，旧引文不借用命中版号',async ()=>{
+  const {runInNewContext}=await import('node:vm')
+  const element=tag=>({tag,children:[],get childElementCount(){return this.children.length},
+    append(...children){this.children.push(...children)},replaceChildren(...children){this.children=children},
+    addEventListener(_,handler){this.click=handler}})
+  const context={document:{getElementById:()=>null,createElement:element},formatNebulaTime:()=>'',nebulaRevisionLabel:String,
+    NebulaApplicableProfiles:{choicesFrom:()=>[]},NebulaGalaxy:{memoryCategory:()=>'',categoryLabels:{}}}
+  runInNewContext(fs.readFileSync(new URL('../web/shared/search-history.js',import.meta.url),'utf8'),context)
+  const pane=element('section')
+  const source={id:'business:["studio","native/a"]',title:'检索时标题',revision_id:'["a","memory",1]',revision_number:1}
+  const current={...source,title:'当前标题',revision_id:'["a","memory",2]',revision_number:2}
+  const buttons=node=>node.tag==='button' ? [node] : node.children.flatMap(buttons)
+  function render(read,cited=true,preview=false) {
+    const opened=[]
+    const evidence={status:'partial',citations:cited ? [{...read,quote:'旧正文'}] : [],trace:{reads:[read]}}
+    context.NebulaSearchHistory.renderDetail(pane,{hits:[source],evidence},{
+      preview,getItem:()=>current,openHit:item=>opened.push(item)})
+    buttons(pane).forEach(link=>link.click())
+    return opened.map(item=>[item.history_revision_id,item.revision_number])
+  }
+  const old=[source.revision_id,1]
+  assert.deepEqual(render(source),[old,old,old])
+  assert.deepEqual(render(current,false),[old,[current.revision_id,2],[current.revision_id,2]])
+  const legacy={id:source.id,title:source.title,version:'wiki-fingerprint'}
+  assert.deepEqual(render(legacy),[old])
+  assert.match(JSON.stringify(pane),/未记录修订编号/)
+  assert.deepEqual(render(legacy,false),[old])
+  assert.equal(render(legacy,true,true).length,3)
+})
+
+test('历史修订不可见时展示读取失败原因，不改读当前正文',async ()=>{
+  const {runInNewContext}=await import('node:vm')
+  const context={document:{createElement:()=>({setAttribute(){}})}}
+  runInNewContext(fs.readFileSync(new URL('../web/shared/memory-revision-view.js',import.meta.url),'utf8'),context)
+  const requests=[]
+  let message
+  const view=context.createMemoryRevisionView({replaceChildren(){}},async (operation,args)=>{
+    requests.push([operation,args.id,args.revision_id])
+    throw Error('来源已不可见')
+  },(_,error)=>{message=error})
+  view.reset({id:'fixture',history_revision_id:'old'},new AbortController().signal)
+  await view.load()
+  assert.deepEqual(requests,[['memory-revision','fixture','old']])
+  assert.match(message,/检索时的修订.*来源已不可见/)
+})
+
 test('证据不足时仍提供已核对原文链接', async () => {
   const {runInNewContext}=await import('node:vm')
   const element=tag=>({tag,children:[],append(...children){this.children.push(...children)},

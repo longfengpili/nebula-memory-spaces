@@ -33,7 +33,7 @@
     node.addEventListener('click', click)
     return node
   }
-  function renderEvidenceTrace(trace,openCitation) {
+  function renderEvidenceTrace(trace,sourceLink) {
     if (!trace) return null
     const details=document.createElement('details')
     details.append(text('summary','证据检索过程'))
@@ -55,18 +55,22 @@
     const ranges={project:'项目',workspace:'空间',personal:'个人'}
     ordered('Wiki 选页',trace.directory,row=>text('span',
       [ranges[row.range],steps[row.step],row.selection ?? '未选中'].filter(Boolean).join(' · ')))
-    ordered('实际读取的原文',trace.reads,row=>{
-      const link=button(row.title ?? row.path,()=>openCitation(row,link))
-      link.disabled=!row.id
-      return link
-    })
+    ordered('实际读取的原文',trace.reads,row=>sourceLink(row))
     ordered('证据判断',trace.decisions,row=>text('span',[
       row.revised ? '已用原文修订' : '',row.enough ? '复核通过' : row.verification==='rejected' ? '复核未通过' : '证据不足',
       row.gap
     ].filter(Boolean).join(' · ')))
     return details
   }
-  function renderEvidence(target,evidence,openCitation) {
+  function renderEvidence(target,evidence,openCitation,{historical=false}={}) {
+    function sourceLink(source,prefix='') {
+      const label=prefix+(source.title ?? source.path ?? '未知来源')
+      if (historical && !source.id) return text('span',label+' · 来源标识缺失，无法回读原文','muted')
+      if (historical && !source.revision_id) return text('span',label+' · 未记录修订编号，无法核对当时原文','muted')
+      const link=button(label,()=>openCitation(source,link))
+      link.disabled=!source.id
+      return link
+    }
     const failures = {model_unavailable:'模型未就绪',model_paused:'模型未就绪或已暂停',model_busy:'模型正在处理其他任务',
       model_out_of_scope:'当前范围未获模型调用授权',model_failed:'模型调用失败',
       model_budget:'模型调用额度已用完',source_changed:'原文已变化，请重新搜索',
@@ -75,7 +79,7 @@
     target.replaceChildren(text('p',status,'muted'))
     if (evidence.answer) target.append(text('p',evidence.answer,'wiki-answer'))
     if (evidence.gap && evidence.status!=='sufficient') target.append(text('p',evidence.gap,'muted'))
-    const processTrace=renderEvidenceTrace(evidence.trace,openCitation)
+    const processTrace=renderEvidenceTrace(evidence.trace,sourceLink)
     const citations = evidence.citations ?? []
     const hasCitations = citations.length > 0
     const sources = hasCitations ? citations : (evidence.trace?.reads ?? []).filter(source => source.id)
@@ -87,9 +91,7 @@
     const list = text(hasCitations ? 'ol' : 'ul','','wiki-evidence-list')
     for (const source of sources) {
       const entry = document.createElement('li')
-      const link = button('查看原文 · '+(source.title ?? source.path),()=>openCitation(source,link))
-      link.disabled = !source.id
-      entry.append(link)
+      entry.append(sourceLink(source,'查看原文 · '))
       if (source.route==='directory') entry.append(text('span',' · 通过 Wiki 定位','muted'))
       if (hasCitations) entry.append(text('p',source.quote,'muted'))
       list.append(entry)
@@ -146,7 +148,9 @@
       const evidence = document.createElement('section')
       renderEvidence(evidence,row.evidence,(citation,node)=>
         openHit({...getItem(citation.id),id:citation.id,title:citation.title ?? citation.path,
-          ...(citation.source_request ? {source_request:citation.source_request} : {})},node))
+          ...(citation.source_request ? {source_request:citation.source_request} : {}),
+          ...(!preview ? {history_revision_id:citation.revision_id,revision_number:citation.revision_number} : {})
+        },node),{historical:!preview})
       detail.append(evidence)
     }
     if (row.unavailable?.length) detail.append(text('p','当时不可读取：' + row.unavailable.join('、'),'warning'))

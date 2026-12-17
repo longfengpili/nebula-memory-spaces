@@ -31,6 +31,24 @@ function descendants(element) {
   return [element, ...element.childNodes.filter(child => typeof child !== 'string').flatMap(descendants)]
 }
 
+test('历史首版在检索时版本栏直接展示适用范围引文和正文', async () => {
+  const script = fs.readFileSync(new URL('../web/shared/memory-revision-view.js', import.meta.url), 'utf8')
+  const context = { formatNebulaTime:() => '', document:{
+    createElement:tag => Object.assign(node(tag), { setAttribute() {} }),
+    createDocumentFragment:() => node('fragment')
+  } }
+  vm.runInNewContext(source + '\n' + script, context)
+  const container = node('section')
+  const revision = { version:1, snapshot:{ scope:'漏斗业务', body:'匹配专用词' } }
+  const view = context.createMemoryRevisionView(container, async () => ({ revision, previous:null }))
+  view.reset({ id:'fixture', history_revision_id:'old', scope:'修改后的范围' }, new AbortController().signal)
+  await view.load()
+  const headers = descendants(container).filter(item => item.tag === 'header')
+  assert.match(headers[1].textContent, /检索时版本.*适用范围.*漏斗业务/)
+  assert.match(container.textContent, /匹配专用词/)
+  assert.doesNotMatch(container.textContent, /修改后的范围/)
+})
+
 test('记忆正文渲染标准公式与旧资料的独立方括号公式', () => {
   const text = [
     String.raw`行内 $x_i^2$ 和 \(\sqrt{y}\)。`,
