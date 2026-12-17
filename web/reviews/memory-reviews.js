@@ -29,6 +29,7 @@
   const dialog=byId('review-confirm'), decision=byId('review-decision')
   const initial=new URLSearchParams(location.search)
   const states={pending:'待处理',review_failed:'审核未通过',confirmed:'已收录',rejected:'未收录',superseded:'已替代'}
+  const reviewDecisions={PASS:'审核通过',FAIL:'审核未通过',confirm:'确认收录',coexist:'并存入库',reject:'不收录'}
   const reviewChannels={web:'网页手动审核',api:'API 审核'}
   const kinds={personal:'个人候选',project:'项目候选',conflict:'口径冲突',company:'空间候选',profile:'画像推荐',promotion:'记忆升级'}
   const stamp=item=>item.conflict_resolved_at ?? item.review_decided_at ?? item.superseded_at ?? item.confirmed_at ?? item.created_at
@@ -661,7 +662,7 @@
     if(item.reviews?.length) {
       const log=node('ol',null,'review-log')
       for(const review of item.reviews) log.append(node('li',[
-        review.decision==='PASS'?'审核通过':'审核未通过',reviewChannels[review.channel] ?? '历史审核',review.evidence_ref,date(review.at)
+        reviewDecisions[review.decision] ?? review.decision,reviewChannels[review.channel] ?? '历史审核',review.evidence_ref,date(review.at)
       ].filter(Boolean).join(' · ')))
       detail.append(node('h3','审核记录'),log)
     }
