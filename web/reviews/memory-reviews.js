@@ -625,7 +625,8 @@
         node('p',[item.scope,item.directory_name ?? item.context_id].filter(Boolean).join(' · '),'muted'))
       if(item.manual_revision_review) ours.append(node('p','修订原因 · '+item.manual_revision.reason,'muted'),
         ...(item.manual_revision.evidence?[node('p','补充证据 · '+item.manual_revision.evidence,'muted')]:[]))
-      if(!item.manual_revision_review && item.conflicts?.length && !item.replace_available) ours.append(node('p','冲突涉及其他目录，可选择并存或不收录。','warning'))
+      if(item.profile_conversion) ours.append(node('p','画像转换支持并存入库或不收录。','warning'))
+      else if(!item.manual_revision_review && item.conflicts?.length && !item.replace_available) ours.append(node('p','冲突涉及其他目录，可选择并存或不收录。','warning'))
       compare.append(prior,ours)
       markReviewMarkdownChanges(compare,'.review-body')
       detail.append(compare)
@@ -637,6 +638,14 @@
     const evidence=[item.review_ref,...(item.evidence_refs ?? []),item.confirmation_ref].filter(Boolean)
     detail.append(node('h3','原件与依据'))
     if(evidence.length) detail.append(node('p',[...new Set(evidence)].join(' · '),'muted'))
+    if (item.source_profile) {
+      const {title,profile_id,revision_number}=item.source_profile
+      const reference=node('p','来源画像 · ')
+      const link=node('a',title+' · 第 '+revision_number+' 版')
+      link.href='/memories?'+new URLSearchParams({memory:profile_id,profile_revision:revision_number})
+      reference.append(link)
+      detail.append(reference)
+    }
     for(const source of item.source_memories ?? []) {
       const link=node('a',source.title)
       link.href='/memories?' + new URLSearchParams({memory:source.id})
@@ -679,7 +688,7 @@
   }
 
   function resetTitle() {
-    const hidden=action.item.manual_revision_review||action.type==='reject-company'||action.type==='reject'||decision.value==='reject'
+    const hidden=action.item.profile_conversion||action.item.manual_revision_review||action.type==='reject-company'||action.type==='reject'||decision.value==='reject'
     byId('review-title-label').hidden=hidden
     byId('review-title-input').disabled=hidden
   }

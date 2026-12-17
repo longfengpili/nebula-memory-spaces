@@ -44,7 +44,8 @@ function describeMemoryItem(item) {
 
 const memoryPublicationLabels = {
   automatic_delivery: ['交付核验后自动收录', '通过交付授权和证据核验后，星域自动发布了这条记忆。'],
-  conflict_review: ['用户确认冲突后收录', '用户在记忆审核中处理口径冲突，选择并存或替代后发布。']
+  conflict_review: ['用户确认冲突后收录', '用户在记忆审核中处理口径冲突，选择并存或替代后发布。'],
+  profile_conversion: ['由同层画像转入', '发布时保留来源画像及当时的修订。']
 };
 const memoryReviewLabels = {
   self_checked: ['已自检，未独立审核', '原分析 Agent 已自检，当前结果版本尚无独立复核通过记录。'],
@@ -386,6 +387,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       return;
     }
     const snapshot=revision.snapshot;
+    if (revision.track==='profile' && snapshot.title) byId('detail-title').textContent=snapshot.title;
     renderMemoryMarkdown(byId('detail-body'),{...snapshot,text:snapshot.body},
       {id:snapshot.archive_id,title:snapshot.title});
     if (snapshot.scope) byId('detail-body').prepend(historicalScopeElement(snapshot.scope));
@@ -491,7 +493,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     byId('memory-relations').hidden = true;
     byId('memory-manual').open = false;
     for (const id of ['memory-confirmed', 'memory-suggested', 'memory-manual-fields', 'related']) byId(id).replaceChildren();
-    selectMemoryTab(item.history_revision_id ? revisionTab : memoryTabs[0]);
+    selectMemoryTab(item.history_revision_id || item.profile_revision_number ? revisionTab : memoryTabs[0]);
     if (!detailDialog.open) {
       if (inline) detailDialog.setAttribute('open','');
       else detailDialog.showModal();
@@ -505,6 +507,8 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     try {
       const data = await api('catalog-source', { id:item.id,...item.source_request }, controller.signal);
       if (request !== controller || controller.signal.aborted) return;
+      const title=data.title || item.title;
+      byId('detail-title').textContent=title;
       showVersion(data.revision_number,data.revision_at);
       appendSourceVersions(tags,item.versions ?? data.business_versions,data.archive_id ?? item.id);
       if (data.pending_revision_number) {
@@ -514,8 +518,16 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
         tags.append(pending);
       }
       tags.hidden=!tags.childElementCount;
-      renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title:item.title });
+      renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title });
       renderArchiveFiles(byId('detail-files'), data, item.id);
+      for (const source of data.profile_sources ?? []) {
+        const line=document.createElement('p');
+        const link=document.createElement('a');
+        link.href='/memories?'+new URLSearchParams({memory:source.profile_id,profile_revision:source.revision_number});
+        link.textContent=source.title+' · '+nebulaRevisionLabel(source.revision_number);
+        line.append('来源画像 · ',link);
+        byId('detail-ref').append(line);
+      }
       if (data.manual_revision) {
         const { reason,evidence,review_required }=data.manual_revision;
         tags.append(memoryStatusTag('manual','修订来源',[

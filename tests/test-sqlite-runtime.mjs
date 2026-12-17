@@ -91,7 +91,10 @@ test('空间和项目可直接写入独立画像，按选用状态读取并保�
   service.registerDataAgent({data_agent_root:platform,work_directory})
   const shared=service.createAuthoredProfile({layer:'workspace',workspace_id,title:'时区',text:'使用北京时间',enabled:true})
   const local=service.createAuthoredProfile({layer:'project',...scope,title:'金币',text:'使用 coin_num'})
+  const personal=service.createAuthoredProfile({layer:'personal',title:'界面评审偏好',text:'减少重复的辅助文字'})
   const catalog = service.catalogOverview({dataDir:root,mcpDirs:[]}).items
+  assert.equal(catalog.find(item=>item.id===personal.id).title,'界面评审偏好')
+  assert.deepEqual(service.catalogSource({},personal.id),{title:'界面评审偏好',text:'减少重复的辅助文字'})
   assert.deepEqual(catalog.filter(item=>item.id===shared.id).map(item=>item.profile_kind),['workspace'])
   assert.deepEqual(catalog.filter(item=>item.id===local.id).map(item=>item.project_id),[project_id])
   assert.deepEqual(service.analysisProfile(scope).workspace.map(x=>x.id),[shared.id])
