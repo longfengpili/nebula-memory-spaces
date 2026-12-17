@@ -37,6 +37,10 @@ for (const [layer,decision] of [['personal','reject'],['project','reject'],['wor
     if (layer!=='workspace') convert(service,create('按自然月统计'))
     const {id,review_id}=convert(service,create('按自然周统计'))
     const detail=()=>reviewDetail(service,{review_id},true)
+    // 审核页从队列行渲染审核记录，详情接口只补充审计事件。
+    const queued=status=>reviewQueue(service,{status},true).items.find(row=>row.review_id===review_id)
+    const status=layer==='workspace'?'review_failed':'rejected'
+    assert.equal(queued('pending').reviews,undefined)
     assert.equal(detail().reviews,undefined)
     const evidence='已核对原始报表，周期不符'
     reviewDecision(service,{review_id,decision,...(layer==='workspace'?{evidence_ref:evidence}:{confirmation_ref:evidence})},true)
@@ -44,11 +48,13 @@ for (const [layer,decision] of [['personal','reject'],['project','reject'],['wor
     const stored=JSON.parse(db.prepare('SELECT value FROM profile_memory_conversions WHERE id=?').get(id).value)
     assert.ok(Number.isFinite(Date.parse(stored.decided_at)))
     assert.deepEqual(detail().reviews,[{decision,evidence_ref:evidence,at:stored.decided_at,channel:'web'}])
+    assert.deepEqual(queued(status).reviews,detail().reviews)
     db.prepare("UPDATE profile_memory_conversions SET value=json_remove(value,'$.evidence_ref') WHERE id=?").run(id)
     const [legacy]=detail().reviews
     assert.equal(legacy.decision,decision)
     assert.equal(legacy.at,stored.decided_at)
     assert.equal(legacy.evidence_ref,undefined)
+    assert.deepEqual(queued(status).reviews,[legacy])
   })
 }
 
