@@ -1164,7 +1164,10 @@ loadCatalog().then(() => {
     renderBranches();
   }
   const id = params.get('memory');
-  if (byKey.has(id)) openItem(byKey.get(id));
+  if (byKey.has(id)) {
+    const revision=Number(params.get('profile_revision'));
+    openItem({...byKey.get(id),profile_revision_number:Number.isSafeInteger(revision) && revision>0 ? revision : undefined});
+  }
 });
 </script>
 <!-- ENGINE_STATUS -->

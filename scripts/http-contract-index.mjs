@@ -27,6 +27,7 @@ const businessGroups = [
   ['项目上下文', '业务记忆、召回索引与检索历史', 'search'],
   ['项目或其目录上下文', '画像适用范围与总览', 'applicable-profile-scopes overview-profile'],
   ['个人、空间或项目', '画像条目、来源、历史修订与适用范围', 'list-profiles create-profile update-profile profile-revisions applicable-profiles'],
+  ['个人、空间或项目', 'SQLite 画像转换回执、审核候选与正式记忆', 'convert-profile'],
   ['项目上下文', '项目记忆、来源与关联', 'link'],
   ['项目上下文', '自动记忆策略及授权记录', 'policy authorize revoke'],
   ['项目上下文', '候选、审核及发布记录', 'candidates history propose review promote submit-project-note'],
@@ -81,6 +82,7 @@ function businessAccess(operation, method) {
   if (operation === 'search-history-evidence') return '本机网页同源和本次检索凭据'
   if (operation === 'create-inspection-run') return '本机同源；画像推荐须网页同源凭据'
   if (operation === 'publish-memory-revision') return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
+  if (operation === 'convert-profile') return '星域网页同源（须带 Origin 与 Sec-Fetch-Site），团队仅管理员'
   if (operation === 'review-decision') return '按审核类型核对网页来源、项目绑定或关系范围'
   if (operation.startsWith('relation-inspector-')) return '本机同源 + 实例 ID、Bearer 巡检授权'
   if (method !== 'GET' && (operation.includes('backup') || ['issue-inspection-authorization','revoke-inspection-authorization'].includes(operation))) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'

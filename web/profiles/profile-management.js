@@ -177,7 +177,17 @@
         mutate(event.currentTarget,'update-profile',{
           profile_id:item.id,enabled:!item.selected,expected_revision:item.source.revision
         },item.id,feedback)))
+      const conversion=item.conversion
+      const recorded=conversion && [conversion.source_revision,conversion.disabled_revision].includes(item.source.revision)
+      if (!recorded) buttons.append(action('转为同层记忆',event=>{
+        const range=[labels[item.profile_kind],targetLabel(item),item.context_id && '目录 '+item.context_id].filter(Boolean).join(' · ')
+        if (!window.confirm('将「'+title(item)+'」的'+versionLabel+'转为同层记忆？\n'+range+'\n正式收录后停用本版画像，保留原修订。')) return
+        void mutate(event.currentTarget,'convert-profile',{
+          profile_id:item.id,expected_revision:item.source.revision,confirm:true
+        },item.id,feedback)
+      }))
       detail.append(buttons,feedback)
+      if (conversion) showConversion(conversion,item.source.revision)
       revisionsPanel=showAuthoredHistory(item)
       return
     }
@@ -214,6 +224,22 @@
       })
     }
     if(referenceView) void memoryDetail.open({...item,id:item.source.id})
+  }
+
+  function showConversion(conversion,currentRevision) {
+    const state={published:'已转为记忆',reused:'已关联现有记忆',pending:'待审核',rejected:'未收录',review_failed:'审核未通过'}[conversion.status]
+    const row=element('p',[nebulaRevisionLabel(conversion.revision_number),state].filter(Boolean).join(' · '),'muted')
+    if (conversion.profile_state==='changed' || conversion.status==='pending' && currentRevision!==conversion.source_revision) {
+      row.append(document.createTextNode(' · 画像已有新修订，当前状态保留'))
+    }
+    if (conversion.memory_id || conversion.review_id) {
+      const link=element('a',conversion.memory_id?'打开记忆':'查看审核')
+      const values=conversion.memory_id ? {memory:conversion.memory_id} :
+        {candidate:conversion.review_id,workspace:conversion.workspace_id,project:conversion.project_id,context:conversion.context_id}
+      link.href=(conversion.memory_id?'/memories?':'/memory-reviews?')+new URLSearchParams(Object.entries(values).filter(([,value])=>value))
+      row.append(document.createTextNode(' · '),link)
+    }
+    detail.append(row)
   }
 
   function render(selectedId) {

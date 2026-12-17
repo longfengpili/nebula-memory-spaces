@@ -260,7 +260,8 @@ function createMemoryRevisionView(container, api, showHistoricalBody) {
       }
       select.addEventListener('change',()=>open(Number(select.value)));
       container.replaceChildren(label,output);
-      select.value = String(Math.max(0,current));
+      const picked = revisions.findIndex(row=>row.track==='profile' && row.version===item.profile_revision_number);
+      select.value = String(Math.max(0,picked<0 ? current : picked));
       await open(Number(select.value));
     } catch (error) {
       if (active.aborted) return;

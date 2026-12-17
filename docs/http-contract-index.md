@@ -65,6 +65,7 @@
 | `applicable-profiles` | GET | `/api/profiles/applicable` | 个人、空间或项目 | 本机同源 | 画像条目、来源、历史修订与适用范围 | HTTP、MCP、data-agent |
 | `update-profile` | PATCH | `/api/profiles/:profile_id` | 个人、空间或项目 | 本机同源 | 画像条目、来源、历史修订与适用范围 | HTTP |
 | `profile-revisions` | GET | `/api/profiles/:profile_id/revisions` | 个人、空间或项目 | 本机同源 | 画像条目、来源、历史修订与适用范围 | HTTP |
+| `convert-profile` | POST | `/api/profiles/:profile_id/memory-conversions` | 个人、空间或项目 | 星域网页同源（须带 Origin 与 Sec-Fetch-Site），团队仅管理员 | SQLite 画像转换回执、审核候选与正式记忆 | HTTP |
 | `applicable-profile-scopes` | GET | `/api/profiles/scopes` | 项目或其目录上下文 | 本机同源 | 画像适用范围与总览 | HTTP |
 | `overview-profile` | GET | `/api/profiles/overview` | 项目或其目录上下文 | 本机同源 | 画像适用范围与总览 | HTTP |
 | `graph` | GET | `/api/graph` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |

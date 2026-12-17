@@ -244,6 +244,8 @@ data-agent 在正式任务首次带任务编号检索前，按项目绑定读取
 
 在顶部「画像」选择个人、空间或项目。「已有画像」可查看、编辑和启停文本画像，并以双栏 Markdown 对比修订。「文本新建」可以直接保存或保存并启用。「记忆选用」可浏览已确认的同层记忆，右侧显示正文、原件、关联和修订。选用时保存来源快照。来源变化后标记为待复核，核对差异后可重新确认新版。取消选用会保留来源和选用快照。项目范围旁的「实际加载」显示当前上下文适用的三层画像。
 
+文本画像可在详情选择「转为同层记忆」。转换采用当前版本的名称、正文、原件引用与适用范围。空间转换和发生口径冲突的转换进入「记忆审核」。正式收录或复用已有正式记忆后，星域停用提交时的画像版本。审核期间画像若已修订，星域保留它的当前状态。记忆详情可打开来源画像对应版本，画像详情可回看收录结果。
+
 API 新增使用 `POST /api/profiles`。`layer` 取 `personal`、`workspace` 或 `project`。文本画像传 `source_type=text`、`title`、`text` 和可选的 `enabled`，默认未启用。空间层传 `workspace_id`，可用 `target_scope` 配置 `all_projects`、`all_products` 或 `selected_projects`。指定项目时传 `targets` 数组。项目层传 `workspace_id` 和 `project_id`，可选已绑定的 `context_id`。
 
 更新使用 `PATCH /api/profiles/{profile_id}`，将返回的 `revision` 传入 `expected_revision` 和需更新的字段。用 `GET /api/profiles/{profile_id}/revisions` 读取当前及历史正文。选好项目与目录后，「实际加载」按个人、空间、项目三层显示与 data-agent 和 MCP 相同的适用画像及冲突。
