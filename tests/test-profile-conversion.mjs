@@ -6,7 +6,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
-import { reviewDecision, reviewQueue } from '../lib/reviews/review-resources.mjs'
+import { reviewDecision, reviewDetail, reviewQueue } from '../lib/reviews/review-resources.mjs'
 import { convertProfile } from '../lib/profiles/profile-conversion.mjs'
 import { globalRecall } from '../lib/recall/global-recall.mjs'
 
@@ -22,6 +22,35 @@ const request = ({id,revision})=>({profile_id:id,expected_revision:revision,conf
 const convert = (service,profile)=>convertProfile(service,request(profile))
 const version = (service,profile)=>service.authoredProfileRevisions(profile.id).revisions[0]
 const approve = (service,conversion)=>reviewDecision(service,{review_id:conversion.review_id,decision:'PASS'},true)
+
+for (const [layer,decision] of [['personal','reject'],['project','reject'],['workspace','FAIL']]) {
+  test(layer+' 画像转换驳回后可回看审核依据和时间，兼容无依据的旧记录',t=>{
+    const service=fixture(t)
+    const scope={layer}
+    if (layer!=='personal') {
+      const {workspace_id}=service.management.createWorkspace({name:'审核空间'})
+      scope.workspace_id=workspace_id
+      if (layer==='project') scope.project_id=service.management.createProject({workspace_id,name:'审核项目',project_type:'product'}).project_id
+      else scope.target_scope='all_projects'
+    }
+    const create=text=>service.createAuthoredProfile({...scope,title:'统计周期',text,enabled:true})
+    if (layer!=='workspace') convert(service,create('按自然月统计'))
+    const {id,review_id}=convert(service,create('按自然周统计'))
+    const detail=()=>reviewDetail(service,{review_id},true)
+    assert.equal(detail().reviews,undefined)
+    const evidence='已核对原始报表，周期不符'
+    reviewDecision(service,{review_id,decision,...(layer==='workspace'?{evidence_ref:evidence}:{confirmation_ref:evidence})},true)
+    const db=service.database.db
+    const stored=JSON.parse(db.prepare('SELECT value FROM profile_memory_conversions WHERE id=?').get(id).value)
+    assert.ok(Number.isFinite(Date.parse(stored.decided_at)))
+    assert.deepEqual(detail().reviews,[{decision,evidence_ref:evidence,at:stored.decided_at,channel:'web'}])
+    db.prepare("UPDATE profile_memory_conversions SET value=json_remove(value,'$.evidence_ref') WHERE id=?").run(id)
+    const [legacy]=detail().reviews
+    assert.equal(legacy.decision,decision)
+    assert.equal(legacy.at,stored.decided_at)
+    assert.equal(legacy.evidence_ref,undefined)
+  })
+}
 
 test('个人画像发布后停用，保留转换来源和原修订，同版重复请求返回同一记忆', t=>{
   const service=fixture(t)
@@ -131,6 +160,7 @@ test('项目转换沿用项目和目录范围，口径冲突时等待审核', t=
   const decided=reviewDecision(service,{review_id:pending.review_id,decision:'coexist',
     expected_conflict_ids:item.conflicts.map(row=>row.id)},true)
   assert.equal(decided.status,'published')
+  assert.equal(reviewDetail(service,{review_id:pending.review_id},true).reviews[0].decision,'coexist')
   assert.equal(version(service,next).enabled,false)
 })
 
