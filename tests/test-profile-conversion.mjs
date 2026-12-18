@@ -4,7 +4,8 @@ import os from 'node:os'
 import path from 'node:path'
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { DatabaseSync } from '../lib/node-sqlite.mjs'
+import { MemoryDatabase, memoryDatabaseFile } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { reviewDecision, reviewDetail, reviewQueue } from '../lib/reviews/review-resources.mjs'
 import { convertProfile } from '../lib/profiles/profile-conversion.mjs'
@@ -164,11 +165,45 @@ test('项目转换沿用项目和目录范围，口径冲突时等待审核', t=
   assert.equal(version(service,next).enabled,true)
   const item=reviewQueue(service,{workspace_id,project_id,kind:'conflict'},true).items.find(row=>row.review_id===pending.review_id)
   const decided=reviewDecision(service,{review_id:pending.review_id,decision:'coexist',
-    expected_conflict_ids:item.conflicts.map(row=>row.id)},true)
+    expected_conflict_ids:item.conflicts.map(row=>row.id),expected_conflict_revision:item.conflict_revision},true)
   assert.equal(decided.status,'published')
   assert.equal(reviewDetail(service,{review_id:pending.review_id},true).reviews[0].decision,'coexist')
   assert.equal(version(service,next).enabled,false)
 })
+
+for (const [field,value] of [['definition','按自然日统计'],['scope','仅适用月报'],['id','replacement']]) {
+  test('项目画像并存前校验审核时的冲突快照 · '+field,t=>{
+    const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-conflict-'))
+    t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+    // ProjectMemory 依靠数据库文件是否存在选择存储方式。
+    fs.writeFileSync(memoryDatabaseFile(root),'')
+    t.mock.method(MemoryDatabase,'open',()=>new MemoryDatabase(new DatabaseSync(':memory:')),{times:1})
+    const service=new ProjectMemory(root)
+    t.after(()=>service.database.close())
+    const {workspace_id}=service.management.createWorkspace({name:'统计空间'})
+    const {project_id}=service.management.createProject({workspace_id,name:'报表项目',project_type:'product'})
+    const create=text=>service.createAuthoredProfile({workspace_id,project_id,layer:'project',title:'统计周期',text,enabled:true})
+    convert(service,create('按自然月统计'))
+    const profile=create('按自然周统计')
+    const {review_id}=convert(service,profile)
+    const before=reviewQueue(service,{kind:'conflict'},true).items.find(row=>row.review_id===review_id)
+    const submit=item=>reviewDecision(service,{review_id,decision:'coexist',
+      expected_conflict_ids:item.conflicts.map(row=>row.id),expected_conflict_revision:item.conflict_revision},true)
+    const state=service.native.load(workspace_id)
+    state.items.find(row=>row.id===before.conflicts[0].id)[field]=value
+    service.native.save(workspace_id,state)
+    assert.throws(()=>submit(before),/刷新/)
+    assert.equal(convert(service,profile).status,'pending')
+    assert.equal(version(service,profile).enabled,true)
+    assert.equal(service.native.load(workspace_id).items.length,1)
+    const fresh=reviewDetail(service,{review_id},true)
+    assert.deepEqual(fresh.conflicts,[{...before.conflicts[0],[field]:value}])
+    assert.throws(()=>submit({...fresh,conflict_revision:undefined}),/刷新/)
+    assert.equal(submit(fresh).status,'published')
+    assert.equal(version(service,profile).enabled,false)
+    assert.equal(service.native.load(workspace_id).items.length,2)
+  })
+}
 
 test('目录画像转换只进入原目录的业务检索',t=>{
   const service=fixture(t)
