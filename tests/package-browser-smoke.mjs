@@ -42,6 +42,12 @@ async function verify(root) {
       service.importProjectKnowledge({workspace_id,project_id,import_key:'package-test',confirm:true,confirmation_ref:'测试确认',
         original:{filename:'source.md',base64:bytes.toString('base64'),sha256:createHash('sha256').update(bytes).digest('hex')},
         notes:[{title,concept_key:'package-test',scope:'离线验收',definition}]})
+      const target=service.native.overviewPages(workspace_id,project_id).find(page=>page.title===title)
+      const originalId=target.path.slice(7)
+      const {record_id: _recordId,...saved}=service.database.memory(JSON.stringify([workspace_id,originalId]))
+      const copyId='00000000-0000-4000-a000-000000000001'
+      service.database.putMemory({...saved,id:JSON.stringify([workspace_id,copyId]),title:'等价记忆验收样例',
+        record:{...saved.record,id:copyId}})
       const {configureDirectory}=await load('lib/wiki/project-directory.mjs')
       configureDirectory(service,{enabled:true,scopes:[{workspace_id,project_id}],web_trigger:'manual'})
     } finally {service.database.close()}
@@ -79,6 +85,17 @@ async function verify(root) {
     await page.locator('#search-submit').click();
     await page.locator('#results .recall-row').filter({hasText:title}).first().click();
     await ranking.getByText(/使用 \+1\.5%.*手动 \+5%/).waitFor();
+    await ranking.getByText('合并等价记忆',{exact:true}).click();
+    await ranking.getByRole('combobox',{name:'选择要合并的记忆'}).waitFor();
+    await ranking.getByRole('button',{name:'提交合并审核'}).click();
+    await ranking.getByRole('link',{name:'打开记忆审核'}).click();
+    await page.getByRole('button',{name:/离线包验收口径/}).first().click();
+    await page.getByRole('button',{name:'审核合并'}).click();
+    const decision=page.locator('#review-confirm-form');
+    await decision.locator('select').selectOption('merge');
+    await decision.locator('#review-evidence').fill('隔离库验证等价合并');
+    await Promise.all([page.waitForResponse(response=>/\/api\/reviews\/[^/]+\/decisions$/.test(response.url()) && response.ok()),
+      decision.locator('#review-submit').click()]);
     const catalog=(await (await page.request.get(origin+'/api/memories')).json()).items;
     const item=catalog.find(entry=>entry.title===title);
     assert.ok(item?.workspace_id && item?.project_id);

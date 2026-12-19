@@ -59,6 +59,8 @@ console.log(identity)
 
 项目已启用 Wiki 时，记忆总览可在四路检索后点击「核对原文」，包含零命中的检索。网页自动核对由 Wiki 设置控制。data-agent 经本机所有者连接访问目录范围时，可使用 `evidence_mode=verify` 明确请求核对（旧 `evidence_pilot=1` 同样有效），用 `evidence_mode=off` 明确关闭。核对沿用范围、版本和模型授权，最多回读三篇原文。
 
+同源管理网页可通过 `GET /api/memories/{id}/merge-candidates` 查询同范围等价记忆，向同一路径 `POST` 提交 `source_id` 进入审核。审核通过前原有条目均可检索。确认将保留条目标记旧条目为前身，保留旧修订、归档和证据引用。
+
 可选 `response_mode=compact` 将检索响应限制在 12 KiB 以内，保留命中标识和与来源版本绑定的完整引文。预算不足时标记 `truncated`，缺少完整引证时证据状态为 `incomplete`。默认全量响应适用于需要四路明细及检索历史的调用。
 
 SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式更新时间，候选仍按四路规则排序。全库、个人、空间和项目的更新时间浏览用 `GET /api/memories/updates`，按更新时间倒序返回 `hits`。参数为范围 ID、可选 `updated_after` 和 `limit`，默认 10 条。分类字段 `owner_level` 与 `entry_type` 分别表达归属和条目类型。

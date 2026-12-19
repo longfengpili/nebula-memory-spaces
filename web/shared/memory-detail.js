@@ -183,6 +183,45 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     return body;
   }
 
+  function showMergeOptions(item,signal) {
+    const panel=document.createElement('details');
+    const title=document.createElement('summary');
+    title.textContent='合并等价记忆';
+    const status=document.createElement('p');
+    status.setAttribute('role','status');
+    panel.append(title,status);
+    panel.addEventListener('toggle',async ()=>{
+      if (!panel.open) return;
+      try {
+        const {items}=await api('memory-merge',{id:item.id},signal);
+        if (!items.length) { status.textContent='当前范围没有可合并的等价记忆。'; return; }
+        const select=document.createElement('select');
+        select.setAttribute('aria-label','选择要合并的记忆');
+        for (const {id,title} of items) select.add(new Option(title,id));
+        const submit=document.createElement('button');
+        submit.type='button'; submit.textContent='提交合并审核';
+        submit.addEventListener('click',async ()=>{
+          submit.disabled=true;
+          try {
+            const response=await fetch(nebulaMemoryRequest('memory-merge',{id:item.id},true),{
+              method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({source_id:select.value}),signal});
+            const result=await response.json();
+            if (!response.ok) throw new Error(result.error);
+            const link=document.createElement('a');
+            link.href='/memory-reviews'; link.textContent='打开记忆审核';
+            status.replaceChildren('已提交合并候选。',link);
+          } catch (error) {
+            if (!signal.aborted) status.textContent=error.message;
+          } finally { submit.disabled=false; }
+        });
+        panel.append(select,submit);
+      } catch (error) {
+        if (!signal.aborted) status.textContent=error.message;
+      }
+    },{once:true});
+    byId('detail-ref').append(panel);
+  }
+
   function showRanking(item,ranking,signal) {
     const score=item.scoring ?? ranking?.latest?.scoring;
     const percent=value=>new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(value);
@@ -582,6 +621,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title });
       renderArchiveFiles(byId('detail-files'), data, item.id);
       if (item.scoring || data.ranking) showRanking(item,data.ranking,controller.signal);
+      if (data.ranking && /^business:\["[^"]+","native\//.test(item.id)) showMergeOptions(item,controller.signal);
       for (const source of data.profile_sources ?? []) {
         const line=document.createElement('p');
         const link=document.createElement('a');
