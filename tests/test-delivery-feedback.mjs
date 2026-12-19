@@ -71,3 +71,11 @@ test('同一验收任务同一记忆只计一次，取消手动标记保留验�
   assert.equal(setMemoryWeight(service,id,{helpful:true},'本人').uses,3)
   assert.equal(setMemoryWeight(service,id,{helpful:false},'本人').uses,2)
 })
+
+test('团队回传数据库标识仍按当前范围规范化，同 UUID 不跨工作空间',()=>{
+  const uuid='00000000-0000-4000-a000-000000000001'
+  const own=JSON.stringify(['studio',uuid]), foreign=JSON.stringify(['other',uuid])
+  const rows=[own,foreign,uuid].map(value=>'| '+value+' | 范围 | 主题 | 链接 | 依据 | 采用 | 标记 |')
+  assert.deepEqual(verifiedAdoptedMemoryIds('## 已发布知识的使用\n'+rows.join('\n'),'studio'),
+    [id,'business:'+JSON.stringify(['personal','personal/'+uuid])])
+})

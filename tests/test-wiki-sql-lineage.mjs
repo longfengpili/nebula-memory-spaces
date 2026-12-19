@@ -158,6 +158,27 @@ test('仅有 DDL 证据时，显式要求 DWS 计算原件返回对应缺口',as
   assert.deepEqual(evidence.sql_lineage.sources,[{table:'casual.dws_sample',column:'event_count',evidence:'declaration'}])
 })
 
+test('CAST 和 PostgreSQL 多字类型不被当作 DWS 字段',async t=>{
+  const {archive,ask}=setup(t)
+  archive(17,scope,[['target.sql',`INSERT INTO casual.ads_sample (total)
+SELECT CAST(d.event_count AS double precision) + d.event_count::double precision
+FROM casual.dws_sample d;`],['source.sql','CREATE TABLE casual.dws_sample (event_count BIGINT, precision BIGINT);']])
+  const evidence=await ask()
+  assert.equal(evidence.status,'sufficient',JSON.stringify(evidence))
+  assert.deepEqual(evidence.sql_lineage.sources,[{table:'casual.dws_sample',column:'event_count',evidence:'declaration'}])
+})
+
+test('不带目标列的 INSERT 遇到不同 DDL 列布局时返回候选，即使另一份没有该字段',async t=>{
+  const {archive,ask}=setup(t)
+  archive(18,scope,[['target.sql','INSERT INTO casual.ads_sample SELECT d.event_count, 1 FROM casual.dws_sample d;'],
+    ['first.sql','CREATE TABLE casual.ads_sample (total BIGINT, slice BIGINT);'],
+    ['second.sql','CREATE TABLE casual.ads_sample (slice BIGINT, revised_total BIGINT);'],['source.sql',dws('casual')]])
+  const evidence=await ask()
+  assert.equal(evidence.status,'insufficient',JSON.stringify(evidence))
+  assert.deepEqual(evidence.citations,[])
+  assert.deepEqual(evidence.candidates.map(row=>row.source_file.name),['target.sql','first.sql','second.sql'])
+})
+
 test('data-agent 显式核验可从零命中定位原件，同一条检索历史保留跨文件引文',async t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-sql-project-'))
   const directory=path.join(root,'spaces')
