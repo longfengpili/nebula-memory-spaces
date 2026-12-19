@@ -183,6 +183,67 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     return body;
   }
 
+  function showRanking(item,ranking,signal) {
+    const score=item.scoring ?? ranking?.latest?.scoring;
+    const percent=value=>new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(value);
+    const container=document.createElement('section');
+    const heading=document.createElement('h3');
+    heading.textContent='召回评分';
+    container.append(heading);
+    const summary=document.createElement('p');
+    summary.textContent=score ? ['基础分 '+score.base.toFixed(3),'使用 '+percent(score.usage),
+      '时间 '+percent(score.time),'手动 '+percent(score.manual),'最终 '+score.final.toFixed(3)].join(' · ') : '暂无已保存的召回评分。';
+    container.append(summary);
+    if (!item.scoring && ranking?.latest) {
+      const context=document.createElement('p');
+      context.className='muted';
+      context.textContent='上次命中 · '+ranking.latest.query+' · '+new Date(ranking.latest.at).toLocaleString();
+      const history=document.createElement('a');
+      history.href='/memories?'+new URLSearchParams({history:ranking.latest.id});
+      history.textContent='查看这次检索';
+      container.append(context,history);
+    }
+    if (ranking) {
+      const label=document.createElement('label');
+      label.textContent='当前手动权重 (%) ';
+      const field=document.createElement('input');
+      Object.assign(field,{type:'number',min:-5,max:5,step:.1,value:ranking.manual*100,required:true});
+      label.append(field);
+      const reason=document.createElement('input');
+      reason.maxLength=500;
+      reason.placeholder='调整理由（可选）';
+      reason.setAttribute('aria-label','调整理由');
+      const save=document.createElement('button');
+      save.type='button'; save.textContent='保存权重';
+      const helpful=document.createElement('button');
+      helpful.type='button';
+      const status=document.createElement('p');
+      status.setAttribute('role','status');
+      let state=ranking;
+      const setLabel=()=>{ helpful.textContent=state.helpful?'取消有用标记':'标记有用'; };
+      setLabel();
+      const update=async payload=>{
+        save.disabled=helpful.disabled=true;
+        try {
+          const response=await fetch(nebulaMemoryRequest('memory-ranking',{id:item.id},true),{
+            method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal});
+          const data=await response.json();
+          if (!response.ok) throw new Error(data.error || '权重保存失败');
+          state=data;
+          field.value=data.manual*100;
+          setLabel();
+          status.textContent='已保存，下次召回生效。';
+        } catch (error) {
+          if (!signal.aborted) status.textContent=error.message;
+        } finally { save.disabled=helpful.disabled=false; }
+      };
+      save.addEventListener('click',()=>{ if(field.reportValidity()) void update({manual:Number(field.value)/100,reason:reason.value}); });
+      helpful.addEventListener('click',()=>void update({helpful:!state.helpful}));
+      container.append(label,reason,save,helpful,status);
+    }
+    byId('detail-ref').append(container);
+  }
+
   function resultButton(item) {
     if (inline) {
       const link = document.createElement('a');
@@ -505,7 +566,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     }
     renderRelations(item, controller);
     try {
-      const data = await api('catalog-source', { id:item.id,...item.source_request }, controller.signal);
+      const data = await api('catalog-source', { id:item.id,...item.source_request,ranking_detail:'true' }, controller.signal);
       if (request !== controller || controller.signal.aborted) return;
       const title=data.title || item.title;
       byId('detail-title').textContent=title;
@@ -520,6 +581,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       tags.hidden=!tags.childElementCount;
       renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title });
       renderArchiveFiles(byId('detail-files'), data, item.id);
+      if (item.scoring || data.ranking) showRanking(item,data.ranking,controller.signal);
       for (const source of data.profile_sources ?? []) {
         const line=document.createElement('p');
         const link=document.createElement('a');

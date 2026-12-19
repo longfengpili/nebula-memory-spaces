@@ -60,6 +60,23 @@ async function verify(root) {
     await page.locator('#results .recall-row').filter({hasText:title}).first().click()
     await page.locator('#detail[open]').waitFor()
     await page.locator('#detail-body').getByText(definition,{exact:false}).first().waitFor()
+    const ranking=page.locator('#detail-ref');
+    await ranking.getByText('基础分', {exact:false}).waitFor();
+    await ranking.getByRole('spinbutton',{name:'当前手动权重 (%)'}).fill('5');
+    await ranking.getByRole('button',{name:'保存权重'}).click();
+    await ranking.getByRole('status').getByText('已保存，下次召回生效。').waitFor();
+    await ranking.getByRole('button',{name:'标记有用'}).click();
+    await ranking.getByRole('button',{name:'取消有用标记'}).waitFor();
+    await page.goto(origin+'/memory-settings');
+    await page.getByRole('tab',{name:'四路召回'}).click();
+    await page.getByLabel('使用反馈参与排序').check();
+    await page.getByRole('button',{name:'保存四路召回设置'}).click();
+    await page.getByText('已保存。下一次检索生效。',{exact:true}).waitFor();
+    await page.goto(origin+'/memories');
+    await page.locator('#query').fill(title);
+    await page.locator('#search-submit').click();
+    await page.locator('#results .recall-row').filter({hasText:title}).first().click();
+    await ranking.getByText(/使用 \+1\.5%.*手动 \+5%/).waitFor();
     assert.deepEqual(errors,[])
     console.log('实际交付包验证通过：登录、搜索和记忆正文。')
   } finally {
