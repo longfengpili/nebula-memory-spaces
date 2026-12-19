@@ -42,6 +42,8 @@ async function verify(root) {
       service.importProjectKnowledge({workspace_id,project_id,import_key:'package-test',confirm:true,confirmation_ref:'测试确认',
         original:{filename:'source.md',base64:bytes.toString('base64'),sha256:createHash('sha256').update(bytes).digest('hex')},
         notes:[{title,concept_key:'package-test',scope:'离线验收',definition}]})
+      const {configureDirectory}=await load('lib/wiki/project-directory.mjs')
+      configureDirectory(service,{enabled:true,scopes:[{workspace_id,project_id}],web_trigger:'manual'})
     } finally {service.database.close()}
     server = await (await load('lib/runtime/index.mjs')).start()
     assert.ok(!server.reused)
@@ -77,6 +79,19 @@ async function verify(root) {
     await page.locator('#search-submit').click();
     await page.locator('#results .recall-row').filter({hasText:title}).first().click();
     await ranking.getByText(/使用 \+1\.5%.*手动 \+5%/).waitFor();
+    const catalog=(await (await page.request.get(origin+'/api/memories')).json()).items;
+    const item=catalog.find(entry=>entry.title===title);
+    assert.ok(item?.workspace_id && item?.project_id);
+    await page.goto(origin+'/memories?'+new URLSearchParams({workspace:item.workspace_id,project:item.project_id}));
+    let evidenceRequests=0;
+    page.on('request',request=>{ if (/search-history\/[^/]+\/evidence$/.test(request.url())) evidenceRequests++; });
+    await page.locator('#query').fill('zz-empty-package-evidence-test');
+    await page.locator('#search-submit').click();
+    const verify=page.getByRole('button',{name:'核对原文',exact:true});
+    await verify.waitFor();
+    assert.equal(evidenceRequests,0);
+    await Promise.all([page.waitForResponse(response=>/search-history\/[^/]+\/evidence$/.test(response.url()) && response.ok()),verify.click()]);
+    assert.equal(evidenceRequests,1);
     assert.deepEqual(errors,[])
     console.log('实际交付包验证通过：登录、搜索和记忆正文。')
   } finally {

@@ -57,6 +57,10 @@ console.log(identity)
 
 记忆总览先展示四路结果。已启用 AI Wiki 的项目搜索可返回 `evidence_request`，同源页面使用其中的 `id` 和 `token` 调用 `POST /api/search-history/{id}/evidence`，获得与本机 data-agent 共用流程生成的 `evidence`。该流程最多读取三篇原文，结果附在原检索历史中。历史 Wiki 核对始终校验访问范围。指定版本时核对版本，指定业务时点时核对生效期，两项均指定时同时核对。符合条件的已替代条目也可进入核对。最近收录或按更新时间筛选的搜索只走四路召回。全库搜索可从已启用 Wiki 的项目命中进入项目核对。
 
+项目已启用 Wiki 时，记忆总览可在四路检索后点击「核对原文」，包含零命中的检索。网页自动核对由 Wiki 设置控制。data-agent 经本机所有者连接访问目录范围时，可使用 `evidence_mode=verify` 明确请求核对（旧 `evidence_pilot=1` 同样有效），用 `evidence_mode=off` 明确关闭。核对沿用范围、版本和模型授权，最多回读三篇原文。
+
+可选 `response_mode=compact` 将检索响应限制在 12 KiB 以内，保留命中标识和与来源版本绑定的完整引文。预算不足时标记 `truncated`，缺少完整引证时证据状态为 `incomplete`。默认全量响应适用于需要四路明细及检索历史的调用。
+
 SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式更新时间，候选仍按四路规则排序。全库、个人、空间和项目的更新时间浏览用 `GET /api/memories/updates`，按更新时间倒序返回 `hits`。参数为范围 ID、可选 `updated_after` 和 `limit`，默认 10 条。分类字段 `owner_level` 与 `entry_type` 分别表达归属和条目类型。
 
 Wiki 单范围巡检接口 `GET /api/settings/ai-directories/inspections` 的 `topic_reviews` 返回新增归类、移位、合并、拆分和关联建议与引文依据。管理员通过同源 `POST` 向同一接口传 `review_id` 与 `decision`（`accept` 或 `reject`），多个归类选项时可传 `target_topic`。采纳前重新核对来源版本和当前主题。相同证据的驳回建议沿用原处理记录。

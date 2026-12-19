@@ -590,6 +590,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
         <div id="directory-recall-panel" class="workflow-panel" role="tabpanel" aria-labelledby="directory-recall-tab" hidden>
           <label class="toggle"><input type="checkbox" id="directory-enabled">启用 Wiki 辅助检索</label>
           <label class="toggle" id="directory-scope-enabled-field"><input type="checkbox" id="directory-scope-enabled"><span id="directory-scope-enabled-label">为当前范围启用</span></label>
+          <label>记忆总览核对方式 <select id="directory-web-trigger"><option value="automatic">符合条件时自动核对</option><option value="manual">点击「核对原文」时核对</option></select></label>
           <div class="actions"><button class="primary" type="submit">保存 Wiki 设置</button></div>
         </div>
         <div id="directory-inspect-panel" class="workflow-panel" role="tabpanel" aria-labelledby="directory-inspect-tab" hidden>
@@ -2186,6 +2187,7 @@ function loadAiDirectories() {
     const workspace=currentWorkspace ?? (preferred ? preferred.workspace_id ?? '' : allDirectoryWorkspaces);
     const project=currentProject ?? preferred?.project_id;
     byId('directory-enabled').checked=directoryConfig.enabled;
+    byId('directory-web-trigger').value=directoryConfig.web_trigger ?? 'automatic';
     const spaces=await nativeDirectoryWorkspaces();
     directoryOptions(directoryWorkspace,'全局',[{workspace_id:'',name:'个人'},...spaces],
       'workspace_id','name',workspace,allDirectoryWorkspaces);
@@ -2220,7 +2222,7 @@ directoryForm.addEventListener('submit',event=>{
     : directoryConfig.scopes.filter(item=>directoryKey(item)!==directoryKey(scope));
   if (scope!==null && byId('directory-scope-enabled').checked) scopes.push(scope);
   void directoryAction(async()=>{
-    directoryConfig=await api('directory-settings',{body:{enabled,scopes}});
+    directoryConfig=await api('directory-settings',{body:{enabled,scopes,web_trigger:byId('directory-web-trigger').value}});
     await showDirectory();
     report('directory-message','Wiki 设置已保存。');
   });

@@ -130,6 +130,7 @@ function openOverviewSource(item) {
 }
 let wikiRequest
 async function loadWikiEvidence({id,token}) {
+  wikiRequest?.abort()
   const controller = new AbortController()
   wikiRequest = controller
   const panel = byId('wiki-evidence-panel')
@@ -554,7 +555,17 @@ searchForm.addEventListener('submit', async event => {
       results.append(...data.version_unverified.map(item => recallRow(item, selected)))
     }
     renderRecall(data, selected)
-    if (data.evidence_request) void loadWikiEvidence(data.evidence_request)
+    if (data.evidence_request) {
+      const verify=text('button','核对原文','result-action')
+      verify.type='button'
+      verify.addEventListener('click',async ()=>{
+        verify.disabled=true
+        try { await loadWikiEvidence(data.evidence_request) }
+        finally { verify.disabled=false }
+      })
+      results.append(verify)
+      if (data.evidence_automatic) void loadWikiEvidence(data.evidence_request)
+    }
   } catch (error) {
     if (before === generation && sequence === searchSequence) results.replaceChildren(text('p', error.message, 'warning'))
   }
