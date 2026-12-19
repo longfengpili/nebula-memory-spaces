@@ -93,6 +93,11 @@
       const entry = document.createElement('li')
       entry.append(sourceLink(source,'查看原文 · '))
       if (source.route==='directory') entry.append(text('span',' · 通过 Wiki 定位','muted'))
+      if (source.source_file) {
+        const file=text('a','下载 SQL 原件');
+        file.href=nebulaMemoryRequest('archive-file',{archive_id:source.source_file.archive_id,file:source.source_file.index});
+        entry.append(' · ',file);
+      }
       if (hasCitations) entry.append(text('p',source.quote,'muted'))
       list.append(entry)
     }
