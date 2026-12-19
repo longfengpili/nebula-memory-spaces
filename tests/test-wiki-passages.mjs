@@ -1,0 +1,47 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import {createHash} from 'node:crypto'
+import {archiveSqlEvidence, evidencePassages, qualifiedSqlField} from '../lib/wiki/evidence-passages.mjs'
+
+test('长 Markdown 优先选中匹配标题和表格整行，段号仍可回读原文',()=>{
+  const filler='这是一段不相关的说明'.repeat(20)
+  const source=['# 归因材料',...Array(180).fill(filler),'## 有效留存分母','| 指标 | 分母 |','| --- | --- |','| 留存分母 | 成熟新增用户 |'].join('\n')
+  const result=evidencePassages(source,'留存分母',1)
+  assert.ok(result.some(item=>item.ref==='1.185' && item.line==='| 留存分母 | 成熟新增用户 |'))
+  assert.ok(result.some(item=>item.ref==='1.182'))
+  assert.ok(result.reduce((size,item)=>size+item.line.length,0)<source.length)
+})
+
+test('同表名跨 schema 下只提示精确目标表中的声明和计算线索',()=>{
+  const source=['CREATE TABLE casual.user_daily (','active_users bigint',');',
+    'INSERT INTO money.user_daily','SELECT sum(revenue) AS active_users FROM money.events;',
+    'INSERT INTO casual.user_daily','SELECT count(DISTINCT player_id) AS active_users FROM casual.events;'].join('\n')
+  const result=evidencePassages(source,'casual.user_daily.active_users 如何计算',2)
+  assert.deepEqual(qualifiedSqlField('casual.user_daily.active_users'),{table:'casual.user_daily',column:'active_users'})
+  assert.equal(qualifiedSqlField('casual.user_daily.active_users 和 money.user_daily.active_users'),undefined)
+  assert.deepEqual(result.filter(row=>row.sql).map(row=>[row.ref,row.sql]),[
+    ['2.1','declaration'],['2.2','declaration'],['2.6','calculation'],['2.7','calculation']])
+  assert.match(result.find(row=>row.ref==='2.7').line,/count\(DISTINCT player_id\)/)
+})
+
+test('核验归档文件和目标 schema，只返回唯一可定位的 SQL 原件',t=>{
+  const folder=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-sql-evidence-'));
+  t.after(()=>fs.rmSync(folder,{recursive:true,force:true}));
+  const pathToFile=path.join(folder,'original.sql');
+  const bytes=Buffer.from('INSERT INTO casual.user_daily SELECT count(DISTINCT player_id) AS active_users FROM casual.events;');
+  fs.writeFileSync(pathToFile,bytes);
+  const file={name:'create-user_daily.sql',index:0,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),path:pathToFile};
+  const scope={workspace_id:'studio',project_id:'project',context_id:'C001'};
+  const service={sourceArchive:{file:()=>file,manifest:()=>({scope})}};
+  const document={archive_id:'archive-v1',files:[file]};
+  assert.equal(archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users'),scope).source_file.sha256,file.sha256);
+  assert.equal(archiveSqlEvidence(service,document,qualifiedSqlField('money.user_daily.active_users'),scope),undefined);
+  assert.equal(archiveSqlEvidence(service,{...document,files:[file,{...file,index:1}]},qualifiedSqlField('casual.user_daily.active_users'),scope),undefined);
+  assert.equal(archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users'),{...scope,context_id:undefined}),undefined);
+  assert.equal(archiveSqlEvidence(service,{...document,evidence_status:'origin_requires_authorization'},qualifiedSqlField('casual.user_daily.active_users'),scope),undefined);
+  fs.writeFileSync(pathToFile,bytes.toString().replace('count','max  '));
+  assert.throws(()=>archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users'),scope),/source_changed/);
+})

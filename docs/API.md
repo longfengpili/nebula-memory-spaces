@@ -57,6 +57,18 @@ console.log(identity)
 
 记忆总览先展示四路结果。已启用 AI Wiki 的项目搜索可返回 `evidence_request`，同源页面使用其中的 `id` 和 `token` 调用 `POST /api/search-history/{id}/evidence`，获得与本机 data-agent 共用流程生成的 `evidence`。该流程最多读取三篇原文，结果附在原检索历史中。历史 Wiki 核对始终校验访问范围。指定版本时核对版本，指定业务时点时核对生效期，两项均指定时同时核对。符合条件的已替代条目也可进入核对。最近收录或按更新时间筛选的搜索只走四路召回。全库搜索可从已启用 Wiki 的项目命中进入项目核对。
 
+项目已启用 Wiki 时，记忆总览可在四路检索后点击「核对原文」，包含零命中的检索。网页自动核对由 Wiki 设置控制。data-agent 经本机所有者连接访问目录范围时，可使用 `evidence_mode=verify` 明确请求核对（旧 `evidence_pilot=1` 同样有效），用 `evidence_mode=off` 明确关闭。核对沿用范围、版本和模型授权，最多回读三篇原文。
+
+同源管理网页可通过 `GET /api/memories/{id}/merge-candidates` 查询同范围等价记忆，向同一路径 `POST` 提交 `source_id` 进入审核。审核通过前原有条目均可检索。确认将旧条目标记为保留条目的前身，并保留旧修订、归档和证据引用。启用画像、已有关系或正式来源仍依赖旧条目时，需要先调整引用。
+
+可选 `response_mode=compact` 将检索响应限制在 12 KiB 以内，保留命中标识和与来源版本绑定的完整引文。预算不足时标记 `truncated`，缺少完整引证时证据状态为 `incomplete`。默认全量响应适用于需要四路明细及检索历史的调用。
+
+原生空间、项目和目录检索支持同时传 `as_of=2026-06-02` 和 `known_at=2026-07-02T04:00:00Z`。业务生效日筛适用区间，截至已知时间选当时已登记的修订。补录口径只能从记录时间开始可见。历史命中附原修订标识，记忆总览和 Wiki 证据从该修订打开。历史上缺少明确时间的来源会被计入 `known_time_unverified`。历史关系只扩散指定时点有效且两端当前可读的边。当前画像和手动权重用于现行检索。MCP 的 `search_memories` 接受同名参数。
+
+个人范围支持 `known_at`。原件按归档日期可见，知识正文按对应发布版本可见，后补摘要按其修订时间可见。成员回读旧原件仍须具有当前来源授权。
+
+本地数据副本可用 `node scripts/backfill-recall-history.mjs --copy-directory "<副本目录>"` 预检。加 `--apply` 后才登记可核验的记录时间。记忆须有对应的正式发布版本、回执和能校验指纹的审批原件。现存关系只能按已记录的确认时间补登。
+
 SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式更新时间，候选仍按四路规则排序。全库、个人、空间和项目的更新时间浏览用 `GET /api/memories/updates`，按更新时间倒序返回 `hits`。参数为范围 ID、可选 `updated_after` 和 `limit`，默认 10 条。分类字段 `owner_level` 与 `entry_type` 分别表达归属和条目类型。
 
 Wiki 单范围巡检接口 `GET /api/settings/ai-directories/inspections` 的 `topic_reviews` 返回新增归类、移位、合并、拆分和关联建议与引文依据。管理员通过同源 `POST` 向同一接口传 `review_id` 与 `decision`（`accept` 或 `reject`），多个归类选项时可传 `target_topic`。采纳前重新核对来源版本和当前主题。相同证据的驳回建议沿用原处理记录。
@@ -200,7 +212,7 @@ SQLite 实例的目录收录授权查询返回 `result.receipt_version = 1`。�
 | 字段 | 内容 |
 |---|---|
 | `receipt_version` | 固定为整数 1 |
-| `task_summary` | data-agent 核验的任务摘要，含类型、编号、请求、审核状态、审核引用、交付物和证据指纹。已记录交付时间时附时间。`memory_usage` 的 null 表示旧使用索引未知，空数组表示确认未采用，采用记录含记忆 ID、版本及采用程度 |
+| `task_summary` | data-agent 核验的任务摘要，含类型、编号、请求、审核状态、审核引用、交付物和证据指纹。已记录交付时间时附时间。`memory_usage` 的 null 表示旧使用索引未知，空数组表示确认未采用，采用记录含记忆 ID、版本及采用程度。策略声明 `accepted_usage_evidence` 时，客户端可附带正式交付的使用记录原件。只有独立验收同时确认原件指纹，星域才会为其中标作「采用」且授权可见的每条记忆计数一次。 |
 | `decisions` | 每个原候选一行，含原标识 `candidate`、`action` 和 `reason`。提交新候选时附最终 `concept_key`。引用旧记忆时附 `target_id`、`target_revision` 和 `target_concept_key` |
 
 服务按当前绑定的 data-agent 调用 `verify-delivery`，核对上述字段与提交项，再核验所选旧记忆在本项目的可见范围及版本。无候选、全部跳过、全部复用均可提交。相同工作空间、项目、目录、任务类型和任务编号的重试返回原回执。内容变化时返回错误。撤销授权后拒绝提交和重试。

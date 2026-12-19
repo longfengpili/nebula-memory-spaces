@@ -600,13 +600,17 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal((await post(recallSettings,defaultConfig)).status,405)
   assert.equal((await (await patchManagement(recallSettings,{recent:true})).json()).graph_hops,defaultConfig.graph_hops)
   assert.equal((await (await patchManagement('/api/settings/memory-behavior',{auto_strengthen:false})).json()).auto_forget,true)
-  assert.deepEqual(defaultConfig,{ bm25f:false, weak_retry:false, recent:false, graph:true, graph_hops:2, profiles:true })
+  assert.deepEqual(defaultConfig,{ bm25f:false, weak_retry:false, recent:false, graph:true, graph_hops:2, profiles:true,
+    scoring:{feedback_enabled:false,decay_enabled:false,feedback_max:.06,feedback_half:3,decay_max:.04,decay_days:90} })
   assert.equal((await patchManagement(recallSettings,{...defaultConfig,graph_hops:7})).status,400)
   const enabled = {...defaultConfig,bm25f:true,weak_retry:true,recent:true,graph:false,profiles:false}
   assert.deepEqual(await (await patchManagement(recallSettings,enabled)).json(),enabled)
   const scopedWithSettings = await (await fetch(new URL(url))).json()
   assert.equal(scopedWithSettings.recall_run.lexical.algorithm,'bm25f')
   assert.equal(scopedWithSettings.recall_run.graph.enabled,false)
+  const historicalGlobal=new URL(allUrl)
+  historicalGlobal.searchParams.set('known_at','2026-07-02T04:00:00Z')
+  assert.equal((await fetch(historicalGlobal)).status,400)
   const globalWithSettings = await (await fetch(allUrl)).json()
   assert.equal(globalWithSettings.recall_run.lexical.algorithm,'bm25f')
   assert.deepEqual(globalWithSettings.recall.graph,[])
