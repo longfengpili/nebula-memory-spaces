@@ -197,7 +197,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
         if (!items.length) { status.textContent='当前范围没有可合并的等价记忆。'; return; }
         const select=document.createElement('select');
         select.setAttribute('aria-label','选择要合并的记忆');
-        for (const {id,title} of items) select.add(new Option(title,id));
+        for (const {id,title,context_id} of items) select.add(new Option(context_id ? `${title} · ${context_id}` : title,id));
         const submit=document.createElement('button');
         submit.type='button'; submit.textContent='提交合并审核';
         submit.addEventListener('click',async ()=>{
@@ -621,7 +621,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title });
       renderArchiveFiles(byId('detail-files'), data, item.id);
       if (item.scoring || data.ranking) showRanking(item,data.ranking,controller.signal);
-      if (data.ranking && /^business:\["[^"]+","native\//.test(item.id)) showMergeOptions(item,controller.signal);
+      if (data.ranking && /^business:\["[^"]+","(?:native|personal)\//.test(item.id)) showMergeOptions(item,controller.signal);
       for (const source of data.profile_sources ?? []) {
         const line=document.createElement('p');
         const link=document.createElement('a');
