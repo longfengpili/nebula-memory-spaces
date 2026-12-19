@@ -123,6 +123,7 @@
       options.top_k && '上限 ' + options.top_k + ' 条',
       options.version && '适用版本 ' + options.version,
       options.as_of && '业务时点 ' + options.as_of,
+      options.known_at && '截至已知 ' + clock(options.known_at),
       options.recent && '优先最近收录',
       options.include_personal && '包含个人方法',
       options.compare_directories && '对比业务目录',

@@ -63,6 +63,8 @@ console.log(identity)
 
 可选 `response_mode=compact` 将检索响应限制在 12 KiB 以内，保留命中标识和与来源版本绑定的完整引文。预算不足时标记 `truncated`，缺少完整引证时证据状态为 `incomplete`。默认全量响应适用于需要四路明细及检索历史的调用。
 
+原生空间、项目和目录检索支持同时传 `as_of=2026-06-02` 和 `known_at=2026-07-02T04:00:00Z`。业务生效日筛适用区间，截至已知时间选当时已登记的修订。补录口径只能从记录时间开始可见。历史命中附原修订标识，记忆总览和 Wiki 证据从该修订打开。历史上缺少明确时间的来源会被计入 `known_time_unverified`。当前读权限始终生效，当前关系、当前画像和当前手动权重只参与现行检索。MCP 的 `search_memories` 接受同名参数。
+
 SQLite 模式下可传 ISO 8601 时间参数 `updated_after`。它限制正式更新时间，候选仍按四路规则排序。全库、个人、空间和项目的更新时间浏览用 `GET /api/memories/updates`，按更新时间倒序返回 `hits`。参数为范围 ID、可选 `updated_after` 和 `limit`，默认 10 条。分类字段 `owner_level` 与 `entry_type` 分别表达归属和条目类型。
 
 Wiki 单范围巡检接口 `GET /api/settings/ai-directories/inspections` 的 `topic_reviews` 返回新增归类、移位、合并、拆分和关联建议与引文依据。管理员通过同源 `POST` 向同一接口传 `review_id` 与 `decision`（`accept` 或 `reject`），多个归类选项时可传 `target_topic`。采纳前重新核对来源版本和当前主题。相同证据的驳回建议沿用原处理记录。

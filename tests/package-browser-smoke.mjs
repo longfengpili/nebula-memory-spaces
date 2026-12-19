@@ -48,6 +48,12 @@ async function verify(root) {
       const copyId='00000000-0000-4000-a000-000000000001'
       service.database.putMemory({...saved,id:JSON.stringify([workspace_id,copyId]),title:'等价记忆验收样例',
         record:{...saved.record,id:copyId}})
+      const historicalId='00000000-0000-4000-a000-000000000002'
+      const older={...saved,id:JSON.stringify([workspace_id,historicalId]),title:'双时态样例口径',body:'历史分母为成熟新增',
+        updated_at:'2026-07-01T00:00:00.000Z',record:{...saved.record,id:historicalId,concept_key:'historical-package-test',
+          confirmed_at:'2026-07-01T00:00:00.000Z',validity:{from:'2026-06-01',to:null,evidence:'隔离测试依据'}}}
+      service.database.putMemory(older)
+      service.database.putMemory({...older,body:'现行分母为全部活跃',updated_at:'2026-07-03T00:00:00.000Z'})
       const {configureDirectory}=await load('lib/wiki/project-directory.mjs')
       configureDirectory(service,{enabled:true,scopes:[{workspace_id,project_id}],web_trigger:'manual'})
     } finally {service.database.close()}
@@ -109,6 +115,18 @@ async function verify(root) {
     assert.equal(evidenceRequests,0);
     await Promise.all([page.waitForResponse(response=>/search-history\/[^/]+\/evidence$/.test(response.url()) && response.ok()),verify.click()]);
     assert.equal(evidenceRequests,1);
+    await page.locator('#query').fill('双时态样例口径');
+    await page.locator('#search-time-options summary').click();
+    await page.locator('#search-as-of').fill('2026-06-02');
+    await page.locator('#search-known-at').fill('2026-07-02T12:00');
+    const [historical]=await Promise.all([page.waitForResponse(response=>response.url().includes('known_at=') && response.ok()),
+      page.locator('#search-submit').click()]);
+    const asKnown=await historical.json();
+    assert.equal(asKnown.hits[0].definition,'历史分母为成熟新增');
+    assert.equal(asKnown.hits[0].revision_number,1);
+    await page.locator('#results .recall-row').filter({hasText:'双时态样例口径'}).first().click();
+    await page.locator('#detail[open]').getByRole('tab',{name:'正文',exact:true}).click();
+    await page.locator('#detail-body').getByText('历史分母为成熟新增',{exact:true}).waitFor();
     assert.deepEqual(errors,[])
     console.log('实际交付包验证通过：登录、搜索和记忆正文。')
   } finally {
