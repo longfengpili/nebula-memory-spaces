@@ -208,7 +208,7 @@ SQLite 实例的目录收录授权查询返回 `result.receipt_version = 1`。�
 | 字段 | 内容 |
 |---|---|
 | `receipt_version` | 固定为整数 1 |
-| `task_summary` | data-agent 核验的任务摘要，含类型、编号、请求、审核状态、审核引用、交付物和证据指纹。已记录交付时间时附时间。`memory_usage` 的 null 表示旧使用索引未知，空数组表示确认未采用，采用记录含记忆 ID、版本及采用程度 |
+| `task_summary` | data-agent 核验的任务摘要，含类型、编号、请求、审核状态、审核引用、交付物和证据指纹。已记录交付时间时附时间。`memory_usage` 的 null 表示旧使用索引未知，空数组表示确认未采用，采用记录含记忆 ID、版本及采用程度。策略声明 `accepted_usage_evidence` 时，客户端可随正式交付提交带哈希的使用记录原件。星域验收后为原件中标作「采用」且授权可见的每条记忆计数一次。 |
 | `decisions` | 每个原候选一行，含原标识 `candidate`、`action` 和 `reason`。提交新候选时附最终 `concept_key`。引用旧记忆时附 `target_id`、`target_revision` 和 `target_concept_key` |
 
 服务按当前绑定的 data-agent 调用 `verify-delivery`，核对上述字段与提交项，再核验所选旧记忆在本项目的可见范围及版本。无候选、全部跳过、全部复用均可提交。相同工作空间、项目、目录、任务类型和任务编号的重试返回原回执。内容变化时返回错误。撤销授权后拒绝提交和重试。
