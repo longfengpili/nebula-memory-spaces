@@ -727,6 +727,9 @@
       title:byId('review-title-input').value,confirmation_ref:evidence})
     if(type==='confirm' || type==='reject') payload.decision=type
     if(type==='conflict') Object.assign(payload,{decision:decision.value,expected_conflict_ids:(item.conflicts ?? []).map(prior=>prior.id)})
+    if(type==='conflict' && item.profile_conversion && payload.decision==='coexist') {
+      payload.expected_conflict_revision=item.conflict_revision
+    }
     const submit=byId('review-submit'), errorBox=byId('review-error')
     submit.disabled=true
     errorBox.hidden=true
