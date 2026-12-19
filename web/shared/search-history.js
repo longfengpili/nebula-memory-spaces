@@ -57,13 +57,21 @@
       [ranges[row.range],steps[row.step],row.selection ?? '未选中'].filter(Boolean).join(' · ')))
     ordered('实际读取的原文',trace.reads,row=>sourceLink(row))
     ordered('证据判断',trace.decisions,row=>text('span',[
-      row.revised ? '已用原文修订' : '',row.enough ? '复核通过' : row.verification==='rejected' ? '复核未通过' : '证据不足',
+      row.revised ? '已用原文修订' : '',row.enough ? row.verification==='archived_sql' ? 'SQL 原件已核验' : '复核通过' :
+        row.verification==='rejected' ? '复核未通过' : '证据不足',
       row.gap
     ].filter(Boolean).join(' · ')))
     return details
   }
   function renderEvidence(target,evidence,openCitation,{historical=false}={}) {
+    function fileLink(source,label) {
+      const {archive_id,index,name}=source.source_file
+      const file=text('a',label ?? name)
+      file.href=nebulaMemoryRequest('archive-file',{archive_id,file:index})
+      return file
+    }
     function sourceLink(source,prefix='') {
+      if (source.route==='sql_archive' && source.source_file) return fileLink(source,prefix+source.source_file.name)
       const label=prefix+(source.title ?? source.path ?? '未知来源')
       if (historical && !source.id) return text('span',label+' · 来源标识缺失，无法回读原文','muted')
       if (historical && !source.revision_id) return text('span',label+' · 未记录修订编号，无法核对当时原文','muted')
@@ -79,6 +87,15 @@
     target.replaceChildren(text('p',status,'muted'))
     if (evidence.answer) target.append(text('p',evidence.answer,'wiki-answer'))
     if (evidence.gap && evidence.status!=='sufficient') target.append(text('p',evidence.gap,'muted'))
+    if (evidence.candidates?.length) {
+      const candidates=text('ul','','wiki-evidence-list')
+      for (const source of evidence.candidates) {
+        const item=document.createElement('li')
+        item.append(fileLink(source),' · '+source.field+' · 第 '+source.line_start+' 行')
+        candidates.append(item)
+      }
+      target.append(text('p','候选 SQL 原件','muted'),candidates)
+    }
     const processTrace=renderEvidenceTrace(evidence.trace,sourceLink)
     const citations = evidence.citations ?? []
     const hasCitations = citations.length > 0
@@ -93,11 +110,9 @@
       const entry = document.createElement('li')
       entry.append(sourceLink(source,'查看原文 · '))
       if (source.route==='directory') entry.append(text('span',' · 通过 Wiki 定位','muted'))
-      if (source.source_file) {
-        const file=text('a','下载 SQL 原件');
-        file.href=nebulaMemoryRequest('archive-file',{archive_id:source.source_file.archive_id,file:source.source_file.index});
-        entry.append(' · ',file);
-      }
+      if (source.source_file && source.route!=='sql_archive') entry.append(' · ',fileLink(source,'下载 SQL 原件'))
+      if (source.line_start) entry.append(text('span',' · 第 '+source.line_start+
+        (source.line_end!==source.line_start ? '–'+source.line_end : '')+' 行','muted'))
       if (hasCitations) entry.append(text('p',source.quote,'muted'))
       list.append(entry)
     }
