@@ -34,11 +34,14 @@ test('核验归档文件和目标 schema，只返回唯一可定位的 SQL 原�
   const bytes=Buffer.from('INSERT INTO casual.user_daily SELECT count(DISTINCT player_id) AS active_users FROM casual.events;');
   fs.writeFileSync(pathToFile,bytes);
   const file={name:'create-user_daily.sql',index:0,size:bytes.length,sha256:createHash('sha256').update(bytes).digest('hex'),path:pathToFile};
-  const service={sourceArchive:{file:()=>file}};
+  const scope={workspace_id:'studio',project_id:'project',context_id:'C001'};
+  const service={sourceArchive:{file:()=>file,manifest:()=>({scope})}};
   const document={archive_id:'archive-v1',files:[file]};
-  assert.equal(archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users')).source_file.sha256,file.sha256);
-  assert.equal(archiveSqlEvidence(service,document,qualifiedSqlField('money.user_daily.active_users')),undefined);
-  assert.equal(archiveSqlEvidence(service,{...document,files:[file,{...file,index:1}]},qualifiedSqlField('casual.user_daily.active_users')),undefined);
+  assert.equal(archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users'),scope).source_file.sha256,file.sha256);
+  assert.equal(archiveSqlEvidence(service,document,qualifiedSqlField('money.user_daily.active_users'),scope),undefined);
+  assert.equal(archiveSqlEvidence(service,{...document,files:[file,{...file,index:1}]},qualifiedSqlField('casual.user_daily.active_users'),scope),undefined);
+  assert.equal(archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users'),{...scope,context_id:undefined}),undefined);
+  assert.equal(archiveSqlEvidence(service,{...document,evidence_status:'origin_requires_authorization'},qualifiedSqlField('casual.user_daily.active_users'),scope),undefined);
   fs.writeFileSync(pathToFile,bytes.toString().replace('count','max  '));
-  assert.throws(()=>archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users')),/source_changed/);
+  assert.throws(()=>archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users'),scope),/source_changed/);
 })

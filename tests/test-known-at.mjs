@@ -30,10 +30,14 @@ test('补录和修订不会倒灌，较早业务时点可组合查询',t=>{
   database.putMemory(old)
   database.putMemory({...old,body:'新分母',updated_at:'2026-02-03T00:00:00Z'})
   database.putMemory(create('backfill','补录口径','2026-02-05T00:00:00Z'))
-  const visible=[{path:'native/original',level:'project'},{path:'native/backfill',level:'project'}]
+  const visible=[{path:'native/original',level:'project',task_id:'未来任务',manual_revision:{reason:'未来修订'},
+    evidence_refs:['未来证据']},{path:'native/backfill',level:'project'}]
   const result=knownAtPages({database},{workspace_id:workspace,project_id:'project-a'},visible,'2026-02-01T00:00:00.000Z')
   assert.deepEqual(result.pages.map(page=>[page.path,page.definition,page.revision_number]),[['native/original','旧分母',1]])
   assert.equal(result.pages[0].validity.from,'2026-01-01')
+  assert.equal(result.pages[0].task_id,undefined)
+  assert.equal(result.pages[0].manual_revision,undefined)
+  assert.deepEqual(result.pages[0].evidence_refs,[])
 })
 test('同范围前身可回看，未授权记忆和未知基线留在结果外',t=>{
   const {database,create}=fixture(t)
@@ -44,6 +48,8 @@ test('同范围前身可回看，未授权记忆和未知基线留在结果外',
   database.putMemory(create('other','其他项目','2026-01-01T00:00:00Z',{project_id:'project-b'}))
   database.putMemory(create('unknown','旧库','2026-01-01T00:00:00Z'))
   database.db.prepare('UPDATE memory_revisions SET changed_at=NULL WHERE entry_id=?').run(id('unknown'))
+  const unverified=database.memory(id('unknown'))
+  database.putMemory({...unverified,body:'已登记的新修订',updated_at:'2026-04-01T00:00:00Z'})
   const result=knownAtPages({database},{workspace_id:workspace,project_id:'project-a'},
     [{path:'native/live',level:'project'},{path:'native/unknown',level:'project'}],'2026-02-01T00:00:00.000Z')
   assert.deepEqual(result.pages.map(page=>page.definition),['旧版'])
