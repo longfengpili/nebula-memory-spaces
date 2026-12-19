@@ -237,9 +237,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   <button type="submit" id="search-submit" disabled>搜索</button>
   <button type="button" id="open-search-history">检索历史</button>
   <details id="search-time-options" hidden>
-    <summary>按版本或业务生效日查找</summary>
+    <summary>按版本或时间查找</summary>
     <label>适用版本<input id="search-version" type="text" maxlength="80" placeholder="例如 v1.2"></label>
     <label>业务生效日<input id="search-as-of" type="date"></label>
+    <label>截至当时已知（本地时间）<input id="search-known-at" type="datetime-local"></label>
   </details>
   <div id="scope-options" hidden>
     <label><span><input id="personal" type="checkbox" checked> 包含个人知识和方法</span></label>
@@ -1117,7 +1118,8 @@ document.addEventListener('galaxy-space-search', event => {
 document.addEventListener('applicable-profile-source',event=>openItem(byKey.get(event.detail.id) ?? overviewCatalogItem(event.detail)));
 document.addEventListener('overview-open-memory', event => {
   const item = event.detail;
-  openItem(byKey.get(item.id) ?? overviewCatalogItem(item));
+  const catalog=byKey.get(item.id);
+  openItem(item.history_revision_id || item.scoring || item.historical_archive_only ? {...catalog,...item} : catalog ?? overviewCatalogItem(item));
 });
 
 new ResizeObserver(resize).observe(field);

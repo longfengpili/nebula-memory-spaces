@@ -590,6 +590,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
         <div id="directory-recall-panel" class="workflow-panel" role="tabpanel" aria-labelledby="directory-recall-tab" hidden>
           <label class="toggle"><input type="checkbox" id="directory-enabled">启用 Wiki 辅助检索</label>
           <label class="toggle" id="directory-scope-enabled-field"><input type="checkbox" id="directory-scope-enabled"><span id="directory-scope-enabled-label">为当前范围启用</span></label>
+          <label>记忆总览核对方式 <select id="directory-web-trigger"><option value="automatic">符合条件时自动核对</option><option value="manual">点击「核对原文」时核对</option></select></label>
           <div class="actions"><button class="primary" type="submit">保存 Wiki 设置</button></div>
         </div>
         <div id="directory-inspect-panel" class="workflow-panel" role="tabpanel" aria-labelledby="directory-inspect-tab" hidden>
@@ -670,6 +671,14 @@ body:has(#runs-drawer[open]){overflow:hidden}
         <h3>画像</h3>
         <label class="toggle"><input name="profiles" type="checkbox"><span><strong>在搜索结果中显示画像</strong>
           <small>正式分析按适用范围加载画像。</small></span></label>
+        <h3>召回评分</h3>
+        <label class="toggle"><input name="feedback_enabled" type="checkbox"><span>使用反馈参与排序</span></label>
+        <label class="toggle"><input name="decay_enabled" type="checkbox"><span>时间衰减参与排序</span></label>
+        <label>使用加分上限 (%) <input name="feedback_max" type="number" min="0" max="10" step="0.1" required></label>
+        <label>半饱和使用次数 <input name="feedback_half" type="number" min="1" max="100" required></label>
+        <label>时间扣分上限 (%) <input name="decay_max" type="number" min="0" max="10" step="0.1" required></label>
+        <label>半衰减天数 <input name="decay_days" type="number" min="1" max="730" required></label>
+        <details><summary>评分公式</summary><p class="muted">最终分 = 基础分 × (1 + 限幅后的权重总和)。使用加分随反馈次数饱和；时间扣分按最近确认日计算。单条手动值限于 ±5%，总和限于 ±10%。</p></details>
         <button class="primary" type="submit">保存四路召回设置</button>
       </fieldset>
     </form>
@@ -2178,6 +2187,7 @@ function loadAiDirectories() {
     const workspace=currentWorkspace ?? (preferred ? preferred.workspace_id ?? '' : allDirectoryWorkspaces);
     const project=currentProject ?? preferred?.project_id;
     byId('directory-enabled').checked=directoryConfig.enabled;
+    byId('directory-web-trigger').value=directoryConfig.web_trigger ?? 'automatic';
     const spaces=await nativeDirectoryWorkspaces();
     directoryOptions(directoryWorkspace,'全局',[{workspace_id:'',name:'个人'},...spaces],
       'workspace_id','name',workspace,allDirectoryWorkspaces);
@@ -2212,7 +2222,7 @@ directoryForm.addEventListener('submit',event=>{
     : directoryConfig.scopes.filter(item=>directoryKey(item)!==directoryKey(scope));
   if (scope!==null && byId('directory-scope-enabled').checked) scopes.push(scope);
   void directoryAction(async()=>{
-    directoryConfig=await api('directory-settings',{body:{enabled,scopes}});
+    directoryConfig=await api('directory-settings',{body:{enabled,scopes,web_trigger:byId('directory-web-trigger').value}});
     await showDirectory();
     report('directory-message','Wiki 设置已保存。');
   });
@@ -2625,11 +2635,17 @@ const recallForm = byId('recall-settings-form');
 const recallControls = byId('recall-controls');
 const recallHops = recallForm.elements.namedItem('graph_hops');
 const recallSwitches = ['bm25f','weak_retry','recent','graph','profiles'];
+const scoringFields={feedback_enabled:1,decay_enabled:1,feedback_max:100,feedback_half:1,decay_max:100,decay_days:1};
 const updateHopControl = () => { recallHops.disabled = !recallForm.elements.namedItem('graph').checked; };
 recallForm.elements.namedItem('graph').addEventListener('change',updateHopControl);
 api('settings-recall').then(data => {
   for (const key of recallSwitches) recallForm.elements.namedItem(key).checked = data[key];
   recallHops.value = data.graph_hops;
+  for (const [key,scale] of Object.entries(scoringFields)) {
+    const field=recallForm.elements.namedItem(key);
+    if(field.type==='checkbox') field.checked=data.scoring[key];
+    else field.value=data.scoring[key]*scale;
+  }
   const labels = {source:'来源',reference:'引用',same:'同一概念',update:'更新',difference:'差异',related:'相关'};
   byId('recall-weights').textContent = '项目和空间的基础权重：' + Object.entries(data.graph_weights)
     .map(([key,value]) => labels[key] + ' ' + value).join(' · ');
@@ -2642,6 +2658,10 @@ recallForm.addEventListener('submit',async event => {
   if (recallControls.disabled) return;
   const body = Object.fromEntries(recallSwitches.map(key=>[key,recallForm.elements.namedItem(key).checked]));
   body.graph_hops = Number(recallHops.value);
+  body.scoring=Object.fromEntries(Object.entries(scoringFields).map(([key,scale])=>{
+    const field=recallForm.elements.namedItem(key);
+    return [key,field.type==='checkbox'?field.checked:Number(field.value)/scale];
+  }));
   recallControls.disabled = true;
   try {
     await api('settings-recall',{body});

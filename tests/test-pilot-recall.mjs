@@ -464,6 +464,7 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   assert.equal(first.hits[0].title,'活跃人数')
   assert.ok(first.recall.lexical.length)
   assert.ok(first.evidence_request)
+  assert.equal(first.evidence_automatic,true)
   assert.deepEqual(operations,[])
   assert.equal((await read(first.evidence_request)).status,403)
   const history=service.searchHistory
@@ -504,8 +505,19 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
     .map(row=>({...row,topic:row.archive ? '资料原件' : '活跃统计',summary:row.body,quote:row.body}))
   const wiki=await compileWiki(entries,null,()=>assert.fail('单条来源无需模型编译'))
   publishDirectory(service,projectScope,directorySnapshot(projectScope,entries,wiki),null)
+  const saved=await fetch(origin+'/api/settings/ai-directories',{method:'PATCH',
+    headers:{'content-type':'application/json',...sameOrigin},body:JSON.stringify({web_trigger:'manual'})})
+  assert.equal(saved.status,200)
   const noHits=await get('zz-unmatched-example')
   assert.deepEqual(noHits.hits,[])
+  assert.equal(noHits.evidence_automatic,false)
+  const off=await get('仅普通词法',{evidence_mode:'off'})
+  assert.equal(off.evidence_request,undefined)
+  const compact=await get('活跃人数',{response_mode:'compact',top_k:'2'})
+  assert.equal(compact.response_mode,'compact')
+  assert.equal(compact.hits[0].title,'活跃人数')
+  assert.ok(Buffer.byteLength(JSON.stringify(compact))<=12*1024)
+  assert.deepEqual(operations,['recall_judge','recall_verify'])
   const fallback=await read(noHits.evidence_request,sameOrigin)
   assert.equal(fallback.status,200,await fallback.clone().text())
   const wikiEvidence=(await fallback.json()).evidence

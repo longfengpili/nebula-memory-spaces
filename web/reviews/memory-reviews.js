@@ -666,14 +666,14 @@
       ].filter(Boolean).join(' · ')))
       detail.append(node('h3','审核记录'),log)
     }
-    if(item.conflict_decision) detail.append(node('p','冲突处理 · '+{coexist:'并存入库',replace:'替代当前口径',reject:'不收录'}[item.conflict_decision],'muted'))
+    if(item.conflict_decision) detail.append(node('p','冲突处理 · '+{merge:'合并并保留来源',coexist:'并存入库',replace:'替代当前口径',reject:'不收录'}[item.conflict_decision],'muted'))
     if(item.review_state==='review_failed') detail.append(node('p','修订后重新送审，新版本会出现在待处理队列。','muted'))
     if(!item.permissions.decide) return
     const actions=node('div',null,'actions')
     if(item.level==='company') {
       actions.append(button('通过并发布',event=>publish(item,event.currentTarget),'primary'),
         button('审核不通过',()=>openDecision(item,'reject-company')))
-    } else if(item.requires_conflict_review) actions.append(button('处理冲突',()=>openDecision(item,'conflict'),'primary'))
+    } else if(item.requires_conflict_review) actions.append(button(item.merge_source?'审核合并':'处理冲突',()=>openDecision(item,'conflict'),'primary'))
     else actions.append(button('确认收录',()=>openDecision(item,'confirm'),'primary'),button('不收录',()=>openDecision(item,'reject')))
     detail.append(actions)
   }
@@ -705,7 +705,8 @@
     decision.value=''
     decision.disabled=type!=='conflict'
     decision.required=type==='conflict'
-    decision.options[1].textContent=item.manual_revision_review?'发布修订，保留其他口径':'并存入库'
+    decision.options[1].value=item.merge_source?'merge':'coexist'
+    decision.options[1].textContent=item.merge_source?'合并并保留来源':item.manual_revision_review?'发布修订，保留其他口径':'并存入库'
     decision.options[2].disabled=!item.replace_available
     byId('review-decision-label').hidden=type!=='conflict'
     byId('review-evidence').value=''

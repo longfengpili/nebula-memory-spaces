@@ -91,6 +91,14 @@ function record(container, entry, selected) {
   container.append(node)
 }
 async function openBusinessSource(entry, selected) {
+  if (entry.historical_archive_only) {
+    openOverviewSource({...entry,source_request:{archive_original:'true'}})
+    return
+  }
+  if (entry.historical_scope && entry.revision_id) {
+    openOverviewSource({...entry,history_revision_id:entry.revision_id});
+    return;
+  }
   const before = generation
   try {
     if (entry.level === 'personal_knowledge') {
@@ -130,6 +138,7 @@ function openOverviewSource(item) {
 }
 let wikiRequest
 async function loadWikiEvidence({id,token}) {
+  wikiRequest?.abort()
   const controller = new AbortController()
   wikiRequest = controller
   const panel = byId('wiki-evidence-panel')
@@ -142,7 +151,8 @@ async function loadWikiEvidence({id,token}) {
     panel.hidden = !evidence
     if (evidence) NebulaSearchHistory.renderEvidence(content,evidence,citation=>{
       openOverviewSource({...byKey.get(citation.id),id:citation.id,title:citation.title,
-        ...(citation.source_request ? {source_request:citation.source_request} : {})})
+        ...(citation.source_request ? {source_request:citation.source_request} : {}),
+        ...(evidence.trace?.conditions?.known_at && citation.revision_id ? {history_revision_id:citation.revision_id,revision_number:citation.revision_number} : {})})
     })
   } catch (error) {
     if (wikiRequest === controller) content.replaceChildren(text('p',error.message,'warning'))
@@ -271,9 +281,13 @@ async function loadWorkspaceProjects() {
   project.replaceChildren(new Option('全部项目', ''))
   project.disabled = true
   updateApplicableProfiles()
-  byId('search-time-options').hidden = !projectScope()
-  byId('search-version').value = ''
-  byId('search-as-of').value = ''
+  byId('search-time-options').hidden = !projectScope() && !personalKnowledge()
+  for (const id of ['search-version','search-as-of']) {
+    const field=byId(id)
+    field.value=''
+    field.closest('label').hidden=personalKnowledge()
+  }
+  byId('search-known-at').value = ''
   byId('project-setting').hidden = !projectScope()
   contextsByProject = new Map()
   report('')
@@ -455,6 +469,7 @@ searchForm.addEventListener('submit', async event => {
   const sequence = ++searchSequence
   const selected = scope()
   const updated_after = updatedSince()
+  const knownAt=byId('search-known-at').value;
   browsing = !query
   resetResults(query ? '正在检索…' : '正在读取更新记录…')
   setSearchLayout(true)
@@ -464,8 +479,11 @@ searchForm.addEventListener('submit', async event => {
         ...selected, query, updated_after,
         version:byId('search-version').value.trim() || undefined,
         as_of:byId('search-as-of').value || undefined,
+        known_at:knownAt ? new Date(knownAt).toISOString() : undefined,
         include_personal:byId('personal').checked, compare_directories:true
-      }) : await api('global-recall', {query, updated_after, ...(personalKnowledge() ? {scope:'personal_knowledge'} : {})})
+      }) : await api('global-recall', {query, updated_after, ...(personalKnowledge() ? {scope:'personal_knowledge',
+        ...(knownAt ? {known_at:new Date(knownAt).toISOString(),as_of:byId('search-as-of').value || undefined,
+          version:byId('search-version').value.trim() || undefined} : {})} : {})})
     if (before !== generation || sequence !== searchSequence) return
     const scopeLabel = [workspace.selectedOptions[0]?.text, project.value && project.selectedOptions[0]?.text,
       updatedWindow.value && updatedWindow.selectedOptions[0]?.text].filter(Boolean).join(' · ')
@@ -498,6 +516,7 @@ searchForm.addEventListener('submit', async event => {
       if (details.length) results.append(text('p', '检索识别：' + details.join(' · '), 'muted'))
     }
     if (!projectScope()) {
+      if (data.known_time_unverified) results.append(text('p','有 '+data.known_time_unverified+' 条来源缺少可核实的记录时间。','muted'))
       markMatches(data.hits.map(item => item.id), query)
       if (data.unavailable?.length) results.append(text('p', '暂不可读取：' + data.unavailable.join('、'), 'warning'))
       if (!data.hits.length) results.append(text('p', '未找到可靠命中。', 'muted'))
@@ -532,6 +551,7 @@ searchForm.addEventListener('submit', async event => {
     if (selected.project_id && data.unavailable_directory_count > 0) {
       results.append(text('p', '本次检索未包含 '+data.unavailable_directory_count+' 个需重新接入的项目目录。可在「设置 → 记忆管理」查看。', 'warning'))
     }
+    if (data.known_time_unverified) results.append(text('p','有 '+data.known_time_unverified+' 条来源缺少可核实的记录时间。','muted'))
     for (const item of data.review_required ?? []) {
       results.append(text('p', '待复核：' + item.concept_key + ' · ' + item.path, 'warning'))
     }
@@ -554,7 +574,17 @@ searchForm.addEventListener('submit', async event => {
       results.append(...data.version_unverified.map(item => recallRow(item, selected)))
     }
     renderRecall(data, selected)
-    if (data.evidence_request) void loadWikiEvidence(data.evidence_request)
+    if (data.evidence_request) {
+      const verify=text('button','核对原文','result-action')
+      verify.type='button'
+      verify.addEventListener('click',async ()=>{
+        verify.disabled=true
+        try { await loadWikiEvidence(data.evidence_request) }
+        finally { verify.disabled=false }
+      })
+      results.append(verify)
+      if (data.evidence_automatic) void loadWikiEvidence(data.evidence_request)
+    }
   } catch (error) {
     if (before === generation && sequence === searchSequence) results.replaceChildren(text('p', error.message, 'warning'))
   }
@@ -579,7 +609,7 @@ api('workspaces').then(list => {
   if ([...workspace.options].some(option => option.value === initialWorkspace && initialWorkspace)) {
     workspace.value = initialWorkspace
     initialProject = initialScope.get('project') ?? ''
-    if (projectScope()) return loadWorkspaceProjects()
+    if (projectScope() || personalKnowledge()) return loadWorkspaceProjects()
   }
   loadRecentUpdates()
 }).catch(error => {

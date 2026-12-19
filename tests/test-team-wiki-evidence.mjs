@@ -1,0 +1,175 @@
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { once } from 'node:events'
+import fs from 'node:fs'
+import { createServer } from 'node:http'
+import os from 'node:os'
+import path from 'node:path'
+import { test } from 'node:test'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { ProjectMemory } from '../lib/project-memory.mjs'
+import { TeamGateway } from '../lib/team/team-access-gateway.mjs'
+import { configureDirectory, directoryInventory, directorySnapshot, publishDirectory } from '../lib/wiki/project-directory.mjs'
+
+test('团队显式搜证只读当前有权限的目录，撤权后中止', async t => {
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-team-wiki-'))
+  const memory=path.join(root,'memory')
+  MemoryDatabase.prepare(memory).close()
+  const service=new ProjectMemory(memory)
+  const gate=new TeamGateway(memory,service,{NEBULA_ADMIN_TOKEN:'synthetic-admin-secret'})
+  const server=createServer((req,res)=>gate.handle(req,res,new URL(req.url,'http://localhost')))
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(async()=>{
+    gate.close(); server.closeAllConnections(); await new Promise(resolve=>server.close(resolve))
+    service.database.close(); fs.rmSync(root,{recursive:true,force:true})
+  })
+  const origin='http://127.0.0.1:'+server.address().port
+  const {workspace_id}=service.management.createWorkspace({name:'Team sample'})
+  const {project_id}=service.management.createProject({workspace_id,name:'Evidence sample',project_type:'product'})
+  const project={workspace_id,project_id}
+  async function member(actor,permissions,workspacePermissions) {
+    const activation=gate.access.issueActivation({actor_id:actor,actor_name:actor,client:'data-agent',client_type:'data-agent',
+      grants:[{layer:'project',...project,permissions},...(workspacePermissions ?
+        [{layer:'workspace',workspace_id,permissions:workspacePermissions}] : [])]},origin)
+    const {token}=gate.access.activate(activation,origin)
+    const credential=gate.access.authenticate(token)
+    async function request(route,params={},body) {
+      const reply=await fetch(origin+'/api/team/'+route+'?'+new URLSearchParams({layer:'project',...project,...params}),{
+        headers:{authorization:'Bearer '+token,'content-type':'application/json'},
+        ...(body ? {method:'POST',body:JSON.stringify(body)} : {})
+      })
+      return {status:reply.status,body:await reply.json()}
+    }
+    const bound=await request('bindings',{}, {layer:'project',...project,local_project_id:'10000000-0000-4000-8000-000000000001'})
+    assert.equal(bound.status,200,JSON.stringify(bound.body))
+    return {request,credential,context_id:bound.body.scope.context_id}
+  }
+  const reader=await member('reader',['read_memory'])
+  const author=await member('author',['read_memory','read_source'])
+  const globalReader=await member('global-reader',['read_memory','read_source'],['read_memory','read_source'])
+  const add=(id,title,body,context_id,extra)=>{
+    const item={id,title,concept_key:id,definition:body,scope:'sample',project_id,context_id,
+      status:'confirmed',level:'project',confirmed_at:'2026-01-01T00:00:00.000Z',confirmation_ref:'synthetic confirmation',...extra}
+    const state=service.native.load(workspace_id)
+    service.native.save(workspace_id,{...state,items:[...state.items,item]})
+  }
+  add('reader-visible','needle rule','Visible needle evidence.',reader.context_id)
+  add('other-context','foreign-private','PRIVATE_CONTEXT must not reach the model.',author.context_id)
+  const archive=(id,scope,name,sql,title=name)=>{
+    const source=path.join(root,name)
+    fs.writeFileSync(source,sql)
+    service.sourceArchive.save({id,version:'v001',title,scope,files:[{source,name}]})
+    return 'source-archive:'+id+':v001'
+  }
+  const privateSqlText='CREATE TABLE hidden.private_ads_fixture (rate int);\n-- PRIVATE_ARCHIVE'
+  const privateSqlId=archive('S000091',{...project,context_id:author.context_id},'private_ads_fixture.sql',privateSqlText,'PRIVATE_ARCHIVE')
+  add('private-sql-note','Private field lookup hidden.private_ads_fixture.rate','Private field lookup note.',author.context_id,{archive_id:privateSqlId})
+  const ownAds='INSERT INTO fixture.ads_daily (rate) SELECT SUM(d.events) FROM fixture.dws_daily d;'
+  const staticTarget=archive('S000092',project,'own-ads.sql',ownAds)
+  const staticSource=archive('S000093',{workspace_id},'shared-dws.sql','CREATE TABLE fixture.dws_daily (events INT);')
+  archive('S000094',{...project,context_id:reader.context_id},'sibling-private.sql',ownAds.replace('SUM','MAX'))
+  const archived='ARCHIVE_ONLY authorized original line.'
+  service.importProjectKnowledge({...project,import_key:'archive-fixture',confirm:true,confirmation_ref:'synthetic',
+    original:{filename:'archive-fixture.md',base64:Buffer.from(archived).toString('base64'),
+      sha256:createHash('sha256').update(archived).digest('hex')},
+    notes:[{title:'archive marker',concept_key:'archive-marker',scope:'sample',definition:'archive marker summary.'}]})
+  configureDirectory(service,{enabled:true,scopes:[project]})
+  const entries=directoryInventory(service,project).map(row=>({...row,topic:'Overview',summary:row.body,quote:row.body}))
+  publishDirectory(service,project,directorySnapshot(project,entries),null)
+
+  const jobs=[]
+  let revokeOnJudge
+  service.inspectionModel={recallEvidence:async job=>{
+    jobs.push(job)
+    if(job.task==='recall_select') return {status:'ok',reply:{id:job.input.catalog[0].id}}
+    if(job.task==='recall_verify') return {status:'ok',reply:{supported:true,gap:''}}
+    if(revokeOnJudge==='source') gate.access.update(author.credential.id,[{layer:'project',...project,permissions:['read_memory']}])
+    if(revokeOnJudge==='credential') gate.access.revoke(author.credential.id)
+    const line=job.input.documents[0].paragraphs.at(-1)
+    return {status:'ok',reply:{enough:true,answer:line.line,gap:'',cites:[line.ref]}}
+  }}
+  const policy=await reader.request('policy',{context_id:reader.context_id})
+  const search=(actor,query,mode,options={})=>actor.request('search',{context_id:actor.context_id,
+    query,...(mode ? {evidence_mode:mode} : {}),...options})
+  assert.equal(policy.body.result.wiki_evidence_verify,true)
+  assert.ok((await search(reader,'needle')).body.hits.length)
+  assert.equal((await search(reader,'needle','off')).body.evidence,undefined)
+  assert.equal(jobs.length,0)
+  assert.equal((await search(reader,'needle','verify',{context_id:author.context_id})).status,403)
+  assert.equal(jobs.length,0)
+  const direct=await search(reader,'needle','verify')
+  assert.equal(direct.status,200,JSON.stringify(direct.body))
+  assert.equal(direct.body.evidence.status,'sufficient')
+  assert.match(direct.body.evidence.answer,/Visible needle/)
+  assert.ok(direct.body.history_id)
+  const noHit=await search(reader,'zz-absent-term','verify')
+  assert.deepEqual(noHit.body.hits,[])
+  assert.match(noHit.body.evidence.answer,/Visible needle/)
+  const historical=await search(reader,'needle','verify',{known_at:'2026-07-01T00:00:00Z'})
+  assert.equal(historical.status,200)
+  assert.equal(historical.body.evidence.reason,'evidence_unavailable')
+  assert.match(historical.body.evidence.gap,/已知时点/)
+  const withoutSource=await search(reader,'archive marker','verify')
+  assert.ok(withoutSource.body.hits.some(hit=>hit.title==='archive marker'))
+  const privateSql=await search(reader,'hidden.private_ads_fixture.rate 的 SQL 血缘','verify')
+  assert.doesNotMatch(JSON.stringify(privateSql.body),/PRIVATE_ARCHIVE|private_ads_fixture\.sql/)
+  assert.doesNotMatch(JSON.stringify(jobs),/ARCHIVE_ONLY|PRIVATE_CONTEXT|PRIVATE_ARCHIVE/)
+  const withSource=await search(author,'archive marker','verify')
+  assert.match(withSource.body.evidence.answer,/ARCHIVE_ONLY/)
+  const history=await author.request('history',{id:withSource.body.history_id})
+  assert.equal(history.body.result.evidence,undefined)
+  assert.doesNotMatch(JSON.stringify(history.body),/ARCHIVE_ONLY/)
+
+  const staticQuery='fixture.ads_daily.rate 的 SQL 血缘'
+  const beforeStatic=jobs.length
+  const projectOnly=await search(author,staticQuery,'verify')
+  assert.equal(projectOnly.body.evidence.status,'partial',JSON.stringify(projectOnly.body.evidence))
+  assert.doesNotMatch(JSON.stringify(projectOnly.body.evidence),/shared-dws\.sql|sibling-private\.sql/)
+  const workspaceGrant=permissions=>[{layer:'project',...project,permissions:['read_memory','read_source']},
+    {layer:'workspace',workspace_id,permissions}]
+  for (const permission of ['read_memory','read_source']) {
+    gate.access.update(globalReader.credential.id,workspaceGrant([permission]))
+    const missing=await search(globalReader,staticQuery,'verify')
+    assert.equal(missing.body.evidence.status,'partial')
+    assert.doesNotMatch(JSON.stringify(missing.body.evidence),/shared-dws\.sql/)
+  }
+  gate.access.update(globalReader.credential.id,workspaceGrant(['read_memory','read_source']))
+  const complete=await search(globalReader,staticQuery,'verify')
+  assert.equal(complete.body.evidence.status,'sufficient',JSON.stringify(complete.body.evidence))
+  assert.deepEqual(new Set(complete.body.evidence.citations.map(row=>row.source_file.archive_id)),new Set([staticTarget,staticSource]))
+  assert.doesNotMatch(JSON.stringify(complete.body.evidence),/sibling-private\.sql/)
+  const citation=complete.body.evidence.citations.find(row=>row.source_file.archive_id===staticSource)
+  const opened=await globalReader.request('source',{context_id:globalReader.context_id,
+    id:citation.source_file.archive_id,archive_file:String(citation.source_file.index)})
+  assert.equal(opened.status,200)
+  assert.equal(createHash('sha256').update(Buffer.from(opened.body.files[0].base64,'base64')).digest('hex'),citation.source_file.sha256)
+  assert.equal(jobs.length,beforeStatic)
+  const file=service.sourceArchive.file.bind(service.sourceArchive)
+  service.sourceArchive.file=(id,index)=>{
+    if (id===staticSource) queueMicrotask(()=>gate.access.update(globalReader.credential.id,workspaceGrant(['read_memory'])))
+    return file(id,index)
+  }
+  const staticRevoked=await search(globalReader,staticQuery,'verify')
+  service.sourceArchive.file=file
+  assert.equal(staticRevoked.body.evidence.reason,'source_changed')
+  assert.deepEqual(staticRevoked.body.evidence.citations,[])
+  assert.doesNotMatch(JSON.stringify(staticRevoked.body.evidence),/shared-dws\.sql|sibling-private\.sql/)
+  assert.equal((await globalReader.request('source',{context_id:globalReader.context_id,id:staticSource,archive_file:'0'})).status,404)
+  assert.equal(jobs.length,beforeStatic)
+
+  revokeOnJudge='source'
+  const beforeSource=jobs.length
+  const sourceRevoked=await search(author,'Private field lookup hidden.private_ads_fixture.rate','verify')
+  assert.equal(sourceRevoked.body.evidence.reason,'source_changed')
+  assert.doesNotMatch(JSON.stringify(sourceRevoked.body.evidence),/PRIVATE_ARCHIVE|private_ads_fixture\.sql/)
+  assert.ok(!JSON.stringify(sourceRevoked.body.evidence).includes(createHash('sha256').update(privateSqlText).digest('hex')))
+  assert.deepEqual(jobs.slice(beforeSource).map(job=>job.task),['recall_judge'])
+  gate.access.update(author.credential.id,[{layer:'project',...project,permissions:['read_memory','read_source']}])
+  revokeOnJudge='credential'
+  const before=jobs.length
+  const revoked=await search(author,'archive marker','verify')
+  assert.equal(revoked.status,401)
+  assert.equal(revoked.body.evidence,undefined)
+  assert.deepEqual(jobs.slice(before).map(job=>job.task),['recall_judge'])
+})
