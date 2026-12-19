@@ -91,6 +91,10 @@ function record(container, entry, selected) {
   container.append(node)
 }
 async function openBusinessSource(entry, selected) {
+  if (entry.historical_archive_only) {
+    openOverviewSource({...entry,source_request:{archive_original:'true'}})
+    return
+  }
   if (entry.historical_scope && entry.revision_id) {
     openOverviewSource({...entry,history_revision_id:entry.revision_id});
     return;
@@ -277,9 +281,12 @@ async function loadWorkspaceProjects() {
   project.replaceChildren(new Option('全部项目', ''))
   project.disabled = true
   updateApplicableProfiles()
-  byId('search-time-options').hidden = !projectScope()
-  byId('search-version').value = ''
-  byId('search-as-of').value = ''
+  byId('search-time-options').hidden = !projectScope() && !personalKnowledge()
+  for (const id of ['search-version','search-as-of']) {
+    const field=byId(id)
+    field.value=''
+    field.closest('label').hidden=personalKnowledge()
+  }
   byId('search-known-at').value = ''
   byId('project-setting').hidden = !projectScope()
   contextsByProject = new Map()
@@ -474,7 +481,9 @@ searchForm.addEventListener('submit', async event => {
         as_of:byId('search-as-of').value || undefined,
         known_at:knownAt ? new Date(knownAt).toISOString() : undefined,
         include_personal:byId('personal').checked, compare_directories:true
-      }) : await api('global-recall', {query, updated_after, ...(personalKnowledge() ? {scope:'personal_knowledge'} : {})})
+      }) : await api('global-recall', {query, updated_after, ...(personalKnowledge() ? {scope:'personal_knowledge',
+        ...(knownAt ? {known_at:new Date(knownAt).toISOString(),as_of:byId('search-as-of').value || undefined,
+          version:byId('search-version').value.trim() || undefined} : {})} : {})})
     if (before !== generation || sequence !== searchSequence) return
     const scopeLabel = [workspace.selectedOptions[0]?.text, project.value && project.selectedOptions[0]?.text,
       updatedWindow.value && updatedWindow.selectedOptions[0]?.text].filter(Boolean).join(' · ')
@@ -507,6 +516,7 @@ searchForm.addEventListener('submit', async event => {
       if (details.length) results.append(text('p', '检索识别：' + details.join(' · '), 'muted'))
     }
     if (!projectScope()) {
+      if (data.known_time_unverified) results.append(text('p','有 '+data.known_time_unverified+' 条来源缺少可核实的记录时间。','muted'))
       markMatches(data.hits.map(item => item.id), query)
       if (data.unavailable?.length) results.append(text('p', '暂不可读取：' + data.unavailable.join('、'), 'warning'))
       if (!data.hits.length) results.append(text('p', '未找到可靠命中。', 'muted'))
@@ -599,7 +609,7 @@ api('workspaces').then(list => {
   if ([...workspace.options].some(option => option.value === initialWorkspace && initialWorkspace)) {
     workspace.value = initialWorkspace
     initialProject = initialScope.get('project') ?? ''
-    if (projectScope()) return loadWorkspaceProjects()
+    if (projectScope() || personalKnowledge()) return loadWorkspaceProjects()
   }
   loadRecentUpdates()
 }).catch(error => {

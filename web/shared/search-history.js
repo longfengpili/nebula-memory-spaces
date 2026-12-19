@@ -151,9 +151,12 @@
       const item = getItem(hit.id) ?? hit
       const category = item.level === 'ordinary' && row.scope?.workspace === '个人画像'
         ? 'profile' : NebulaGalaxy.memoryCategory(item)
-      const name = button(hit.title || hit.path || hit.id || '未知条目', () => openHit(!preview && hit.revision_id
+      const selected=hit.historical_archive_only
+        ? {...item,historical_archive_only:true,source_request:{archive_original:'true'}}
+        : !preview && hit.revision_id
         ? {...item,title:hit.title ?? item.title,history_revision_id:hit.revision_id,revision_number:hit.revision_number}
-        : getItem(hit.id),name))
+        : getItem(hit.id)
+      const name = button(hit.title || hit.path || hit.id || '未知条目', () => openHit(selected,name))
       name.disabled = !hit.id
       if (hit.id) name.title = hit.id
       const metadata = [NebulaGalaxy.categoryLabels[category] ?? (hit.level === 'hindsight' ? 'Hindsight' : ''),

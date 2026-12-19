@@ -1119,7 +1119,7 @@ document.addEventListener('applicable-profile-source',event=>openItem(byKey.get(
 document.addEventListener('overview-open-memory', event => {
   const item = event.detail;
   const catalog=byKey.get(item.id);
-  openItem(item.history_revision_id || item.scoring ? {...catalog,...item} : catalog ?? overviewCatalogItem(item));
+  openItem(item.history_revision_id || item.scoring || item.historical_archive_only ? {...catalog,...item} : catalog ?? overviewCatalogItem(item));
 });
 
 new ResizeObserver(resize).observe(field);

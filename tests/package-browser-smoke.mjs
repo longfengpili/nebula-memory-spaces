@@ -54,6 +54,12 @@ async function verify(root) {
           confirmed_at:'2026-07-01T00:00:00.000Z',validity:{from:'2026-06-01',to:null,evidence:'隔离测试依据'}}}
       service.database.putMemory(older)
       service.database.putMemory({...older,body:'现行分母为全部活跃',updated_at:'2026-07-03T00:00:00.000Z'})
+      const personalArchive=Buffer.from('隔离测试归档原文')
+      service.sourceArchive.saveDatabase({id:'S471234',version:'v001',title:'个人归档双时态验收',files:[
+        {name:'source.md',index:0,size:personalArchive.length,sha256:createHash('sha256').update(personalArchive).digest('hex')}
+      ]},[personalArchive],{savedAt:'2026-06-10T00:00:00Z'})
+      service.database.db.prepare('UPDATE source_archives SET chat_summary=?,updated_at=? WHERE id=?')
+        .run('这是后来整理的摘要','2026-06-20T00:00:00Z','S471234')
       const {configureDirectory}=await load('lib/wiki/project-directory.mjs')
       configureDirectory(service,{enabled:true,scopes:[{workspace_id,project_id}],web_trigger:'manual'})
     } finally {service.database.close()}
@@ -127,6 +133,18 @@ async function verify(root) {
     await page.locator('#results .recall-row').filter({hasText:'双时态样例口径'}).first().click();
     await page.locator('#detail[open]').getByRole('tab',{name:'正文',exact:true}).click();
     await page.locator('#detail-body').getByText('历史分母为成熟新增',{exact:true}).waitFor();
+    await page.goto(origin+'/memories?workspace=%3Apersonal_knowledge');
+    await page.locator('#query').fill('个人归档双时态验收');
+    await page.locator('#search-time-options summary').click();
+    await page.locator('#search-known-at').fill('2026-06-15T12:00');
+    const [archiveResult]=await Promise.all([page.waitForResponse(response=>response.url().includes('known_at=') && response.ok()),
+      page.locator('#search-submit').click()]);
+    const raw=await archiveResult.json();
+    assert.equal(raw.hits[0].historical_archive_only,true);
+    assert.equal(raw.hits[0].definition,'');
+    await page.locator('#results .recall-row').filter({hasText:'个人归档双时态验收'}).first().click();
+    await page.locator('#detail[open] #detail-files').getByRole('link',{name:'source.md'}).waitFor();
+    assert.equal(await page.locator('#detail-body').getByText('这是后来整理的摘要',{exact:true}).count(),0);
     assert.deepEqual(errors,[])
     console.log('实际交付包验证通过：登录、搜索和记忆正文。')
   } finally {
