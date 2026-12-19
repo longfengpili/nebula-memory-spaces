@@ -24,16 +24,24 @@ test('正式交付从核验后的使用原件取得实际采用记录并核对�
     return files.get(base+ref).sha256
   }
   const hash=put('report.md','已验收报告')
-  put('state.json',JSON.stringify({task_id:task,status:'completed',report:{[base+'report.md']:hash},
-    report_review:{status:'passed',reviewer:'验收人',report:base+'report.md',fingerprints:{[base+'report.md']:hash}}}))
-  put('artifacts/orchestrator/knowledge-usage.md',usage)
-  const request={kind:'formal',task_id:task,items:[],task_summary:{kind:'formal',task_id:task,
+  const usagePath='artifacts/orchestrator/knowledge-usage.md'
+  const usageHash=put(usagePath,usage)
+  const prepare=(fingerprint)=>{
+    const fingerprints={[base+'report.md']:hash,...(fingerprint ? {[base+usagePath]:fingerprint} : {})}
+    put('state.json',JSON.stringify({task_id:task,status:'completed',report:{[base+'report.md']:hash},
+      report_review:{status:'passed',reviewer:'验收人',report:base+'report.md',fingerprints}}))
+    return {kind:'formal',task_id:task,items:[],task_summary:{kind:'formal',task_id:task,
     review_status:'independent_reviewed',review_ref:base+'state.json',deliverables:[base+'report.md'],
     evidence:[...files].map(([ref,{sha256}])=>({ref,sha256}))},
     originals:[...files].map(([ref,{base64}])=>({ref,base64}))}
+  }
+  const request=prepare(usageHash)
   assert.deepEqual(verifiedAdoptedMemoryIds(usage,'studio'),[id])
   assert.deepEqual(verifyDeliveryEvidence(scope,request).adopted,[id])
-  assert.deepEqual(verifyDeliveryEvidence(scope,{...request,originals:request.originals.slice(0,2)}).adopted,[])
+  assert.deepEqual(verifyDeliveryEvidence(scope,prepare()).adopted,[])
+  assert.deepEqual(verifyDeliveryEvidence(scope,prepare('f'.repeat(64))).adopted,[])
+  assert.deepEqual(verifyDeliveryEvidence(scope,{...request,originals:request.originals.filter(
+    row=>row.ref!==base+usagePath)}).adopted,[])
   const visibleDb=new MemoryDatabase(new DatabaseSync(':memory:'))
   const hiddenDb=new MemoryDatabase(new DatabaseSync(':memory:'))
   t.after(()=>{visibleDb.close();hiddenDb.close()})
@@ -46,7 +54,7 @@ test('正式交付从核验后的使用原件取得实际采用记录并核对�
   receiveLocalDelivery(service(hiddenDb),scope,request)
   assert.equal(weightFor(service(visibleDb),id).uses,1)
   assert.equal(weightFor(service(hiddenDb),id).uses,0)
-  request.originals[2].base64=Buffer.from('篡改的使用记录').toString('base64')
+  request.originals.find(row=>row.ref===base+usagePath).base64=Buffer.from('篡改的使用记录').toString('base64')
   assert.throws(()=>verifyDeliveryEvidence(scope,request),/摘要/)
 })
 
