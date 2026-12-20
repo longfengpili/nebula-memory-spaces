@@ -234,6 +234,9 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
   <label>检索范围<select id="workspace"><option value="">全部记忆</option><option value=":personal_knowledge">个人记忆 · 知识条目</option></select></label>
   <label id="project-setting" hidden>项目<select id="project" disabled><option value="">选择项目</option></select></label>
   <label>更新时间<select id="updated-window"><option value="">全部时间</option><option value="7">最近 7 天</option><option value="30">最近 30 天</option></select></label>
+  <label hidden id="domain-filter">领域<select id="recall-domain"><option value="">全部领域</option></select></label>
+  <label hidden id="type-filter">用途<select id="recall-type"><option value="">全部用途</option></select></label>
+  <button type="button" hidden id="forget-topic">取消继承</button>
   <button type="submit" id="search-submit" disabled>搜索</button>
   <button type="button" id="open-search-history">检索历史</button>
   <details id="search-time-options" hidden>

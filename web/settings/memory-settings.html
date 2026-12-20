@@ -650,7 +650,28 @@ body:has(#runs-drawer[open]){overflow:hidden}
       <p id="galaxy-workspace-status" class="status" role="status"></p>
     </section>
   </section>
-  <section class="card" id="recall-panel" role="tabpanel" aria-labelledby="recall-tab" hidden>
+  <section id="recall-panel" role="tabpanel" aria-labelledby="recall-tab" hidden>
+    <section class="card">
+      <h2>通用召回</h2>
+      <label class="toggle"><input form="recall-settings-form" name="universal" type="checkbox"><span>启用跨领域检索<small>每分钟最多整理 20 条知识描述，不改原文。关闭后使用原召回策略。</small></span></label>
+      <label class="toggle"><input form="recall-settings-form" name="understand" type="checkbox"><span>识别问题意图<small>保留原问，最多补充两个表达。精确标识不扩写。</small></span></label>
+      <label class="toggle"><input form="recall-settings-form" name="inherit" type="checkbox"><span>允许追问沿用主题<small>限同一会话和授权范围，30 分钟有效。</small></span></label>
+      <label class="toggle"><input form="recall-settings-form" name="rerank" type="checkbox"><span>按意图排序<small>结合内容、意图、领域、范围、关系和时间。需开启意图识别。</small></span></label>
+      <button type="submit" form="recall-settings-form" id="save-universal" disabled>保存召回设置</button>
+      <span id="universal-feedback" role="status"></span>
+    </section>
+    <section class="card">
+      <h2>知识分类</h2>
+      <p class="muted" id="classification-terms"></p>
+      <form id="classification-form">
+        <label>维度<select name="kind"><option value="domains">领域</option><option value="knowledge_types">用途</option></select></label>
+        <label>分类名称<input name="term" maxlength="32" required></label>
+        <label>合并到已有分类（留空则新增）<input name="canonical" maxlength="32"></label>
+        <button>更新分类</button>
+        <span id="classification-feedback" role="status"></span>
+      </form>
+    </section>
+    <section class="card">
     <h2>四路召回</h2>
     <p class="muted">设置用于首页和记忆总览，保存后从下一次检索生效。</p>
     <form id="recall-settings-form">
@@ -683,6 +704,7 @@ body:has(#runs-drawer[open]){overflow:hidden}
       </fieldset>
     </form>
     <p id="recall-settings-status" class="status" role="status">正在加载四路召回设置…</p>
+    </section>
   </section>
   <section id="backup-panel" role="tabpanel" aria-labelledby="backup-tab" hidden>
     <section class="card" aria-labelledby="backup-status-heading">
@@ -2634,12 +2656,28 @@ loadBehavior();
 const recallForm = byId('recall-settings-form');
 const recallControls = byId('recall-controls');
 const recallHops = recallForm.elements.namedItem('graph_hops');
-const recallSwitches = ['bm25f','weak_retry','recent','graph','profiles'];
+const showVocabulary=rows=>{
+  byId('classification-terms').textContent=['domains','knowledge_types'].map((kind,i)=>
+    ['领域 · ','用途 · '][i]+rows.filter(v=>v.kind===kind&&v.canonical===v.term).map(v=>v.term).join('、')).join('　');
+};
+byId('classification-form').onsubmit=async e=>{
+  e.preventDefault();
+  const vocabulary=Object.fromEntries(new FormData(e.currentTarget));
+  if(!vocabulary.canonical)delete vocabulary.canonical;
+  else if(!confirm('将「'+vocabulary.term+'」合并到「'+vocabulary.canonical+'」？'))return;
+  try{
+    showVocabulary((await api('settings-recall',{body:{vocabulary}})).vocabulary);
+    byId('classification-feedback').textContent='分类已更新';
+  }catch(err){byId('classification-feedback').textContent=err.message}
+};
+const recallSwitches = ['universal','understand','inherit','rerank','bm25f','weak_retry','recent','graph','profiles'];
 const scoringFields={feedback_enabled:1,decay_enabled:1,feedback_max:100,feedback_half:1,decay_max:100,decay_days:1};
 const updateHopControl = () => { recallHops.disabled = !recallForm.elements.namedItem('graph').checked; };
 recallForm.elements.namedItem('graph').addEventListener('change',updateHopControl);
 api('settings-recall').then(data => {
   for (const key of recallSwitches) recallForm.elements.namedItem(key).checked = data[key];
+  showVocabulary(data.vocabulary??[]);
+  byId('save-universal').disabled=false;
   recallHops.value = data.graph_hops;
   for (const [key,scale] of Object.entries(scoringFields)) {
     const field=recallForm.elements.namedItem(key);
@@ -2665,8 +2703,10 @@ recallForm.addEventListener('submit',async event => {
   recallControls.disabled = true;
   try {
     await api('settings-recall',{body});
+    byId('universal-feedback').textContent='已保存，下次检索生效';
     report('recall-settings-status','已保存。下一次检索生效。');
   } catch (error) {
+    byId('universal-feedback').textContent=error.message;
     report('recall-settings-status',error.message,true);
   } finally {
     recallControls.disabled = false;

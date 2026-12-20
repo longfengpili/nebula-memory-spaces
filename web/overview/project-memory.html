@@ -404,6 +404,8 @@ function recallRow(item, selected, showUpdated = false, recall = {}) {
     time.dateTime = item.updated_at || catalogItem.updated_at
     button.append(time)
   }
+  if(item.ranking)button.append(text('span',Object.entries(item.ranking).filter(([,v])=>v)
+    .map(([k,v])=>k+' '+v.toFixed(3)).join(' · '),'muted'))
   if (item.reason) {
     const graph = recall.graph?.find(hit => item.id && hit.id === item.id || item.path && hit.path === item.path)
     const summary = item.reason.split(' · ')[0]
@@ -462,6 +464,20 @@ queryBox.addEventListener('input', () => {
   browsing = false
   resetResults()
 })
+let lastTopic
+const tabId=globalThis.crypto?.randomUUID?.()??String(Math.random())
+const cancelTopic=()=>{lastTopic=undefined;byId('forget-topic').hidden=true}
+byId('forget-topic').onclick=cancelTopic
+searchForm.addEventListener('change',e=>{if(e.target!==queryBox)cancelTopic()})
+api('settings-recall').then(settings=>{
+  if(!settings.universal)return
+  for(const {kind,term,canonical} of settings.vocabulary??[]){
+    if(term!==canonical)continue
+    const select=byId(kind==='domains'?'recall-domain':'recall-type')
+    select.add(new Option(term,term))
+    select.parentElement.hidden=false
+  }
+}).catch(()=>{})
 searchForm.addEventListener('submit', async event => {
   event.preventDefault()
   const query = queryBox.value.trim()
@@ -470,21 +486,26 @@ searchForm.addEventListener('submit', async event => {
   const selected = scope()
   const updated_after = updatedSince()
   const knownAt=byId('search-known-at').value;
+  const extra={session_id:tabId,query_context:lastTopic,domains:byId('recall-domain').value||undefined,
+    knowledge_types:byId('recall-type').value||undefined}
   browsing = !query
   resetResults(query ? '正在检索…' : '正在读取更新记录…')
   setSearchLayout(true)
   try {
     const data = !query ? await api('memory-updates', { ...updateScope(), updated_after, limit:30 })
       : projectScope() ? await api('overview-search', {
-        ...selected, query, updated_after,
+        ...selected, ...extra, query, updated_after,
         version:byId('search-version').value.trim() || undefined,
         as_of:byId('search-as-of').value || undefined,
         known_at:knownAt ? new Date(knownAt).toISOString() : undefined,
         include_personal:byId('personal').checked, compare_directories:true
-      }) : await api('global-recall', {query, updated_after, ...(personalKnowledge() ? {scope:'personal_knowledge',
+      }) : await api('global-recall', {...extra,query, updated_after, ...(personalKnowledge() ? {scope:'personal_knowledge',
         ...(knownAt ? {known_at:new Date(knownAt).toISOString(),as_of:byId('search-as-of').value || undefined,
           version:byId('search-version').value.trim() || undefined} : {})} : {})})
     if (before !== generation || sequence !== searchSequence) return
+    lastTopic=data.next_context
+    byId('forget-topic').hidden=!lastTopic
+    byId('forget-topic').textContent='取消继承 · '+(data.query_analysis?.subject??'').slice(0,24)
     const scopeLabel = [workspace.selectedOptions[0]?.text, project.value && project.selectedOptions[0]?.text,
       updatedWindow.value && updatedWindow.selectedOptions[0]?.text].filter(Boolean).join(' · ')
     const caption = byId('results-query')
@@ -512,7 +533,7 @@ searchForm.addEventListener('submit', async event => {
     const analysis = data.query_analysis
     if (analysis) {
       const kind = { definition:'业务口径', method:'方法或说明', source:'原件或证据' }[analysis.intent]
-      const details = [kind, ...(analysis.aliases ?? []).map(item => item.from + ' → ' + item.to), ...(analysis.rewrites ?? [])].filter(Boolean)
+      const details = [analysis.task??kind,analysis.original_query?'沿用主题 '+analysis.subject:'', ...(analysis.aliases ?? []).map(item => item.from + ' → ' + item.to), ...(analysis.rewrites ?? [])].filter(Boolean)
       if (details.length) results.append(text('p', '检索识别：' + details.join(' · '), 'muted'))
     }
     if (!projectScope()) {

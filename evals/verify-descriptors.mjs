@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import {createHash} from 'node:crypto'
+import {suggestDescription} from '../lib/recall/descriptor-inspection.mjs'
 import {ProjectMemory} from '../lib/project-memory.mjs'
 
 const dir=process.argv[2]
@@ -26,8 +27,26 @@ try{
   assert.equal(store.batch(),0)
   const {id}=db.prepare("SELECT id FROM descriptor_sources WHERE id LIKE 'business:%' LIMIT 1").get()
   const {current}=store.inspect(id)
+  const original=service.configRecord.bind(service)
+  service.configRecord=(kind,...args)=>kind==='recall-settings'?{universal:true}:original(kind,...args)
+  let calls=0
+  const config={enabled:true,model_configured:true,scopes:{all:false,workspaces:[],projects:[]}}
+  service.inspectionModel={settings:()=>config,recallEvidence:async({input})=>{
+    calls++
+    return {status:'ok',reply:{entities:[],expressions:[input.title.slice(0,5)]}}
+  }}
+  await assert.rejects(suggestDescription(service,current),/无权/)
+  assert.equal(calls,0)
+  config.scopes.all=true
+  assert.equal((await suggestDescription(service,current)).expressions.length,1)
+  assert.equal(store.get(id).revision,current.revision)
+  service.inspectionModel.recallEvidence=async()=>({status:'ok',reply:{entities:['fake-unsupported-text'],expressions:[]}})
+  await assert.rejects(suggestDescription(service,current),/原文/)
   db.exec('BEGIN IMMEDIATE')
   try{
+    store.term({kind:'domains',term:'新分类'})
+    store.term({kind:'domains',term:'新分类',canonical:'软件工程'})
+    assert.throws(()=>store.term({kind:'domains',term:'新的',canonical:'不存在'}))
     const changed=store.save({...current,payload:{...current.payload,expressions:['自定义测试表达']}})
     assert.equal(store.batch(),0)
     assert.deepEqual(store.matches('测试表达',new Set()),[])
