@@ -105,6 +105,7 @@
 | `catalog-source` | GET | `/api/memories/:id` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP、MCP、data-agent |
 | `memory-merge` | GET | `/api/memories/:id/merge-candidates` | 可见记忆 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 记忆目录、正文、修订及星图 | HTTP |
 | `memory-merge` | POST | `/api/memories/:id/merge-candidates` | 可见记忆 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 记忆目录、正文、修订及星图 | HTTP |
+| `memory-description` | PATCH | `/api/memories/:id/description` | 可见记忆 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 记忆目录、正文、修订及星图 | HTTP |
 | `memory-ranking` | PATCH | `/api/memories/:id/ranking` | 可见记忆 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 记忆目录、正文、修订及星图 | HTTP |
 | `memory-sources` | GET | `/api/memories/:id/sources` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |
 | `memory-revisions` | GET | `/api/memories/:id/revisions` | 可见记忆 | 本机同源 | 记忆目录、正文、修订及星图 | HTTP |

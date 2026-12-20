@@ -163,6 +163,7 @@
         !preview && nebulaRevisionLabel(hit.revision_number)].filter(Boolean).join(' · ')
       li.append(name,text('span',metadata,'muted'))
       if (hit.id || hit.path) li.append(text('code', hit.id ?? hit.path, 'history-key'))
+      if(hit.ranking)li.append(text('p',Object.entries(hit.ranking).filter(([,v])=>v).map(([k,v])=>k+' '+v.toFixed(3)).join(' · '),'muted'))
       if (hit.reason) li.append(text('p',hit.reason,'muted'))
       ordered.append(li)
     }
@@ -191,7 +192,7 @@
     if (flags.length) detail.append(text('h4','实际检索条件'), text('p', flags.join(' · '), 'muted'))
     if (row.analysis) {
       const kind = { definition:'业务口径', method:'方法或说明', source:'原件或证据' }[row.analysis.intent]
-      const signals = [kind, ...(row.analysis.aliases ?? []).map(item => item.from + ' → ' + item.to),
+      const signals = [row.analysis.task??kind,row.analysis.original_query?'原问「'+row.analysis.original_query+'」 · 沿用 '+row.analysis.subject:'', ...(row.analysis.aliases ?? []).map(item => item.from + ' → ' + item.to),
         ...(row.analysis.rewrites ?? [])].filter(Boolean)
       if (signals.length) detail.append(text('h4','检索识别'), text('p', signals.join(' · '), 'muted'))
     }

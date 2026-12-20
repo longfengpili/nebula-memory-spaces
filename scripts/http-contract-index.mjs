@@ -39,7 +39,7 @@ const businessGroups = [
   ['可见审核记录', '审核队列、来源及审核决定', 'reviews review-detail review-source review-decision'],
   ['空间', '空间候选、来源、审核及发布记录', 'workspace-candidates import-workspace-candidate workspace-candidate-source review-workspace-candidate publish-workspace-candidate'],
   ['可见归档', '归档元数据和原件文件', 'archive-file legacy-archive-file'],
-  ['可见记忆', '记忆目录、正文、修订及星图', 'catalog memory-updates catalog-source memory-merge memory-ranking memory-sources memory-revisions publish-memory-revision memory-revision graph'],
+  ['可见记忆', '记忆目录、正文、修订及星图', 'catalog memory-updates catalog-source memory-merge memory-description memory-ranking memory-sources memory-revisions publish-memory-revision memory-revision graph'],
   ['可见记忆对', '记忆关系和关系说明', 'memory-relations confirm-relation relation-reason'],
   ['实例', '检索历史、快照及重跑目标库', 'search-history search-history-entry search-history-remove search-history-clear search-history-rerun recent-hit-queries recall-queries homepage-recall'],
   ['项目', '检索历史与 AI Wiki 证据', 'search-history-evidence'],
@@ -81,7 +81,7 @@ function businessAccess(operation, method) {
   if (method !== 'GET' && (operation.includes('inspection-model') || operation==='project-directory-draft')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'search-history-evidence') return '本机网页同源和本次检索凭据'
   if (operation === 'create-inspection-run') return '本机同源；画像推荐须网页同源凭据'
-  if (['publish-memory-revision','memory-ranking','memory-merge'].includes(operation)) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
+  if (['publish-memory-revision','memory-ranking','memory-description','memory-merge'].includes(operation)) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'convert-profile') return '星域网页同源（须带 Origin 与 Sec-Fetch-Site），团队仅管理员'
   if (operation === 'review-decision') return '按审核类型核对网页来源、项目绑定或关系范围'
   if (operation.startsWith('relation-inspector-')) return '本机同源 + 实例 ID、Bearer 巡检授权'

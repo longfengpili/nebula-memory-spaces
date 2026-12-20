@@ -26,7 +26,7 @@ function isHistoricalRecall(recall) {
 
 function recallCaption(recall) {
   const source = recall.sample ? '试跑' : isHistoricalRecall(recall) ? '历史召回' : '最新命中';
-  return [source, summaryTime(recall.at), '命中 ' + recall.global.total + ' 条', recall.query].join(' · ');
+  return [source, summaryTime(recall.at), '命中 ' + recall.global.total + ' 条', recall.profileRow?.analysis?.task, recall.query].filter(Boolean).join(' · ');
 }
 
 recallOut.addEventListener('click', async event => {

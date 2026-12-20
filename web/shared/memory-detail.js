@@ -222,6 +222,74 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     byId('detail-ref').append(panel);
   }
 
+  function showDescription(item,state,signal){
+    const panel=document.createElement('section')
+    const heading=document.createElement('h3')
+    const status=document.createElement('p')
+    status.setAttribute('role','status')
+    panel.append(heading)
+    const inputs={}
+    for(const [key,name] of Object.entries({domains:'领域',knowledge_types:'用途',entities:'实体',expressions:'检索表达'})){
+      const label=document.createElement('label')
+      const field=document.createElement('input')
+      field.style.cssText='display:block;width:100%;margin:4px 0 10px;box-sizing:border-box'
+      inputs[key]=field
+      label.append(name,field)
+      panel.append(label)
+    }
+    const render=()=>{
+      heading.textContent='知识描述 · '+(state.current.origin==='manual'?'人工维护':'自动提取')
+      for(const [key,field] of Object.entries(inputs))field.value=state.current.payload[key].join('、')
+    }
+    render()
+    const buttons=[]
+    for(const [caption,reset] of [['保存描述',false],['恢复自动描述',true]]){
+      const button=document.createElement('button')
+      button.type='button'
+      button.textContent=caption
+      buttons.push(button)
+      button.onclick=async()=>{
+        const payload=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.split('、').map(s=>s.trim()).filter(Boolean)]))
+        buttons.forEach(b=>b.disabled=true)
+        try{
+          const response=await fetch(nebulaMemoryRequest('memory-description',{id:item.id},true),{
+            method:'PATCH',headers:{'Content-Type':'application/json'},signal,
+            body:JSON.stringify({payload,reset,revision:state.current.revision,fingerprint:state.fingerprint})})
+          const result=await response.json()
+          if(!response.ok)throw new Error(result.error)
+          state=result
+          render()
+          status.textContent='已更新描述，正文和版本保持不变'
+        }catch(error){status.textContent=error.message}
+        finally{buttons.forEach(b=>b.disabled=false)}
+      }
+      panel.append(button)
+    }
+    if(state.ai){
+      const suggest=document.createElement('button')
+      suggest.type='button'
+      suggest.textContent='AI 提取建议'
+      suggest.onclick=async()=>{
+        if(!confirm('向已配置的模型发送标题和正文前 3000 字，提取实体和检索表达？'))return
+        buttons.forEach(b=>b.disabled=true)
+        try{
+          const response=await fetch(nebulaMemoryRequest('memory-description',{id:item.id},true),{
+            method:'PATCH',headers:{'Content-Type':'application/json'},signal,
+            body:JSON.stringify({suggest:true,revision:state.current.revision,fingerprint:state.fingerprint})})
+          const data=await response.json()
+          if(!response.ok)throw new Error(data.error)
+          for(const key of ['entities','expressions'])inputs[key].value=data[key].join('、')
+          status.textContent='建议已填入，确认后请保存描述'
+        }catch(error){status.textContent=error.message}
+        finally{buttons.forEach(b=>b.disabled=false)}
+      }
+      buttons.push(suggest)
+      panel.append(suggest)
+    }
+    panel.append(status)
+    byId('detail-body').append(panel)
+  }
+
   function showRanking(item,ranking,signal) {
     const score=item.scoring ?? ranking?.latest?.scoring;
     const percent=value=>new Intl.NumberFormat('zh-CN',{style:'percent',maximumFractionDigits:1,signDisplay:'exceptZero'}).format(value);
@@ -620,6 +688,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       tags.hidden=!tags.childElementCount;
       renderMemoryMarkdown(byId('detail-body'), data, { id:data.archive_id ?? item.id, title });
       renderArchiveFiles(byId('detail-files'), data, item.id);
+      if(data.description)showDescription(item,data.description,controller.signal);
       if (item.scoring || data.ranking) showRanking(item,data.ranking,controller.signal);
       if (data.ranking && /^business:\["[^"]+","(?:native|personal)\//.test(item.id)) showMergeOptions(item,controller.signal);
       for (const source of data.profile_sources ?? []) {
