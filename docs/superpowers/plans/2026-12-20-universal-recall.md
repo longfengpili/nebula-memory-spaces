@@ -43,3 +43,7 @@ node --test tests/test-universal-recall.mjs 2 项通过，保护 SQL、版本、
 ### 4 · 意图排序
 
 副本 candidate 2：13/13 首条命中、空 0，P95 108 ms，峰值 238 MiB。非追问的 95 道有答案合成题均排首条，无答案误报 0。显式最近、标识隔离、计分和调优测试 11 项通过。调优过程中发现环境启用了近期偏好，改为仅显式要求最近时强制按日期。样本参与调优，不能作为独立泛化证明。
+
+### 5 · 会话与接入
+
+副本 candidate 1，真实问题 13/13，合成追问 15/15，误报 0。Node 43 项（会话、团队 MCP、检索历史、紧凑输出和 Wiki 等）与 data-agent unittest 29 项通过，配套提交 2c2ad91。GET 以 next_context 显式传给 query_context，不记录令牌，服务重启后失效。历史以有效问句区分主题，analysis.original_query 保存原追问。服务端每轮重新走原权限校验。短参数已可用，未增设独立 POST 路由。

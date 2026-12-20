@@ -31,3 +31,19 @@ test('过滤精确标识的图邻居，明确要求最近收录时按日期',()=
   assert.equal(search('订单汇总',true)[0].page.path,'west')
   assert.ok(search('订单汇总')[0].ranking.内容>0)
 })
+
+import { contextualize } from '../lib/recall/query-context.mjs'
+test('上下文绑定成员授权、项目、目录、任务和页签，过期、多主题、无命中不继承',()=>{
+  const service={},settings={universal:true}
+  const scope={workspace_id:'a',project_id:'p',context_id:'c',task_id:'t',session_id:'s'}
+  const run=(query,changes={},who='alice',at=0)=>contextualize(service,{...scope,query,...changes},settings,who,at)
+  const first=run('日活怎么算')
+  const query_context=first.finish({hits:[{}]}).next_context
+  assert.equal(run('怎么核验',{query_context}).input.query,'日活 怎么核验')
+  assert.equal(run('付费怎么算',{query_context}).input.query,'付费怎么算')
+  for(const key of Object.keys(scope))assert.throws(()=>run('怎么核验',{query_context,[key]:'other'}))
+  assert.throws(()=>run('怎么核验',{query_context},'bob'))
+  assert.throws(()=>run('怎么核验',{query_context},'alice',1800000))
+  assert.ok(!run('日活和付费').finish({hits:[{}]}).next_context)
+  assert.ok(!first.finish({hits:[]}).next_context)
+})

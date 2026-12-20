@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
 import os from 'node:os'
+import { contextualize } from '../lib/recall/query-context.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { buildLexicalIndex } from '../lib/recall/project-lexical.mjs'
 import { recallProject, projectRecallIntent } from '../lib/recall/project-recall.mjs'
@@ -52,6 +53,11 @@ for(const query of ['阿尔卑斯滑雪','公积金提取','红酒产区','小�
 assert.equal(cases.length,120)
 const index=buildLexicalIndex(pages)
 const search=({query,previous})=>{
+  if(previous&&options.universal){
+    const first=contextualize(service,{query:previous},options,'fixture')
+    const next=first.finish({hits:search({query:previous})}).next_context
+    query=contextualize(service,{query,query_context:next},options,'fixture').input.query
+  }
   const intent=projectRecallIntent({query,recent:options.recent})
   const eligible=pages.filter(p=>!intent.version||p.versions.includes(intent.version))
   return recallProject(index,eligible,pages,intent,[],eligible,options).hits.slice(0,5).map(hit=>hit.page.path)
