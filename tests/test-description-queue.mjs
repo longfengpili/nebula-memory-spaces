@@ -120,3 +120,99 @@ test('按实际补查记录前置主题，驳回后同来源不重复送审',asy
   assert.equal(await run(),'idle')
   assert.equal(enhancementOverview(service).counts.rejected,1)
 })
+
+test('原文明示的别称和完整标题问法自动采用，不需再审或重调模型',async t=>{
+  const {db,descriptors,service,reply,run,calls}=fixture(t)
+  db.exec("UPDATE memory_entries SET body='口径又称「统计口径」。' WHERE entry_id='1'")
+  descriptors.batch()
+  Object.assign(reply,{entities:['统计口径'],synonyms:['统计口径'],questions:['什么是口径？'],quote:'口径又称「统计口径」。'})
+  assert.equal(await run(),'done')
+  const entry=descriptors.get('business:1')
+  assert.deepEqual(entry.payload.synonyms,['统计口径'])
+  assert.deepEqual(descriptors.matches('什么是口径'),[entry.id])
+  assert.equal(enhancementOverview(service).items.length,0)
+  assert.equal(await run(),'idle')
+  assert.equal(calls.length,1)
+})
+for(const approve of [true,false])test('混合建议按项分流，'+(approve?'通过时合并同字段':'驳回保留已自动采用的内容'),async t=>{
+  const {descriptors,service,reply,run}=fixture(t)
+  Object.assign(reply,{questions:['什么是口径？','每日活跃人数怎么计算？'],synonyms:['新增用户'],conditions:['适用于全部项目'],quote:'每周到访用户'})
+  assert.equal(await run(),'review')
+  const [item]=enhancementOverview(service).items
+  const id='business:1'
+  assert.deepEqual(item.review.review.suggestions.questions,['每日活跃人数怎么计算？'])
+  assert.deepEqual(descriptors.get(id).payload.entities,['到访用户'])
+  assert.deepEqual(descriptors.get(id).payload.questions,['什么是口径？'])
+  assert.deepEqual(descriptors.matches('每日活跃人数'),[])
+  assert.deepEqual(descriptors.get(id).payload.conditions,[])
+  assert.equal(await run(),'idle')
+  decideEnhancement(service,{revision:item.revision,approve},{isAdmin:true,actor_name:'测试'})
+  assert.deepEqual(descriptors.get(id).payload.questions,approve?reply.questions:['什么是口径？'])
+  assert.deepEqual(descriptors.get(id).payload.entities,['到访用户'])
+  assert.deepEqual(descriptors.matches('每日活跃人数'),approve?[id]:[])
+  assert.equal(await run(),'idle')
+})
+test('截短条件、否定别名、变更分母和 schema 都必须审核',async t=>{
+  const {db,descriptors,service,reply,run}=fixture(t)
+  const quote='每周到访用户不等于新增用户，不能简称「活跃用户」。'
+  db.prepare("UPDATE memory_entries SET body=? WHERE entry_id='1'").run(quote+'仅限 da.ads_daily 的首日新增用户。')
+  descriptors.batch()
+  Object.assign(reply,{questions:['什么是到访用户？','money.ads_daily 的首日新增用户？'],synonyms:['新增用户','活跃用户'],conditions:['首日新增用户'],quote})
+  assert.equal(await run(),'review')
+  const pending=enhancementOverview(service).items[0].review.review.suggestions
+  for(const k of ['questions','synonyms','conditions'])assert.deepEqual(pending[k],reply[k])
+})
+test('混合建议待审时人工改动使旧建议作废，锁定字段不自动覆盖',async t=>{
+  const {descriptors,service,reply,run}=fixture(t)
+  const id='business:1'
+  descriptors.edit({...descriptors.get(id),lock:['entities']})
+  Object.assign(reply,{questions:['什么是口径？'],conditions:['每周'],quote:'每周到访用户'})
+  assert.equal(await run(),'review')
+  const [item]=enhancementOverview(service).items
+  assert.deepEqual(descriptors.get(id).payload.entities,[])
+  assert.deepEqual(descriptors.get(id).payload.questions,reply.questions)
+  descriptors.edit({...descriptors.get(id),lock:['expressions']})
+  assert.throws(()=>decideEnhancement(service,{revision:item.revision,approve:true},{isAdmin:true}),/已处理/)
+  assert.equal(enhancementOverview(service).counts.stale,1)
+})
+
+test('旧待审项仅在授权范围内本地分流，配额用尽不重调，旧页面提交失效',async t=>{
+  const {db,service,descriptors,config,calls,run}=fixture(t)
+  const {id,revision,fingerprint}=descriptors.get('business:1')
+  const scope={workspace_id:'w',project_id:'p',kind:'memory',owner_level:'project',stamp:'2020-01-01'}
+  const legacy={source:fingerprint,model:'mock',generated_at:1,auto:{entities:['到访用户']},
+    review:{suggestions:{questions:['口径是什么？','每天有多少人？']},quote:'每周到访用户'}}
+  db.prepare("INSERT INTO description_jobs(id,revision,fingerprint,scope,state,review,updated) VALUES(?,?,?,?,'review',?,1)")
+    .run(id,revision,fingerprint,JSON.stringify(scope),JSON.stringify(legacy))
+  service.inspectionModel.status=()=>({usage:{enhance:50}})
+  config.policy.pause_all=true
+  assert.equal(await run(),'disabled')
+  config.policy.pause_all=false
+  config.scopes.projects=[]
+  assert.equal(await run(),'paused')
+  assert.equal(descriptors.get(id).revision,revision)
+  config.scopes.all=true
+  assert.equal(await run(),'paused')
+  const [item]=enhancementOverview(service).items
+  assert.notEqual(item.revision,revision)
+  assert.deepEqual(item.review.applied,{entities:['到访用户'],questions:['口径是什么？']})
+  assert.deepEqual(item.review.review.suggestions,{questions:['每天有多少人？']})
+  assert.throws(()=>decideEnhancement(service,{revision,approve:true},{isAdmin:true}),/已处理/)
+  assert.equal(await run(),'paused')
+  assert.equal(descriptors.get(id).revision,item.revision)
+  assert.equal(calls.length,0)
+})
+test('只采用独立明示的完整范围，截掉例外和伪造引用不得自动通过',async t=>{
+  for(const [body,expected] of [['适用范围：首日用户。','done'],['适用范围：首日用户。\n例外：测试账号。','review']]){
+    const {db,descriptors,reply,run}=fixture(t)
+    db.prepare("UPDATE memory_entries SET body=? WHERE entry_id='1'").run(body)
+    descriptors.batch()
+    Object.assign(reply,{entities:[],conditions:['首日用户'],quote:'适用范围：首日用户。'})
+    assert.equal(await run(),expected)
+    assert.deepEqual(descriptors.get('business:1').payload.conditions,expected==='done'?['首日用户']:[])
+  }
+  const {reply,descriptors,run}=fixture(t)
+  Object.assign(reply,{questions:['什么是口径？'],quote:'无关的伪造证据'})
+  assert.equal(await run(),'ready')
+  assert.equal(descriptors.get('business:1').origin,'rules')
+})

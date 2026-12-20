@@ -119,7 +119,7 @@ MCP 的 `submit_memory` 和 HTTP 写入共用同一套比对。等价口径返�
 
 模型设置追加 `?features=true` 可查看 `features` 中每项的 `enabled`、`effective`、`reason`。可传 `layer=personal` 或 `workspace_id` 与可选的 `project_id` 查询授权状态。修改 `policy` 时只传要调整的字段。全局字段为 `pause_all`、`background`、`reserve` 和按功能键分配的 `limits`。描述使用 `enhance`、`enhance_limit`、`enhance_memory`、`enhance_profiles`、`enhance_archives`、`enhance_backlog` 和 `enhance_feedback`。运行记录使用 `source=description` 筛选，`usage` 分开累计手动提取和后台增强。
 
-同源管理页通过 `GET /api/settings/recall?description_view=summary|list|detail|enhancements` 读取描述进度、列表、单条历史或审核队列。详情用 `descriptor_id` 指定列表返回的标识。通过 `PATCH /api/settings/recall` 传 `description_edit` 或 `description_decision`。编辑需要 `id`、`revision`、`fingerprint`、`payload` 和可选的 `lock`、`unlock` 字段名数组。审核需要服务端返回的 `revision` 和布尔值 `approve`。来源修订或权限变化可能使旧建议失效。用户身份取自管理员会话。外部客户端不新增审核权限。
+同源管理页通过 `GET /api/settings/recall?description_view=summary|list|detail|enhancements` 读取描述进度、列表、单条历史或审核队列。详情用 `descriptor_id` 指定列表返回的标识。通过 `PATCH /api/settings/recall` 传 `description_edit` 或 `description_decision`。编辑需要 `id`、`revision`、`fingerprint`、`payload` 和可选的 `lock`、`unlock` 字段名数组。审核需要服务端返回的 `revision` 和布尔值 `approve`。已分流条目的 `review.applied` 列出已生效的自动建议，`review.review.suggestions` 只含待审核部分。未分流的旧条目没有 `applied`，按原整组审核。分流产生新修订后请刷新并使用最新 `revision`。来源修订或权限变化可能使旧建议失效。用户身份取自管理员会话。外部客户端不新增审核权限。
 
 记忆升级使用审核类型 `promotion`。项目升空间、空间升个人分别对应 `promote_workspace`、`promote_personal`。网页审核通过前均为候选；个人发布还需要 `portable: true`。未绑定目录的原生项目也可参与。参见[记忆巡检说明](relation-maintenance.md)。
 

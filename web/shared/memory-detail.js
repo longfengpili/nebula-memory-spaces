@@ -97,10 +97,11 @@ function memoryStatusTag(kind, title, [label, description]) {
 }
 
 const knowledgeLabels={domains:'领域',knowledge_types:'用途',entities:'实体',expressions:'检索表达',synonyms:'同义表达',questions:'常见问法',conditions:'适用限制'}
-function knowledgeFields(payload){
+function knowledgeFields(payload,{onlyFilled=false}={}){
   const list=document.createElement('dl')
   list.className='knowledge-fields'
   for(const [key,name] of Object.entries(knowledgeLabels)){
+    if(onlyFilled&&!payload[key]?.length)continue
     const term=document.createElement('dt'),value=document.createElement('dd')
     term.textContent=name
     value.textContent=(payload[key]??[]).join('、') || '—'
