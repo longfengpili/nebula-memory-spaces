@@ -256,7 +256,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     setEditing(false)
     const status=document.createElement('p')
     status.setAttribute('role','status')
-    header.append(heading,toggle)
+    header.append(heading,aiFeatureButton('enhance','增强设置',()=>item),toggle)
     panel.replaceChildren(header,summary,editor,status)
     panel.hidden=false
     const inputs={}

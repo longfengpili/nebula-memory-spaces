@@ -603,7 +603,7 @@ searchForm.addEventListener('submit', async event => {
         try { await loadWikiEvidence(data.evidence_request) }
         finally { verify.disabled=false }
       })
-      results.append(verify)
+      results.append(verify,aiFeatureButton('wiki_recall','Wiki 检索设置',()=>selected))
       if (data.evidence_automatic) void loadWikiEvidence(data.evidence_request)
     }
   } catch (error) {

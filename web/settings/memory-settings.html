@@ -2561,6 +2561,11 @@ tabs.forEach((tab, index) => {
   });
 });
 function selectSettingsFromHash() {
+  const key=location.hash.match(/^#ai-([a-z_]+)$/)?.[1];
+  if(key&&byId('open-'+key)){
+    selectTab(byId('memory-maintenance-tab'));
+    aiControls.open(key);
+  }
   if (location.hash === '#knowledge-descriptions') selectTab(byId('recall-tab'));
   if (location.hash === '#access') selectTab(byId('access-tab'));
   if (location.hash === '#hindsight') selectTab(byId('hindsight-tab'));
@@ -2570,6 +2575,7 @@ function selectSettingsFromHash() {
     if(location.hash==='#relation-maintenance-title')aiControls.open('relations');
   }
 }
+byId('description-heading').after(aiFeatureButton('enhance','增强设置',()=>({}),()=>void aiControls.refresh()));
 selectSettingsFromHash();
 addEventListener('hashchange', selectSettingsFromHash);
 function refreshVisibleRelationMaintenance() {

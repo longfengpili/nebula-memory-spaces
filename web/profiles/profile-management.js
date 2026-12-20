@@ -32,7 +32,9 @@
   const query = byId('profile-query'), list = byId('profile-list'), detail = byId('profile-detail')
   const status = byId('profile-status'), preview = byId('profile-preview')
   const aiState = byId('profile-ai-state')
-  let modelSettings, settingsRequest=0
+  let modelSettings, settingsRequest=0,lastAiScope
+  const aiScope=()=>layer.value==='personal'?{layer:'personal'}:scope()
+  aiState.after(aiFeatureButton('profiles','推荐设置',aiScope,refreshAiSettings))
   const views = [...byId('profile-views').querySelectorAll('[data-view]')]
   const labels = {personal:'个人画像',workspace:'空间画像',project:'项目画像'}
   const viewLabels = {profiles:'已有画像',text:'文本画像',sources:'记忆选用',actual:'实际加载'}
@@ -252,6 +254,7 @@
     layout.setAttribute('aria-labelledby',view==='actual' ? 'profile-preview' : 'tab-'+view)
     preview.setAttribute('aria-pressed',String(view==='actual'))
     preview.disabled=!available()
+    if(available()&&lastAiScope!==JSON.stringify(aiScope()))void refreshAiSettings()
     updateAiState()
     const writing=view==='text'
     byId('new-text-profile').hidden=!writing
@@ -460,6 +463,10 @@
     let label, enabled=false
     if (modelSettings===undefined) label='AI 推荐状态读取中'
     else if (!modelSettings) label='AI 推荐状态未知'
+    else if(modelSettings.features){
+      enabled=available()&&modelSettings.features.profiles.effective
+      label=!available()?'请选择画像范围':enabled?'AI 推荐已开启':modelSettings.features.profiles.enabled?'当前范围不可用':'AI 推荐已关闭'
+    }
     else if (!modelSettings.enabled || !modelSettings.profiles) label='AI 推荐已关闭'
     else if (!available()) label='请选择画像范围'
     else {
@@ -475,7 +482,8 @@
   async function refreshAiSettings() {
     const token=++settingsRequest
     try {
-      const settings=await api('inspection-model-settings')
+      lastAiScope=JSON.stringify(aiScope())
+      const settings=await api('inspection-model-settings',{features:true,...aiScope()})
       if (token===settingsRequest) modelSettings=settings
     } catch {
       if (token===settingsRequest) modelSettings=null
