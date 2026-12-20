@@ -96,6 +96,20 @@ function memoryStatusTag(kind, title, [label, description]) {
   return tag;
 }
 
+const knowledgeLabels={domains:'领域',knowledge_types:'用途',entities:'实体',expressions:'检索表达'}
+function knowledgeFields(payload){
+  const list=document.createElement('dl')
+  list.className='knowledge-fields'
+  for(const [key,name] of Object.entries(knowledgeLabels)){
+    const term=document.createElement('dt'),value=document.createElement('dd')
+    term.textContent=name
+    value.textContent=payload[key].join('、') || '—'
+    value.title=value.textContent
+    list.append(term,value)
+  }
+  return list
+}
+
 function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
   const byId = id => document.getElementById(id);
   const detailDialog = byId('detail');
@@ -223,22 +237,41 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
   }
 
   function showDescription(item,state,signal){
-    const panel=document.createElement('section')
+    const panel=byId('detail-description')
+    const header=document.createElement('header')
     const heading=document.createElement('h3')
+    const toggle=document.createElement('button')
+    toggle.type='button'
+    const summary=document.createElement('div')
+    const editor=document.createElement('div')
+    editor.id='knowledge-editor'
+    toggle.setAttribute('aria-controls',editor.id)
+    function setEditing(editing){
+      toggle.setAttribute('aria-expanded',String(editing))
+      toggle.textContent=editing?'收起编辑':'编辑描述'
+      editor.hidden=!editing
+      summary.hidden=editing
+    }
+    toggle.onclick=()=>setEditing(editor.hidden)
+    setEditing(false)
     const status=document.createElement('p')
     status.setAttribute('role','status')
-    panel.append(heading)
+    header.append(heading,toggle)
+    panel.replaceChildren(header,summary,editor,status)
+    panel.hidden=false
     const inputs={}
-    for(const [key,name] of Object.entries({domains:'领域',knowledge_types:'用途',entities:'实体',expressions:'检索表达'})){
+    editor.append('多个值用顿号「、」分隔。')
+    for(const [key,name] of Object.entries(knowledgeLabels)){
       const label=document.createElement('label')
-      const field=document.createElement('input')
-      field.style.cssText='display:block;width:100%;margin:4px 0 10px;box-sizing:border-box'
+      const field=document.createElement('textarea')
+      field.rows=key==='domains'||key==='knowledge_types'?1:2
       inputs[key]=field
       label.append(name,field)
-      panel.append(label)
+      editor.append(label)
     }
     const render=()=>{
       heading.textContent='知识描述 · '+(state.current.origin==='manual'?'人工维护':'自动提取')
+      summary.replaceChildren(knowledgeFields(state.current.payload))
       for(const [key,field] of Object.entries(inputs))field.value=state.current.payload[key].join('、')
     }
     render()
@@ -249,7 +282,10 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       button.textContent=caption
       buttons.push(button)
       button.onclick=async()=>{
-        const payload=Object.fromEntries(Object.entries(inputs).map(([k,v])=>[k,v.value.split('、').map(s=>s.trim()).filter(Boolean)]))
+        const payload=Object.fromEntries(Object.entries(inputs).map(([k,v])=>{
+          const saved=state.current.payload[k]
+          return [k,v.value===saved.join('、')?saved:v.value.split('、').map(s=>s.trim()).filter(Boolean)]
+        }))
         buttons.forEach(b=>b.disabled=true)
         try{
           const response=await fetch(nebulaMemoryRequest('memory-description',{id:item.id},true),{
@@ -259,11 +295,14 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
           if(!response.ok)throw new Error(result.error)
           state=result
           render()
+          setEditing(false)
+          toggle.focus({preventScroll:true})
+          panel.dispatchEvent(new CustomEvent('description-updated',{bubbles:true}))
           status.textContent='已更新描述，正文和版本保持不变'
         }catch(error){status.textContent=error.message}
         finally{buttons.forEach(b=>b.disabled=false)}
       }
-      panel.append(button)
+      editor.append(button)
     }
     if(state.ai){
       const suggest=document.createElement('button')
@@ -284,10 +323,8 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
         finally{buttons.forEach(b=>b.disabled=false)}
       }
       buttons.push(suggest)
-      panel.append(suggest)
+      editor.append(suggest)
     }
-    panel.append(status)
-    byId('detail-body').append(panel)
   }
 
   function showRanking(item,ranking,signal) {
@@ -550,6 +587,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
   }
   const memoryTabs = [...byId('memory-tabs').querySelectorAll('[role="tab"]')];
   const revisionView = createMemoryRevisionView(byId('memory-revisions'),api,(revision,error)=>{
+    byId('detail-description').hidden=true;
     if (error) {
       byId('detail-body').textContent=error;
       return;
@@ -656,6 +694,8 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     tags.hidden = !tags.childElementCount;
     byId('detail-ref').textContent = '';
     byId('detail-body').textContent = '正在读取正文…';
+    byId('detail-description').hidden=true;
+    byId('detail-description').replaceChildren();
     byId('detail-files').replaceChildren();
     byId('memory-relation-status').textContent = '正在读取关联…';
     byId('memory-relations').hidden = true;
