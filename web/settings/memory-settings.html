@@ -22,12 +22,6 @@ h1{grid-column:1/-1;font-size:clamp(23px,4vw,31px)}
 h2{font-size:17px;margin-bottom:10px}
 h3{font-size:14px;margin-bottom:7px}
 p{overflow-wrap:anywhere}
-#enhance-list article{overflow-wrap:anywhere}
-#enhance-list blockquote{border-left:3px solid var(--edge);padding-left:12px;margin:10px 0;color:var(--muted)}
-#enhance-list details{margin:12px 0}
-#enhance-list summary{color:var(--cyan);cursor:pointer}
-#enhance-list .pending-label{color:var(--warm)}
-#enhance-list .knowledge-fields{margin-bottom:12px}
 .card{min-width:0;margin-bottom:12px;padding:clamp(12px,2vw,18px);background:var(--panel);
   border:1px solid var(--edge);border-radius:10px}
 .tabs{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px;
@@ -610,6 +604,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
     </div>
     <section class="card" id="ai-directories" aria-labelledby="ai-directory-title">
       <h2 id="ai-directory-title">AI Wiki</h2>
+      <a href="/memory-reviews?kind=wiki">审核 Wiki 主题调整</a>
       <form id="directory-settings-form">
         <div class="inspection-fields directory-scope-fields">
           <label>空间<select id="directory-workspace"><option value="*">全局</option><option value="">个人</option></select></label>
@@ -730,7 +725,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
         <progress id="description-progress" aria-label="知识描述生成进度" max="100"></progress>
         <p id="description-updated" class="muted"></p>
       </div>
-      <div class="actions"><button id="enhance-review-open" type="button">审核增强建议</button><span id="enhance-counts" class="muted"></span></div>
+      <div class="actions"><a href="/memory-reviews?kind=description">审核增强建议</a><span id="enhance-counts" class="muted"></span></div>
       <p class="muted">统计已发布记忆、文本画像和各版归档原件。人工维护计入已生成。</p>
     </section>
     <section class="card">
@@ -943,10 +938,6 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
 <dialog class="feature-config" id="description-edit" aria-labelledby="description-edit-title">
   <button type="button" onclick="this.closest('dialog').close()">关闭</button>
   <h2 id="description-edit-title">维护知识描述</h2><div id="description-edit-content"></div>
-</dialog>
-<dialog class="feature-config" id="enhance-reviews" aria-label="审核增强建议">
-  <button type="button" onclick="this.closest('dialog').close()">关闭</button><h2>审核增强建议</h2>
-  <p role="status" id="enhance-message"></p><div id="enhance-list"></div>
 </dialog>
 <dialog class="dialog" id="runs-drawer" aria-labelledby="runs-drawer-title">
   <div class="runs-heading"><h2 id="runs-drawer-title">运行明细</h2>
@@ -2087,47 +2078,13 @@ const wikiSourceDetail=createMemoryDetail({
 let descriptionStatsRequest=0,descriptionListRequest=0,descriptionOffset=0,descriptionLimit=0;
 const descriptionDrawer=byId('description-drawer');
 const descriptionItems=byId('description-items');
-async function loadEnhancements(show=false){
+async function loadEnhancements(){
   try{
-    const {counts,items}=await api('settings-recall',{query:{description_view:'enhancements'}});
+    const {counts}=await api('settings-recall',{query:{description_view:'enhancements'}});
     byId('enhance-counts').textContent=[['ready','待处理'],['running','处理中'],['review','待审核'],['failed','失败'],['rejected','已驳回']]
       .map(([key,label])=>label+' '+(counts[key]||0)).join(' · ');
-    if(!show)return;
-    const list=byId('enhance-list');
-    list.replaceChildren();
-    report('enhance-message',items.length?'只审核待确认的内容。驳回不影响已采用的描述，人工锁定字段保持不变。每次显示前 20 条。':'暂无待审核建议。');
-    for(const {revision,review,title} of items){
-      const row=text('article','','card');
-      row.append(text('h3',title),text('blockquote',review.review.quote));
-      const suggestions=review.review.suggestions;
-      const pending=review.applied?suggestions:{...review.auto,...suggestions};
-      const count=fields=>Object.values(fields).flat().length;
-      const reasons={synonyms:'核对是否同义',questions:'核对问法是否改变原意',conditions:'核对适用范围和例外'};
-      row.append(text('strong','待审核 · '+count(pending)+' 项','pending-label'),
-        text('p',Object.keys(suggestions).map(key=>reasons[key]).join('，'),'muted'),
-        knowledgeFields(pending,{onlyFilled:true}));
-      if(review.applied&&count(review.applied)){
-        const details=document.createElement('details');
-        details.append(text('summary','已自动采用 · '+count(review.applied)+' 项'),knowledgeFields(review.applied,{onlyFilled:true}));
-        row.append(details);
-      }
-      for(const approve of [true,false]){
-        const button=text('button',approve?'采用建议':'驳回');
-        button.onclick=async()=>{
-          button.disabled=true;
-          try{
-            await api('settings-recall',{body:{description_decision:{revision,approve}}});
-            await loadEnhancements(true);
-            void refreshDescriptionStats();
-          }catch(error){report('enhance-message',error.message,true);button.disabled=false;}
-        };
-        row.append(button);
-      }
-      list.append(row);
-    }
-  }catch(error){report('enhance-message',error.message,true);}
+  }catch(error){report('enhance-counts',error.message,true);}
 }
-byId('enhance-review-open').onclick=()=>{byId('enhance-list').replaceChildren();byId('enhance-reviews').showModal();void loadEnhancements(true);};
 const descriptionState={rules:'本地生成',ai:'AI 增强',manual:'人工维护',pending:'待生成'};
 async function refreshDescriptionStats(){
   const request=++descriptionStatsRequest;
@@ -2142,7 +2099,7 @@ async function refreshDescriptionStats(){
     byId('description-updated').textContent='最近更新 '+(formatNebulaTime(data.latest,true)||'暂无记录')+
       ' · AI 增强 '+(data.enhanced??0)+' 条 · 待复核 '+(data.held??0)+' 条 · '+(data.enabled?'每分钟最多整理 '+data.batch_size+' 条':'自动整理已关闭');
     byId('description-stats').hidden=false;
-    if(!byId('enhance-reviews').open)void loadEnhancements();
+    void loadEnhancements();
   }catch(error){
     if(request!==descriptionStatsRequest)return;
     byId('description-state').textContent=error.message;
@@ -2397,32 +2354,11 @@ async function loadDirectoryInspection() {
         card.append(text('p',source.title,'muted'),text('blockquote',source.quote));
       }
       if (item.status==='pending') {
-        let target;
-        if (item.options.length>1) {
-          const label=text('label','归入主题');
-          target=document.createElement('select');
-          for (const value of item.options) {
-            const option=text('option',value);
-            option.value=value;
-            target.append(option);
-          }
-          target.value=item.to;
-          label.append(target);
-          card.append(label);
-        }
-        const buttons=document.createElement('div');
-        buttons.className='actions';
-        for (const [decision,label] of [['accept','采纳'],['reject','驳回']]) {
-          const button=text('button',label);
-          button.type='button';
-          button.addEventListener('click',()=>directoryAction(async()=>{
-            report('directory-inspection-error','');
-            await api('directory-inspection',{body:{...scope,review_id:item.id,decision,target_topic:target?.value}});
-            await loadDirectoryInspection();
-          },'directory-inspection-error'));
-          buttons.append(button);
-        }
-        card.append(buttons);
+        const link=text('a','前往记忆审核');
+        const filters=new URLSearchParams({kind:'wiki',...(scope.workspace_id ? {workspace:scope.workspace_id} : {}),
+          ...(scope.project_id ? {project:scope.project_id} : {})});
+        link.href='/memory-reviews?'+filters;
+        card.append(link);
       }
       audit.append(card);
     }
@@ -2615,7 +2551,7 @@ function selectTab(active) {
     loadRestore();
   }
 }
-const maintenanceHashes = ['#ai-directories', '#memory-maintenance', '#relation-maintenance-title'];
+const maintenanceHashes = ['#ai-wiki-settings', '#memory-maintenance', '#relation-maintenance-title'];
 function openSettingsTab(tab) {
   selectTab(tab);
   const url = new URL(location.href);
@@ -2638,12 +2574,16 @@ tabs.forEach((tab, index) => {
   });
 });
 function selectSettingsFromHash() {
-  for(const id of ['ai-options','enhance-reviews','description-edit','description-drawer','runs-drawer']){
+  for(const id of ['ai-options','description-edit','description-drawer','runs-drawer']){
     if(byId(id).open)byId(id).close();
   }
   if(location.hash==='#ai-description-review'){
-    selectTab(byId('recall-tab'));
-    byId('enhance-review-open').click();
+    location.replace('/memory-reviews?kind=description');
+    return;
+  }
+  if(location.hash==='#ai-directories'){
+    location.replace('/memory-reviews?kind=wiki');
+    return;
   }
   const key=location.hash.match(/^#ai-([a-z_]+)$/)?.[1];
   if(key&&byId('open-'+key)){
@@ -2655,7 +2595,7 @@ function selectSettingsFromHash() {
   if (location.hash === '#hindsight') selectTab(byId('hindsight-tab'));
   if (maintenanceHashes.includes(location.hash)) {
     selectTab(byId('memory-maintenance-tab'));
-    if(location.hash==='#ai-directories')aiControls.open('wiki_generate');
+    if(location.hash==='#ai-wiki-settings')aiControls.open('wiki_generate');
     if(location.hash==='#relation-maintenance-title')aiControls.open('relations');
   }
 }

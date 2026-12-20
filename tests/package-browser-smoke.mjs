@@ -35,6 +35,7 @@ async function verify(root) {
     const service = new ProjectMemory(process.env.NEBULA_SPACES_DIR)
     const title = '离线包验收口径'
     const definition = '测试证据来自独立解压的交付包'
+    let reviewScope
     try {
       const {workspace_id} = service.management.createWorkspace({name:'验收空间'})
       const {project_id} = service.management.createProject({workspace_id,name:'验收项目',project_type:'product'})
@@ -62,6 +63,39 @@ async function verify(root) {
         .run('这是后来整理的摘要','2026-06-20T00:00:00Z','S471234')
       const {configureDirectory}=await load('lib/wiki/project-directory.mjs')
       configureDirectory(service,{enabled:true,scopes:[{workspace_id,project_id}],web_trigger:'manual'})
+      reviewScope={workspace_id,project_id}
+      const reviewTitles=['Wiki 待采纳样例','Wiki 待驳回样例','描述待采纳样例','描述待驳回样例']
+      const reviewBody='只统计满足条件的新增用户。'
+      for(const [index,reviewTitle] of reviewTitles.entries()){
+        const bytes=Buffer.from(reviewBody+index)
+        service.importProjectKnowledge({...reviewScope,import_key:'review-test-'+index,confirm:true,confirmation_ref:'测试确认',
+          original:{filename:'review.md',base64:bytes.toString('base64'),sha256:createHash('sha256').update(bytes).digest('hex')},
+          notes:[{title:reviewTitle,concept_key:'review-test-'+index,scope:'仅用于隔离验证',definition:reviewBody}]})
+      }
+      const {directoryKey,directoryInventory,directorySnapshot,publishDirectory}=await load('lib/wiki/project-directory.mjs')
+      const {saveTopicReviews}=await load('lib/wiki/topic-review-records.mjs')
+      const wikiEntries=directoryInventory(service,reviewScope).map(source=>({...source,topic:source.title,summary:source.title,quote:source.body}))
+      publishDirectory(service,reviewScope,directorySnapshot(reviewScope,wikiEntries),null)
+      const wikipedia=wikiEntries.find(row=>row.title===title)
+      const topics=reviewTitles.slice(0,2).map((name,index)=>{
+        const row=wikiEntries.find(entry=>entry.title===name)
+        return {kind:'link',status:'pending',from:row.topic,to:wikipedia.topic,options:[wikipedia.topic],moves:[{id:row.id,title:row.title,to:wikipedia.topic}],
+          sources:[row,wikipedia],reason:'隔离测试来源 '+index}
+      })
+      saveTopicReviews(service,directoryKey(reviewScope),topics)
+      const {InspectionModel}=await load('lib/inspection/inspection-model.mjs')
+      const model=new InspectionModel({dataRoot:service.root})
+      model.configure({base_url:'http://127.0.0.1:1/v1',model:'test-model',
+        scopes:{all:true,personal:false,workspaces:[],projects:[]},policy:{
+          enhance:true,enhance_backlog:true,enhance_memory:true,background:false}})
+      service.descriptors.batch()
+      const insert=service.database.db.prepare(`INSERT INTO description_jobs(id,revision,fingerprint,scope,state,review,updated)
+        SELECT d.id,d.revision,d.fingerprint,json_object('workspace_id',m.workspace_id,'project_id',m.project_id,
+          'kind','memory','owner_level',m.owner_level,'stamp',m.updated_at),'review',?,?
+        FROM memory_entries m JOIN memory_descriptors d ON d.id='business:'||m.entry_id
+        WHERE m.title=? AND d.active=1`)
+      const proposal=JSON.stringify({auto:{},applied:{},review:{suggestions:{synonyms:['语义需复核']},quote:reviewBody}})
+      for(const reviewTitle of reviewTitles.slice(2)) assert.equal(insert.run(proposal,Date.now(),reviewTitle).changes,1)
     } finally {service.database.close()}
     server = await (await load('lib/runtime/index.mjs')).start()
     assert.ok(!server.reused)
@@ -74,6 +108,29 @@ async function verify(root) {
     await page.locator('#secret').fill(token)
     await page.getByRole('button',{name:'登录'}).click()
     await page.waitForURL('**/memory-settings')
+    const reviewUrl=(kind)=>origin+'/memory-reviews?'+new URLSearchParams({kind,workspace:reviewScope.workspace_id,project:reviewScope.project_id})
+    for(const [kind,labels] of [['wiki',['Wiki 待采纳样例','Wiki 待驳回样例']],['description',['描述待采纳样例','描述待驳回样例']]]){
+      await page.goto(reviewUrl(kind))
+      const queue=page.locator('#review-queue')
+      const pane=page.locator('#review-detail')
+      await queue.getByRole('button',{name:new RegExp(labels[0])}).click()
+      await pane.getByText('来源摘录',{exact:true}).waitFor()
+      const [accepted]=await Promise.all([page.waitForResponse(response=>response.url().endsWith('/decisions')),
+        pane.getByRole('button',{name:'采纳建议'}).click()])
+      assert.equal(accepted.status(),200,kind+' 采纳 · '+await accepted.text())
+      await page.locator('#review-status').getByText(/已采纳建议/).waitFor()
+      await queue.getByRole('button',{name:new RegExp(labels[1])}).click()
+      const [rejected]=await Promise.all([page.waitForResponse(response=>response.url().endsWith('/decisions')),
+        pane.getByRole('button',{name:'驳回建议'}).click()])
+      assert.equal(rejected.status(),200,kind+' 驳回 · '+await rejected.text())
+      await page.locator('#review-status').getByText(/已驳回建议/).waitFor()
+      for(const [state,label,outcome] of [['confirmed',labels[0],'已采纳'],['rejected',labels[1],'已驳回']]){
+        await page.locator('#review-state').selectOption(state)
+        await queue.getByRole('button',{name:new RegExp(label)}).click()
+        await pane.getByText(new RegExp(outcome)).first().waitFor()
+        await pane.getByText(/所有者/).first().waitFor()
+      }
+    }
     await page.goto(origin+'/memories')
     await page.locator('#query').fill(title)
     await page.locator('#search-submit').click()
@@ -145,6 +202,11 @@ async function verify(root) {
     await page.locator('#results .recall-row').filter({hasText:'个人归档双时态验收'}).first().click();
     await page.locator('#detail[open] #detail-files').getByRole('link',{name:'source.md'}).waitFor();
     assert.equal(await page.locator('#detail-body').getByText('这是后来整理的摘要',{exact:true}).count(),0);
+    await page.setViewportSize({width:390,height:844})
+    await page.goto(origin+'/memory-settings#ai-description-review')
+    await page.waitForURL('**/memory-reviews?kind=description')
+    assert.equal(await page.locator('#review-kind').inputValue(),'description')
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true)
     assert.deepEqual(errors,[])
     console.log('实际交付包验证通过：登录、搜索和记忆正文。')
   } finally {
