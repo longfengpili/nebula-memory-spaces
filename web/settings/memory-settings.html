@@ -207,13 +207,31 @@ button.wiki-tree-node:hover,.wiki-tree-node[aria-current=true]{border-color:var(
   .workflow-steps{gap:4px}
   .workflow-steps [role=tab]{padding:6px;font-size:13px}
 }
-#runs-drawer{position:fixed;inset:0 0 0 auto;margin:0;width:min(580px,100%);height:100dvh;max-height:none;max-width:none;padding:16px;border:0;border-left:1px solid var(--edge);border-radius:0;color:var(--ink);background:var(--panel)}
-#runs-drawer[open]{display:flex;flex-direction:column}
-body:has(#runs-drawer[open]){overflow:hidden}
+:is(#runs-drawer,#description-drawer){position:fixed;inset:0 0 0 auto;margin:0;width:min(580px,100%);height:100dvh;max-height:none;max-width:none;padding:16px;border:0;border-left:1px solid var(--edge);border-radius:0;color:var(--ink);background:var(--panel)}
+:is(#runs-drawer,#description-drawer)[open]{display:flex;flex-direction:column}
+body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
+#description-card progress{display:block;width:100%;height:8px;accent-color:var(--cyan);margin:8px 0 14px}
+#description-card .relation-maintenance-metrics{grid-template-columns:repeat(4,1fr);font-variant-numeric:tabular-nums}
+#description-card .relation-maintenance-metrics dd{font-size:20px;font-weight:600}
+#description-state{color:var(--cyan);font-size:14px;font-weight:400;margin-left:8px}
+#description-drawer{gap:12px;width:min(660px,100%)}
+#description-filters{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;font-size:14px}
+#description-filters label{margin:0}
+#description-items{overflow:auto;min-height:0;overscroll-behavior:contain;padding-right:6px}
+#description-items article{padding:14px 0;border-top:1px solid var(--edge);overflow-wrap:anywhere}
+#description-items h3{font-size:16px;margin:0 0 4px}
+#description-items button{background:none;padding:0;border:0;text-align:left;color:var(--cyan);font-weight:600;overflow-wrap:anywhere}
+#description-items button:hover{text-decoration:underline}
+#description-pager{display:flex;align-items:center;justify-content:space-between;gap:8px}
+@media(max-width:520px){
+  #description-card .relation-maintenance-metrics{grid-template-columns:repeat(2,1fr)}
+  #description-card .runs-heading{flex-wrap:wrap}
+  #description-filters select{padding-inline:4px}
+}
 #runs-drawer .status:empty{display:none}
 #inspection-recent{min-height:0;max-height:none;overflow:auto;overscroll-behavior:contain}
 #inspection-recent li p{margin:4px 0;overflow-wrap:anywhere}
-@media(max-width:650px){#runs-drawer{width:100%;border:0}}
+@media(max-width:650px){#runs-drawer,#description-drawer{width:100%;border:0}}
 #inspection-recent li{padding:7px 0;border-bottom:1px solid var(--edge)}
 .relation-maintenance-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px;
   margin:12px 0}
@@ -660,6 +678,23 @@ body:has(#runs-drawer[open]){overflow:hidden}
       <button type="submit" form="recall-settings-form" id="save-universal" disabled>保存召回设置</button>
       <span id="universal-feedback" role="status"></span>
     </section>
+    <section class="card" id="description-card" aria-labelledby="description-heading">
+      <div class="runs-heading">
+        <h2 id="description-heading">知识描述<span id="description-state" role="status"></span></h2>
+        <button type="button" id="description-open" aria-haspopup="dialog" aria-controls="description-drawer">查看知识描述</button>
+      </div>
+      <div id="description-stats" hidden>
+        <dl class="relation-maintenance-metrics">
+          <div><dt class="muted">总条数</dt><dd id="description-total"></dd></div>
+          <div><dt class="muted">已生成</dt><dd id="description-completed"></dd></div>
+          <div><dt class="muted">待生成</dt><dd id="description-pending"></dd></div>
+          <div><dt class="muted">其中人工维护</dt><dd id="description-manual"></dd></div>
+        </dl>
+        <progress id="description-progress" aria-label="知识描述生成进度" max="100"></progress>
+        <p id="description-updated" class="muted"></p>
+      </div>
+      <p class="muted">统计已发布记忆、文本画像和各版归档原件。人工维护计入已生成。</p>
+    </section>
     <section class="card">
       <h2>知识分类</h2>
       <p class="muted" id="classification-terms"></p>
@@ -848,6 +883,24 @@ body:has(#runs-drawer[open]){overflow:hidden}
     <div id="directory-history-list"></div>
     <button id="directory-history-more" type="button" hidden>加载更多</button>
   </div>
+</dialog>
+<dialog class="dialog" id="description-drawer" aria-labelledby="description-drawer-title">
+  <header class="runs-heading">
+    <h2 id="description-drawer-title">知识描述</h2>
+    <div class="actions"><button id="description-refresh" type="button">刷新</button>
+      <button id="description-close" type="button" autofocus>关闭</button></div>
+  </header>
+  <div id="description-filters">
+    <label>领域<select id="description-domain"><option value="">全部领域</option></select></label>
+    <label>用途<select id="description-usage"><option value="">全部用途</option></select></label>
+    <label>生成状态<select id="description-filter"><option value="">全部状态</option><option value="rules">自动提取</option><option value="manual">人工维护</option><option value="pending">待生成</option></select></label>
+  </div>
+  <div id="description-pager">
+    <button type="button" id="description-prev">上一页</button>
+    <span class="muted" role="status" id="description-notice"></span>
+    <button type="button" id="description-next">下一页</button>
+  </div>
+  <div id="description-items" tabindex="0" aria-label="知识描述列表"></div>
 </dialog>
 <dialog class="dialog" id="runs-drawer" aria-labelledby="runs-drawer-title">
   <div class="runs-heading"><h2 id="runs-drawer-title">运行明细</h2>
@@ -1596,6 +1649,14 @@ async function refreshRunStats(notice = '', failed = false) {
 function syncStatsPolling(loadSettings = false) {
   const generation = ++pollGeneration;
   clearTimeout(pollTimer);
+  if (!document.hidden && !byId('recall-panel').hidden) {
+    async function tickDescriptions() {
+      await refreshDescriptionStats();
+      if (generation===pollGeneration) pollTimer=setTimeout(tickDescriptions,30000);
+    }
+    void tickDescriptions();
+    return;
+  }
   if (!maintenanceVisible()) return;
   async function tick() {
     if (generation !== pollGeneration || !maintenanceVisible()) return;
@@ -1972,6 +2033,109 @@ const wikiSourceDetail=createMemoryDetail({
   getCatalog:()=>wikiSourceCatalog,
   refreshCatalog:refreshWikiSourceCatalog
 });
+
+let descriptionStatsRequest=0,descriptionListRequest=0,descriptionOffset=0,descriptionLimit=0;
+const descriptionDrawer=byId('description-drawer');
+const descriptionItems=byId('description-items');
+const descriptionState={rules:'自动提取',manual:'人工维护',pending:'待生成'};
+async function refreshDescriptionStats(){
+  const request=++descriptionStatsRequest;
+  try {
+    const data=await api('settings-recall',{query:{description_view:'summary'}});
+    if(request!==descriptionStatsRequest)return;
+    const percent=data.total?Math.floor(data.completed*100/data.total):0;
+    byId('description-state').textContent=!data.total?'暂无内容':
+      (data.pending?(data.enabled?'自动整理中':'已暂停'):'已完成')+' · '+percent+'%';
+    for(const key of ['total','completed','pending','manual'])byId('description-'+key).textContent=data[key];
+    byId('description-progress').value=percent;
+    byId('description-updated').textContent='最近更新 '+(formatNebulaTime(data.latest,true)||'暂无记录')+
+      ' · '+(data.enabled?'每分钟最多整理 '+data.batch_size+' 条':'自动整理已关闭');
+    byId('description-stats').hidden=false;
+  }catch(error){
+    if(request!==descriptionStatsRequest)return;
+    byId('description-state').textContent=error.message;
+    byId('description-stats').hidden=true;
+  }
+}
+function descriptionOptions(id,kind,vocabulary){
+  const select=byId(id),previous=select.value;
+  const options=vocabulary.filter(v=>v.kind===kind && v.term===v.canonical);
+  select.replaceChildren(select.options[0],...options.map(v=>new Option(v.term,v.term)));
+  if(options.some(v=>v.term===previous))select.value=previous;
+}
+function descriptionRow(row,catalog){
+  const article=document.createElement('article');
+  const archive=row.id.startsWith('source-archive:');
+  const profile=row.id.startsWith('profile:');
+  const version=archive?row.id.split(':').at(-1):'';
+  let id=row.id;
+  if(row.id.startsWith('business:[')){
+    const [workspace,record]=JSON.parse(row.id.slice(9));
+    id='business:'+JSON.stringify([workspace,'native/'+record]);
+  }else if(profile)id=row.id.slice(8);
+  const item=catalog.get(id);
+  const title=row.title || item?.title || '未命名';
+  const heading=document.createElement('h3');
+  if(item){
+    const button=text('button',title);
+    button.type='button';
+    button.onclick=()=>wikiSourceDetail.open(item);
+    heading.append(button);
+  }else heading.textContent=title;
+  const source=archive?'归档原件 '+version:profile?'文本画像':'记忆';
+  article.append(heading,text('p',[source,descriptionState[row.state],formatNebulaTime(row.created,true)].filter(Boolean).join(' · '),'muted'));
+  if(row.payload)article.append(knowledgeFields(row.payload));
+  return article;
+}
+async function loadDescriptions(offset=0,reloadCatalog=false){
+  const request=++descriptionListRequest;
+  const notice=byId('description-notice');
+  const prev=byId('description-prev'),next=byId('description-next');
+  prev.disabled=next.disabled=true;
+  notice.textContent='正在读取…';
+  const query={description_view:'list',offset,state:byId('description-filter').value};
+  for(const filter of ['domain','usage']){
+    const select=byId('description-'+filter);
+    select.disabled=query.state==='pending';
+    if(!select.disabled)query[filter]=select.value;
+  }
+  try{
+    const [page]=await Promise.all([api('settings-recall',{query}),
+      reloadCatalog?refreshWikiSourceCatalog().catch(()=>{}):wikiSourceRequest?.catch(()=>{})]);
+    if(request!==descriptionListRequest || !descriptionDrawer.open)return;
+    descriptionOptions('description-domain','domains',page.vocabulary);
+    descriptionOptions('description-usage','knowledge_types',page.vocabulary);
+    const catalog=new Map(wikiSourceCatalog.items.map(item=>[item.id,item]));
+    const rows=page.items.map(row=>descriptionRow(row,catalog));
+    descriptionItems.replaceChildren(...rows);
+    descriptionItems.scrollTop=0;
+    descriptionOffset=offset;
+    descriptionLimit=page.limit;
+    prev.disabled=offset===0;
+    next.disabled=!page.more;
+    notice.textContent=rows.length?'第 '+(offset+1)+'–'+(offset+rows.length)+' 条':'暂无匹配内容';
+  }catch(error){
+    if(request!==descriptionListRequest)return;
+    descriptionItems.replaceChildren();
+    notice.textContent=error.message;
+  }
+}
+byId('description-open').onclick=()=>{
+  descriptionDrawer.showModal();
+  void loadDescriptions(0,true);
+};
+byId('description-close').onclick=()=>descriptionDrawer.close();
+byId('description-prev').onclick=()=>loadDescriptions(Math.max(0,descriptionOffset-descriptionLimit));
+byId('description-next').onclick=()=>loadDescriptions(descriptionOffset+descriptionLimit);
+byId('description-filters').onchange=()=>loadDescriptions();
+byId('description-refresh').onclick=()=>{
+  void refreshDescriptionStats();
+  void loadDescriptions(descriptionOffset,true);
+};
+document.addEventListener('description-updated',()=>{
+  if(!byId('recall-panel').hidden)void refreshDescriptionStats();
+  if(descriptionDrawer.open)void loadDescriptions(descriptionOffset);
+});
 function wikiSourceId(entry,scope) {
   return entry.id.startsWith('source-archive:') ? entry.id :
     'business:'+JSON.stringify([scope.workspace_id ?? 'personal',entry.id]);
@@ -2344,8 +2508,9 @@ function openSettingsTab(tab) {
   selectTab(tab);
   const url = new URL(location.href);
   if (tab.id === 'memory-maintenance-tab') url.hash = 'memory-maintenance';
+  else if (tab.id === 'recall-tab') url.hash = 'knowledge-descriptions';
   else if (tab.id === 'access-tab') url.hash = 'access';
-  else if (maintenanceHashes.includes(url.hash) || url.hash === '#access') url.hash = '';
+  else if (maintenanceHashes.includes(url.hash) || url.hash === '#access' || url.hash==='#knowledge-descriptions') url.hash = '';
   if (url.hash !== location.hash) history.replaceState(null, '', url);
 }
 tabs.forEach((tab, index) => {
@@ -2361,6 +2526,7 @@ tabs.forEach((tab, index) => {
   });
 });
 function selectSettingsFromHash() {
+  if (location.hash === '#knowledge-descriptions') selectTab(byId('recall-tab'));
   if (location.hash === '#access') selectTab(byId('access-tab'));
   if (location.hash === '#hindsight') selectTab(byId('hindsight-tab'));
   if (maintenanceHashes.includes(location.hash)) {
@@ -2703,6 +2869,7 @@ recallForm.addEventListener('submit',async event => {
   recallControls.disabled = true;
   try {
     await api('settings-recall',{body});
+    void refreshDescriptionStats();
     byId('universal-feedback').textContent='已保存，下次检索生效';
     report('recall-settings-status','已保存。下一次检索生效。');
   } catch (error) {
