@@ -17,6 +17,8 @@ assert.ok(fs.existsSync(path.join(copy,'.recall-evaluation')) && fs.existsSync(p
 const service=new ProjectMemory(copy)
 const input=JSON.parse(fs.readFileSync(labels,'utf8'))
 const options={...readRecallSettings(service),universal:mode==='candidate'}
+const read=service.configRecord.bind(service)
+service.configRecord=(kind,...args)=>kind==='recall-settings'?options:read(kind,...args)
 const pages=[],cases=[]
 function add(id,title,definition,versions=[]){
   pages.push({title,definition,path:id,scope:'示例',concept_key:id,versions,level:'project',confirmed_at:'2026-01-01'})
