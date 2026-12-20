@@ -19,3 +19,15 @@ test('标识与来源不扩写',()=>{
     assert.deepEqual(planRecall(query,{universal:true}).variants,understandQuery(query).variants)
   }
 })
+
+import {buildLexicalIndex} from '../lib/recall/project-lexical.mjs'
+import {recallProject} from '../lib/recall/project-recall.mjs'
+test('过滤精确标识的图邻居，明确要求最近收录时按日期',()=>{
+  const pages=['east','west'].map((schema,i)=>({level:'project',path:schema,title:schema+'.order_di',
+    concept_key:schema,scope:'',definition:'订单汇总',versions:[],confirmed_at:'2026-01-0'+(i+1)}))
+  const search=(query,recent=false)=>recallProject(buildLexicalIndex(pages),pages,pages,{query,recent},
+    [['east','west','same']],pages,{universal:true}).hits
+  assert.deepEqual(search('east.order_di').map(hit=>hit.page.path),['east'])
+  assert.equal(search('订单汇总',true)[0].page.path,'west')
+  assert.ok(search('订单汇总')[0].ranking.内容>0)
+})
