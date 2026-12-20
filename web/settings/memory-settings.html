@@ -270,6 +270,18 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   .backup-endpoint-fields,.backup-automation{grid-template-columns:minmax(0,1fr)}
 }
 #restore-target,#restore-status{overflow-wrap:anywhere}
+.ai-switches,.ai-options-body{display:grid;gap:12px}
+@media(max-width:540px){#model-usage-title{font-size:15px}#runs-open{white-space:nowrap;font-size:12px}#model-usage-total{display:block}}
+#ai-tabs{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}
+#ai-tabs [aria-selected=true]{color:var(--accent);border-color:currentColor;background:#103040}
+.ai-feature{display:flex;gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--edge);flex-wrap:wrap}
+.ai-feature strong{flex:1;min-width:7em}
+.ai-feature .active{color:#68dfbc}
+#ai-options{position:fixed;inset:0 0 0 auto;margin:0;width:min(780px,100%);max-width:100%;max-height:none;height:100dvh;background:var(--bg);color:var(--ink);border:1px solid var(--edge);padding:16px;overflow:auto}
+#ai-options::backdrop{background:#0008}
+#ai-options .runs-heading:first-child{margin-bottom:12px}
+#ai-model-panel input[type=number],#ai-options input[type=number]{width:7em}
+#ai-history-panel li{overflow-wrap:anywhere}
 </style>
 </head>
 <body class="site-document">
@@ -347,6 +359,25 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
     </section>
   </section>
   <section id="memory-maintenance-panel" role="tabpanel" aria-labelledby="memory-maintenance-tab" hidden>
+    <div id="ai-tabs" role="tablist" aria-label="AI 设置分类">
+      <button role="tab" id="ai-summary-tab" aria-selected="true" aria-controls="ai-summary-panel">功能总览</button>
+      <button role="tab" id="ai-model-tab" aria-selected="false" tabindex="-1" aria-controls="ai-model-panel">模型与授权</button>
+      <button role="tab" id="ai-history-tab" aria-selected="false" tabindex="-1" aria-controls="ai-history-panel">运行记录</button>
+    </div>
+    <p id="ai-notice" role="status" class="status"></p>
+    <div id="ai-summary-panel" role="tabpanel" aria-labelledby="ai-summary-tab">
+      <div id="ai-functions" class="ai-switches"></div>
+    </div>
+    <div id="ai-model-panel" role="tabpanel" aria-labelledby="ai-model-tab" hidden>
+      <section class="card"><h2>调用策略</h2><div class="ai-switches" id="ai-policy"></div>
+      <p class="muted">暂停模型调用仍保留本地规则。后台关闭后可手动核对。功能限额为 0 时仅受总额度限制。</p></section>
+    </div>
+    <section id="ai-history-panel" role="tabpanel" aria-labelledby="ai-history-tab" class="card" hidden></section>
+    <dialog id="ai-options" aria-labelledby="ai-option-name">
+      <div class="runs-heading"><h2 id="ai-option-name">功能设置</h2><button id="ai-options-close">关闭</button></div>
+      <div id="ai-options-body" class="ai-options-body"></div>
+      <p id="ai-option-error" class="status" role="alert"></p>
+    </dialog>
     <section class="card" aria-labelledby="model-usage-title">
       <div class="runs-heading"><h2 id="model-usage-title">今日模型用量 <span id="model-usage-total">—</span></h2>
         <button id="runs-open" type="button" aria-haspopup="dialog" aria-controls="runs-drawer">查看全部调用记录</button>
@@ -365,7 +396,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
           </div>
           <div class="inspection-call-settings" role="group" aria-labelledby="inspection-call-title">
             <h3 id="inspection-call-title">调用设置</h3>
-            <p id="inspection-outbound" class="muted">记忆巡检、Wiki 巡检、Wiki 辅助检索和入库比对共用下方设置。</p>
+            <p id="inspection-outbound" class="muted">知识描述、记忆巡检、Wiki 和入库比对共用下方设置。</p>
             <div class="picker">
               <div class="inline">
                 <label>允许发送至模型的范围<select id="inspection-scope-mode">
@@ -693,6 +724,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
         <progress id="description-progress" aria-label="知识描述生成进度" max="100"></progress>
         <p id="description-updated" class="muted"></p>
       </div>
+      <div class="actions"><button id="enhance-review-open" type="button">审核增强建议</button><span id="enhance-counts" class="muted"></span></div>
       <p class="muted">统计已发布记忆、文本画像和各版归档原件。人工维护计入已生成。</p>
     </section>
     <section class="card">
@@ -893,7 +925,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   <div id="description-filters">
     <label>领域<select id="description-domain"><option value="">全部领域</option></select></label>
     <label>用途<select id="description-usage"><option value="">全部用途</option></select></label>
-    <label>生成状态<select id="description-filter"><option value="">全部状态</option><option value="rules">自动提取</option><option value="manual">人工维护</option><option value="pending">待生成</option></select></label>
+    <label>生成状态<select id="description-filter"><option value="">全部状态</option><option value="rules">本地生成</option><option value="ai">AI 增强</option><option value="manual">人工维护</option><option value="pending">待生成</option></select></label>
   </div>
   <div id="description-pager">
     <button type="button" id="description-prev">上一页</button>
@@ -902,6 +934,14 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   </div>
   <div id="description-items" tabindex="0" aria-label="知识描述列表"></div>
 </dialog>
+<dialog class="feature-config" id="description-edit" aria-labelledby="description-edit-title">
+  <button type="button" onclick="this.closest('dialog').close()">关闭</button>
+  <h2 id="description-edit-title">维护知识描述</h2><div id="description-edit-content"></div>
+</dialog>
+<dialog class="feature-config" id="enhance-reviews" aria-label="审核增强建议">
+  <button type="button" onclick="this.closest('dialog').close()">关闭</button><h2>审核增强建议</h2>
+  <p role="status" id="enhance-message"></p><div id="enhance-list"></div>
+</dialog>
 <dialog class="dialog" id="runs-drawer" aria-labelledby="runs-drawer-title">
   <div class="runs-heading"><h2 id="runs-drawer-title">运行明细</h2>
     <div class="actions"><button id="inspection-runs-refresh" type="button">刷新记录</button><button id="runs-close" type="button" autofocus>关闭</button></div>
@@ -909,7 +949,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   <label>调用来源<select id="runs-source">
     <option value="">全部来源</option><option value="memory">记忆巡检</option>
     <option value="directory">Wiki 巡检</option><option value="recall">Wiki 辅助检索</option>
-    <option value="capture">入库比对</option><option value="other">其他</option>
+    <option value="capture">入库比对</option><option value="description">知识描述</option><option value="other">其他</option>
   </select></label>
   <p id="runs-notice" class="status" role="status"></p>
   <ul id="inspection-recent" class="project-list"></ul>
@@ -956,6 +996,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
       <button class="primary" type="submit">确认解绑</button></div>
   </form>
 </dialog>
+<script src="/assets/ai-settings.js"></script>
 <script src="/assets/galaxy.js"></script>
 <script src="/assets/wiki-relationship-tree.js"></script>
 <script src="/assets/katex.min.js"></script>
@@ -1002,7 +1043,7 @@ const inspectionFlags = {
   project_upgrades:'inspection-project-upgrades', personal_upgrades:'inspection-personal-upgrades'
 };
 const inspectionTaskLabels = {
-  recall_select:'Wiki 选页', recall_judge:'依据判断', recall_verify:'引文复核',
+  recall_describe:'知识描述提取',recall_select:'Wiki 选页', recall_judge:'依据判断', recall_verify:'引文复核',
   directory_inspect:'Wiki 巡检', project_directory:'项目 Wiki 草稿',match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
   capture_comparison:'AI 辅助入库比对', recommend_profile:'画像推荐', promote_workspace:'项目升空间', promote_personal:'空间升个人'
 };
@@ -1023,8 +1064,8 @@ function setInspectionModel(value) {
     ? (value.key_persistence === 'session' ? '密钥已配置，仅当前服务会话可用。' : '本机已配置密钥。')
     : '尚未配置密钥。无需鉴权的本地模型可留空。';
   byId('inspection-outbound').textContent = value.model_configured
-    ? '记忆巡检、Wiki 巡检、Wiki 辅助检索和入库比对共用下方设置。记忆摘录按允许范围发送至 ' + value.base_url + '。'
-    : '记忆巡检、Wiki 巡检、Wiki 辅助检索和入库比对共用下方设置。';
+    ? '知识描述、记忆巡检、Wiki 和入库比对共用下方设置。记忆摘录按允许范围发送至 ' + value.base_url + '。'
+    : '知识描述、记忆巡检、Wiki 和入库比对共用下方设置。';
 }
 function renderInspectionExecutor() {
   byId('inspection-native-options').hidden = !byId('inspection-model-enabled').checked;
@@ -1212,6 +1253,7 @@ function bindWorkflowTabs(id) {
 }
 bindWorkflowTabs('memory-inspection-steps');
 bindWorkflowTabs('directory-steps');
+const aiControls = setupAiControls({api,byId,text,report,bindWorkflowTabs,loadInspectionRuns});
 let memoryInspectionStats;
 function renderMemoryInspectionSteps() {
   const rules=relationMaintenanceEnabled;
@@ -1234,13 +1276,14 @@ function renderMemoryInspectionSteps() {
   }
   byId('memory-model-summary').textContent=label;
 }
-const usageLabels={memory:'记忆巡检',directory:'Wiki 巡检',recall:'Wiki 辅助检索',capture:'入库比对',other:'其他'};
+const usageLabels={memory:'记忆巡检',directory:'Wiki 巡检',recall:'Wiki 辅助检索',capture:'入库比对',description:'知识描述',other:'其他'};
 async function loadInspectionRuns(includeRecords = true) {
   const sequence = ++inspectionRunsSequence;
   try {
     const source=includeRecords ? byId('runs-source').value : '';
     const data = await api('inspection-model-runs',{query:source ? {source} : {}});
     if (sequence !== inspectionRunsSequence) return;
+    void aiControls.refresh(data.usage);
     const pending = data.pending_by_task || {};
     const volume = [['关系巡检',(pending.match_new || 0)+(pending.discover_existing || 0)+(pending.review_existing || 0)],
       ['画像推荐',pending.recommend_profile || 0],['项目升空间',pending.promote_workspace || 0],['空间升个人',pending.promote_personal || 0]];
@@ -1306,6 +1349,7 @@ function refreshRunsDrawer() {
   return loadInspectionRuns();
 }
 function openRunsDrawer(source) {
+  aiControls.moveRuns();
   byId('runs-source').value=source;
   byId('runs-drawer').showModal();
   refreshRunsDrawer();
@@ -2037,7 +2081,36 @@ const wikiSourceDetail=createMemoryDetail({
 let descriptionStatsRequest=0,descriptionListRequest=0,descriptionOffset=0,descriptionLimit=0;
 const descriptionDrawer=byId('description-drawer');
 const descriptionItems=byId('description-items');
-const descriptionState={rules:'自动提取',manual:'人工维护',pending:'待生成'};
+async function loadEnhancements(show=false){
+  try{
+    const {counts,items}=await api('settings-recall',{query:{description_view:'enhancements'}});
+    byId('enhance-counts').textContent=[['ready','待处理'],['running','处理中'],['review','待审核'],['failed','失败'],['rejected','已驳回']]
+      .map(([key,label])=>label+' '+(counts[key]||0)).join(' · ');
+    if(!show)return;
+    const list=byId('enhance-list');
+    list.replaceChildren();
+    report('enhance-message',items.length?'核对来源后采用，人工锁定字段保持不变。每次显示前 20 条。':'暂无待审核建议。');
+    for(const {revision,review,title} of items){
+      const row=text('article','','card');
+      row.append(text('h3',title),text('blockquote',review.review.quote),knowledgeFields({...review.auto,...review.review.suggestions}));
+      for(const approve of [true,false]){
+        const button=text('button',approve?'采用建议':'驳回');
+        button.onclick=async()=>{
+          button.disabled=true;
+          try{
+            await api('settings-recall',{body:{description_decision:{revision,approve}}});
+            await loadEnhancements(true);
+            void refreshDescriptionStats();
+          }catch(error){report('enhance-message',error.message,true);button.disabled=false;}
+        };
+        row.append(button);
+      }
+      list.append(row);
+    }
+  }catch(error){report('enhance-message',error.message,true);}
+}
+byId('enhance-review-open').onclick=()=>{byId('enhance-list').replaceChildren();byId('enhance-reviews').showModal();void loadEnhancements(true);};
+const descriptionState={rules:'本地生成',ai:'AI 增强',manual:'人工维护',pending:'待生成'};
 async function refreshDescriptionStats(){
   const request=++descriptionStatsRequest;
   try {
@@ -2049,8 +2122,9 @@ async function refreshDescriptionStats(){
     for(const key of ['total','completed','pending','manual'])byId('description-'+key).textContent=data[key];
     byId('description-progress').value=percent;
     byId('description-updated').textContent='最近更新 '+(formatNebulaTime(data.latest,true)||'暂无记录')+
-      ' · '+(data.enabled?'每分钟最多整理 '+data.batch_size+' 条':'自动整理已关闭');
+      ' · AI 增强 '+(data.enhanced??0)+' 条 · 待复核 '+(data.held??0)+' 条 · '+(data.enabled?'每分钟最多整理 '+data.batch_size+' 条':'自动整理已关闭');
     byId('description-stats').hidden=false;
+    if(!byId('enhance-reviews').open)void loadEnhancements();
   }catch(error){
     if(request!==descriptionStatsRequest)return;
     byId('description-state').textContent=error.message;
@@ -2084,7 +2158,27 @@ function descriptionRow(row,catalog){
   }else heading.textContent=title;
   const source=archive?'归档原件 '+version:profile?'文本画像':'记忆';
   article.append(heading,text('p',[source,descriptionState[row.state],formatNebulaTime(row.created,true)].filter(Boolean).join(' · '),'muted'));
-  if(row.payload)article.append(knowledgeFields(row.payload));
+  if(row.payload){
+    article.append(knowledgeFields(row.payload));
+    const edit=text('button','维护描述');
+    edit.type='button';
+    edit.onclick=async()=>{
+      const dialog=byId('description-edit'),content=byId('description-edit-content');
+      const controller=new AbortController();
+      content.replaceChildren('正在读取…');
+      byId('description-edit-title').textContent=title;
+      dialog.onclose=()=>{controller.abort();content.replaceChildren();};
+      dialog.showModal();
+      try{
+        const state=await api('settings-recall',{query:{description_view:'detail',descriptor_id:row.id}});
+        if(!controller.signal.aborted){
+          if(!state.current)throw Error('来源已修订，请等待本地描述更新');
+          wikiSourceDetail.showDescription(item??{},state,controller.signal,content);
+        }
+      }catch(error){if(!controller.signal.aborted)content.textContent=error.message;}
+    };
+    article.append(edit);
+  }
   return article;
 }
 async function loadDescriptions(offset=0,reloadCatalog=false){
@@ -2510,7 +2604,7 @@ function openSettingsTab(tab) {
   if (tab.id === 'memory-maintenance-tab') url.hash = 'memory-maintenance';
   else if (tab.id === 'recall-tab') url.hash = 'knowledge-descriptions';
   else if (tab.id === 'access-tab') url.hash = 'access';
-  else if (maintenanceHashes.includes(url.hash) || url.hash === '#access' || url.hash==='#knowledge-descriptions') url.hash = '';
+  else if (url.hash.startsWith('#ai-') || maintenanceHashes.includes(url.hash) || url.hash === '#access' || url.hash==='#knowledge-descriptions') url.hash = '';
   if (url.hash !== location.hash) history.replaceState(null, '', url);
 }
 tabs.forEach((tab, index) => {
@@ -2526,13 +2620,28 @@ tabs.forEach((tab, index) => {
   });
 });
 function selectSettingsFromHash() {
+  for(const id of ['ai-options','enhance-reviews','description-edit','description-drawer','runs-drawer']){
+    if(byId(id).open)byId(id).close();
+  }
+  if(location.hash==='#ai-description-review'){
+    selectTab(byId('recall-tab'));
+    byId('enhance-review-open').click();
+  }
+  const key=location.hash.match(/^#ai-([a-z_]+)$/)?.[1];
+  if(key&&byId('open-'+key)){
+    selectTab(byId('memory-maintenance-tab'));
+    aiControls.open(key);
+  }
   if (location.hash === '#knowledge-descriptions') selectTab(byId('recall-tab'));
   if (location.hash === '#access') selectTab(byId('access-tab'));
   if (location.hash === '#hindsight') selectTab(byId('hindsight-tab'));
   if (maintenanceHashes.includes(location.hash)) {
     selectTab(byId('memory-maintenance-tab'));
+    if(location.hash==='#ai-directories')aiControls.open('wiki_generate');
+    if(location.hash==='#relation-maintenance-title')aiControls.open('relations');
   }
 }
+byId('description-heading').after(aiFeatureButton('enhance','增强设置',()=>({}),()=>void aiControls.refresh()));
 selectSettingsFromHash();
 addEventListener('hashchange', selectSettingsFromHash);
 function refreshVisibleRelationMaintenance() {

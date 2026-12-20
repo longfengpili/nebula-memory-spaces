@@ -1,3 +1,7 @@
+document.addEventListener('DOMContentLoaded',()=>{
+  const scope=()=>({workspace_id:document.getElementById('review-workspace').value,project_id:document.getElementById('review-project').value})
+  document.getElementById('review-refresh').after(aiFeatureButton('relations','巡检设置',scope),aiFeatureButton('capture_comparison','入库比对设置',scope))
+});
 (() => {
   const byId=id=>document.getElementById(id)
 
