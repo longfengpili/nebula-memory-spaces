@@ -71,23 +71,29 @@ function count(group,expected,ids){
   row.empty+=Number(!ids.length)
 }
 for(const item of cases) count(item.group,item.expected,search(item))
-const timings=[],ranks=[]
+const timings=[],ranks=[],results=[]
 try {
   const scope={...input.scope,include_personal:true,top_k:5,mode:'hybrid'}
   const resolved=service.overviewSearchInputs({...scope,query:'测试'})
-  for(const item of input.cases) assert.ok(resolved.pages.has(item.expected),'标注指向不可用来源')
+  for(const item of input.cases) assert.ok(item.expected===null||resolved.pages.has(item.expected),'标注指向不可用来源')
   for(let i=0;i<=Number(rounds);i++){
     for(const item of input.cases){
       const start=performance.now()
-      const ids=service.overviewSearch({...scope,query:item.query}).hits.map(hit=>hit.path)
+      const {hits}=service.overviewSearch({...scope,query:item.query})
+      const ids=hits.map(hit=>hit.path)
       if(i)timings.push(performance.now()-start)
       if(i===1){
-        count('副本',item.expected,ids)
+        count(item.expected===null?'副本无答案':'副本',item.expected,ids)
+        results.push({...item,ids,weak:hits.every(hit=>!(hit.match_quality>=3))})
         ranks.push(ids.indexOf(item.expected)+1)
       }
     }
   }
   timings.sort((a,b)=>a-b)
-  console.log(JSON.stringify({mode,stats,ranks,p95ms:+timings[Math.ceil(timings.length*.95)-1].toFixed(2),
+  if(process.argv.includes('--offline-pipe')){
+    assert.ok(!process.stdout.isTTY,'只允许离线管道')
+    const documents=[...resolved.pages.values()].filter(p=>!p.superseded_by).map(p=>({id:p.path,text:p.title+' '+p.definition}))
+    process.stdout.write(JSON.stringify({documents,results}))
+  }else console.log(JSON.stringify({mode,stats,ranks,p95ms:+timings[Math.ceil(timings.length*.95)-1].toFixed(2),
     peakMiB:Math.round(process.resourceUsage().maxRSS/1024)}))
 }finally{service.database.close()}

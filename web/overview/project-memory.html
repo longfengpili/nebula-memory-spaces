@@ -469,7 +469,7 @@ const tabId=globalThis.crypto?.randomUUID?.()??String(Math.random())
 const cancelTopic=()=>{lastTopic=undefined;byId('forget-topic').hidden=true}
 byId('forget-topic').onclick=cancelTopic
 searchForm.addEventListener('change',e=>{if(e.target!==queryBox)cancelTopic()})
-api('settings-recall').then(settings=>{
+api('settings-recall',{extended:true}).then(settings=>{
   if(!settings.universal)return
   for(const {kind,term,canonical} of settings.vocabulary??[]){
     if(term!==canonical)continue

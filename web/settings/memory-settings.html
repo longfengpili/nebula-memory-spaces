@@ -2674,7 +2674,7 @@ const recallSwitches = ['universal','understand','inherit','rerank','bm25f','wea
 const scoringFields={feedback_enabled:1,decay_enabled:1,feedback_max:100,feedback_half:1,decay_max:100,decay_days:1};
 const updateHopControl = () => { recallHops.disabled = !recallForm.elements.namedItem('graph').checked; };
 recallForm.elements.namedItem('graph').addEventListener('change',updateHopControl);
-api('settings-recall').then(data => {
+api('settings-recall',{query:{extended:true}}).then(data => {
   for (const key of recallSwitches) recallForm.elements.namedItem(key).checked = data[key];
   showVocabulary(data.vocabulary??[]);
   byId('save-universal').disabled=false;
