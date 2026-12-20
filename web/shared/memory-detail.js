@@ -96,14 +96,14 @@ function memoryStatusTag(kind, title, [label, description]) {
   return tag;
 }
 
-const knowledgeLabels={domains:'领域',knowledge_types:'用途',entities:'实体',expressions:'检索表达'}
+const knowledgeLabels={domains:'领域',knowledge_types:'用途',entities:'实体',expressions:'检索表达',synonyms:'同义表达',questions:'常见问法',conditions:'适用限制'}
 function knowledgeFields(payload){
   const list=document.createElement('dl')
   list.className='knowledge-fields'
   for(const [key,name] of Object.entries(knowledgeLabels)){
     const term=document.createElement('dt'),value=document.createElement('dd')
     term.textContent=name
-    value.textContent=payload[key].join('、') || '—'
+    value.textContent=(payload[key]??[]).join('、') || '—'
     value.title=value.textContent
     list.append(term,value)
   }
@@ -259,20 +259,53 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     header.append(heading,aiFeatureButton('enhance','增强设置',()=>item),toggle)
     panel.replaceChildren(header,summary,editor,status)
     panel.hidden=false
-    const inputs={}
+    const inputs={},locks={}
+    const versions=document.createElement('details')
+    panel.append(versions)
     editor.append('多个值用顿号「、」分隔。')
     for(const [key,name] of Object.entries(knowledgeLabels)){
       const label=document.createElement('label')
       const field=document.createElement('textarea')
       field.rows=key==='domains'||key==='knowledge_types'?1:2
       inputs[key]=field
+      const pin=document.createElement('input')
+      pin.type='checkbox'
+      pin.setAttribute('aria-label','锁定'+name)
+      locks[key]=pin
+      field.oninput=()=>{pin.checked=true}
       label.append(name,field)
-      editor.append(label)
+      const pinLabel=document.createElement('label')
+      pinLabel.append(pin,' 人工锁定')
+      editor.append(label,pinLabel)
     }
     const render=()=>{
-      heading.textContent='知识描述 · '+(state.current.origin==='manual'?'人工维护':'自动提取')
+      heading.textContent='知识描述 · '+({manual:'人工维护',ai:'AI 增强',rules:'本地生成'}[state.current.origin])
       summary.replaceChildren(knowledgeFields(state.current.payload))
-      for(const [key,field] of Object.entries(inputs))field.value=state.current.payload[key].join('、')
+      for(const [key,field] of Object.entries(inputs)){
+        field.value=(state.current.payload[key]??[]).join('、')
+        locks[key].checked=Object.hasOwn(state.layers?.locks??{},key)
+      }
+      const caption=document.createElement('summary')
+      caption.textContent='描述来源与最近修订'
+      versions.replaceChildren(caption)
+      const held=state.layers?.held??{}
+      if(Object.keys(held).length){
+        const note=document.createElement('p')
+        note.textContent='来源已修订，旧人工字段待复核，未参与检索。'
+        summary.prepend(note)
+        versions.append('待复核',knowledgeFields(held))
+      }
+      if(state.layers){
+        versions.append('本地规则',knowledgeFields(state.layers.base))
+        if(Object.keys(state.layers.ai).length)versions.append('AI 增强',knowledgeFields(state.layers.ai))
+        const names=Object.keys(state.layers.locks).map(key=>knowledgeLabels[key])
+        if(names.length)versions.append('人工锁定 · '+names.join('、'))
+      }
+      for(const item of state.history??[]){
+        const version=document.createElement('details'),title=document.createElement('summary')
+        title.textContent=formatNebulaTime(item.created,true)+' · '+({manual:'人工',ai:'AI',rules:'规则'}[item.origin])+(item.stale?' · 旧来源':'')
+        version.append(title,knowledgeFields(item.payload));versions.append(version)
+      }
     }
     render()
     const buttons=[]
@@ -283,14 +316,15 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       buttons.push(button)
       button.onclick=async()=>{
         const payload=Object.fromEntries(Object.entries(inputs).map(([k,v])=>{
-          const saved=state.current.payload[k]
+          const saved=state.current.payload[k]??[]
           return [k,v.value===saved.join('、')?saved:v.value.split('、').map(s=>s.trim()).filter(Boolean)]
         }))
         buttons.forEach(b=>b.disabled=true)
         try{
           const response=await fetch(nebulaMemoryRequest('memory-description',{id:item.id},true),{
             method:'PATCH',headers:{'Content-Type':'application/json'},signal,
-            body:JSON.stringify({payload,reset,revision:state.current.revision,fingerprint:state.fingerprint})})
+            body:JSON.stringify({payload,reset,lock:Object.keys(locks).filter(k=>locks[k].checked),
+              unlock:Object.keys(locks).filter(k=>!locks[k].checked&&Object.hasOwn(state.layers?.locks??{},k)),revision:state.current.revision,fingerprint:state.fingerprint})})
           const result=await response.json()
           if(!response.ok)throw new Error(result.error)
           state=result
@@ -317,7 +351,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
             body:JSON.stringify({suggest:true,revision:state.current.revision,fingerprint:state.fingerprint})})
           const data=await response.json()
           if(!response.ok)throw new Error(data.error)
-          for(const key of ['entities','expressions'])inputs[key].value=data[key].join('、')
+          for(const key of ['entities','expressions'])if(!locks[key].checked){inputs[key].value=data[key].join('、');locks[key].checked=true}
           status.textContent='建议已填入，确认后请保存描述'
         }catch(error){status.textContent=error.message}
         finally{buttons.forEach(b=>b.disabled=false)}

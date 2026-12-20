@@ -924,7 +924,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   <div id="description-filters">
     <label>领域<select id="description-domain"><option value="">全部领域</option></select></label>
     <label>用途<select id="description-usage"><option value="">全部用途</option></select></label>
-    <label>生成状态<select id="description-filter"><option value="">全部状态</option><option value="rules">自动提取</option><option value="manual">人工维护</option><option value="pending">待生成</option></select></label>
+    <label>生成状态<select id="description-filter"><option value="">全部状态</option><option value="rules">本地生成</option><option value="ai">AI 增强</option><option value="manual">人工维护</option><option value="pending">待生成</option></select></label>
   </div>
   <div id="description-pager">
     <button type="button" id="description-prev">上一页</button>
@@ -2072,7 +2072,7 @@ const wikiSourceDetail=createMemoryDetail({
 let descriptionStatsRequest=0,descriptionListRequest=0,descriptionOffset=0,descriptionLimit=0;
 const descriptionDrawer=byId('description-drawer');
 const descriptionItems=byId('description-items');
-const descriptionState={rules:'自动提取',manual:'人工维护',pending:'待生成'};
+const descriptionState={rules:'本地生成',ai:'AI 增强',manual:'人工维护',pending:'待生成'};
 async function refreshDescriptionStats(){
   const request=++descriptionStatsRequest;
   try {
@@ -2084,7 +2084,7 @@ async function refreshDescriptionStats(){
     for(const key of ['total','completed','pending','manual'])byId('description-'+key).textContent=data[key];
     byId('description-progress').value=percent;
     byId('description-updated').textContent='最近更新 '+(formatNebulaTime(data.latest,true)||'暂无记录')+
-      ' · '+(data.enabled?'每分钟最多整理 '+data.batch_size+' 条':'自动整理已关闭');
+      ' · AI 增强 '+(data.enhanced??0)+' 条 · 待复核 '+(data.held??0)+' 条 · '+(data.enabled?'每分钟最多整理 '+data.batch_size+' 条':'自动整理已关闭');
     byId('description-stats').hidden=false;
   }catch(error){
     if(request!==descriptionStatsRequest)return;
