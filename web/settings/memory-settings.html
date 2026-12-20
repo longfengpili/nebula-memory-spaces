@@ -22,6 +22,12 @@ h1{grid-column:1/-1;font-size:clamp(23px,4vw,31px)}
 h2{font-size:17px;margin-bottom:10px}
 h3{font-size:14px;margin-bottom:7px}
 p{overflow-wrap:anywhere}
+#enhance-list article{overflow-wrap:anywhere}
+#enhance-list blockquote{border-left:3px solid var(--edge);padding-left:12px;margin:10px 0;color:var(--muted)}
+#enhance-list details{margin:12px 0}
+#enhance-list summary{color:var(--cyan);cursor:pointer}
+#enhance-list .pending-label{color:var(--warm)}
+#enhance-list .knowledge-fields{margin-bottom:12px}
 .card{min-width:0;margin-bottom:12px;padding:clamp(12px,2vw,18px);background:var(--panel);
   border:1px solid var(--edge);border-radius:10px}
 .tabs{display:flex;flex-direction:column;gap:6px;min-width:0;padding:8px;
@@ -2089,10 +2095,22 @@ async function loadEnhancements(show=false){
     if(!show)return;
     const list=byId('enhance-list');
     list.replaceChildren();
-    report('enhance-message',items.length?'核对来源后采用，人工锁定字段保持不变。每次显示前 20 条。':'暂无待审核建议。');
+    report('enhance-message',items.length?'只审核待确认的内容。驳回不影响已采用的描述，人工锁定字段保持不变。每次显示前 20 条。':'暂无待审核建议。');
     for(const {revision,review,title} of items){
       const row=text('article','','card');
-      row.append(text('h3',title),text('blockquote',review.review.quote),knowledgeFields({...review.auto,...review.review.suggestions}));
+      row.append(text('h3',title),text('blockquote',review.review.quote));
+      const suggestions=review.review.suggestions;
+      const pending=review.applied?suggestions:{...review.auto,...suggestions};
+      const count=fields=>Object.values(fields).flat().length;
+      const reasons={synonyms:'核对是否同义',questions:'核对问法是否改变原意',conditions:'核对适用范围和例外'};
+      row.append(text('strong','待审核 · '+count(pending)+' 项','pending-label'),
+        text('p',Object.keys(suggestions).map(key=>reasons[key]).join('，'),'muted'),
+        knowledgeFields(pending,{onlyFilled:true}));
+      if(review.applied&&count(review.applied)){
+        const details=document.createElement('details');
+        details.append(text('summary','已自动采用 · '+count(review.applied)+' 项'),knowledgeFields(review.applied,{onlyFilled:true}));
+        row.append(details);
+      }
       for(const approve of [true,false]){
         const button=text('button',approve?'采用建议':'驳回');
         button.onclick=async()=>{
