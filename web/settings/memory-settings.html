@@ -724,6 +724,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
         <progress id="description-progress" aria-label="知识描述生成进度" max="100"></progress>
         <p id="description-updated" class="muted"></p>
       </div>
+      <div class="actions"><button id="enhance-review-open" type="button">审核增强建议</button><span id="enhance-counts" class="muted"></span></div>
       <p class="muted">统计已发布记忆、文本画像和各版归档原件。人工维护计入已生成。</p>
     </section>
     <section class="card">
@@ -933,6 +934,10 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   </div>
   <div id="description-items" tabindex="0" aria-label="知识描述列表"></div>
 </dialog>
+<dialog class="feature-config" id="enhance-reviews" aria-label="审核增强建议">
+  <button type="button" onclick="this.closest('dialog').close()">关闭</button><h2>审核增强建议</h2>
+  <p role="status" id="enhance-message"></p><div id="enhance-list"></div>
+</dialog>
 <dialog class="dialog" id="runs-drawer" aria-labelledby="runs-drawer-title">
   <div class="runs-heading"><h2 id="runs-drawer-title">运行明细</h2>
     <div class="actions"><button id="inspection-runs-refresh" type="button">刷新记录</button><button id="runs-close" type="button" autofocus>关闭</button></div>
@@ -940,7 +945,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   <label>调用来源<select id="runs-source">
     <option value="">全部来源</option><option value="memory">记忆巡检</option>
     <option value="directory">Wiki 巡检</option><option value="recall">Wiki 辅助检索</option>
-    <option value="capture">入库比对</option><option value="other">其他</option>
+    <option value="capture">入库比对</option><option value="description">知识描述</option><option value="other">其他</option>
   </select></label>
   <p id="runs-notice" class="status" role="status"></p>
   <ul id="inspection-recent" class="project-list"></ul>
@@ -1034,7 +1039,7 @@ const inspectionFlags = {
   project_upgrades:'inspection-project-upgrades', personal_upgrades:'inspection-personal-upgrades'
 };
 const inspectionTaskLabels = {
-  recall_select:'Wiki 选页', recall_judge:'依据判断', recall_verify:'引文复核',
+  recall_describe:'知识描述提取',recall_select:'Wiki 选页', recall_judge:'依据判断', recall_verify:'引文复核',
   directory_inspect:'Wiki 巡检', project_directory:'项目 Wiki 草稿',match_new:'关系巡检 · 新增匹配', discover_existing:'关系巡检 · 存量发现', review_existing:'关系巡检 · 现存复核',
   capture_comparison:'AI 辅助入库比对', recommend_profile:'画像推荐', promote_workspace:'项目升空间', promote_personal:'空间升个人'
 };
@@ -1267,7 +1272,7 @@ function renderMemoryInspectionSteps() {
   }
   byId('memory-model-summary').textContent=label;
 }
-const usageLabels={memory:'记忆巡检',directory:'Wiki 巡检',recall:'Wiki 辅助检索',capture:'入库比对',other:'其他'};
+const usageLabels={memory:'记忆巡检',directory:'Wiki 巡检',recall:'Wiki 辅助检索',capture:'入库比对',description:'知识描述',other:'其他'};
 async function loadInspectionRuns(includeRecords = true) {
   const sequence = ++inspectionRunsSequence;
   try {
@@ -2072,6 +2077,35 @@ const wikiSourceDetail=createMemoryDetail({
 let descriptionStatsRequest=0,descriptionListRequest=0,descriptionOffset=0,descriptionLimit=0;
 const descriptionDrawer=byId('description-drawer');
 const descriptionItems=byId('description-items');
+async function loadEnhancements(show=false){
+  try{
+    const {counts,items}=await api('settings-recall',{query:{description_view:'enhancements'}});
+    byId('enhance-counts').textContent=[['ready','待处理'],['running','处理中'],['review','待审核'],['failed','失败'],['rejected','已驳回']]
+      .map(([key,label])=>label+' '+(counts[key]||0)).join(' · ');
+    if(!show)return;
+    const list=byId('enhance-list');
+    list.replaceChildren();
+    report('enhance-message',items.length?'核对来源后采用，人工锁定字段保持不变。每次显示前 20 条。':'暂无待审核建议。');
+    for(const {revision,review,title} of items){
+      const row=text('article','','card');
+      row.append(text('h3',title),text('blockquote',review.review.quote),knowledgeFields({...review.auto,...review.review.suggestions}));
+      for(const approve of [true,false]){
+        const button=text('button',approve?'采用建议':'驳回');
+        button.onclick=async()=>{
+          button.disabled=true;
+          try{
+            await api('settings-recall',{body:{description_decision:{revision,approve}}});
+            await loadEnhancements(true);
+            void refreshDescriptionStats();
+          }catch(error){report('enhance-message',error.message,true);button.disabled=false;}
+        };
+        row.append(button);
+      }
+      list.append(row);
+    }
+  }catch(error){report('enhance-message',error.message,true);}
+}
+byId('enhance-review-open').onclick=()=>{byId('enhance-list').replaceChildren();byId('enhance-reviews').showModal();void loadEnhancements(true);};
 const descriptionState={rules:'本地生成',ai:'AI 增强',manual:'人工维护',pending:'待生成'};
 async function refreshDescriptionStats(){
   const request=++descriptionStatsRequest;
@@ -2086,6 +2120,7 @@ async function refreshDescriptionStats(){
     byId('description-updated').textContent='最近更新 '+(formatNebulaTime(data.latest,true)||'暂无记录')+
       ' · AI 增强 '+(data.enhanced??0)+' 条 · 待复核 '+(data.held??0)+' 条 · '+(data.enabled?'每分钟最多整理 '+data.batch_size+' 条':'自动整理已关闭');
     byId('description-stats').hidden=false;
+    if(!byId('enhance-reviews').open)void loadEnhancements();
   }catch(error){
     if(request!==descriptionStatsRequest)return;
     byId('description-state').textContent=error.message;
@@ -2561,6 +2596,10 @@ tabs.forEach((tab, index) => {
   });
 });
 function selectSettingsFromHash() {
+  if(location.hash==='#ai-description-review'){
+    selectTab(byId('recall-tab'));
+    byId('enhance-review-open').click();
+  }
   const key=location.hash.match(/^#ai-([a-z_]+)$/)?.[1];
   if(key&&byId('open-'+key)){
     selectTab(byId('memory-maintenance-tab'));
