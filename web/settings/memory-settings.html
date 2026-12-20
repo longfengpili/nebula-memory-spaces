@@ -396,7 +396,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
           </div>
           <div class="inspection-call-settings" role="group" aria-labelledby="inspection-call-title">
             <h3 id="inspection-call-title">调用设置</h3>
-            <p id="inspection-outbound" class="muted">记忆巡检、Wiki 巡检、Wiki 辅助检索和入库比对共用下方设置。</p>
+            <p id="inspection-outbound" class="muted">知识描述、记忆巡检、Wiki 和入库比对共用下方设置。</p>
             <div class="picker">
               <div class="inline">
                 <label>允许发送至模型的范围<select id="inspection-scope-mode">
@@ -934,6 +934,10 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   </div>
   <div id="description-items" tabindex="0" aria-label="知识描述列表"></div>
 </dialog>
+<dialog class="feature-config" id="description-edit" aria-labelledby="description-edit-title">
+  <button type="button" onclick="this.closest('dialog').close()">关闭</button>
+  <h2 id="description-edit-title">维护知识描述</h2><div id="description-edit-content"></div>
+</dialog>
 <dialog class="feature-config" id="enhance-reviews" aria-label="审核增强建议">
   <button type="button" onclick="this.closest('dialog').close()">关闭</button><h2>审核增强建议</h2>
   <p role="status" id="enhance-message"></p><div id="enhance-list"></div>
@@ -1060,8 +1064,8 @@ function setInspectionModel(value) {
     ? (value.key_persistence === 'session' ? '密钥已配置，仅当前服务会话可用。' : '本机已配置密钥。')
     : '尚未配置密钥。无需鉴权的本地模型可留空。';
   byId('inspection-outbound').textContent = value.model_configured
-    ? '记忆巡检、Wiki 巡检、Wiki 辅助检索和入库比对共用下方设置。记忆摘录按允许范围发送至 ' + value.base_url + '。'
-    : '记忆巡检、Wiki 巡检、Wiki 辅助检索和入库比对共用下方设置。';
+    ? '知识描述、记忆巡检、Wiki 和入库比对共用下方设置。记忆摘录按允许范围发送至 ' + value.base_url + '。'
+    : '知识描述、记忆巡检、Wiki 和入库比对共用下方设置。';
 }
 function renderInspectionExecutor() {
   byId('inspection-native-options').hidden = !byId('inspection-model-enabled').checked;
@@ -2154,7 +2158,27 @@ function descriptionRow(row,catalog){
   }else heading.textContent=title;
   const source=archive?'归档原件 '+version:profile?'文本画像':'记忆';
   article.append(heading,text('p',[source,descriptionState[row.state],formatNebulaTime(row.created,true)].filter(Boolean).join(' · '),'muted'));
-  if(row.payload)article.append(knowledgeFields(row.payload));
+  if(row.payload){
+    article.append(knowledgeFields(row.payload));
+    const edit=text('button','维护描述');
+    edit.type='button';
+    edit.onclick=async()=>{
+      const dialog=byId('description-edit'),content=byId('description-edit-content');
+      const controller=new AbortController();
+      content.replaceChildren('正在读取…');
+      byId('description-edit-title').textContent=title;
+      dialog.onclose=()=>{controller.abort();content.replaceChildren();};
+      dialog.showModal();
+      try{
+        const state=await api('settings-recall',{query:{description_view:'detail',descriptor_id:row.id}});
+        if(!controller.signal.aborted){
+          if(!state.current)throw Error('来源已修订，请等待本地描述更新');
+          wikiSourceDetail.showDescription(item??{},state,controller.signal,content);
+        }
+      }catch(error){if(!controller.signal.aborted)content.textContent=error.message;}
+    };
+    article.append(edit);
+  }
   return article;
 }
 async function loadDescriptions(offset=0,reloadCatalog=false){
@@ -2580,7 +2604,7 @@ function openSettingsTab(tab) {
   if (tab.id === 'memory-maintenance-tab') url.hash = 'memory-maintenance';
   else if (tab.id === 'recall-tab') url.hash = 'knowledge-descriptions';
   else if (tab.id === 'access-tab') url.hash = 'access';
-  else if (maintenanceHashes.includes(url.hash) || url.hash === '#access' || url.hash==='#knowledge-descriptions') url.hash = '';
+  else if (url.hash.startsWith('#ai-') || maintenanceHashes.includes(url.hash) || url.hash === '#access' || url.hash==='#knowledge-descriptions') url.hash = '';
   if (url.hash !== location.hash) history.replaceState(null, '', url);
 }
 tabs.forEach((tab, index) => {
@@ -2596,6 +2620,9 @@ tabs.forEach((tab, index) => {
   });
 });
 function selectSettingsFromHash() {
+  for(const id of ['ai-options','enhance-reviews','description-edit','description-drawer','runs-drawer']){
+    if(byId(id).open)byId(id).close();
+  }
   if(location.hash==='#ai-description-review'){
     selectTab(byId('recall-tab'));
     byId('enhance-review-open').click();

@@ -43,7 +43,7 @@ function setupAiControls({api,byId,text,report,bindWorkflowTabs,loadInspectionRu
   for(const key of Object.keys(labels))if(key!=='enhance')field(limits,'limits',labels[key],true,key);
   model.append(limits);
   const description=text('section','','card');
-  description.append(text('h2','知识描述增强'),text('p','本地规则先生成，人工修改优先。自动增强仅处理已授权范围，开启存量处理前请核对用量。','muted'));
+  description.append(text('h2','知识描述增强'),text('p','本地规则先生成，人工修改优先。启用后，模型会收到授权范围内的标题和最多 3000 字正文或归档摘要。默认仅处理新内容，开启存量前请核对范围和用量。','muted'));
   for(const [id,label] of Object.entries({enhance:'后台增强',enhance_memory:'正式记忆',enhance_profiles:'文本画像',
       enhance_archives:'归档摘要',enhance_backlog:'处理已有内容',enhance_feedback:'优先处理检索缺口'}))field(description,id,label);
   field(description,'enhance_limit','每日增强上限',true);

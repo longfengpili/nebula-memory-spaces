@@ -595,9 +595,13 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.equal(fs.readdirSync(env.NEBULA_DATA_DIR).length, 1)
 
   const recallSettings = '/api/settings/recall'
-  for (const view of ['summary','list']) {
+  for (const view of ['summary','list','detail','enhancements']) {
     const descriptions=new URL(recallSettings+'?description_view='+view,url)
     assert.equal((await fetch(descriptions)).status,403)
+  }
+  for(const key of ['description_edit','description_decision']){
+    const request=await fetch(new URL(recallSettings,url),{method:'PATCH',headers:{'content-type':'application/json'},body:JSON.stringify({[key]:{}})})
+    assert.equal(request.status,403)
   }
   const { graph_weights, ...defaultConfig } = await (await fetch(new URL(recallSettings,url))).json()
   assert(graph_weights.source>graph_weights.related)

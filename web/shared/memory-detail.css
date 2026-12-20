@@ -73,9 +73,12 @@ body:has(dialog[open]:not([data-inline])){overflow:hidden}
 .memory-section{min-width:0;padding:14px;border:1px solid #2b4358;border-radius:9px;background:#142233}
 .memory-section h3{font-size:15px;margin:0 0 10px}
 #detail-description{margin-bottom:18px;padding:12px 14px;background:#142233;border:1px solid #2b4358;border-radius:9px}
-#detail-description header{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#detail-description header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px}
 #detail-description h3{margin:0;font-size:15px}
 #detail-description header button{font-size:14px;color:var(--cyan)}
+#description-edit-content header{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#description-edit-content textarea{display:block;width:100%}
+#description-edit-content details{margin-top:14px}
 .knowledge-fields{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 12px;font-size:14px;margin:8px 0 0}
 .knowledge-fields dt{color:var(--site-muted)}
 .knowledge-fields dd{margin:0;overflow-wrap:anywhere}

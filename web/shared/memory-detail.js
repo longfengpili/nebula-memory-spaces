@@ -236,15 +236,15 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
     byId('detail-ref').append(panel);
   }
 
-  function showDescription(item,state,signal){
-    const panel=byId('detail-description')
+  function showDescription(item,state,signal,panel=byId('detail-description')){
+    const standalone=panel.id==='description-edit-content'
     const header=document.createElement('header')
     const heading=document.createElement('h3')
     const toggle=document.createElement('button')
     toggle.type='button'
     const summary=document.createElement('div')
     const editor=document.createElement('div')
-    editor.id='knowledge-editor'
+    editor.id=standalone?'description-edit-fields':'knowledge-editor'
     toggle.setAttribute('aria-controls',editor.id)
     function setEditing(editing){
       toggle.setAttribute('aria-expanded',String(editing))
@@ -294,6 +294,18 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
         note.textContent='来源已修订，旧人工字段待复核，未参与检索。'
         summary.prepend(note)
         versions.append('待复核',knowledgeFields(held))
+        const restore=document.createElement('button')
+        restore.type='button'
+        restore.textContent='将待复核字段填入编辑区'
+        restore.onclick=()=>{
+          for(const [key,values] of Object.entries(held)){
+            inputs[key].value=values.join('、')
+            locks[key].checked=true
+          }
+          setEditing(true)
+          status.textContent='请核对新来源，保存后才会采用'
+        }
+        versions.append(restore)
       }
       if(state.layers){
         versions.append('本地规则',knowledgeFields(state.layers.base))
@@ -321,10 +333,13 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
         }))
         buttons.forEach(b=>b.disabled=true)
         try{
-          const response=await fetch(nebulaMemoryRequest('memory-description',{id:item.id},true),{
+          const edit={payload,reset,lock:Object.keys(locks).filter(k=>locks[k].checked),
+            unlock:Object.keys(locks).filter(k=>!locks[k].checked&&Object.hasOwn(state.layers?.locks??{},k)),
+            revision:state.current.revision,fingerprint:state.fingerprint}
+          const operation=standalone?'settings-recall':'memory-description'
+          const response=await fetch(nebulaMemoryRequest(operation,standalone?{}:{id:item.id},true),{
             method:'PATCH',headers:{'Content-Type':'application/json'},signal,
-            body:JSON.stringify({payload,reset,lock:Object.keys(locks).filter(k=>locks[k].checked),
-              unlock:Object.keys(locks).filter(k=>!locks[k].checked&&Object.hasOwn(state.layers?.locks??{},k)),revision:state.current.revision,fingerprint:state.fingerprint})})
+            body:JSON.stringify(standalone?{description_edit:{...edit,id:state.id}}:edit)})
           const result=await response.json()
           if(!response.ok)throw new Error(result.error)
           state=result
@@ -805,7 +820,7 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       if (request === controller && !controller.signal.aborted) byId('detail-body').textContent = error.message;
     }
   }
-  return { open:openItem, canLeave:canLeaveMemory, close:()=>{
+  return { open:openItem, showDescription, canLeave:canLeaveMemory, close:()=>{
     request?.abort();
     if (detailDialog.open) detailDialog.close();
   } };
