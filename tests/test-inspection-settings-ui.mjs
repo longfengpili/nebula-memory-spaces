@@ -9,7 +9,8 @@ const reviews = read('web/reviews/memory-reviews.js')
 test('巡检独立分块，并分开保存模型凭据与执行授权', () => {
   const panel=settings.split('id="memory-maintenance-panel" role=')[1].split('id="galaxy-panel"')[0]
   const titles=[...panel.matchAll(/<h2 id="([^"]+)"/g)].map(([,id])=>id)
-  assert.deepEqual(titles,['model-usage-title','inspection-model-title','relation-maintenance-title',
+  assert.match(panel,/功能总览[\s\S]*模型与授权[\s\S]*运行记录/)
+  assert.deepEqual(titles,['ai-option-name','model-usage-title','inspection-model-title','relation-maintenance-title',
     'inspection-capture-title','ai-directory-title'])
   const memory=panel.split('<h2 id="relation-maintenance-title">')[1].split('aria-labelledby="inspection-capture-title"')[0]
   assert.match(memory,/id="relation-maintenance-enabled"[\s\S]*id="relation-ai-enabled"[\s\S]*id="inspection-model-enabled"[\s\S]*id="inspection-run-metrics"/)
