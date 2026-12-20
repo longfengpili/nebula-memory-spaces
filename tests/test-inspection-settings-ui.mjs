@@ -106,11 +106,13 @@ test('目录巡检展示自动更新、暂缓及对应依据', () => {
   assert.doesNotMatch(sourceFindings,/review_id|\[\['accept'/)
 })
 
-test('主题归类复盘展示依据，单独提交管理员决定', () => {
+test('主题归类复盘保留依据并跳转到统一审核', () => {
   const inspector=settings.split('async function loadDirectoryInspection()')[1].split('async function directoryAction(')[0]
   assert.match(inspector,/response\.topic_reviews/)
   assert.match(inspector,/text\('blockquote',source\.quote\)/)
-  assert.match(inspector,/review_id:item\.id,decision,target_topic:target\?\.value/)
+  assert.match(inspector,/kind:'wiki'/)
+  assert.match(inspector,/link.href='\/memory-reviews\?'/)
+  assert.doesNotMatch(inspector,/review_id:item\.id,decision/)
 })
 
 test('目录归并保留处理类型、原建议数量和引文记录', () => {

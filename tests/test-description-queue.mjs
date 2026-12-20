@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import {DatabaseSync} from 'node:sqlite'
 import {descriptorStore} from '../lib/recall/knowledge-descriptors.mjs'
 import {enhanceNext,enhancementOverview,decideEnhancement} from '../lib/recall/description-queue.mjs'
+import {reviewQueue,reviewDetail,reviewSource,reviewDecision} from '../lib/reviews/review-resources.mjs'
 import {policyDefaults,background} from '../lib/inspection/ai-policy.mjs'
 
 function fixture(t){
@@ -215,4 +216,35 @@ test('只采用独立明示的完整范围，截掉例外和伪造引用不得�
   Object.assign(reply,{questions:['什么是口径？'],quote:'无关的伪造证据'})
   assert.equal(await run(),'ready')
   assert.equal(descriptors.get('business:1').origin,'rules')
+})
+
+test('统一审核按项目分页，保留描述证据、历史和审核权限',async t=>{
+  const {service,db,reply,run}=fixture(t)
+  Object.assign(reply,{synonyms:['来访人数'],quote:'每周到访用户'})
+  assert.equal(await run(),'review')
+  const seed=db.prepare(`INSERT INTO description_jobs(id,revision,fingerprint,scope,state,review,updated)
+    SELECT id,?,fingerprint,scope,'review',review,updated FROM description_jobs WHERE revision=?`)
+  const revision=enhancementOverview(service).items[0].revision
+  for (let index=0; index<25; index++) seed.run(1000+index,revision)
+  const scope={workspace_id:'w',project_id:'p',kind:'description'}
+  assert.throws(()=>reviewQueue(service,scope,false),{httpStatus:403})
+  const first=reviewQueue(service,{...scope,limit:'20'},true)
+  assert.equal(first.total,26)
+  assert.equal(first.items.length,20)
+  assert.equal(reviewQueue(service,{...scope,offset:'20',limit:'20'},true).items.length,6)
+  assert.equal(reviewQueue(service,{...scope,project_id:'other'},true).items.length,0)
+  const {review_id}=first.items[0]
+  assert.throws(()=>reviewDetail(service,{review_id,project_id:'other'},true),/范围不一致/)
+  assert.equal(reviewSource(service,{review_id},true).quote,'每周到访用户')
+  assert.throws(()=>reviewDecision(service,{review_id,decision:'accept'},false),{httpStatus:403})
+  assert.throws(()=>reviewDecision(service,{review_id,decision:'accept'},true,{}),/无效审核/)
+  const admin={isAdmin:true,actor_name:'测试'}
+  assert.deepEqual(reviewDecision(service,{review_id,decision:'accept'},true,admin),{approved:true})
+  assert.throws(()=>reviewDecision(service,{review_id,decision:'accept'},true,admin),/已处理/)
+  const history=reviewQueue(service,{...scope,status:'confirmed'},true).items
+  assert.equal(history.length,1)
+  assert.equal(history[0].reviewer,'测试')
+  const next=reviewQueue(service,scope,true).items[0]
+  reviewDecision(service,{review_id:next.review_id,decision:'reject'},true,admin)
+  assert.equal(reviewQueue(service,{...scope,status:'rejected'},true).items.length,1)
 })

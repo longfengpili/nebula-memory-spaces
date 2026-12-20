@@ -94,7 +94,6 @@ textarea{resize:vertical}
 <!-- SITE_NAVIGATION -->
 <main>
 <h1>记忆审核</h1>
-<a href="/memory-settings#ai-description-review">审核描述增强</a> · <a href="/memory-settings#ai-directories">查看Wiki 巡检建议</a>
 <section class="panel filters scope-card" aria-label="审核筛选">
   <label>空间<select id="review-workspace" disabled><option value="">全部空间</option></select></label>
   <label>项目<select id="review-project" disabled><option value="">全部项目</option></select></label>
@@ -107,6 +106,7 @@ textarea{resize:vertical}
     <option value="">全部类型</option><option value="project">项目候选</option>
     <option value="conflict">口径冲突</option><option value="company">空间候选</option>
     <option value="relations">关系巡检</option><option value="profile">画像推荐</option><option value="promotion">记忆升级</option>
+    <option value="wiki">Wiki 主题调整</option><option value="description">描述增强</option>
   </select></label>
   <label id="review-relation-group-label" hidden>巡检分类<select id="review-relation-group">
     <option value="">全部巡检事项</option><option value="issues">未解决问题</option><option value="candidates">待确认候选</option>
@@ -117,6 +117,10 @@ textarea{resize:vertical}
   <section class="panel" aria-labelledby="review-queue-title">
     <div class="list-tools"><h2 id="review-queue-title">审核队列</h2><input id="review-query" aria-label="搜索审核队列" type="search" placeholder="搜索标题或正文"></div>
     <p id="review-status" class="muted status" role="status"></p><div id="review-queue"></div>
+    <nav id="review-pagination" class="actions" aria-label="审核队列分页" hidden>
+      <button id="review-previous" type="button">上一页</button><span id="review-page" class="muted"></span>
+      <button id="review-next" type="button">下一页</button>
+    </nav>
   </section>
   <section class="panel" id="review-pane" aria-label="审核详情"><button class="mobile-back" type="button">返回审核队列</button><div id="review-detail"><p class="muted">选择一条记忆查看审核详情。</p></div></section>
 </div>

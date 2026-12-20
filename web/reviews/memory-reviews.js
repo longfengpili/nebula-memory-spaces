@@ -35,7 +35,11 @@ document.addEventListener('DOMContentLoaded',()=>{
   const states={pending:'待处理',review_failed:'审核未通过',confirmed:'已收录',rejected:'未收录',superseded:'已替代'}
   const reviewDecisions={PASS:'审核通过',FAIL:'审核未通过',confirm:'确认收录',coexist:'并存入库',reject:'不收录'}
   const reviewChannels={web:'网页手动审核',api:'API 审核'}
-  const kinds={personal:'个人候选',project:'项目候选',conflict:'口径冲突',company:'空间候选',profile:'画像推荐',promotion:'记忆升级'}
+  const kinds={personal:'个人候选',project:'项目候选',conflict:'口径冲突',company:'空间候选',profile:'画像推荐',promotion:'记忆升级',wiki:'Wiki 主题调整',description:'描述增强'}
+  const maintenanceKinds=['wiki','description']
+  const linkedKinds=['profile','promotion',...maintenanceKinds]
+  const pageSize=50
+  let page=0, queueErrors=[]
   const stamp=item=>item.conflict_resolved_at ?? item.review_decided_at ?? item.superseded_at ?? item.confirmed_at ?? item.created_at
   const date=value=>Number.isFinite(Date.parse(value)) ? new Date(value).toLocaleString('zh-CN') : ''
   let generation=0, workspaceRequest=0, items=[], selected, action
@@ -96,14 +100,14 @@ document.addEventListener('DOMContentLoaded',()=>{
         if(selection) url.searchParams.set(name,selection)
         else url.searchParams.delete(name)
       }
-    } else if(['profile','promotion'].includes(kind.value)) {
+    } else if(linkedKinds.includes(kind.value)) {
       url.searchParams.set('kind',kind.value)
       for(const [name,selection] of [['workspace',workspace.value],['project',project.value]]) {
         if(selection) url.searchParams.set(name,selection)
         else url.searchParams.delete(name)
       }
       url.searchParams.delete('relation')
-    } else if(['relations','profile','promotion'].includes(url.searchParams.get('kind'))) {
+    } else if(['relations',...linkedKinds].includes(url.searchParams.get('kind'))) {
       url.searchParams.delete('kind')
       url.searchParams.delete('relation')
     }
@@ -337,9 +341,12 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
   }
 
-  const itemKind=item=>item.review_type==='personal'?'personal':item.review_type==='promotion'?'promotion':item.kind==='profile'?'profile':item.level==='company'?'company':
+  const itemKind=item=>maintenanceKinds.includes(item.review_type)?item.review_type:item.review_type==='personal'?'personal':item.review_type==='promotion'?'promotion':item.kind==='profile'?'profile':item.level==='company'?'company':
     item.requires_conflict_review || item.conflict_decision ? 'conflict':'project'
   function statusLabel(item) {
+    if (maintenanceKinds.includes(item.review_type)) {
+      return ({pending:'待审核',confirmed:'已采纳',rejected:'已驳回',superseded:'来源已变化'})[item.review_state]
+    }
     if (item.review_type==='promotion') return ({pending:'待审核',confirmed:'已发布',rejected:'已驳回',superseded:'来源已变化'})[item.review_state] ?? states[item.review_state]
     if (item.kind==='profile') return ({pending:'待确认启用',confirmed:'已确认启用',rejected:'已驳回',superseded:'已失效'})[item.review_state];
     if(item.review_state!=='pending') return states[item.review_state]
@@ -353,7 +360,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     return [item.kind==='profile' ? profileLabels[item.profile_layer ?? item.level] : kinds[itemKind(item)], statusLabel(item), item.workspace_name, item.project_name ?? item.project_id,item.directory_name ?? item.context_id]
       .filter(Boolean).join(' · ')
   }
-  const reviewKey=(group,item)=>JSON.stringify([group,item.workspace_id,item.id])
+  const reviewKey=(group,item)=>JSON.stringify([group,item.review_id ?? [item.workspace_id,item.id]])
 
   function markReviewSelection(key) {
     for(const choice of queue.querySelectorAll('button[data-review-key]')) {
@@ -372,37 +379,55 @@ document.addEventListener('DOMContentLoaded',()=>{
     const term=byId('review-query').value.trim().toLocaleLowerCase()
     const matches=values=>!term || values.some(value=>String(value ?? '').toLocaleLowerCase().includes(term))
     const visible=items.filter(item=>(!kind.value || itemKind(item)===kind.value) &&
-      matches([title(item),item.definition,item.reason,item.quote,summarize(item)]))
+      matches([title(item),item.definition,item.reason,item.quote,item.from,item.to,item.description_review?.review.quote,
+        ...Object.values(item.description_review?.review.suggestions ?? {}).flat(),summarize(item)]))
+    const relations=visibleRelationGroups().flatMap(group=>(relationItems[group] ?? []).filter(item=>matches([...(item.titles ?? []),item.evidence,relationIssueNames[item.kind],relationTypeNames[item.type],relationNames[group],'关系巡检'])).map(item=>({group,item})))
+    const records=[...visible.map(item=>({group:'memory',item})),...relations]
+    const count=records.length
+    const counts=new Map()
+    for(const {group,item} of records) {
+      const type=group==='memory' ? itemKind(item) : 'relations'
+      counts.set(type,(counts.get(type) ?? 0)+1)
+    }
+    for(const option of kind.options) {
+      option.dataset.label??=option.textContent
+      const type=option.value
+      const available=type && !queueErrors.length && (!kind.value || kind.value===type)
+      option.textContent=available ? option.dataset.label+'（'+(counts.get(type) ?? 0)+'）' : option.dataset.label
+    }
+    const pages=Math.max(1,Math.ceil(count/pageSize))
+    page=Math.min(page,pages-1)
+    const current=records.slice(page*pageSize,(page+1)*pageSize)
     const list=node('ol')
-    for (const item of visible) {
+    for(const {group,item} of current) {
+      if(group!=='memory') {list.append(relationRow(group,item));continue}
       const row=node('li')
       const choice=button('',()=>select(item))
       choice.dataset.id=item.id
-      choice.dataset.reviewKey=reviewKey('memory',item)
+      choice.dataset.reviewKey=reviewKey(group,item)
       choice.setAttribute('aria-controls','review-detail')
       choice.title=title(item)+' · '+summarize(item)
       choice.append(node('span',title(item),'review-row-title'),node('small',kinds[itemKind(item)] || '审核记录'))
       row.append(choice)
       list.append(row)
     }
-    const relations=visibleRelationGroups().flatMap(group=>(relationItems[group] ?? []).filter(item=>matches([...(item.titles ?? []),item.evidence,relationIssueNames[item.kind],relationTypeNames[item.type],relationNames[group],'关系巡检'])).map(item=>({group,item})))
-    for(const {group,item} of relations) list.append(relationRow(group,item))
-    const count=list.childElementCount
     const empty=term ? '没有符合搜索条件的审核记录。' : kind.value==='relations' && relationGroup.value
       ? '当前范围没有'+relationNames[relationGroup.value]+'。' : '当前筛选下暂无审核记录。'
-    queue.replaceChildren(count ? list : node('p',empty,'muted'))
-    status.textContent=count ? count+' 条记录' : ''
-    const matching=relations.find(({group,item})=>reviewKey(group,item)===selectedRelation?.key)
-    const next=visible.find(item=>item.id===selected?.id && item.workspace_id===selected.workspace_id)
+    queue.replaceChildren(count ? list : node('p',queueErrors[0] ? '审核队列未完整加载。' : empty,'muted'))
+    byId('review-pagination').hidden=pages<=1
+    byId('review-page').textContent=(page+1)+' / '+pages
+    byId('review-previous').disabled=page===0
+    byId('review-next').disabled=page+1>=pages
+    status.textContent=[(queueErrors.length?'已读取 ':'')+count+' 条记录',...queueErrors].join('；')
+    const matching=current.find(({group,item})=>group!=='memory' && reviewKey(group,item)===selectedRelation?.key)
+    const next=current.find(({group,item})=>group==='memory' && item.review_id===selected?.review_id)?.item
     if(matching) selectRelation(matching.group,matching.item)
     else if(next) select(next)
     else if(count) {
-      const index=Number.isInteger(previousIndex) ? Math.max(0,Math.min(previousIndex,count-1)) : 0
-      if(index<visible.length) select(visible[index])
-      else {
-        const {group,item}=relations[index-visible.length]
-        selectRelation(group,item)
-      }
+      const index=Number.isInteger(previousIndex) ? Math.max(0,Math.min(previousIndex,current.length-1)) : 0
+      const {group,item}=current[index]
+      if(group==='memory') select(item)
+      else selectRelation(group,item)
     }
     else {
       selected=null
@@ -600,17 +625,82 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
 
   function appendAudit(container,events) {
-    for(const event of events ?? []) container.append(node('p',[event.actor_name,reviewChannels[event.review_channel],({PASS:'通过',FAIL:'不通过',confirm:'确认',reject:'驳回',defer:'暂缓',coexist:'并存',replace:'替代'})[event.revision] ?? event.revision,date(event.at)].filter(Boolean).join(' · '),'muted'))
+    for(const event of events ?? []) container.append(node('p',[event.actor_name,reviewChannels[event.review_channel],({accept:'采纳',PASS:'通过',FAIL:'不通过',confirm:'确认',reject:'驳回',defer:'暂缓',coexist:'并存',replace:'替代'})[event.revision] ?? event.revision,date(event.at)].filter(Boolean).join(' · '),'muted'))
+  }
+
+  function showMaintenanceReview(item) {
+    let target
+    if (item.review_type==='wiki') {
+      const actions={classify:'新增归类',move:'调整归属',merge:'合并主题',split:'拆分主题',link:'关联其他主题'}
+      detail.append(node('p',actions[item.kind]),node('h3','当前主题与拟议调整'),
+        node('p',[item.from,item.to].filter(Boolean).join(' → ')),node('p',item.reason))
+      if (item.moves?.length) {
+        const moves=node('ul')
+        for(const move of item.moves) moves.append(node('li',move.title ?? move.id))
+        detail.append(node('h3','受影响条目'),moves)
+      }
+      detail.append(node('h3','来源摘录'))
+      for(const source of item.sources) detail.append(node('strong',source.title),node('blockquote',source.quote),
+        node('p',[source.topic,source.version].filter(Boolean).join(' · '),'muted'))
+      if (item.permissions.decide && item.options?.length>1) {
+        const label=node('label','归入主题')
+        target=node('select')
+        for(const option of item.options) target.add(new Option(option,option))
+        target.value=item.to
+        label.append(target)
+        detail.append(label)
+      }
+    } else {
+      const review=item.description_review
+      const labels={entities:'实体',expressions:'检索表达',synonyms:'同义词',questions:'常见问法',conditions:'适用限制'}
+      const fields=review.applied ? review.review.suggestions : {...review.auto,...review.review.suggestions}
+      detail.append(node('h3','来源摘录'),node('blockquote',review.review.quote),node('h3','描述建议'))
+      const list=node('dl')
+      for (const [key,values] of Object.entries(fields)) list.append(node('dt',labels[key] ?? key),node('dd',values.join('、')))
+      detail.append(list)
+      if (review.applied && Object.keys(review.applied).length) {
+        const adopted=node('details')
+        adopted.append(node('summary','已自动采用'))
+        for (const [key,values] of Object.entries(review.applied)) adopted.append(node('p',(labels[key] ?? key)+' · '+values.join('、')))
+        detail.append(adopted)
+      }
+    }
+    if (!item.permissions.decide) {
+      if (item.decision || item.reviewer) detail.append(node('p',[item.decision,item.reviewer].filter(Boolean).join(' · '),'muted'))
+      return
+    }
+    const controls=node('div',null,'actions')
+    const feedback=node('p',null,'warning')
+    feedback.setAttribute('role','status')
+    const submit=async decision=>{
+      for(const control of controls.children) control.disabled=true
+      try {
+        await api('review-decision',{review_id:item.review_id,decision,target_topic:target?.value},true)
+        await loadQueue(decision==='accept'?'已采纳建议。':'已驳回建议。')
+      } catch(error) {
+        await loadQueue(error.message)
+        if(selected?.review_id===item.review_id) {
+          const message=detail.querySelector('[data-review-feedback]')
+          if(message) message.textContent=error.message
+        }
+      }
+    }
+    feedback.dataset.reviewFeedback=''
+    controls.append(button('采纳建议',()=>submit('accept')),button('驳回建议',()=>submit('reject')))
+    detail.append(controls,feedback)
   }
 
   function showDetail(item) {
     detail.replaceChildren(node('h2',title(item)),node('p',summarize(item),'muted'))
     const audit=node('div')
     detail.append(audit)
-    void api('review-detail',{review_id:item.review_id}).then(row=>appendAudit(audit,row.review_events)).catch(()=>{})
+    void api('review-detail',{review_id:item.review_id}).then(row=>appendAudit(audit,row.review_events)).catch(error=>{
+      if (selected===item && maintenanceKinds.includes(item.review_type)) audit.append(node('p',error.message,'warning'))
+    })
     const when=date(stamp(item))
     if(when) detail.append(node('p',when,'muted'))
     if(item.scope) detail.append(node('p','适用范围 · '+item.scope,'muted'))
+    if(maintenanceKinds.includes(item.review_type)){showMaintenanceReview(item);return}
     if(item.review_type==='promotion'){showPromotion(item);return}
     if(item.kind==='profile'){showProfileRecommendation(item);return}
     if(item.level==='company') {
@@ -764,12 +854,13 @@ document.addEventListener('DOMContentLoaded',()=>{
     if(run!==generation) return
     items=[]
     relationItems={}
-    const errors=[]
+    queueErrors=[]
     for(const [index,result] of results.entries()) {
       const [group]=requests[index]
       if(result.status==='rejected') {
-        errors.push((relationNames[group] ?? '审核记录')+'：'+result.reason.message)
+        queueErrors.push((relationNames[group] ?? '审核记录')+'：'+result.reason.message)
       } else if(group==='reviews') {
+        for(const [type,message] of Object.entries(result.value.errors ?? {})) queueErrors.push(kinds[type]+' · '+message)
         items=result.value.items.filter(item=>item.review_type!=='relation')
         relationItems.candidates=result.value.items.filter(item=>item.review_type==='relation')
       }
@@ -781,9 +872,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     renderQueue(notice ? previousIndex : -1)
     queue.scrollTop=scroll
     const next=queue.querySelector('[aria-current=true]')
-    if(errors.length) status.textContent=errors.join('；')
-    else if(notice) {
-      status.textContent=notice+(next ? '' : ' 当前筛选下的队列已清空。')
+    if(notice) {
+      status.textContent=notice+' '+status.textContent
       if(previous && previous.dataset.reviewKey!==next?.dataset.reviewKey) {
         if(layout.classList.contains('detail-open') && history.state?.detailPane) history.back()
         else (next ?? byId('review-query')).focus()
@@ -816,15 +906,19 @@ document.addEventListener('DOMContentLoaded',()=>{
     } catch(error){if(run===workspaceRequest) status.textContent=error.message}
   }
 
-  workspace.addEventListener('change',()=>changeWorkspace())
+  workspace.addEventListener('change',()=>{page=0;void changeWorkspace()})
   for(const filter of [project,state,kind,relationGroup]) filter.addEventListener('change',()=>{
+    page=0
     items=[]
     relationItems={}
     selected=null
     renderQueue()
     void loadQueue()
   })
-  byId('review-query').addEventListener('input',renderQueue)
+  byId('review-query').addEventListener('input',()=>{page=0;renderQueue()})
+  for (const [id,step] of [['review-previous',-1],['review-next',1]]) {
+    byId(id).addEventListener('click',()=>{page+=step;queue.scrollTop=0;renderQueue()})
+  }
   byId('review-refresh').addEventListener('click',()=>loadQueue())
   api('workspaces').then(async spaces=>{
     const eligible=spaces.filter(item=>item.storage==='native')
@@ -849,7 +943,11 @@ document.addEventListener('DOMContentLoaded',()=>{
       state.value=row.review_state
       await changeWorkspace(row.project_id)
       const exact=items.find(item=>item.review_id===reviewId)
-      if (exact) select(exact)
+      if (exact) {
+        page=Math.floor(items.indexOf(exact)/pageSize)
+        renderQueue()
+        select(exact)
+      }
       else {
         selected=null
         detail.replaceChildren(node('p','指定审核条目当前不可用。','muted'))

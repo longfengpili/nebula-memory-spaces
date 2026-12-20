@@ -96,7 +96,7 @@ Wiki 单范围巡检接口 `GET /api/settings/ai-directories/inspections` 的 `t
 | 收录分析交付 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/captures`，核对绑定、授权和交付证据 |
 | 提交项目记忆候选 | `POST /api/workspaces/{workspace_id}/projects/{project_id}/memory-candidates` |
 | 查询或提交空间记忆候选 | `GET /api/workspaces/{workspace_id}/memory-candidates`、`POST /api/workspaces/{workspace_id}/memory-candidates` |
-| 查询审核队列 | `GET /api/reviews`，支持 `kind=profile/relation/workspace/project/conflict`、状态、空间、项目和目录筛选 |
+| 查询审核队列 | `GET /api/reviews`，支持类型、状态、空间、项目和目录筛选。可用 `offset`、`limit` 分页并读取 `total`。Wiki 主题调整（`kind=wiki`）和描述增强（`kind=description`）由同源管理员网页读取 |
 | 读取审核详情或来源 | `GET /api/reviews/{review_id}`、`GET /api/reviews/{review_id}/source` |
 | 提交审核决定 | `POST /api/reviews/{review_id}/decisions`，使用队列返回的带类型编号和 `allowed_actions` 中的决定 |
 | API 审核空间记忆候选 | `POST /api/workspaces/{workspace_id}/memory-candidates/{id}/reviews`、`POST /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}/candidates/{id}/reviews` |

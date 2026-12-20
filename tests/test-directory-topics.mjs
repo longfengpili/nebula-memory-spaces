@@ -3,6 +3,7 @@ import test from 'node:test'
 import {inspectDirectory,directoryInspectionState,reviewDirectoryFinding} from '../lib/wiki/directory-inspection.mjs'
 import {directoryState,refreshDirectory} from '../lib/wiki/project-directory.mjs'
 import * as topics from '../lib/wiki/project-directory.mjs'
+import {reviewQueue,reviewDetail,reviewSource,reviewDecision} from '../lib/reviews/review-resources.mjs'
 import {compileWiki,projectWiki} from '../lib/wiki/directory-wiki.mjs'
 
 const scope={workspace_id:'synthetic-wiki',project_id:'P000001'}
@@ -56,6 +57,21 @@ test('两个强匹配或无效的目标引文保留原文并记录归类待审',
   assert.equal(review.options.length,2)
   assert.equal(review.sources[0].id,'native/new')
   assert.equal(review.sources[0].quote,'只统计 UTC 首日新增用户。')
+  service.workspaces=()=>[{workspace_id:scope.workspace_id,storage:'native'}]
+  service.management={projects:()=>({items:[{project_id:scope.project_id}]})}
+  const filter={...scope,kind:'wiki'}
+  assert.throws(()=>reviewQueue(service,filter,false),{httpStatus:403})
+  assert.equal(reviewQueue(service,{...filter,project_id:'P000002'},true).items.length,0)
+  const [pending]=reviewQueue(service,filter,true).items
+  assert.equal(pending.id,review.id)
+  assert.equal(reviewSource(service,{review_id:pending.review_id},true).sources.length,3)
+  assert.throws(()=>reviewDetail(service,{review_id:pending.review_id,context_id:'wrong'},true),/范围不一致/)
+  assert.throws(()=>reviewDecision(service,{review_id:pending.review_id,decision:'accept',target_topic:'不存在'},true),/来源已变化/)
+  reviewDecision(service,{review_id:pending.review_id,decision:'accept',target_topic:pending.options[1]},true)
+  assert.throws(()=>reviewDecision(service,{review_id:pending.review_id,decision:'reject'},true),/已处理/)
+  assert.equal(reviewQueue(service,filter,true).items.length,0)
+  assert.equal(reviewQueue(service,{...filter,status:'confirmed'},true).items[0].id,review.id)
+  assert.equal(directoryState(service,scope).entries.find(row=>row.id==='native/new').topic,pending.options[1])
 })
 
 test('关联来源可从目标主题找到，沿用原主题并随已归并的目标名称走，同业务目录才可见',()=>{
