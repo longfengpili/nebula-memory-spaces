@@ -1,4 +1,5 @@
 import { test } from 'node:test'
+import {background,aiFeatures} from '../lib/inspection/ai-policy.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -229,4 +230,26 @@ test('目录自动核验走模型入口并计入目录调用',async t=>{
   const {recent,daily_by_source}=runner.status('directory')
   assert.equal(daily_by_source.directory,1)
   assert.equal(recent[0].status,'validation_failed')
+})
+
+test('模型策略区分授权、手动提取、后台预留和全局暂停',async t=>{
+  const {runner,config,requests}=await fixture(t)
+  assert.throws(()=>runner.configure({policy:{enhance:true}}))
+  assert.throws(()=>runner.configure({policy:{limits:{foo:1}}}))
+  const scopes={all:false,workspaces:['ok'],projects:[],personal:false}
+  runner.configure({...config,scopes,daily_limit:2,policy:{reserve:1,enhance:true}})
+  const job={task:'recall_describe',id:'test',scope:{workspace_id:'ok'},input:{}}
+  assert.equal((await runner.recallEvidence({...job,scope:{}})).status,'out_of_scope')
+  assert.equal((await runner.recallEvidence(job)).status,'ok')
+  assert.equal((await background.run('enhance',()=>runner.recallEvidence(job))).status,'budget')
+  runner.configure({policy:{background:false}})
+  assert.equal((await background.run('wiki',()=>runner.directoryBatch({...job,task:'directory_wiki'}))).status,'paused')
+  const info=aiFeatures(runner.settings(),runner.status(),{wiki:{},scope:job.scope,universal:true})
+  assert.equal(info.enhance.reason,'paused')
+  assert.ok(info.manual_description.effective)
+  runner.configure({policy:{pause_all:true}})
+  assert.equal((await runner.recallEvidence(job)).status,'paused')
+  assert.equal((await runner.run({manual:true})).status,'paused')
+  await assert.rejects(runner.probe())
+  assert.equal(requests.length,1)
 })
