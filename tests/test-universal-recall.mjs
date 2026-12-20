@@ -94,3 +94,24 @@ test('多个英文名称都完整命中标题才给予标题权重',()=>{
   assert.equal(result.hits[0].page.path,'p1')
   assert.ok(result.hits.some(h=>h.page.path==='p2'))
 })
+
+test('增强表达仅补充允许的候选，保护 SQL 标识，条件不单独召回',async()=>{
+  const {addDescriptorHits,sourceKey}=await import('../lib/recall/universal-ranking.mjs')
+  const page={path:'native/id'},denied={path:'native/other'}
+  const scope={workspace_id:'w'}
+  const descriptions=new Map([page,denied].map(p=>[sourceKey(p,'w'),{payload:{
+    synonyms:['出勤人数','da.ads_cost.cost'],questions:['怎么核算到访人数'],conditions:['首日限定']}}]))
+  const service={descriptors:{matches:(text,allowed)=>[...descriptions.keys()].filter(k=>allowed.has(k)),get:id=>descriptions.get(id)}}
+  function run(query,existing=[]){
+    addDescriptorHits(service,scope,planRecall(query,{universal:true}),[page],existing)
+    return existing
+  }
+  const found=run('出勤人数')
+  assert.equal(found.length,1)
+  assert.equal(found[0].page,page)
+  assert.match(found[0].reason,/同义表达/)
+  assert.equal(run('出勤人数',found).length,1)
+  assert.match(run('怎么核算到访人数')[0].reason,/常见问法/)
+  for(const query of ['首日限定','da.ads_cost.cost','money.ads_cost.cost','出勤人数占比'])assert.deepEqual(run(query),[])
+  assert.equal(sourceKey({id:'a',entry_type:'profile'}),'profile:a')
+})
