@@ -38,6 +38,8 @@
   const views = [...byId('profile-views').querySelectorAll('[data-view]')]
   const labels = {personal:'个人画像',workspace:'空间画像',project:'项目画像'}
   const viewLabels = {profiles:'已有画像',text:'文本画像',sources:'记忆选用',actual:'实际加载'}
+  const filters=byId('profile-filter')
+  let filter='current'
   const start = new URLSearchParams(location.search)
   let entries = [], projects = [], actual, view = 'profiles', request = 0, selectingScope = false
   let comparison, catalog, catalogRequest, entriesLoaded=false
@@ -88,7 +90,7 @@
   }
   const stateLabel = item => !item.selected && item.selected_snapshot ? '已取消选用'
     : ({stale:'待复核',ineligible:'不可选用',conflict:'口径冲突'})[item.state] ??
-      (item.selected?'已启用':item.authored?'未启用':'可选用')
+      (item.selected?'已启用':item.authored?'已停用':'可选用')
   const title = item => item.title || item.path || '画像'
   function targetLabel(item) {
     return {all_projects:'全部项目',all_products:'全部产品'}[item.target_scope] ??
@@ -195,7 +197,7 @@
     }
     if(item.selected) buttons.append(action('取消选用',event=>toggleReference(event.currentTarget,item,false,feedback)))
     const canSelect=item.source?.revision && (item.state==='eligible' && !item.selected || item.state==='stale')
-    if(canSelect) buttons.append(action(item.selected?'重新确认新版':'选用为画像',event=>
+    if(canSelect) buttons.append(action(item.selected?'重新确认新版':item.selected_snapshot && !referenceView?'重新选用':'选用为画像',event=>
       toggleReference(event.currentTarget,item,true,feedback)))
     detail.append(buttons,feedback)
     showSelectedSnapshot(item)
@@ -208,6 +210,7 @@
           const {revisions}=await api('profile-revisions',{profile_id:item.profile_id})
           if (!history.isConnected) return
           const historyUI=createMemoryRevisionView(body)
+          historyUI.reset({id:item.source?.id ?? item.id},comparison?.signal)
           const snapshot=version=>({version:version.revision_number,changed_at:version.at,
             reason:version.confirmation_ref,kind:'updated',snapshot:{title:version.title,body:version.text ?? '',enabled:version.enabled}})
           for (const [index,version] of revisions.entries()) {
@@ -265,10 +268,11 @@
     status.textContent=''
     clearDetail()
     const key=query.value.trim().toLocaleLowerCase()
+    filters.hidden=view!=='profiles'
+    const matches=item=>!key || [item.title,item.definition,item.selected_snapshot?.title,item.selected_snapshot?.body]
+      .some(value=>value?.toLocaleLowerCase().includes(key))
     let selectedButton
-    const append=(items,heading)=>{
-      const filtered=items.filter(item=>!key || [item.title,item.definition,item.selected_snapshot?.body]
-        .some(value=>value?.toLocaleLowerCase().includes(key)))
+    const append=(filtered,heading)=>{
       if(heading && filtered.length) list.append(element('li',heading,'muted'))
       for(const item of filtered){
         const li=element('li')
@@ -284,13 +288,14 @@
         button.replaceChildren(rowTitle)
         const number=view==='sources'?item.source?.revision_number:item.revision_number
         const state=view==='actual'?(item.authored?'独立画像':'引用记忆'):stateLabel(item)
-        button.append(element('small',[number!==undefined&&nebulaRevisionLabel(number),state].filter(Boolean).join(' · ')))
+        const attention=item.selected && ['stale','conflict','ineligible'].includes(item.state)
+        button.append(element('small',[number!==undefined&&nebulaRevisionLabel(number),state].filter(Boolean).join(' · '),attention?'warning':''))
         li.append(button)
         list.append(li)
       }
     }
     if(view==='actual'){
-      for(const [kind,label] of Object.entries(labels)) append(actual?.[kind]??[],label)
+      for(const [kind,label] of Object.entries(labels)) append((actual?.[kind]??[]).filter(matches),label)
       const summary=Object.entries(labels).map(([kind,label])=>label+' '+(actual?.[kind]?.length??0)+' 条').join(' · ')
       detail.append(element('h2','实际加载'),element('p',summary,'muted'))
       for(const issue of actual?.conflicts??[]){
@@ -299,7 +304,18 @@
       }
     }else{
       const sources=view==='sources'
-      append(entries.filter(item=>writing?item.authored:sources?!item.authored&&Boolean(item.source?.id):item.authored||item.selected||item.selected_snapshot))
+      if(view==='profiles'){
+        const all=entries.filter(item=>(item.authored||item.selected||item.selected_snapshot)&&matches(item))
+        const updated=item=>Date.parse(item.revision_at)||0
+        all.sort((a,b)=>updated(b)-updated(a))
+        const groups={all,current:all.filter(item=>item.selected),history:all.filter(item=>!item.selected)}
+        for(const button of filters.children){
+          const name=button.dataset.filter
+          button.setAttribute('aria-pressed',String(name===filter))
+          button.querySelector('span').textContent=groups[name].length
+        }
+        append(groups[filter])
+      }else append(entries.filter(item=>writing?item.authored:!item.authored&&item.source?.id).filter(matches))
       detail.append(element('p',sources?'选择一条记忆查看详情。':'选择一条画像查看详情。','muted'))
       if(sources && !list.children.length && layer.value==='workspace' && !key && available()){
         const link=element('a','查看空间候选')
@@ -313,6 +329,7 @@
       if (!entries.some(item=>item.authored)) editor(undefined,false)
     }
     selectedButton?.click()
+    if(selectedId && !selectedButton && view==='profiles' && layout.classList.contains('detail-open'))history.back()
   }
 
   async function load(selectedId) {
@@ -444,6 +461,13 @@
   project.addEventListener('change',()=>selectScope({project:project.value}))
   context.addEventListener('change',()=>void load())
   query.addEventListener('input',()=>render())
+  filters.addEventListener('click',event=>{
+    const button=event.target.closest('button[data-filter]')
+    if(!button || button.dataset.filter===filter)return
+    filter=button.dataset.filter
+    render(list.querySelector('[aria-current]')?.dataset.profileId)
+    list.scrollTop=0
+  })
   byId('profile-views').addEventListener('keydown',event=>{
     const tabs=views.filter(button=>!button.hidden)
     const index=tabs.indexOf(event.target)
