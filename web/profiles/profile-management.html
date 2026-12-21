@@ -67,6 +67,12 @@ button.profile-version-tag{min-height:28px}
 .list-tools h2{flex:none;margin:0}
 #profile-search-label{flex:1;min-width:0}
 #profile-status:empty{display:none}
+#profile-filter{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;padding:3px;background:#0b1726;border:1px solid #293f55;border-radius:9px;margin-bottom:10px}
+#profile-filter button{padding:4px 2px;font-size:14px;white-space:nowrap}
+#profile-filter button[aria-pressed=false]{color:var(--site-muted);background:transparent;border-color:transparent}
+#profile-filter button:hover{border-color:#375169}
+#profile-filter span{margin-left:5px;font-size:12px;font-variant-numeric:tabular-nums}
+#profile-list small.warning{color:#ffd090}
 #profile-list button{display:flex;align-items:center;gap:10px}
 .profile-row-title{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 #profile-list small{flex:none;white-space:nowrap}
@@ -116,6 +122,11 @@ button.profile-version-tag{min-height:28px}
     <div class="list-tools"><h2 id="list-title">已有画像</h2>
       <button type="button" id="new-text-profile" hidden>＋ 新建</button>
       <label id="profile-search-label"><input id="profile-query" type="search" aria-label="按标题或正文搜索" placeholder="搜索标题或正文"></label>
+    </div>
+    <div id="profile-filter" role="group" aria-label="画像状态">
+      <button type="button" data-filter="current" aria-pressed="true">当前<span>0</span></button>
+      <button type="button" data-filter="history" aria-pressed="false">历史<span>0</span></button>
+      <button type="button" data-filter="all" aria-pressed="false">全部<span>0</span></button>
     </div>
     <p id="profile-status" role="status" class="muted"></p>
     <ol id="profile-list" aria-label="画像条目"></ol>
