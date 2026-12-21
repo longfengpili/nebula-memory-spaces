@@ -9,11 +9,11 @@ import {policyDefaults,background} from '../lib/inspection/ai-policy.mjs'
 function fixture(t){
   const db=new DatabaseSync(':memory:')
   t.after(()=>db.close())
-  db.exec(`CREATE TABLE memory_entries(entry_id,title,body,status,updated_at,owner_level,workspace_id,project_id);
+  db.exec(`CREATE TABLE memory_entries(entry_id,title,body,status,updated_at,owner_level,workspace_id,project_id,context_id);
     CREATE TABLE profiles(entry_id,title,body,status,updated_at,owner_level,workspace_id,project_id,origin);
     CREATE TABLE source_archives(id,version,title,chat_summary,saved_at,updated_at,scope_json);
-    INSERT INTO memory_entries VALUES('1','口径','每周到访用户','published','2020-01-01','project','w','p'),
-      ('2','越权','外部项目','published','2020-01-02','project','w','other');`)
+    INSERT INTO memory_entries VALUES('1','口径','每周到访用户','published','2020-01-01','project','w','p',NULL),
+      ('2','越权','外部项目','published','2020-01-02','project','w','other',NULL);`)
   const database={db,transaction:fn=>fn()},descriptors=descriptorStore(database)
   descriptors.batch()
   const config={model_configured:true,model:'mock',scopes:{projects:[{workspace_id:'w',project_id:'p'}],workspaces:[]},
@@ -106,7 +106,7 @@ test('模型返回时权限变化不得落地，关停后不再派单',async t=>
 test('按实际补查记录前置主题，驳回后同来源不重复送审',async t=>{
   const {db,service,descriptors,config,reply,run}=fixture(t)
   db.exec(`CREATE TABLE search_history(id,value);
-    INSERT INTO memory_entries VALUES ('["w","abc"]','口径','每周到访用户','published','2019-01-01','project','w','p')`)
+    INSERT INTO memory_entries VALUES ('["w","abc"]','口径','每周到访用户','published','2019-01-01','project','w','p',NULL)`)
   descriptors.batch()
   const value={recall_run:{lexical:{retry:{queries:['补查']}}},hits:[{id:'business:["w","native/abc"]'}]}
   db.prepare('INSERT INTO search_history VALUES(?,?)').run('1',JSON.stringify(value))
@@ -247,4 +247,44 @@ test('统一审核按项目分页，保留描述证据、历史和审核权限',
   const next=reviewQueue(service,scope,true).items[0]
   reviewDecision(service,{review_id:next.review_id,decision:'reject'},true,admin)
   assert.equal(reviewQueue(service,{...scope,status:'rejected'},true).items.length,1)
+})
+
+test('同项目描述待审项按目录隔离，旧任务可从正式记忆恢复目录并审核',async t=>{
+  const {service,db,reply,run,descriptors}=fixture(t)
+  db.exec(`UPDATE memory_entries SET context_id='a' WHERE entry_id='1';
+    INSERT INTO memory_entries VALUES ('3','口径','每周到访用户','published','2020-01-02','project','w','p','b')`)
+  descriptors.batch()
+  Object.assign(reply,{synonyms:['来访人数'],quote:'每周到访用户'})
+  assert.equal(await run(),'review')
+  assert.equal(await run(),'review')
+  const queue=context_id=>reviewQueue(service,{workspace_id:'w',project_id:'p',kind:'description',context_id},true).items
+  const sources=context_id=>queue(context_id).map(item=>item.source_id).sort()
+  assert.deepEqual(sources(),['business:1','business:3'])
+  assert.deepEqual(sources('a'),['business:1'])
+  assert.deepEqual(sources('b'),['business:3'])
+  assert.equal(db.prepare("SELECT json_extract(scope,'$.context_id') AS ctx FROM description_jobs WHERE id='business:1'").get().ctx,'a')
+
+  db.exec("UPDATE description_jobs SET scope=json_remove(scope,'$.context_id') WHERE id='business:1'")
+  assert.deepEqual(sources('a'),['business:1'])
+  assert.deepEqual(sources('b'),['business:3'])
+  assert.deepEqual(sources(),['business:1','business:3'])
+  const {review_id}=queue('a')[0]
+  assert.equal(reviewDetail(service,{review_id,context_id:'a'},true).context_id,'a')
+  assert.deepEqual(reviewDecision(service,{review_id,decision:'accept'},true,{isAdmin:true,actor_name:'测试'}),{approved:true})
+})
+
+test('来源目录变更后不能采用原目录的建议，旧任务不跨项目推断目录',async t=>{
+  const {service,db,reply,run,descriptors}=fixture(t)
+  db.exec("UPDATE memory_entries SET context_id='a' WHERE entry_id='1'")
+  descriptors.batch()
+  Object.assign(reply,{synonyms:['来访人数'],quote:'每周到访用户'})
+  assert.equal(await run(),'review')
+  const {revision}=enhancementOverview(service).items[0]
+  db.exec("UPDATE memory_entries SET context_id='b' WHERE entry_id='1'")
+  assert.throws(()=>decideEnhancement(service,{revision,approve:true},{isAdmin:true}),/来源已变化/)
+  db.exec(`UPDATE description_jobs SET scope=json_remove(scope,'$.context_id');
+    UPDATE memory_entries SET project_id='other' WHERE entry_id='1'`)
+  const scope={workspace_id:'w',project_id:'p',kind:'description',status:'superseded'}
+  assert.equal(reviewQueue(service,scope,true).items.length,1)
+  assert.deepEqual(reviewQueue(service,{...scope,context_id:'b'},true).items,[])
 })
