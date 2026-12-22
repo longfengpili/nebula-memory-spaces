@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
 import {createHash} from 'node:crypto'
 import {DatabaseSync} from 'node:sqlite'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
 import {SourceArchive,deliverySourceId} from '../lib/storage/source-archive.mjs'
@@ -88,4 +91,50 @@ test('旧库时间补登须有相同修订的已归档正式回执，重复执�
   assert.equal(backfillHistoricalDates(db,{...proof,apply:true}).memory_revisions,1)
   assert.equal(database.memoryRevisions(entry)[0].changed_at,'2026-06-10T00:00:00.000Z')
   assert.equal(backfillHistoricalDates(db,{...proof,apply:true}).memory_revisions,0)
+})
+
+test('个人历史检索按领域、知识用途和意图区分，重跑保留筛选和记录时点',async t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-personal-history-'))
+  const previous=process.env.NEBULA_SPACES_DIR
+  process.env.NEBULA_SPACES_DIR=root
+  let service
+  t.after(async ()=>{
+    await service?.inspectionModel.stop()
+    service?.database.close()
+    if(previous===undefined) delete process.env.NEBULA_SPACES_DIR
+    else process.env.NEBULA_SPACES_DIR=previous
+    fs.rmSync(root,{recursive:true,force:true})
+  })
+  MemoryDatabase.prepare(root).close()
+  const {activateSqliteProjectMemory,handleProjectMemory}=await import('../lib/project-memory-http.mjs')
+  service=activateSqliteProjectMemory()
+  service.saveConfigRecord('recall-settings','current',{universal:true})
+  const search=t.mock.method(service,'searchPages',()=>({hits:[],recall:{}}))
+  const history=service.searchHistory
+  const record=t.mock.method(history,'record')
+  async function request(route,method='GET'){
+    const req={method,headers:{host:'localhost'},socket:{remoteAddress:'127.0.0.1'}}
+    let status,body
+    const res={writeHead(code){status=code},end(data){body=data}}
+    await handleProjectMemory(req,res,new URL(route,'http://localhost'))
+    assert.equal(status,200,body)
+  }
+  const known_at='2026-06-15T00:00:00.000Z'
+  const base={domains:['数据分析'],knowledge_types:['定义'],intent:'定义'}
+  const cases=[{},base,{...base,domains:['软件工程']},{...base,knowledge_types:['流程']},{...base,intent:'来源'}]
+  const run=filters=>request('/api/memories/search?'+new URLSearchParams({scope:'personal',query:'活跃人数',known_at,...filters}))
+  for(const filters of cases) await run(filters)
+  const ids=record.mock.calls.map(call=>call.result.id)
+  assert.equal(new Set(ids).size,cases.length)
+  await run({...base,domains:['数据分析','数据分析']})
+  assert.equal(record.mock.calls.at(-1).result.id,ids[1])
+  for(const [i,filters] of cases.entries()){
+    const options=history.get(ids[i]).options
+    assert.deepEqual(options,{mode:'hybrid',top_k:5,known_at,...filters})
+    await request('/api/search-history/'+ids[i]+'/reruns','POST')
+    const [args]=search.mock.calls.at(-1).arguments
+    assert.equal(args.known_at,known_at)
+    for(const key of Object.keys(base)) assert.deepEqual(args[key],filters[key])
+  }
+  assert.equal(history.list().total,cases.length)
 })
