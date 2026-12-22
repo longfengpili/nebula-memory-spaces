@@ -48,6 +48,21 @@ test('上下文绑定成员授权、项目、目录、任务和页签，过期�
   assert.ok(!first.finish({hits:[]}).next_context)
 })
 
+test('通用召回按 explain 控制排序解释，与追问继承开关无关',()=>{
+  const hits=[{id:'b',score:9},{id:'a',score:5}]
+  const ranked=hits.map(hit=>({...hit,ranking:{内容:hit.score}}))
+  for(const inherit of [true,false]){
+    for(const explain of [true,false,'false']){
+      const args={query:'日活怎么算',explain}
+      const {finish}=contextualize({},args,{universal:true,inherit},'alice')
+      const result=finish({hits:structuredClone(ranked)})
+      assert.deepEqual(result.hits,explain===true?ranked:hits,JSON.stringify({inherit,explain}))
+      if(inherit)assert.ok(result.next_context)
+      else assert.ok(!Object.hasOwn(result,'next_context'))
+    }
+  }
+})
+
 test('日活别名保留原问，按计算和排查区分，限定主题不缩成泛指标',()=>{
   for(const [query,task] of [
     ['日活跃用户数的计算公式','计算'],['日活用户数分母与去重','计算'],
