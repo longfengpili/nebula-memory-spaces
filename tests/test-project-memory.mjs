@@ -324,6 +324,52 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     notes:[{ title:'项目接口手册', concept_key:'project-api', definition:'项目验证口径', scope:'测试项目' }], original:upload
   })
   assert.equal(imported.status, 200, await imported.clone().text())
+  const report = '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\'">' +
+    '<title>研究</title><style>body{color:#123}</style><main><h1>研究</h1><p>中文证据</p>' +
+    '<a href="https://example.com/">来源</a></main></html>'
+  const importReport = (text,filename='research-zh-cn.html',key='html-report') => post(projectUrl + '/imports', {
+    import_key:key, confirm:true, confirmation_ref:'已确认',
+    notes:[{title:'离线研究',concept_key:key,definition:'中文证据',scope:'研究'}],
+    original:{filename,base64:Buffer.from(text).toString('base64'),
+      sha256:createHash('sha256').update(text).digest('hex')}
+  })
+  for (const unsafe of ['<script>alert(1)</script>','<p onclick="alert(1)">点此</p>',
+    '<iframe src="https://example.org/"></iframe>', '<a href="javascript:alert(1)">测试</a>',
+    '<img src="https://example.org/pixel">','<style>@import url(https://example.org/);</style>']) {
+    const rejected = await importReport(report.replace('</main>',unsafe + '</main>'))
+    assert.equal(rejected.status,400)
+    assert.match(await rejected.text(),/离线报告含未支持的内容/)
+  }
+  for (const invalid of [report.replace(/<title>.*<\/main>/s,'</main>'), report.replace('<main>',''),
+    report.replace(/<p>[^<]*<\/p>/g,''),report.replace('Content-Security-Policy','other'),
+    report.replace('<h1>','<h2>'),Buffer.concat([Buffer.from(report),Buffer.from([255])])]) {
+    assert.equal((await importReport(invalid)).status,400)
+  }
+  assert.equal((await importReport(report,'ordinary.html')).status,400)
+  for (const href of ['https://?', 'https://user&commat;example.com/', 'https://user&#64;example.com/',
+    'https://user:pass@example.com/', 'http://example.org:99999/']) {
+    const invalid = await importReport(report.replace(/href="[^"]+"/, 'href="' + href + '"'))
+    assert.equal(invalid.status,400)
+    assert.match(await invalid.text(),/离线报告来源无效/)
+  }
+  const tableOnly = report.replace(/<a [^>]+>[^<]+<\/a>/g,'').replace(/<table>.*?<\/table>/gs,'')
+    .replace('</main>','<table><tr><th>指标</th><td>说明</td><td><a href="https://example.org/">来源</a></td></tr></table></main>')
+  const tableImport = await importReport(tableOnly,'research-zh-cn.html','table-only')
+  assert.equal(tableImport.status,200,await tableImport.clone().text())
+  const importedReport = await importReport(report)
+  assert.equal(importedReport.status,200,await importedReport.clone().text())
+  const {ids:[reportId]} = await importedReport.json()
+  const catalogId = 'business:' + JSON.stringify(['native','native/' + reportId])
+  const metadata = await fetch(new URL('/api/memories/' + encodeURIComponent(catalogId),url))
+  assert.equal(metadata.status,200)
+  const {archive_id:reportArchive} = await metadata.json()
+  const reportDownload = await fetch(new URL('/api/sources/'+encodeURIComponent(reportArchive)+'/files/0',url))
+  assert.equal(reportDownload.status,200)
+  assert.match(reportDownload.headers.get('content-disposition'),/^attachment;/)
+  assert.equal(reportDownload.headers.get('x-content-type-options'),'nosniff')
+  assert.deepEqual(Buffer.from(await reportDownload.arrayBuffer()),Buffer.from(report,'utf8'))
   const projectSearch = await fetch(new URL('/api/memories/search?' + new URLSearchParams({
     scope:'project', workspace_id:'native', project_id:projectId, query:'项目接口手册'
   }), url))
