@@ -26,15 +26,30 @@ test('正式交付从核验后的使用原件取得实际采用记录并核对�
   const hash=put('report.md','已验收报告')
   const usagePath='artifacts/orchestrator/knowledge-usage.md'
   const usageHash=put(usagePath,usage)
-  const prepare=(fingerprint)=>{
-    const fingerprints={[base+'report.md']:hash,...(fingerprint ? {[base+usagePath]:fingerprint} : {})}
-    put('state.json',JSON.stringify({task_id:task,status:'completed',report:{[base+'report.md']:hash},
-      report_review:{status:'passed',reviewer:'验收人',report:base+'report.md',fingerprints}}))
+  const prepare=(fingerprint,windows=false,modify=()=>{})=>{
+    const path=name=>windows ? (base+name).replaceAll('/','\\') : base+name
+    const report=path('report.md')
+    const fingerprints={[report]:hash,...(fingerprint ? {[path(usagePath)]:fingerprint} : {})}
+    const state={task_id:task,status:'completed',report:{[report]:hash},
+      report_review:{status:'passed',reviewer:'验收人',report,fingerprints}}
+    modify(state,report)
+    put('state.json',JSON.stringify(state))
     return {kind:'formal',task_id:task,items:[],task_summary:{kind:'formal',task_id:task,
     review_status:'independent_reviewed',review_ref:base+'state.json',deliverables:[base+'report.md'],
     evidence:[...files].map(([ref,{sha256}])=>({ref,sha256}))},
     originals:[...files].map(([ref,{base64}])=>({ref,base64}))}
   }
+  assert.deepEqual(verifyDeliveryEvidence(scope,prepare(usageHash,true)).adopted,[id])
+  assert.deepEqual(verifyDeliveryEvidence(scope,prepare('f'.repeat(64),true)).adopted,[])
+  for (const change of [
+    s=>{s.report_review.status='failed'},
+    s=>{s.report_review.reviewer=''},
+    s=>{s.report_review.report=base+'../T1/report.md'},
+    (s,key)=>{s.report[key]='0'.repeat(64)},
+    (s,key)=>{s.report_review.fingerprints[key]='0'.repeat(64)},
+    s=>{s.report[base+'report.md']='0'.repeat(64)},
+    s=>{s.report_review.fingerprints[base+'report.md']='0'.repeat(64)},
+  ]) assert.throws(()=>verifyDeliveryEvidence(scope,prepare(usageHash,true,change)),/正式报告与归档审核状态不符/)
   const request=prepare(usageHash)
   assert.deepEqual(verifiedAdoptedMemoryIds(usage,'studio'),[id])
   assert.deepEqual(verifyDeliveryEvidence(scope,request).adopted,[id])
