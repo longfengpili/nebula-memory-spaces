@@ -1,14 +1,17 @@
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
+import {mkdtempSync,rmSync} from 'node:fs'
+import {tmpdir} from 'node:os'
+import {join} from 'node:path'
 import {DatabaseSync} from 'node:sqlite'
 import {descriptorStore} from '../lib/recall/knowledge-descriptors.mjs'
 import {enhanceNext,enhancementOverview,decideEnhancement} from '../lib/recall/description-queue.mjs'
 import {reviewQueue,reviewDetail,reviewSource,reviewDecision} from '../lib/reviews/review-resources.mjs'
 import {policyDefaults,background} from '../lib/inspection/ai-policy.mjs'
 
-function fixture(t){
-  const db=new DatabaseSync(':memory:')
-  t.after(()=>db.close())
+function fixture(t,path=':memory:'){
+  const db=new DatabaseSync(path)
+  t.after(()=>{if(db.isOpen)db.close()})
   db.exec(`CREATE TABLE memory_entries(entry_id,title,body,status,updated_at,owner_level,workspace_id,project_id,context_id);
     CREATE TABLE profiles(entry_id,title,body,status,updated_at,owner_level,workspace_id,project_id,origin);
     CREATE TABLE source_archives(id,version,title,chat_summary,saved_at,updated_at,scope_json);
@@ -287,4 +290,69 @@ test('来源目录变更后不能采用原目录的建议，旧任务不跨项�
   const scope={workspace_id:'w',project_id:'p',kind:'description',status:'superseded'}
   assert.equal(reviewQueue(service,scope,true).items.length,1)
   assert.deepEqual(reviewQueue(service,{...scope,context_id:'b'},true).items,[])
+})
+
+function seedLegacy(db,descriptors,count){
+  const add=db.prepare("INSERT INTO memory_entries VALUES (?,'口径','每周到访用户','published','2020-01-01','project','w','p',NULL)")
+  for(let i=0;i<count;i++)add.run('old'+i)
+  while(descriptors.batch()){}
+  const scope=JSON.stringify({workspace_id:'w',project_id:'p',kind:'memory',owner_level:'project',stamp:'2020-01-01'})
+  const insert=db.prepare("INSERT INTO description_jobs(id,revision,fingerprint,scope,state,review,updated) VALUES(?,?,?,?,'review',?,?)")
+  for(let i=0;i<=count;i++){
+    const tail=i===count
+    const {id,revision,fingerprint}=descriptors.get(tail?'business:1':'business:old'+i)
+    const legacy={source:!tail&&i%2?'过期指纹':fingerprint,model:'mock',generated_at:1,auto:{entities:['到访用户']},
+      review:{suggestions:{questions:['口径是什么？']},quote:tail?'每周到访用户':'原文没有的引文'}}
+    insert.run(id,revision,fingerprint,scope,JSON.stringify(legacy),tail?2:1)
+  }
+}
+
+for(const count of [0,19,20,21,40])test(`旧待审轮转：${count} 条无法复核后仍能处理有效尾项`,async t=>{
+  const {db,descriptors,run,calls,service}=fixture(t)
+  seedLegacy(db,descriptors,count)
+  const blocked=db.prepare("SELECT * FROM description_jobs WHERE id!='business:1' ORDER BY revision")
+  const before=blocked.all()
+  const prepare=db.prepare.bind(db)
+  let checks=0
+  t.mock.method(db,'prepare',sql=>{
+    if(sql.includes('AND d.revision=?'))checks++
+    return prepare(sql)
+  })
+  const save=t.mock.method(service.descriptors,'save')
+  for(let round=1;round<=4;round++){
+    checks=0
+    assert.equal(await run(),'idle')
+    assert.equal(checks,Math.min(20,count+(round===1?1:0)))
+    assert.equal(save.mock.callCount(),round*20>count?1:0)
+    assert.deepEqual(blocked.all(),before)
+    assert.equal(calls.length,0)
+  }
+  assert.deepEqual(descriptors.get('business:1').payload.questions,['口径是什么？'])
+  assert.equal(enhancementOverview(service).counts.done,1)
+})
+
+test('每轮重连仍能越过 40 条无效记录，第三轮复核尾项且不重复应用',async t=>{
+  const dir=mkdtempSync(join(tmpdir(),'nebula-queue-'))
+  const path=join(dir,'queue.db')
+  try{
+    const {db,descriptors,service,run,calls}=fixture(t,path)
+    db.exec('BEGIN')
+    seedLegacy(db,descriptors,40)
+    db.exec('COMMIT')
+    const blocked="SELECT * FROM description_jobs WHERE id!='business:1' ORDER BY revision"
+    const before=db.prepare(blocked).all()
+    for(let round=1;round<=4;round++){
+      const connection=round===1?db:new DatabaseSync(path)
+      try{
+        service.database.db=connection
+        service.descriptors=descriptorStore(service.database)
+        const save=t.mock.method(service.descriptors,'save')
+        assert.equal(await run(),'idle')
+        assert.equal(save.mock.callCount(),round===3?1:0)
+        assert.equal(enhancementOverview(service).counts.done??0,round>=3?1:0)
+        assert.deepEqual(connection.prepare(blocked).all(),before)
+        assert.equal(calls.length,0)
+      }finally{connection.close()}
+    }
+  }finally{rmSync(dir,{recursive:true,force:true})}
 })
