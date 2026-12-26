@@ -6,6 +6,12 @@
 <title>记忆总览 · 记忆星域</title>
 <link rel="icon" href="/icon.svg">
 <style>
+/* WIKI_TREE_STYLE */
+#nav-tree{width:min(1480px,96vw);max-width:96vw;--field:var(--ground);--muted:var(--quiet);background:var(--surface);color:var(--ink);border:1px solid var(--edge);border-radius:12px}
+#nav-tree::backdrop{background:#030814bb}
+#nav-topics{display:grid;gap:6px;margin-block:10px}
+#nav-topics button{text-align:left;overflow-wrap:anywhere;height:auto}
+
 :root{color-scheme:dark;
   --ground:var(--site-ground);--surface:#142035;--panel:var(--site-panel);
   --edge:rgba(120,180,220,.18);--ink:var(--site-ink);--quiet:var(--site-muted);--faint:#8ba3b8;
@@ -219,6 +225,7 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 </style>
 <script src="/assets/katex.min.js"></script>
 <script src="/assets/markdown.js"></script>
+<script src="/assets/wiki-relationship-tree.js"></script>
 <script src="/assets/galaxy.js"></script>
 <script src="/assets/recall-details.js"></script>
 </head>
@@ -291,6 +298,11 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
     </div>
     <div id="recall-detail" aria-live="polite"></div>
   </section>
+  <section class="card" id="nav-card" hidden>
+    <div class="recall-header"><h2>Wiki 导航</h2><button type="button" id="nav-all">查看完整 Wiki</button></div>
+    <div id="nav-topics"></div>
+  </section>
+  <dialog id="nav-tree" aria-label="Wiki 主题关系树"><div class="recall-header"><h2>Wiki 主题关系树</h2><button type="button" id="nav-close">关闭</button></div><div id="nav-content"></div></dialog>
   <!-- BUSINESS_MEMORY -->
 </aside>
 </div>

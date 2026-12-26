@@ -245,7 +245,50 @@ function setSearchLayout(active) {
   if (active) layout.prepend(cards)
   else layout.querySelector('.browse-column').append(cards)
 }
+let navRequest, disposeTree
+const navDialog=byId('nav-tree')
+byId('nav-close').onclick=()=>navDialog.close()
+navDialog.onclose=()=>{disposeTree?.();disposeTree=null}
+async function navigateWiki(query,selected) {
+  const controller=navRequest=new AbortController()
+  const input=projectScope() ? {workspace_id:selected.workspace_id,project_id:selected.project_id||undefined,
+    layered:true,include_personal:byId('personal').checked} : {range:personalKnowledge()?'personal':'global'}
+  const data=await api('wiki-index',{...input,view:'tree'},{signal:controller.signal})
+  if (controller.signal.aborted || !data.wiki?.length) return
+  const show=focus=>{
+    navDialog.showModal()
+    disposeTree=createWikiRelationshipTree(byId('nav-content'),data,{
+      focus,scopeLabel:'可见主题',
+      openSource:async(entry,archive)=>{
+        await openOverviewSource(byKey.get(entry.id) ?? entry)
+        if (archive) byId('detail-files')?.querySelector('a')?.focus()
+      },
+      readSources:(entry,signal)=>api('memory-sources',{id:entry.id},{signal})
+    })
+  }
+  byId('nav-all').onclick=()=>show()
+  const terms=[...new Set(Array.from(query.toLowerCase().matchAll(/[a-z0-9_]+|(?=([\u3400-\u9fff]{2}))/g),m=>m[1]||m[0]))]
+  const matches=data.wiki.map(t=>{
+    const label=[t.title,...t.children.map(c=>c.title)].join(' ').toLowerCase()
+    const score=terms.reduce((n,k)=>n+(label.includes(k)?3:t.summary.toLowerCase().includes(k)?1:0),0)
+    return {t,score}
+  }).filter(x=>x.score).sort((a,b)=>b.score-a.score)
+  const list=byId('nav-topics')
+  list.replaceChildren()
+  for (const {t} of matches.slice(0,5)) {
+    const btn=text('button',t.title+' · '+t.source_count+' 条来源')
+    btn.type='button'
+    btn.title=t.summary
+    btn.onclick=()=>show(t.topic_id)
+    list.append(btn)
+  }
+  if (!matches.length) list.append(text('span','暂无匹配主题，可浏览完整目录。','muted'))
+  byId('nav-card').hidden=false
+}
 function resetResults(message = '输入关键词查找记忆，留空搜索可按更新时间浏览。') {
+  navRequest?.abort()
+  byId('nav-card').hidden=true
+  if (navDialog.open) navDialog.close()
   setSearchLayout(false)
   byId('recall-count').hidden = true
   byId('results-query').hidden = true
@@ -503,6 +546,8 @@ searchForm.addEventListener('submit', async event => {
         ...(knownAt ? {known_at:new Date(knownAt).toISOString(),as_of:byId('search-as-of').value || undefined,
           version:byId('search-version').value.trim() || undefined} : {})} : {})})
     if (before !== generation || sequence !== searchSequence) return
+    if (query && !updated_after && !knownAt && !byId('search-version').value.trim() && !byId('search-as-of').value)
+      void navigateWiki(query,selected).catch(()=>{})
     lastTopic=data.next_context
     byId('forget-topic').hidden=!lastTopic
     byId('forget-topic').textContent='取消继承 · '+(data.query_analysis?.subject??'').slice(0,24)
