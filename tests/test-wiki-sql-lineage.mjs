@@ -216,6 +216,12 @@ test('data-agent 显式核验可从零命中定位原件，同一条检索历史
   const verified=await pilotRecall(service,{...args,evidence_mode:'verify'},'data-agent','data-agent')
   assert.deepEqual(verified.hits,[])
   assert.equal(verified.evidence.status,'sufficient',JSON.stringify(verified))
+  assert.equal(verified.verification.method,'sql_rule',JSON.stringify(verified.verification))
+  assert.equal(verified.verification.source_ids.length,2)
+  const {readProof}=await import('../lib/wiki/verification-ledger.mjs')
+  const receipt={...args,receipt_id:verified.verification.receipt_id}
+  assert.equal(readProof(service,receipt).status,'verified')
+  assert.throws(()=>readProof(service,receipt,'owner',()=>false),/不可用/)
   assert.equal(calls,0)
   const records=service.searchHistory.rows()
   assert.equal(records.length,1)

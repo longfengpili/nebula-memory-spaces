@@ -33,6 +33,10 @@ test('核验回执绑定结论、身份、范围、任务与版本',t=>{
   assert.throws(()=>deliver(undefined,[]),/知识使用记录/)
   assert.throws(()=>deliver('已使用'),/缺少有效回执/)
   deliver('无适用共享知识',[])
+  assert.throws(()=>validateDelivery(service,{}, {task_id:'b',kind:'formal',
+    task_summary:{memory_usage:[{disposition:'partial',memory_id:item.memory_id}]}},{used:[]},'owner'),/采用明细/)
+  registerRequirement(service,{query:'零命中',task_id:'c'},{hits:[]})
+  validateDelivery(service,{}, {task_id:'c',kind:'formal'},{usage:'已使用',used:[item.memory_id]},'owner')
   deliver('核验回执：'+JSON.stringify(item))
   const manual={requirement_id:input.requirement_id,memory_id:item.memory_id,claim:'确认结论',quote:'原文',
     revision:manualTargets(service,input.requirement_id)[0].revision}

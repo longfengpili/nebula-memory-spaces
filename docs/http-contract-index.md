@@ -45,7 +45,11 @@
 | `directory-content` | POST | `/api/settings/ai-directories/content` | 实例或指定范围 | 本机同源 | SQLite AI Wiki 设置与发布版本 | HTTP |
 | `wiki-index` | GET | `/api/wiki/index` | 授权范围 | 本机同源 | 读取 Wiki 目录 | HTTP |
 | `wiki-topic` | GET | `/api/wiki/topics/:topic_id` | 授权范围 | 本机同源 | 展开 Wiki 主题 | HTTP |
-| `wiki-verify` | POST | `/api/wiki/verify` | 项目 | 本机同源 | 主动核对 Wiki 来源 | HTTP |
+| `manual-proof` | POST | `/api/verification-requirements/:requirement_id/decisions` | 核验 | 同源管理员网页 | 管理员核对原文并签发回执 | HTTP |
+| `manual-targets` | GET | `/api/verification-requirements/:requirement_id/sources` | 核验 | 同源管理员网页 | 枚举要求中可核对的来源 | HTTP |
+| `verification-receipt` | GET | `/api/verification-receipts/:receipt_id` | 核验 | 本人连接或同源网页 | 读取当前身份与范围的核验结果 | HTTP、MCP |
+| `validate-adoption` | POST | `/api/memory-adoptions/validate` | 核验 | 本人连接或同源网页 | 检查任务与证据版本 | HTTP、MCP、data-agent |
+| `wiki-verify` | POST | `/api/wiki/verify` | 项目 | 本机同源 | 主动核对 Wiki 来源 | HTTP、MCP、data-agent |
 | `directory-library` | GET | `/api/settings/ai-directories/library` | 全局或指定范围 | 本机同源 | AI Wiki 概览与发布历史 | HTTP |
 | `project-directory-draft` | POST | `/api/workspaces/:workspace_id/projects/:project_id/bindings/:context_id/directory-drafts` | 项目上下文 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 已发布项目记忆及内置模型运行记录 | HTTP |
 | `inspection-model-probe` | POST | `/api/inspections/model/probes` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 本机模型凭据、模型设置和巡检运行记录 | HTTP |
