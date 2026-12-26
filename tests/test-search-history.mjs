@@ -7,7 +7,7 @@ import { once } from 'node:events'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { SearchHistory, businessSearchSnapshot, wikiContribution } from '../lib/recall/search-history.mjs'
+import { SearchHistory, businessSearchSnapshot, historySignals, wikiContribution } from '../lib/recall/search-history.mjs'
 import { recallProject } from '../lib/recall/project-recall.mjs'
 
 const snapshotFile = history => path.join(history.root, 'query.jsonl')
@@ -311,7 +311,7 @@ test('历史命中、引文和过程链接使用各自记录的修订，旧引�
   }
   const old=[source.revision_id,1]
   assert.deepEqual(render(source),[old,old,old])
-  assert.deepEqual(render(current,false),[old,[current.revision_id,2],[current.revision_id,2]])
+  assert.deepEqual(render(current,false),[[current.revision_id,2],old])
   const legacy={id:source.id,title:source.title,version:'wiki-fingerprint'}
   assert.deepEqual(render(legacy),[old])
   assert.match(JSON.stringify(pane),/未记录修订编号/)
@@ -322,7 +322,17 @@ test('历史命中、引文和过程链接使用各自记录的修订，旧引�
     lexical:[{id:source.id,reason:'正文或范围多词匹配：活跃、用户 · 关联表达：日活 · BM25F'}],
     time:[{id:source.id,reason:'最近收录：2026-12-01'}]
   }},{getItem:()=>current,openHit:item=>opened.push(item.history_revision_id)})
-  const groups=pane.children.find(node=>node.tag==='details').children.filter(node=>node.tag==='section')
+  const compactPane=element('section')
+  context.NebulaSearchHistory.renderDetail(compactPane,{
+    hits:[source,{id:'second',title:'未返回的候选'}],total:2,
+    replay:{compact:true,candidate_count:7,returned:{hits:[source],status:'partial',citation_positions:[2],citations:1}},
+    evidence:{answer:'未返回的结论',citations:[{...source,quote:'未返回的长引文'},{...source,quote:'实际短引文'}]}
+  },{getItem:()=>current,openHit:()=>{}})
+  const content=node=>[node.textContent,...node.children.map(content)].join(' ')
+  const flow=content(compactPane)
+  assert.match(flow,/01 检索条件.*02 四路召回.*03 合并与排序.*截断前 7 条候选.*未返回的候选.*04 .*05 最终返回结果.*实际短引文/)
+  assert.doesNotMatch(flow.split('05 最终返回结果')[1],/未返回的/)
+  const groups=pane.children.find(node=>node.children[0]?.textContent==='02 四路召回明细').children.filter(node=>node.tag==='section')
   assert.equal(groups.length,4)
   assert.deepEqual(groups.map(group=>buttons(group).length),[1,1,0,0])
   assert.match(JSON.stringify(groups[0]),/命中词.*活跃.*用户.*关联表达.*匹配算法.*BM25F/)
@@ -475,4 +485,24 @@ test('精简响应只存实际返回的引用与命中标识，重查后过期�
   assert.equal(row.hits[0].validity.from,'2025-01-01')
   assert.doesNotMatch(JSON.stringify(row),/敏感正文/)
   assert.equal(history.list().items[0].replay,undefined)
+})
+
+test('Wiki 复选首篇按来源计重合，精简回执只统计实际引用，旧同名来源不猜测',()=>{
+  const a={id:'a',range:'project',title:'口径',route:'original'}
+  const b={...a,id:'b',route:'directory'}
+  const trace={directory:[{step:'source',range:'project',selection:'口径'}],reads:[a]}
+  const row={total:1,hits:[a],evidence:{trace,citations:[a,a]}}
+  assert.deepEqual(wikiContribution(row),[{title:'口径',state:'overlap',cited:true}])
+  assert.equal(historySignals(row).wiki_citations,2)
+  trace.reads.push(b)
+  assert.equal(wikiContribution(row).length,1)
+  a.wiki_selected=true
+  row.evidence.citations=[a,b]
+  row.replay={compact:true,returned:{citation_positions:[2],hits:[]}}
+  assert.equal(historySignals(row).wiki_citations,1)
+  assert.deepEqual(wikiContribution(row),[
+    {title:'口径',state:'overlap',cited:false},{title:'口径',state:'added',cited:true}])
+  a.wiki_selected=false
+  trace.reads=[a]
+  assert.equal(wikiContribution(row).length,1)
 })

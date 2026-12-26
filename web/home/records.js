@@ -43,7 +43,7 @@ recallOut.addEventListener('click', async event => {
   recallDetailRequest = request;
   let row = snapshot;
   const id = snapshot.id ?? historyId;
-  if (id && (!snapshot.scope || (snapshot.profile_snapshots?.length && !snapshot.applicable_profiles))) {
+  if (id && !sample) {
     try {
       const saved = await readHomeRecall(id, request.signal);
       // 同一查询再次执行时会保留原编号，弹窗仍使用首页当时显示的命中。
@@ -56,7 +56,7 @@ recallOut.addEventListener('click', async event => {
   }
   if (recallDetailRequest !== request || !recallDetailDialog.open) return;
   NebulaSearchHistory.renderDetail(recallDetail, row, {
-    expandRecall:true, preview:sample, getItem:id => catalogGraph?.items.find(item => item.id === id),
+    preview:sample, getItem:id => catalogGraph?.items.find(item => item.id === id),
     openHit(item) {
       if (item) memoryDetail.open(item);
       else recallDetailStatus.textContent = '当前记忆目录无法定位这条命中的原文。';
