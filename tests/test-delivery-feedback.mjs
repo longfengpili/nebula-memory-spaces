@@ -52,6 +52,7 @@ test('正式交付从核验后的使用原件取得实际采用记录并核对�
   ]) assert.throws(()=>verifyDeliveryEvidence(scope,prepare(usageHash,true,change)),/正式报告与归档审核状态不符/)
   const request=prepare(usageHash)
   assert.deepEqual(verifiedAdoptedMemoryIds(usage,'studio'),[id])
+  assert.deepEqual(verifiedAdoptedMemoryIds(usage,'studio',true),[id,archive])
   assert.deepEqual(verifyDeliveryEvidence(scope,request).adopted,[id])
   assert.deepEqual(verifyDeliveryEvidence(scope,prepare()).adopted,[])
   assert.deepEqual(verifyDeliveryEvidence(scope,prepare('f'.repeat(64))).adopted,[])

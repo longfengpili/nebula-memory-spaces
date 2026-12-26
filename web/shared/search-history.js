@@ -439,7 +439,16 @@
   function verificationNote(info) {
     const actions={verify:'建议独立核验',browse_wiki:'先浏览 Wiki',read_sources:'查看原文',
       clarify:'请补充主题',use_results:'优先使用现有结果'}
-    return text('p',['本地建议',verificationLabels[info.reason],actions[info.next_action]].filter(Boolean).join(' · '),'muted')
+    const labels={none:'无需核验',recommended:'建议核验',required:'必须核验',disputed:'待治理冲突'}
+    const reason={cross_source:'需要综合多份来源',checking:'差异已进入关系巡检',unavailable:'治理状态暂不可用'}[info.reason] ?? verificationLabels[info.reason]
+    const note=text('p',[labels[info.level] ?? '本地建议',info.message ?? reason,actions[info.next_action],
+      info.adoption_allowed===false && !info.message && '暂不可直接采用'].filter(Boolean).join(' · '),'muted')
+    for (const item of info.governance?.reviews ?? []) {
+      const link=text('a',item.status==='confirmed'?' 查看已确认差异':' 查看待审核差异')
+      link.href='/memory-reviews?'+new URLSearchParams({candidate:item.review_id})
+      note.append(link)
+    }
+    return note
   }
   globalThis.NebulaSearchHistory = Object.freeze({ renderDetail, renderEvidence, verificationNote })
 
