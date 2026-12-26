@@ -1,3 +1,4 @@
+import {validateDelivery} from '../lib/delivery/adoption-gate.mjs'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -28,7 +29,13 @@ test('核验回执绑定结论、身份、范围、任务与版本',t=>{
   assert.throws(()=>check({},{task_id:'b'}))
   assert.throws(()=>database.transaction(()=>{issueProof(service,{query:'other'},result);throw Error('rollback')}),/rollback/)
   assert.equal(database.db.prepare('select count(*) n from verification_receipts').get().n,1)
+  const deliver=(usage,used=[item.memory_id])=>validateDelivery(service,{}, {task_id:'a',kind:'formal'},{usage,used},'owner')
+  assert.throws(()=>deliver(undefined,[]),/知识使用记录/)
+  assert.throws(()=>deliver('已使用'),/缺少有效回执/)
+  deliver('无适用共享知识',[])
+  deliver('核验回执：'+JSON.stringify(item))
   put('新正文')
+  assert.throws(()=>deliver('核验回执：'+JSON.stringify(item)))
   assert.equal(readProof(service,get).status,'stale')
   assert.throws(()=>check())
 })
