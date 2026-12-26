@@ -31,3 +31,13 @@ test('本机和远程工具均登记，主题标识不可构造路径',()=>{
   assert.throws(()=>teamToolOperation('get_wiki_topic',{topic_id:'../stats'}))
   assert.equal(teamToolOperation('get_wiki_topic',{topic_id:'a'.repeat(64)}).route,'wiki/topics/'+'a'.repeat(64))
 })
+
+test('两种 MCP 的独立核验均接受分层、原因和待证结论',()=>{
+  for (const team of [true,false]) {
+    const schema=mcpTools(team).find(t=>t.name==='verify_wiki_evidence').inputSchema
+    assert.deepEqual(schema.required,['query'])
+    assert.equal(schema.properties.source_ids.maxItems,3)
+    assert.ok(schema.properties.layer.enum.includes('personal'))
+    assert.ok(schema.properties.reason.enum.includes('conflict'))
+  }
+})
