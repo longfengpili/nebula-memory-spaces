@@ -61,10 +61,17 @@ body:has(dialog[open]:not([data-inline])){overflow:hidden}
 .history-arm{margin-top:10px;padding:9px 12px;border:1px solid var(--edge);border-left:3px solid var(--arm);
   border-radius:7px;background:#091421;overflow-wrap:anywhere}
 /* 对应首页 RECALL_PATHS 的 cyan、violet、lime、amber。 */
-.history-arm.arm-lexical{--arm:#38e1ff}
-.history-arm.arm-time{--arm:#a78bfa}
-.history-arm.arm-graph{--arm:#a3e635}
-.history-arm.arm-profile{--arm:#fbbf24}
+:is(.history-arm,.history-rank span).arm-lexical{--arm:#38e1ff}
+:is(.history-arm,.history-rank span).arm-time{--arm:#a78bfa}
+:is(.history-arm,.history-rank span).arm-graph{--arm:#a3e635}
+:is(.history-arm,.history-rank span).arm-profile{--arm:#fbbf24}
+.recall-detail .history-stage>summary,.history-final{font-size:15px;font-weight:600;line-height:1.8}
+.history-stage summary span{display:inline-block;font-size:12px;font-weight:400;margin-left:10px}
+.history-stage .history-rank{margin:6px 0;overflow-wrap:anywhere}
+.history-rank summary span[class^="arm-"]{color:var(--arm);border:1px solid var(--edge);padding:0 5px;border-radius:4px}
+.history-skipped,.history-final{border-top:1px solid var(--edge);padding-top:10px}
+.flow-result{font-weight:600}
+.wiki-counts{font-size:13px;line-height:1.7;text-wrap:balance}
 .history-arm>strong{display:flex;align-items:center;justify-content:space-between;color:var(--arm);font-size:14px}
 .history-arm>strong span{font-weight:400;font-size:13px;font-variant-numeric:tabular-nums}
 .history-arm .arm-hit{margin-top:8px;padding-top:8px;border-top:1px solid var(--edge)}

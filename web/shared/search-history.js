@@ -33,21 +33,25 @@
     if (signals.retry) tags.append(text('span','补查'))
     const status=row.evidence_status ?? row.evidence?.status
     if (status) tags.append(text('span',evidenceStates[status],status==='sufficient'?'':'attention'),
-      text('span','引用 '+signals.citations+' 条'))
+      text('span',signals.citations==null?'返回未记录':'引用 '+signals.citations+' 条'))
     return tags
   }
-  const hitSummary = row => row.status === 'partial' ? '返回 ' + row.total + ' 条 · 部分来源不可读取'
-    : row.status === 'miss' ? '无命中' : '返回 ' + row.total + ' 条'
+  function hitSummary(row) {
+    const count=row.replay?.compact ? row.replay.returned?.hits.length ?? null :
+      row.returned_count===undefined ? row.total ?? row.hits?.length : row.returned_count
+    const result=count==null ? '返回数量未记录' : count===0 ? '返回 0 条' : '返回 '+count+' 条'
+    return row.status==='partial' ? result+' · 部分来源不可读取' : result
+  }
   const button = (name, click) => {
     const node = text('button', name)
     node.type = 'button'
     node.addEventListener('click', click)
     return node
   }
-  function renderEvidenceTrace(trace,sourceLink) {
+  function renderEvidenceTrace(trace,sourceLink,inline) {
     if (!trace) return null
-    const details=document.createElement('details')
-    details.append(text('summary','证据检索过程'))
+    const details=document.createElement(inline?'section':'details')
+    if (!inline) details.append(text('summary','证据检索过程'))
     const usage=[Number.isFinite(trace.elapsed_ms) ? '证据处理 '+trace.elapsed_ms+' 毫秒' : '',
       Number.isInteger(trace.model_calls) ? '模型尝试 '+trace.model_calls+' 次' : ''].filter(Boolean)
     if (usage.length) details.append(text('p',usage.join(' · '),'muted'))
@@ -74,7 +78,7 @@
     ].filter(Boolean).join(' · ')))
     return details
   }
-  function renderEvidence(target,evidence,openCitation,{historical=false}={}) {
+  function renderEvidence(target,evidence,openCitation,{historical=false,traceTarget}={}) {
     function fileLink(source,label) {
       const {archive_id,index,name}=source.source_file
       const file=text('a',label ?? name)
@@ -92,7 +96,7 @@
     }
     const failures = {model_unavailable:'模型未就绪',model_paused:'模型未就绪或已暂停',model_busy:'模型正在处理其他任务',
       model_out_of_scope:'当前范围未获模型调用授权',model_failed:'模型调用失败',
-      model_budget:'模型调用额度已用完',source_changed:'原文已变化，请重新搜索',
+      response_budget:'响应长度受限',model_budget:'模型调用额度已用完',source_changed:'原文已变化，请重新搜索',
       directory_unavailable:'当前范围暂无可用的 Wiki 条目'}
     const status = [evidenceStates[evidence.status] ?? '未完成',failures[evidence.reason]].filter(Boolean).join(' · ')
     target.replaceChildren(text('p',status,'muted'))
@@ -107,12 +111,16 @@
       }
       target.append(text('p','候选 SQL 原件','muted'),candidates)
     }
-    const processTrace=renderEvidenceTrace(evidence.trace,sourceLink)
+    const processTrace=renderEvidenceTrace(evidence.trace,sourceLink,Boolean(traceTarget))
+    if (traceTarget && processTrace) {
+      traceTarget.append(processTrace)
+    }
     const citations = evidence.citations ?? []
+    if (traceTarget && !citations.length) return
     const hasCitations = citations.length > 0
     const sources = hasCitations ? citations : (evidence.trace?.reads ?? []).filter(source => source.id)
     if (!sources.length) {
-      if (processTrace) target.append(processTrace)
+      if (!traceTarget && processTrace) target.append(processTrace)
       return
     }
     if (!hasCitations) target.append(text('p','已核对原文','muted'))
@@ -128,7 +136,7 @@
       list.append(entry)
     }
     target.append(list)
-    if (processTrace) target.append(processTrace)
+    if (!traceTarget && processTrace) target.append(processTrace)
   }
   function renderDecision(detail,row) {
     const reasons={
@@ -141,16 +149,17 @@
     const note=[reasons[trigger] || '历史未记录触发原因',
       !row.evidence && ['automatic','explicit','requested'].includes(trigger) && '未保存核验结果',
       row.signals?.method==='sql' && '直接核验 SQL 归档原件'].filter(Boolean)
-    detail.append(text('h4','核验方式'),text('p',note.join(' · '),'muted'))
+    if (!row.evidence) return note.join(' · ')
+    detail.append(text('p',note.join(' · '),'muted'))
     if(!row.wiki_sources) return
     const sources=row.wiki_sources
     const count=state=>sources.filter(item=>item.state===state).length
-    detail.append(text('p',['Wiki 定位 '+sources.length+' 份原文','与召回重合 '+count('overlap')+' 份',
-      '新增 '+count('added')+' 份','新增且引用 '+sources.filter(item=>item.state==='added' && item.cited).length+' 份',
-      count('unknown') && '无法比对 '+count('unknown')+' 份'].filter(Boolean).join(' · ')))
+    detail.append(text('p',['Wiki 选中并读取 '+sources.length+' 份原文','与召回重合 '+count('overlap')+' 份',
+      '补充 '+count('added')+' 份',row.replay?.compact && !row.replay.returned?'最终引用未记录':'最终引用 '+sources.filter(item=>item.cited).length+' 份',
+      count('unknown') && '无法比对 '+count('unknown')+' 份'].filter(Boolean).join(' · '),'wiki-counts'))
     for(const item of sources) detail.append(text('p',[
       {overlap:'已命中',added:'新增来源',unknown:'无法比对'}[item.state],
-      item.cited?'已引用':'未引用',item.title].join(' · '),'muted'))
+      item.cited?'最终引用':row.replay?.compact && !row.replay.returned?'返回未记录':'未引用',item.title].join(' · '),'muted'))
   }
 
   // 旧快照以中点分隔各项依据。只拆已知字段，未识别的说明照原样展示。
@@ -180,7 +189,7 @@
     }
   }
 
-  function renderDetail(detail, row, { getItem, openHit, actions = [], expandRecall = false, preview = false }) {
+  function renderDetail(detail, row, { getItem, openHit, actions = [], preview = false }) {
     detail.replaceChildren()
     function sourceButton(hit) {
       const item=getItem(hit.id) ?? hit
@@ -194,17 +203,35 @@
       if (hit.id) name.title = hit.id
       return name
     }
-    const header = text('h3', row.query)
-    const toolbar = document.createElement('div')
-    toolbar.className = 'history-actions'
-    toolbar.append(...actions)
-    if (row.applicable_profiles?.length || NebulaApplicableProfiles.choicesFrom(row).length) {
-      toolbar.append(button('查看项目适用画像',()=>NebulaApplicableProfiles.open(row,{historical:!preview})))
+    const compact=row.replay?.compact
+    const returned=row.replay?.returned
+    const trace=row.evidence?.trace
+    const method=row.signals?.method
+    const citations=compact ? returned?.citations : row.evidence?.citations?.length
+    detail.append(text('h3',row.query),text('p',[clock(row.at),preview?'首页试跑':clients[row.client],
+      scopeLabel(row.scope)].filter(Boolean).join(' · '),'muted'),
+      text('p',[hitSummary(row),method==='wiki' && 'Wiki 参与',
+        Number.isInteger(citations) && '最终引用 '+citations+' 条',
+        Number.isFinite(trace?.elapsed_ms) && '核验耗时 '+trace.elapsed_ms+' 毫秒'].filter(Boolean).join(' · '),'flow-result'))
+    if (actions.length) {
+      const toolbar=text('div','','history-actions')
+      toolbar.append(...actions)
+      detail.append(toolbar)
     }
-    detail.append(header, text('p',[clock(row.at), preview ? '首页试跑' : clients[row.client],
-      scopeLabel(row.scope), hitSummary(row)].filter(Boolean).join(' · '), 'muted'))
-    if (toolbar.childElementCount) detail.append(toolbar)
-    if (row.query_truncated) detail.append(text('p','这条检索词已截断。','muted'))
+    function stage(title,hint='',open=false) {
+      const block=text('details','','history-stage')
+      block.open=open
+      const summary=text('summary',title)
+      if (hint) summary.append(text('span',hint,'muted'))
+      block.append(summary)
+      detail.append(block)
+      return block
+    }
+    const conditions=stage('01 检索条件与问题理解')
+    if (row.applicable_profiles?.length || NebulaApplicableProfiles.choicesFrom(row).length) {
+      conditions.append(button('查看项目适用画像',()=>NebulaApplicableProfiles.open(row,{historical:!preview})))
+    }
+    if (row.query_truncated) conditions.append(text('p','这条检索词已截断。','muted'))
     const options = row.options ?? {}
     const flags = [
       options.mode && (modes[options.mode] ?? options.mode),
@@ -217,20 +244,16 @@
       options.compare_directories && '对比业务目录',
       options.budget_chars && '字符预算 ' + options.budget_chars
     ].filter(Boolean)
-    if (flags.length) detail.append(text('h4','实际检索条件'), text('p', flags.join(' · '), 'muted'))
+    if (flags.length) conditions.append(text('h4','实际检索条件'), text('p', flags.join(' · '), 'muted'))
     if (row.analysis) {
       const kind = { definition:'业务口径', method:'方法或说明', source:'原件或证据' }[row.analysis.intent]
       const signals = [row.analysis.task??kind,row.analysis.original_query?'原问「'+row.analysis.original_query+'」 · 沿用 '+row.analysis.subject:'', ...(row.analysis.aliases ?? []).map(item => item.from + ' → ' + item.to),
         ...(row.analysis.rewrites ?? [])].filter(Boolean)
-      if (signals.length) detail.append(text('h4','检索识别'), text('p', signals.join(' · '), 'muted'))
+      if (signals.length) conditions.append(text('h4','检索识别'), text('p', signals.join(' · '), 'muted'))
     }
-    const recall = document.createElement('details')
-    recall.open = expandRecall
-    recall.append(text('summary','四路召回明细'))
-    const retry=row.analysis?.weak_retry ?? row.recall_run?.lexical?.retry
-    if(retry) recall.append(text('p',['补查词 '+(retry.queries ?? [retry.query]).filter(Boolean).join('、'),
-      Number.isInteger(retry.returned) && '命中 '+retry.returned+' 条',
-      Number.isInteger(retry.added) && '新增 '+retry.added+' 条'].filter(Boolean).join(' · '),'muted'))
+    if (!flags.length && !row.analysis) conditions.append(text('p','未记录更多检索条件。','muted'))
+    const counts=row.recall ? Object.entries(arms).map(([arm,label])=>label+' '+(row.recall[arm]?.length ?? 0)).join(' · ') : '未记录分路明细'
+    const recall=stage('02 四路召回明细',counts)
     if (!row.recall) recall.append(text('p','此检索入口未返回分路明细。','muted'))
     else {
       const hits = new Map(row.hits.filter(hit=>hit.id).map(hit=>[hit.id,hit]))
@@ -252,23 +275,48 @@
         recall.append(block)
       }
     }
-    detail.append(recall)
-    if (!preview) renderDecision(detail,row)
-    detail.append(text('h4','当时返回的记忆'))
-    const compact=row.replay?.compact
-    const returned=row.replay?.returned
-    if (compact) {
-      const message=returned ? [
-        '精简返回 '+returned.hits.length+' 条',returned.truncated?'已裁剪':'未裁剪',
-        returned.status && evidenceStates[returned.status],returned.status && '返回引用 '+returned.citations+' 条',
-        returned.citation_positions?.length && '对应下方引文序号 '+returned.citation_positions.join('、'),
-        returned.status && (returned.answer?'含核验结论':'未返回结论')
-      ].filter(Boolean).join(' · ') : '未记录精简响应，以下仅为召回候选'
-      detail.append(text('p',message,'muted'))
+    const count=row.replay?.candidate_count
+    const ranking=stage('03 合并与排序',[
+      Number.isInteger(count)?'截断前 '+count+' 条候选':'截断前数量未记录',
+      '四路合并后保留 '+(row.total ?? row.hits.length)+' 条'
+    ].join(' · '))
+    const retry=row.analysis?.weak_retry ?? row.recall_run?.lexical?.retry
+    if(retry) ranking.append(text('p',['补查词 '+(retry.queries ?? [retry.query]).filter(Boolean).join('、'),
+      Number.isInteger(retry.returned) && '命中 '+retry.returned+' 条',
+      Number.isInteger(retry.added) && '新增 '+retry.added+' 条'].filter(Boolean).join(' · '),'muted'))
+    if (row.total>row.hits.length) ranking.append(text('p','仅保存前 '+row.hits.length+' 条快照','muted'))
+    for (const [i,hit] of row.hits.entries()) {
+      const score=hit.scoring?.final ?? hit.score
+      const paths=Object.entries(arms).filter(([arm])=>hit.id && row.recall?.[arm]?.some(entry=>entry.id===hit.id))
+      const rank=text('details','','history-rank')
+      const heading=text('summary',(i+1)+'. '+(hit.title || hit.path || hit.id || '未知条目'))
+      for (const [arm,label] of paths) heading.append(text('span',label,'arm-'+arm))
+      if (Number.isFinite(score)) heading.append(text('span','排序分 '+score.toFixed(4),'muted'))
+      rank.append(heading)
+      if (hit.id || hit.path) rank.append(text('code',hit.id ?? hit.path,'history-key'))
+      const labels={base:'基础分',usage:'使用',time:'时间',manual:'手动',adjustment:'调整',final:'最终分'}
+      for (const values of [hit.scoring,hit.ranking]) {
+        const facts=Object.entries(values ?? {}).filter(([,value])=>Number.isFinite(value))
+          .map(([key,value])=>(labels[key] ?? key)+' '+value.toFixed(4))
+        if (facts.length) rank.append(text('p',facts.join(' · '),'muted'))
+      }
+      rank.append(text('p',hit.reason || '未记录更多排序依据。','muted'))
+      ranking.append(rank)
     }
-    if(row.total>row.hits.length) detail.append(text('p','仅保留前 '+row.hits.length+' 条快照','muted'))
+    let check
+    if (row.evidence) {
+      check=stage(method==='sql'?'04 SQL 原件核验':method==='verify'?'04 证据核验':'04 Wiki 辅助核验',
+        evidenceStates[row.evidence.status],true)
+      renderDecision(check,row)
+    } else {
+      const reason=preview?'首页试跑未核验':renderDecision(null,row)
+      detail.append(text('p','04 Wiki 辅助核验 · '+reason,'muted history-skipped'))
+    }
+    detail.append(text('h4','05 最终返回结果','history-final'))
+    if (compact) detail.append(text('p',returned ? hitSummary(row)+(returned.truncated?' · 精简响应已裁剪':' · 精简响应未裁剪') :
+      '未记录精简响应，召回候选仅在合并与排序中展示。','muted'))
     const ordered = document.createElement('ol')
-    const snapshot=returned ? returned.hits.map(item=>row.hits.find(hit=>item.id ? hit.id===item.id : hit.path===item.path) ?? item) : row.hits
+    const snapshot=compact ? (returned?.hits ?? []).map(item=>row.hits.find(hit=>item.id ? hit.id===item.id : hit.path===item.path) ?? item) : row.hits
     for (const hit of snapshot) {
       const li = document.createElement('li')
       const item = getItem(hit.id) ?? hit
@@ -278,29 +326,26 @@
       const metadata = [NebulaGalaxy.categoryLabels[category] ?? (hit.level === 'hindsight' ? 'Hindsight' : ''),
         !preview && nebulaRevisionLabel(hit.revision_number)].filter(Boolean).join(' · ')
       li.append(name,text('span',metadata,'muted'))
-      if (hit.id || hit.path) li.append(text('code', hit.id ?? hit.path, 'history-key'))
-      const score=hit.scoring?.final ?? hit.score
-      const facts=[Number.isFinite(score) && '排序分 '+score.toFixed(4),
-        hit.versions?.length && '适用版本 '+hit.versions.join('、'),
+      const facts=[hit.versions?.length && '适用版本 '+hit.versions.join('、'),
         hit.validity?.from && '生效 '+hit.validity.from+' 至 '+(hit.validity.to || '持续有效')].filter(Boolean)
       if(facts.length) li.append(text('p',facts.join(' · '),'muted'))
-      if(hit.ranking)li.append(text('p',Object.entries(hit.ranking).filter(([,v])=>v).map(([k,v])=>k+' '+v.toFixed(3)).join(' · '),'muted'))
-      if (hit.reason) li.append(text('p',hit.reason,'muted'))
       ordered.append(li)
     }
-    detail.append(ordered.childElementCount ? ordered : text('p','无命中。','muted'))
+    if (snapshot.length) detail.append(ordered)
+    else if (!compact || returned) detail.append(text('p','未返回记忆。','muted'))
+    if (!compact && row.total>snapshot.length) detail.append(text('p','仅保留前 '+snapshot.length+' 条快照','muted'))
     if (row.evidence) {
-      detail.append(text('h4',row.signals?.method==='sql'?'SQL 原件核验':row.signals?.method==='wiki'?'Wiki 核验':'AI 证据'))
-
-      if (returned?.truncated) detail.append(text('p','以下为完整核验记录，精简响应以当时返回为准。','muted'))
-      if(row.signals?.method==='wiki') detail.append(text('p','通过 Wiki 定位的引用 '+row.signals.wiki_citations+' 条','muted'))
       const evidence = document.createElement('section')
-      renderEvidence(evidence,row.evidence,(citation,node)=>
+      const result=compact ? {...row.evidence,status:returned?.status,reason:returned?.reason,
+        answer:returned?.answer ? row.evidence.answer : '',gap:returned?.gap ? row.evidence.gap : '',
+        candidates:row.evidence.candidates?.slice(0,returned?.candidate_files ?? 0),
+        citations:(returned?.citation_positions ?? []).map(position=>row.evidence.citations?.[position-1]).filter(Boolean)} : row.evidence
+      renderEvidence(evidence,result,(citation,node)=>
         openHit({...getItem(citation.id),id:citation.id,title:citation.title ?? citation.path,
           ...(citation.source_request ? {source_request:citation.source_request} : {}),
           ...(!preview ? {history_revision_id:citation.revision_id,revision_number:citation.revision_number} : {})
-        },node),{historical:!preview})
-      detail.append(evidence)
+        },node),{historical:!preview,traceTarget:check})
+      if (!compact || returned?.status) detail.append(evidence)
     }
     if (row.unavailable?.length) detail.append(text('p','当时不可读取：' + row.unavailable.join('、'),'warning'))
     if (row.conflicts?.length) {
@@ -394,7 +439,7 @@
       }))
       if (openId) {
         const rowButton = [...list.children].find(node => node.dataset.historyId === openId)
-        await loadDetail(openId, rowButton, true)
+        await loadDetail(openId, rowButton)
       }
       if (!result.items.length) {
         list.append(text('p','没有符合条件的检索历史。','muted'))
@@ -405,7 +450,7 @@
     }
   }
 
-  function details(row, expandRecall) {
+  function details(row) {
     const run = button('再次检索', async () => {
       run.disabled = true
       status.textContent = '正在按原条件再次检索…'
@@ -429,7 +474,7 @@
       } catch (error) { status.textContent = error.message; remove.disabled = false }
     })
     renderDetail(detail, row, {
-      actions:[run,remove], expandRecall, getItem:id => byKey.get(id),
+      actions:[run,remove], getItem:id => byKey.get(id),
       openHit(item, node) {
         if (!item) {
           status.textContent = '这条记忆当前不在可打开的目录中，当时返回的标题仍可查看。'
@@ -445,7 +490,7 @@
     })
   }
 
-  async function loadDetail(id, rowButton, expandRecall = false) {
+  async function loadDetail(id, rowButton) {
     const run = ++detailRequest
     listPosition = listScroll.scrollTop
     selectedRow?.removeAttribute('aria-current')
@@ -458,7 +503,7 @@
     if (narrow.matches) detail.focus({ preventScroll:true })
     try {
       const row = await ask('search-history-entry', { id })
-      if (run === detailRequest) details(row, expandRecall)
+      if (run === detailRequest) details(row)
     } catch (error) {
       if (run === detailRequest) detail.replaceChildren(text('p', error.message, 'warning'))
     }
