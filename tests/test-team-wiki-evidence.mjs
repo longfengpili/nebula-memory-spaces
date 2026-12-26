@@ -123,6 +123,16 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
     const verified=await accepted.request('wiki/verify',{},payload)
     assert.equal(verified.status,200,JSON.stringify(verified.body))
     assert.equal(verified.body.evidence.citations[0].path,'native/reader-visible')
+    const claim={...payload,proposed_answer:'假设甲',task_id:'isolated',reason:'decision'}
+    const reviewed=await accepted.request('wiki/verify',{},claim)
+    assert.equal(reviewed.body.evidence.status,'sufficient')
+    assert.equal(jobs.at(-2).input.proposed_answer,'假设甲')
+    const count=jobs.length
+    const reuse=await accepted.request('wiki/verify',{},claim)
+    assert.equal(reuse.body.evidence.trace.reused,true)
+    assert.equal(jobs.length,count)
+    await accepted.request('wiki/verify',{},{...claim,proposed_answer:'假设乙'})
+    assert.ok(jobs.length>count)
     const label=await accepted.request('wiki/verify',{},{...payload,query:'needle 文件夹写着 1.0.5+，是否限制版本？'})
     assert.equal(label.body.evidence.citations[0].path,'native/reader-visible')
     const beforeVersion=jobs.length
