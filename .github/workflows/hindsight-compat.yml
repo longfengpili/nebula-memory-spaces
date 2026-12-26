@@ -35,10 +35,20 @@ permissions:
 jobs:
   self-test:
     name: Checker self-test (mock)
-    runs-on: ubuntu-latest
+    # A fresh, repository-scoped runner for this run, attempt and exact revision.
+    runs-on: >-
+      ${{ github.actor == github.repository_owner && github.triggering_actor == github.repository_owner &&
+          ((github.event_name == 'pull_request' && github.base_ref == 'main' &&
+            github.event.pull_request.user.login == github.repository_owner &&
+            github.event.pull_request.head.repo.full_name == github.repository) ||
+           (github.event_name != 'pull_request' && github.ref == 'refs/heads/main')) &&
+          format('pwb-{0}-{1}-{2}', github.run_id, github.run_attempt, github.sha) ||
+          'ubuntu-latest' }}
     steps:
       - name: Checkout code
         uses: actions/checkout@v5
+        with:
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
