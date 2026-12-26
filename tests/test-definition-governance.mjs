@@ -63,7 +63,7 @@ for(const decision of ['confirm','reject','defer']) test('口径冲突复用巡�
   assert.throws(adopt,/待治理冲突/)
   reviewDecision(service,{review_id:item.review_id,decision,reviewer:'管理员'},true)
   assert.equal(search().adoption_allowed,decision==='reject')
-  const single={hits:[{type:'memory',layer:'personal',id:'aa'}],evidence:{status:'sufficient',citations:[{path:'personal/aa'}]}}
+  const single={hits:[{type:'memory',layer:'personal',id:'aa'}],evidence:{status:'sufficient',answer:'当日登录人数',citations:[{path:'personal/aa',quote:'DAU = 当日登录人数'}]}}
   const checked=withVerificationAdvice(service,{query:'DAU',evidence_mode:'verify'},single)
   assert.equal(checked.verification.adoption_allowed,decision==='reject')
   assert.equal(checked.verification.governance?.reviews.length ?? 0,0)

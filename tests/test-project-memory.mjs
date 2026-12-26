@@ -561,8 +561,8 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   await assert.rejects(call('claim_inspection_task',{capabilities:['promote_workspace']}),/支持关系巡检和画像推荐/)
   assert.deepEqual(names.sort(), [
     'claim_inspection_task', 'create_profile', 'get_applicable_profiles', 'get_inspection_queue', 'get_memory',
-    'get_memory_source', 'get_memory_stats', 'get_wiki_index', 'get_wiki_topic',
-    'search_memories', 'submit_inspection_result', 'submit_memory', 'verify_wiki_evidence'
+    'get_memory_source', 'get_memory_stats', 'get_verification_receipt', 'get_wiki_index', 'get_wiki_topic',
+    'search_memories', 'submit_inspection_result', 'submit_memory', 'validate_memory_adoption', 'verify_wiki_evidence'
   ])
   const personalText={layer:'personal',source_type:'text',title:'MCP 个人画像',text:'MCP 正文'}
   assert.deepEqual(JSON.parse(await call('create_profile',personalText)),{received:'profile'})
