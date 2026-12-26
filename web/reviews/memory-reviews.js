@@ -123,7 +123,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     choice.dataset.reviewKey=reviewKey(group,item)
     choice.setAttribute('aria-controls','review-detail')
     choice.title=[caption,label,relationNames[group]].filter(Boolean).join(' · ')
-    choice.append(node('span',caption || label,'review-row-title'),node('small','关系巡检'))
+    choice.append(node('span',caption || label,'review-row-title'),node('small',item.finding==='conflict'?'待治理冲突':'关系巡检'))
     row.append(choice)
     return row
   }
@@ -210,6 +210,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     if (ai) {
       const advice = node('section', null, 'relation-ai-advice')
       advice.append(node('h3', 'AI 建议 · ' + relationAiTasks[ai.task]), node('p', ai.reason))
+      const findings={equivalent:'等价内容，可合并',scope:'适用范围不同，可并存',version:'版本差异，请核对生效时间',
+        insufficient:'依据不足，请补充原文',conflict:'待治理冲突。确认仅登记差异，修正来源后才可采用。误报请驳回。'}
+      if (findings[ai.finding]) advice.append(node('p',findings[ai.finding]))
       view.body.append(advice)
     }
     const comparison = node('div', '', 'comparison')
@@ -246,7 +249,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     }
     view.body.append(comparison)
     if (!stillReviewable) {
-      reportRelation(view, '候选状态或证据已变化，请刷新清单。')
+      reportRelation(view, candidate.status==='confirmed' ? '已确认差异，请核对并修正有关记忆。' : '候选状态或证据已变化，请刷新清单。')
       return
     }
     reportRelation(view, '')
@@ -938,6 +941,15 @@ document.addEventListener('DOMContentLoaded',()=>{
     const reviewId=initial.get('candidate')
     if (reviewId) {
       const row=await api('review-detail',{review_id:reviewId})
+      if (row.review_type==='relation') {
+        kind.value='relations'
+        relationGroup.value='candidates'
+        workspace.value=row.workspace_id || ''
+        await changeWorkspace(row.project_id)
+        const current=relationItems.candidates?.find(item=>item.review_id===reviewId)
+        selectRelation('candidates',current ?? row)
+        return
+      }
       if (row.workspace_id!==wanted || row.project_id!==initial.get('project') || row.context_id!==initial.get('context'))
         throw Error('审核条目与任务范围不符')
       state.value=row.review_state

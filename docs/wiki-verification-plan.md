@@ -35,7 +35,24 @@
 
 ## 使用与边界
 
-四路结果中的 verification 只做建议，分为 use_results、read_sources、browse_wiki、clarify、verify。关闭建议不影响显式核验。弱命中和零命中只建议查看目录，不自动调用。目录摘要只供定位。Agent 读原文后遇到冲突、证据不足、跨来源推论、版本适用性或重要决策仍有疑问时，才可按授权发起独立判断。SQL 先按完整标识追溯，历史条件不得以现行原文替代。
+星域先检查已登记的口径争议，再返回核验等级。前端、API、MCP 和 data-agent 均读取 `verification.level` 和 `adoption_allowed`。下一步操作仍由 `next_action` 提供。
+
+| 等级或状态 | 触发条件 | 处理 |
+|---|---|---|
+| none | 明确命中或应先按历史、SQL 标识读原文 | 保留版本、范围和原文约束。缺少主语先澄清。 |
+| recommended | 弱命中、零命中、需综合多份来源、存在待核查差异 | 查阅目录和原文后决定是否按授权追加核验。 |
+| required | 明确要求核对原文或已发起核验 | 仅在证据充分且有引文时允许采用核验结论。检索请求本身不会因此获得模型权限。 |
+| disputed | 有当前修订对应的实质冲突建议 | 查看争议依据，登记为待核实。不得用 Wiki 输出代替管理员裁定。 |
+
+### 关系巡检中的口径治理
+
+新增和周期巡检优先比对同层、同概念、同适用范围和版本下正文有差异的记忆。当前搜索发现同类可见记忆时，按原巡检开关和权限补入队列，每次最多检查四对，复用同一对修订的任务。历史时点查询不追加当前任务。正文差异本身不能证明冲突。
+
+关系建议的 finding 区分 equivalent（等价）、scope（不同范围）、version（版本差异）、insufficient（缺证）和 conflict（同条件互斥）。仅实质冲突使用差异关系并阻止采用。建议必须附两端连续原文。记忆审核中可驳回误报、暂缓或确认差异。确认差异不会自动改写正文，需修正来源后重新判断。来源修订后旧建议不再约束新版本。
+
+只在双方都出现在可见结果中且属于同一项目或同一上层范围时返回审核链接。正式交付按已核验的使用原件检查可识别的采用及部分采用记录，部分采用不计使用加分。外部客户端自行生成的文字无法被星域强制约束。缺失或未经核验的使用记录不能证明实际采用。
+
+关闭建议不影响显式核验。弱命中和零命中只建议查看目录，不自动调用。目录摘要只供定位。Agent 读原文后遇到冲突、证据不足、跨来源推论、版本适用性或重要决策仍有疑问时，才可按授权发起独立判断。SQL 先按完整标识追溯，历史条件不得以现行原文替代。
 
 HTTP 使用 POST /api/wiki/verify 或 /api/team/wiki/verify，MCP 使用 verify_wiki_evidence。传 query、layer（personal、workspace 或 project）和匹配的范围 ID，按需传 task_id、source_ids、proposed_answer。用户明确请求使用 explicit。自主请求使用 initiator=agent，提供已读来源和 reason（conflict、insufficient、cross_source、version 或 decision）。API 和网页仅显式。data-agent 使用 search --evidence --source-id 来源ID --agent-verify --verification-reason conflict。团队仍需已有绑定或成员授权。发起方式是客户端声明，不能充当授权凭据。拒绝或证据不足时保留四路结果，禁止改换身份或降为显式请求绕过设置。
 

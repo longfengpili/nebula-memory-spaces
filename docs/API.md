@@ -238,3 +238,7 @@ SQLite 实例的目录收录授权查询返回 `result.receipt_version = 1`。�
 | POST wiki/verify | JSON 指定 workspace_id、project_id、query，可附 source_ids 数组，最多 3 项。仅明确核验时调用。团队 API 和 MCP 的项目授权同时需要 verify_wiki、read_memory、read_source。data-agent 仍检查原有目录绑定。 |
 
 阅读可附 navigation_ref，团队使用原查询的 history_id。只将实际阅读记为导航，采用另按验收回执。auto 的零命中和弱命中只做影子判定，不发模型请求。显式核验仍受范围、模型设置及预算限制。详见 [七批计划及验收](wiki-navigation-plan.md)。
+
+## 检索核验与口径冲突
+
+检索结果可带 `verification`。读取 `level`、`next_action`、`reason` 和 `adoption_allowed`。当等级为 `disputed` 时，`governance.blocked` 列出受影响的可见条目，`governance.reviews` 可包含对应的审核编号。核验状态不授予模型调用权限。具体见[口径治理与核验分级](wiki-verification-plan.md#使用与边界)。

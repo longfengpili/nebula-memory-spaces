@@ -33,7 +33,7 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `get_wiki_topic` | 指定 topic_id，展开子主题和来源。翻页携带 wiki_revision 与 offset。 |
 | `get_memory` | 使用来源所属范围和 memory_id 查看记忆正文。 |
 | `get_memory_source` | 按来源所属范围和 memory_id 读取有权查看的原文。 |
-| `verify_wiki_evidence` | 明确要求时按项目核验，source_ids 最多指定三个来源 id，可能产生模型费用。 |
+| `verify_wiki_evidence` | 显式要求或获自主授权时按个人、空间或项目核验，source_ids 最多三个，可能产生模型费用。 |
 | `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
 | `get_memory_stats` | 统计星云可见目录的条目和关系。 |
 | `create_profile` | 本机模式创建个人文本画像。团队模式也可在已授权的空间和项目中创建文本画像。个人层传 `layer=personal`、`source_type=text`、`title`、`text`。可附 `tags` 和 `importance`。 |
@@ -69,3 +69,7 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 ## 切换旧库
 
 升级时先盘点默认的 `ordinary/mcp`、`NEBULA_DATA_DIR` 指向的旧目录和其中的命名空间。空库可以直接停用并备份。有记录时，MCP 会提示先完成迁移。逐条核对归属和原文，再通过对应的星云入口迁移和验证。感兴趣的旧关系、已归档内容及原始历史需一并核对。独立目录迁移后保留原件备份，再撤去旧目录配置。旧库的 `namespace` 参数已停用。`forget`、`restore`、`compact` 已从 MCP 工具列表移除，记忆维护可在星域进行。
+
+## 如何处理检索中的争议
+
+先检查 `verification.level`。收到 `disputed` 时保留原文供排查，争议项不得作为确定结论。收到 `required` 时须有充分引文，权限不足则报告缺口。普通搜索不会自动调用模型。参考[核验分级和审核流程](wiki-verification-plan.md#使用与边界)。
