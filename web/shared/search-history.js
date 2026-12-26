@@ -24,7 +24,19 @@
       scope.directory ?? scope.context_id].filter(Boolean).join(' / ')
   }
   const evidenceStates = {sufficient:'证据充分',partial:'部分支持',insufficient:'证据不足',incomplete:'未完成'}
-  const summary = row => [hitSummary(row),evidenceStates[row.evidence?.status ?? row.evidence_status]].filter(Boolean).join(' · ')
+  function historyTags(row) {
+    const tags=text('span','','history-tags')
+    const signals=row.signals
+    if (!signals) return tags
+    const labels={wiki:'Wiki 参与',sql:'SQL 原件核验',verify:'证据核验',recall:'四路召回',other:'其他检索'}
+    tags.append(text('span',labels[signals.method]))
+    if (signals.retry) tags.append(text('span','补查'))
+    const status=row.evidence_status ?? row.evidence?.status
+    if (status) tags.append(text('span',evidenceStates[status],status==='sufficient'?'':'attention'),
+      text('span','引用 '+signals.citations+' 条'))
+    return tags
+  }
+  const summary = row => hitSummary(row)
   const hitSummary = row => row.status === 'partial' ? '返回 ' + row.total + ' 条 · 部分来源不可读取'
     : row.status === 'miss' ? '无命中' : '返回 ' + row.total + ' 条'
   const button = (name, click) => {
@@ -169,7 +181,9 @@
     }
     detail.append(ordered.childElementCount ? ordered : text('p','无命中。','muted'))
     if (row.evidence) {
-      detail.append(text('h4','AI 证据'))
+      detail.append(text('h4',row.signals?.method==='sql'?'SQL 原件核验':row.signals?.method==='wiki'?'Wiki 核验':'AI 证据'))
+
+      if(row.signals?.method==='wiki') detail.append(text('p','通过 Wiki 定位的引用 '+row.signals.wiki_citations+' 条','muted'))
       const evidence = document.createElement('section')
       renderEvidence(evidence,row.evidence,(citation,node)=>
         openHit({...getItem(citation.id),id:citation.id,title:citation.title ?? citation.path,
@@ -276,8 +290,8 @@
       if (run !== request) return
       fillOptions(filters.elements.workspace_id, result.workspaces, '所有空间', values.workspace_id)
       fillOptions(filters.elements.project_id, result.projects, '所有项目', values.project_id)
-      const advancedCount = ['start', 'end', 'client', 'workspace_id', 'project_id']
-        .filter(name => filters.elements[name].value).length
+      const advancedCount = ['start', 'end', 'client', 'workspace_id', 'project_id','method','verdict','zero','retry']
+        .filter(name => values[name]).length
       byId('history-filter-count').textContent = advancedCount ? '（' + advancedCount + '）' : ''
       previous.disabled = page === 1
       next.disabled = page * result.pageSize >= result.total
@@ -287,7 +301,7 @@
         open.className = 'history-row'
         open.dataset.historyId = row.id
         open.append(text('strong', row.query), text('span',
-          [clock(row.at), clients[row.client], scopeLabel(row.scope), summary(row)].join(' · '), 'muted'))
+          [clock(row.at), clients[row.client], scopeLabel(row.scope), hitSummary(row)].join(' · '), 'muted'),historyTags(row))
         return open
       }))
       if (openId) {

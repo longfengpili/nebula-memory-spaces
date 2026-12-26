@@ -128,6 +128,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
 #history-filters :is(input,select){width:100%;min-width:0}
 #history-filter-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px 8px;margin-top:6px}
 #history-filters summary{cursor:pointer;color:var(--cyan)}
+.history-tags{display:flex;flex-wrap:wrap;gap:4px}
+.history-tags span{font-size:12px;color:var(--cyan);border:1px solid #396179;border-radius:6px;padding:1px 6px;background:#102636}
+.history-tags .attention{color:#ffce82;background:#30251b;border-color:#755735}
+#history-filter-fields input[type=checkbox]{width:auto;align-self:start}
 #history-rows{display:grid;gap:6px}
 #history-rows .history-row{display:grid;text-align:left;gap:3px;overflow-wrap:anywhere;padding:8px 10px}
 #history-rows .history-row[aria-current="true"]{border-color:var(--cyan);background:#183249}
@@ -319,6 +323,10 @@ button[aria-pressed="true"],#search-submit{color:var(--cyan);background:rgba(56,
           <details id="history-advanced">
             <summary>更多筛选<span id="history-filter-count"></span></summary>
             <div id="history-filter-fields">
+              <label>检索方式<select name="method"><option value="">全部方式</option><option value="recall">四路召回记录</option><option value="wiki">Wiki 参与</option><option value="sql">SQL 原件核验</option><option value="verify">其他证据核验</option><option value="other">其他检索</option></select></label>
+              <label>核验结果<select name="verdict"><option value="">全部结果</option><option value="sufficient">证据充分</option><option value="partial">部分支持</option><option value="insufficient">证据不足</option><option value="incomplete">未完成</option><option value="unknown">无核验记录</option></select></label>
+              <label><input type="checkbox" name="zero" value="1">零命中</label>
+              <label><input type="checkbox" name="retry" value="1">触发补查</label>
               <label>开始日期<input type="date" name="start"></label>
               <label>结束日期<input type="date" name="end"></label>
               <label>来源<select name="client"><option value="">所有来源</option><option value="web">星云网页</option><option>data-agent</option><option value="mcp">MCP</option><option value="cli">CLI</option><option value="api">本地 API</option></select></label>

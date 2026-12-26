@@ -408,3 +408,26 @@ test('SQLite 写入回收过期历史、超限记录及不再被任何命中引�
   assert.notEqual(database.readRecord('search_profile_snapshots','',kept),undefined)
   assert.equal(database.readRecord('search_profile_snapshots','',orphan),undefined)
 })
+
+test('历史先按核验途径、结果、补查和零命中过滤再分页，摘要不返回原文', t=>{
+  const database=new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  const history=new SearchHistory(undefined,database)
+  const add=(query,evidence,extra={})=>{
+    const row=history.record({query,scope:{kind:'all'},options:{},client:'web',operation:'search',
+      hits:[],recall:{},evidence_request:'private',...extra})
+    if(evidence) assert.ok(history.saveEvidence(row.id,'private',evidence))
+  }
+  add('选页',{status:'partial',answer:'保密正文',citations:[{route:'directory'}],trace:{queries:['甲','乙']}})
+  add('无证据',{status:'insufficient',trace:{directory:[{step:'topic',selection:null}]}})
+  add('原件',{status:'sufficient',trace:{decisions:[{verification:'archived_sql'}],directory:[]}})
+  add('补查',null,{analysis:{weak_retry:{query:'乙'}},hits:[{id:'a'}]})
+  for(let i=0;i<26;i++) add('普通'+i,null)
+  const wiki=history.list({method:'wiki'})
+  assert.equal(wiki.total,2)
+  assert.doesNotMatch(JSON.stringify(wiki),/保密正文|private/)
+  assert.equal(history.list({verdict:'partial',retry:'1',zero:'1'}).items[0].signals.wiki_citations,1)
+  assert.equal(history.list({method:'sql'}).total,1)
+  assert.equal(history.list({verdict:'unknown',retry:'1'}).total,1)
+  assert.equal(history.list({method:'recall',zero:'1',page:2}).items.length,1)
+})
