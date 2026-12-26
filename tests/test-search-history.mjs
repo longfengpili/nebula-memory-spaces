@@ -317,6 +317,18 @@ test('历史命中、引文和过程链接使用各自记录的修订，旧引�
   assert.match(JSON.stringify(pane),/未记录修订编号/)
   assert.deepEqual(render(legacy,false),[old])
   assert.equal(render(legacy,true,true).length,3)
+  const opened=[]
+  context.NebulaSearchHistory.renderDetail(pane,{hits:[source],recall:{
+    lexical:[{id:source.id,reason:'正文或范围多词匹配：活跃、用户 · 关联表达：日活 · BM25F'}],
+    time:[{id:source.id,reason:'最近收录：2026-12-01'}]
+  }},{getItem:()=>current,openHit:item=>opened.push(item.history_revision_id)})
+  const groups=pane.children.find(node=>node.tag==='details').children.filter(node=>node.tag==='section')
+  assert.equal(groups.length,4)
+  assert.deepEqual(groups.map(group=>buttons(group).length),[1,1,0,0])
+  assert.match(JSON.stringify(groups[0]),/命中词.*活跃.*用户.*关联表达.*匹配算法.*BM25F/)
+  assert.match(JSON.stringify(groups[1]),/收录时间.*2026-12-01/)
+  for(const group of groups) for(const link of buttons(group)) link.click()
+  assert.deepEqual(opened,[source.revision_id,source.revision_id])
 })
 
 test('历史修订不可见时展示读取失败原因，不改读当前正文',async ()=>{

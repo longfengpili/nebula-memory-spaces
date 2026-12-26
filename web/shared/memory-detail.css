@@ -58,6 +58,24 @@ body:has(dialog[open]:not([data-inline])){overflow:hidden}
 .recall-detail h4{margin-top:12px;color:var(--cyan)}
 .recall-detail details{margin:12px 0;border-top:1px solid var(--edge);padding-top:8px}
 .recall-detail summary{cursor:pointer;color:var(--cyan)}
+.history-arm{margin-top:10px;padding:9px 12px;border:1px solid var(--edge);border-left:3px solid var(--arm);
+  border-radius:7px;background:#091421;overflow-wrap:anywhere}
+/* 对应首页 RECALL_PATHS 的 cyan、violet、lime、amber。 */
+.history-arm.arm-lexical{--arm:#38e1ff}
+.history-arm.arm-time{--arm:#a78bfa}
+.history-arm.arm-graph{--arm:#a3e635}
+.history-arm.arm-profile{--arm:#fbbf24}
+.history-arm>strong{display:flex;align-items:center;justify-content:space-between;color:var(--arm);font-size:14px}
+.history-arm>strong span{font-weight:400;font-size:13px;font-variant-numeric:tabular-nums}
+.history-arm .arm-hit{margin-top:8px;padding-top:8px;border-top:1px solid var(--edge)}
+.history-arm .arm-hit button{display:block;max-width:100%;padding:4px 0;background:none;border:0;
+  color:var(--ink);font:inherit;font-weight:600;text-align:left;white-space:normal;overflow-wrap:anywhere;line-height:1.55}
+.history-arm .arm-hit button:enabled:is(:hover,:focus-visible){color:var(--arm);text-decoration:underline}
+.history-arm .arm-hit button:focus-visible{outline:2px solid var(--arm);outline-offset:2px}
+.arm-reason{display:grid;grid-template-columns:6em minmax(0,1fr);gap:8px;margin:5px 0;font-size:13px;line-height:1.6}
+.arm-reason>span:first-child{color:var(--quiet)}
+.arm-terms{display:flex;flex-wrap:wrap;gap:4px}
+.arm-terms span{padding:0 6px;color:var(--arm);background:#102d40;border-radius:4px;max-width:100%}
 .recall-detail section+section{margin-top:8px}
 .recall-detail li{margin:5px 0}
 .recall-detail li span{margin-left:6px}
