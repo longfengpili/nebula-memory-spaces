@@ -99,3 +99,43 @@ test('证据状态超限时仍在预算内标明证据不完整',()=>{
   assert.equal(compact.evidence.status,'incomplete')
   assert.ok(Buffer.byteLength(JSON.stringify(compact))<=compactRecallLimit)
 })
+
+test('核验建议按最终字节限额保留、降级或省略，不挤占完整引文与命中',()=>{
+  const size=x=>Buffer.byteLength(JSON.stringify(x))
+  const hit={id:'甲',revision_id:'rev',title:''}
+  const evidence={status:'sufficient',citations:[{id:'甲',quote:'完整引文'}]}
+  const advice={next_action:'verify',reason:'weak',level:'recommended',adoption_allowed:false}
+  const result={hits:[hit],evidence,verification:{...advice,message:'中文🚀'}}
+  const before=compactRecall(result)
+  hit.title='x'.repeat(compactRecallLimit-size(before))
+  const exact=compactRecall(result)
+  assert.equal(size(exact),compactRecallLimit)
+  assert.deepEqual(exact.verification,result.verification)
+  assert.equal(exact.truncated,false)
+  hit.title+='字'
+  const reduced=compactRecall(result)
+  assert.deepEqual(reduced.verification,advice)
+  assert.equal(reduced.truncated,true)
+  hit.title+='x'.repeat(compactRecallLimit-size(compactRecall({hits:[hit],evidence})))
+  const omitted=compactRecall(result)
+  assert.equal(omitted.verification,undefined)
+  assert.equal(omitted.truncated,true)
+  for(const response of [reduced,omitted]){
+    assert.ok(size(response)<=compactRecallLimit)
+    assert.equal(response.hits[0].revision_id,'rev')
+    assert.deepEqual(response.evidence.citations,evidence.citations)
+  }
+})
+
+test('精简预算始终保留争议、强制核验及治理不可用信号',()=>{
+  const hits=[{id:'top',revision_id:'v1',title:'x'.repeat(12100)}]
+  const evidence={status:'sufficient',citations:[{id:'top',quote:'完整证据'}]}
+  for (const [level,reason] of [['disputed','conflict'],['required','requested'],['none','unavailable']]) {
+    const safety={next_action:'review',level,reason,adoption_allowed:false}
+    const compact=compactRecall({hits,evidence,verification:{...safety,message:'大'.repeat(6000)}})
+    assert.deepEqual(compact.verification,safety)
+    assert.equal(compact.hits[0].revision_id,'v1')
+    assert.deepEqual(compact.evidence.citations,evidence.citations)
+    assert.ok(Buffer.byteLength(JSON.stringify(compact))<=compactRecallLimit)
+  }
+})

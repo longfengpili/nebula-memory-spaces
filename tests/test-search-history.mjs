@@ -530,3 +530,15 @@ test('目录轨迹按检索运行隔离，重复检索不继承前一轮访问',
   run()
   assert.equal(h.recordNavigation(ref,'source',1),false)
 })
+
+test('同名旧来源不猜测，跨空间同路径按标识区分，重复引文按实际回执统计',()=>{
+  const a={id:'a',path:'same',range:'r',title:'同名',route:'directory'}
+  const b={id:'b',path:'same',range:'r',title:'同名'}
+  const row={hits:[b],total:1,evidence:{trace:{reads:[a,b],directory:[{step:'source',range:'r',selection:'同名'}]},
+    citations:[a,a]},replay:{compact:true}}
+  assert.equal(historySignals(row).citations,null)
+  assert.deepEqual(wikiContribution(row),[{title:'同名',state:'added',cited:false}])
+  row.replay.returned={citation_positions:[1,2]}
+  assert.equal(historySignals(row).wiki_citations,2)
+  assert.deepEqual(wikiContribution(row),[{title:'同名',state:'added',cited:true}])
+})
