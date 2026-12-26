@@ -153,8 +153,47 @@
       item.cited?'已引用':'未引用',item.title].join(' · '),'muted'))
   }
 
+  // 旧快照以中点分隔各项依据。只拆已知字段，未识别的说明照原样展示。
+  function appendReasons(card,reason) {
+    const line=(label,value)=>{
+      const row=text('div','','arm-reason')
+      row.append(text('span',label),typeof value==='string'?text('span',value):value)
+      card.append(row)
+    }
+    for (const part of (reason || '未记录命中依据').split(' · ')) {
+      const terms=/^(标题多词匹配|正文或范围多词匹配|原件文件名匹配|概念标识或条目别名)：(.+)$/.exec(part)
+      if (terms) {
+        line('匹配位置',terms[1].replace(/多词匹配$|匹配$/,''))
+        const tags=text('span','','arm-terms')
+        for (const word of terms[2].split('、')) tags.append(text('span',word))
+        line('命中词',tags)
+      } else if (part==='BM25F') line('匹配算法',part)
+      else if (part.startsWith('最近收录：')) {
+        const value=part.slice('最近收录：'.length)
+        line('匹配原因','最近收录')
+        line('收录时间',formatNebulaTime(value,true) || value)
+      } else {
+        const field=/^(关联表达|适用版本|业务时点|生效区间|依据|关系关联|来源精确匹配)：(.+)$/.exec(part)
+        if (field) line(field[1],field[2])
+        else line('命中依据',part)
+      }
+    }
+  }
+
   function renderDetail(detail, row, { getItem, openHit, actions = [], expandRecall = false, preview = false }) {
     detail.replaceChildren()
+    function sourceButton(hit) {
+      const item=getItem(hit.id) ?? hit
+      const selected=hit.historical_archive_only
+        ? {...item,historical_archive_only:true,source_request:{archive_original:'true'}}
+        : !preview && hit.revision_id
+        ? {...item,title:hit.title ?? item.title,history_revision_id:hit.revision_id,revision_number:hit.revision_number}
+        : getItem(hit.id)
+      const name = button(hit.title || item.title || hit.path || hit.id || '未知条目', () => openHit(selected,name))
+      name.disabled = !hit.id
+      if (hit.id) name.title = hit.id
+      return name
+    }
     const header = text('h3', row.query)
     const toolbar = document.createElement('div')
     toolbar.className = 'history-actions'
@@ -194,13 +233,22 @@
       Number.isInteger(retry.added) && '新增 '+retry.added+' 条'].filter(Boolean).join(' · '),'muted'))
     if (!row.recall) recall.append(text('p','此检索入口未返回分路明细。','muted'))
     else {
-      const titles = new Map(row.hits.map(hit => [hit.id, hit.title || hit.path]))
+      const hits = new Map(row.hits.filter(hit=>hit.id).map(hit=>[hit.id,hit]))
       for (const [arm, label] of Object.entries(arms)) {
         const block = document.createElement('section')
+        block.className='history-arm arm-'+arm
         const signal = row.recall[arm] ?? []
-        block.append(text('strong', label), ...signal.map(hit => text('p',
-          (hit.title || titles.get(hit.id) || hit.path || hit.id || '') + (hit.reason ? ' · ' + hit.reason : ''), 'muted')))
-        if (!signal.length) block.append(text('p','无返回','muted'))
+        const heading=text('strong',label)
+        heading.append(text('span',signal.length+' 条'))
+        block.append(heading)
+        for (const entry of signal) {
+          const hit=hits.get(entry.id)
+          const source=entry.revision_id || !hit ? entry : hit
+          const card=text('div','','arm-hit')
+          card.append(sourceButton(source))
+          appendReasons(card,entry.reason)
+          block.append(card)
+        }
         recall.append(block)
       }
     }
@@ -226,14 +274,7 @@
       const item = getItem(hit.id) ?? hit
       const category = item.level === 'ordinary' && row.scope?.workspace === '个人画像'
         ? 'profile' : NebulaGalaxy.memoryCategory(item)
-      const selected=hit.historical_archive_only
-        ? {...item,historical_archive_only:true,source_request:{archive_original:'true'}}
-        : !preview && hit.revision_id
-        ? {...item,title:hit.title ?? item.title,history_revision_id:hit.revision_id,revision_number:hit.revision_number}
-        : getItem(hit.id)
-      const name = button(hit.title || hit.path || hit.id || '未知条目', () => openHit(selected,name))
-      name.disabled = !hit.id
-      if (hit.id) name.title = hit.id
+      const name=sourceButton(hit)
       const metadata = [NebulaGalaxy.categoryLabels[category] ?? (hit.level === 'hindsight' ? 'Hindsight' : ''),
         !preview && nebulaRevisionLabel(hit.revision_number)].filter(Boolean).join(' · ')
       li.append(name,text('span',metadata,'muted'))
