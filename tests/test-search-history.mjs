@@ -7,7 +7,7 @@ import { once } from 'node:events'
 import test from 'node:test'
 import { DatabaseSync } from 'node:sqlite'
 import { MemoryDatabase } from '../lib/memory-database.mjs'
-import { SearchHistory, businessSearchSnapshot } from '../lib/recall/search-history.mjs'
+import { SearchHistory, businessSearchSnapshot, wikiContribution } from '../lib/recall/search-history.mjs'
 import { recallProject } from '../lib/recall/project-recall.mjs'
 
 const snapshotFile = history => path.join(history.root, 'query.jsonl')
@@ -407,4 +407,60 @@ test('SQLite 写入回收过期历史、超限记录及不再被任何命中引�
   assert.equal(database.readRecord('search_history','','other-1000'),undefined)
   assert.notEqual(database.readRecord('search_profile_snapshots','',kept),undefined)
   assert.equal(database.readRecord('search_profile_snapshots','',orphan),undefined)
+})
+
+test('历史先按核验途径、结果、补查和零命中过滤再分页，摘要不返回原文', t=>{
+  const database=new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  const history=new SearchHistory(undefined,database)
+  const add=(query,evidence,extra={})=>{
+    const row=history.record({query,scope:{kind:'all'},options:{},client:'web',operation:'search',
+      hits:[],recall:{},evidence_request:'private',...extra})
+    if(evidence) assert.ok(history.saveEvidence(row.id,'private',evidence))
+  }
+  add('选页',{status:'partial',answer:'保密正文',citations:[{route:'directory'}],trace:{queries:['甲','乙']}})
+  add('无证据',{status:'insufficient',trace:{directory:[{step:'topic',selection:null}]}})
+  add('原件',{status:'sufficient',trace:{decisions:[{verification:'archived_sql'}],directory:[]}})
+  add('补查',null,{analysis:{weak_retry:{query:'乙'}},hits:[{id:'a'}]})
+  for(let i=0;i<26;i++) add('普通'+i,null)
+  const wiki=history.list({method:'wiki'})
+  assert.equal(wiki.total,2)
+  assert.doesNotMatch(JSON.stringify(wiki),/保密正文|private/)
+  assert.equal(history.list({verdict:'partial',retry:'1',zero:'1'}).items[0].signals.wiki_citations,1)
+  assert.equal(history.list({method:'sql'}).total,1)
+  assert.equal(history.list({verdict:'unknown',retry:'1'}).total,1)
+  assert.equal(history.list({method:'recall',zero:'1',page:2}).items.length,1)
+})
+
+test('Wiki 按来源去重，区分已读、引用及跨空间同路径，快照不足时不推测新增',()=>{
+  const a={id:'a',path:'same',title:'原有',route:'directory'}
+  const b={...a,id:'b',title:'另一个空间'}
+  const row={hits:[a],total:1,evidence:{trace:{reads:[a,b,{id:'c',route:'original'}]},citations:[b,b]}}
+  assert.deepEqual(wikiContribution(row),[
+    {title:'原有',state:'overlap',cited:false},{title:'另一个空间',state:'added',cited:true}])
+  assert.equal(wikiContribution({...row,total:2})[1].state,'unknown')
+  assert.equal(wikiContribution({hits:[],evidence:{trace:{route:'archived_sql'}}}),undefined)
+})
+
+test('精简响应只存实际返回的引用与命中标识，重查后过期回写不能覆盖新记录',t=>{
+  const database=new MemoryDatabase(new DatabaseSync(':memory:'))
+  t.after(()=>database.close())
+  const history=new SearchHistory(undefined,database)
+  const input={query:'查验',scope:{kind:'all'},options:{},client:'api',operation:'search',
+    hits:[{id:'a',score:0,versions:['v3'],validity:{from:'2025-01-01'},definition:'敏感正文'},{id:'b'}]}
+  const first=history.record({...input,context:{compact:true}})
+  const last=history.record({...input,context:{compact:true}})
+  const original={evidence:{citations:[{quote:'敏感正文'},{quote:'短句'}]}}
+  const response={truncated:true,hits:[{id:'a',definition:'敏感正文'}],evidence:{status:'incomplete',citations:[original.evidence.citations[1]]}}
+  assert.equal(history.saveCompact(first,response),false)
+  assert.equal(history.saveCompact(last,response,original),true)
+  assert.equal(history.saveCompact(last,response),false)
+  const row=history.get(last.id)
+  assert.deepEqual(row.replay.returned.citation_positions,[2])
+  assert.deepEqual(row.replay.returned.hits,[{id:'a'}])
+  assert.equal(row.hits[0].score,0)
+  assert.deepEqual(row.hits[0].versions,['v3'])
+  assert.equal(row.hits[0].validity.from,'2025-01-01')
+  assert.doesNotMatch(JSON.stringify(row),/敏感正文/)
+  assert.equal(history.list().items[0].replay,undefined)
 })
