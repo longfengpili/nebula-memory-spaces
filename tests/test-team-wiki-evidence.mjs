@@ -123,6 +123,13 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
     const verified=await accepted.request('wiki/verify',{},payload)
     assert.equal(verified.status,200,JSON.stringify(verified.body))
     assert.equal(verified.body.evidence.citations[0].path,'native/reader-visible')
+    const receipt_id=verified.body.verification.receipt_id
+    assert.ok(receipt_id,JSON.stringify(verified.body.verification))
+    assert.equal((await accepted.request('verification-receipts',{...project,receipt_id})).body.status,'verified')
+    assert.notEqual((await denied.request('verification-receipts',{...project,receipt_id})).status,200)
+    const {claim:answer,citations}= (await accepted.request('verification-receipts',{...project,receipt_id})).body
+    const adoption={...project,items:[{receipt_id,claim:answer,memory_id:citations[0].id}]}
+    assert.equal((await accepted.request('memory-adoptions/validate',{},adoption)).body.items[0].status,'verified')
     const claim={...payload,proposed_answer:'假设甲',task_id:'isolated',reason:'decision'}
     const reviewed=await accepted.request('wiki/verify',{},claim)
     assert.equal(reviewed.body.evidence.status,'sufficient')

@@ -443,6 +443,65 @@
     const reason={cross_source:'需要综合多份来源',checking:'差异已进入关系巡检',unavailable:'治理状态暂不可用'}[info.reason] ?? verificationLabels[info.reason]
     const note=text('p',[labels[info.level] ?? '本地建议',info.message ?? reason,actions[info.next_action],
       info.adoption_allowed===false && !info.message && '暂不可直接采用'].filter(Boolean).join(' · '),'muted')
+    if(info.requirement_id && !info.receipt_id){
+      const manual=text('button','人工核验')
+      manual.type='button'
+      const form=text('span','')
+      manual.onclick=async()=>{
+        if(form.childNodes.length){form.replaceChildren();return}
+        const args={requirement_id:info.requirement_id}
+        try{
+          const result=await fetch(nebulaMemoryRequest('manual-targets',args),{cache:'no-store'})
+          const {items}=await result.json()
+          if(!items?.length){form.textContent='当前没有可核对的已发布来源。';return}
+          const select=text('select','')
+          select.setAttribute('aria-label','核验来源')
+          for(const item of items) select.add(new Option(item.title,item.id))
+          const quote=text('textarea',''),claim=text('textarea',''),submit=text('button','确认原文支持该结论')
+          submit.type='button'
+          quote.placeholder='粘贴选中记忆中的连续原文'
+          claim.placeholder='填写实际核验的结论'
+          const feedback=text('span','')
+          submit.onclick=async()=>{
+            submit.disabled=true
+            try{
+              const target=items[select.selectedIndex]
+              const r=await fetch(nebulaMemoryRequest('manual-proof',args,true),{method:'POST',
+                headers:{'Content-Type':'application/json'},body:JSON.stringify({memory_id:target.id,
+                  revision:target.revision,quote:quote.value,claim:claim.value})})
+              const saved=await r.json()
+              if(!r.ok) throw Error(saved.error)
+              note.replaceWith(verificationNote({...info,...saved,status:'verified',adoption_allowed:true,reason:'checked',next_action:'read_sources'}))
+            }catch(e){feedback.textContent=e.message}
+            finally{submit.disabled=false}
+          }
+          form.append(select,quote,claim,submit,feedback)
+        }catch{form.textContent='无法读取核验来源。'}
+      }
+      note.append(' ',manual,form)
+    }
+    if(info.receipt_id){
+      const inspect=text('button','查看核验回执')
+      inspect.type='button'
+      const body=text('span','')
+      inspect.onclick=async()=>{
+        if(body.textContent){body.replaceChildren();return}
+        inspect.disabled=true
+        try{
+          const response=await fetch(nebulaMemoryRequest('verification-receipt',{...info.scope,receipt_id:info.receipt_id}),{cache:'no-store'})
+          if(!response.ok) throw Error()
+          const proof=await response.json()
+          const status={verified:'核验通过',disputed:'存在争议',stale:'回执已失效'}[proof.status]
+          const method={wiki_ai:'Wiki AI',sql_rule:'SQL 原件',manual:'管理员核验'}[proof.method]
+          body.style.whiteSpace='pre-wrap'
+          body.style.overflowWrap='anywhere'
+          body.textContent=['',status+' · '+method+' · '+new Date(proof.at).toLocaleString(),proof.claim,
+            ...proof.citations.map(c=>'「'+c.quote+'」 '+(c.source_file?.name??c.ref??'')),proof.receipt_id].join('\n')
+        }catch{body.textContent='无法读取回执，请核对当前权限。'}
+        finally{inspect.disabled=false}
+      }
+      note.append(' ',inspect,body)
+    }
     for (const item of info.governance?.reviews ?? []) {
       const link=text('a',item.status==='confirmed'?' 查看已确认差异':' 查看待审核差异')
       link.href='/memory-reviews?'+new URLSearchParams({candidate:item.review_id})
