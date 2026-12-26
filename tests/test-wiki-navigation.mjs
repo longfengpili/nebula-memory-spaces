@@ -22,3 +22,12 @@ test('时间检索不附带现行目录，失败保留原召回',()=>{
   assert.equal(withWikiIndex({}, {},result),result)
   assert.equal(withWikiIndex({}, {include_wiki_index:true},result).hits,result.hits)
 })
+
+import {teamToolOperation} from '../lib/team/team-mcp.mjs'
+import {mcpTools} from '../lib/team/team-mcp-tools.mjs'
+test('本机和远程工具均登记，主题标识不可构造路径',()=>{
+  for (const team of [true,false]) for (const name of ['get_wiki_index','get_wiki_topic','verify_wiki_evidence','get_memory','get_memory_source'])
+    assert.ok(mcpTools(team).some(tool=>tool.name===name))
+  assert.throws(()=>teamToolOperation('get_wiki_topic',{topic_id:'../stats'}))
+  assert.equal(teamToolOperation('get_wiki_topic',{topic_id:'a'.repeat(64)}).route,'wiki/topics/'+'a'.repeat(64))
+})

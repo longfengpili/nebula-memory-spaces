@@ -92,6 +92,16 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
   const policy=await reader.request('policy',{context_id:reader.context_id})
   const search=(actor,query,mode,options={})=>actor.request('search',{context_id:actor.context_id,
     query,...(mode ? {evidence_mode:mode} : {}),...options})
+  const nav={context_id:reader.context_id}
+  const index=await reader.request('wiki/index',nav)
+  assert.equal(index.status,200)
+  assert.ok(index.body.topics.length)
+  const topic=await reader.request('wiki/topics/'+index.body.topics[0].topic_id,nav)
+  assert.equal(topic.status,200)
+  assert.ok(topic.body.sources.some(s=>s.id==='native/reader-visible'))
+  assert.doesNotMatch(JSON.stringify([index.body,topic.body]),/PRIVATE_CONTEXT|foreign-private/)
+  const attached=await search(reader,'needle','off',{include_wiki_index:true})
+  assert.equal(attached.body.wiki_index.revision,index.body.revision)
   assert.equal(policy.body.result.wiki_evidence_verify,true)
   assert.ok((await search(reader,'needle')).body.hits.length)
   assert.equal((await search(reader,'needle','off')).body.evidence,undefined)
