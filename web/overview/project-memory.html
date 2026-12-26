@@ -249,18 +249,22 @@ let navRequest, disposeTree
 const navDialog=byId('nav-tree')
 byId('nav-close').onclick=()=>navDialog.close()
 navDialog.onclose=()=>{disposeTree?.();disposeTree=null}
-async function navigateWiki(query,selected) {
+async function navigateWiki(query,selected,navigation_ref) {
   const controller=navRequest=new AbortController()
   const input=projectScope() ? {workspace_id:selected.workspace_id,project_id:selected.project_id||undefined,
     layered:true,include_personal:byId('personal').checked} : {range:personalKnowledge()?'personal':'global'}
-  const data=await api('wiki-index',{...input,view:'tree'},{signal:controller.signal})
+  const data=await api('wiki-index',{...input,view:'tree',navigation_ref},{signal:controller.signal})
   if (controller.signal.aborted || !data.wiki?.length) return
   const show=focus=>{
     navDialog.showModal()
     disposeTree=createWikiRelationshipTree(byId('nav-content'),data,{
       focus,scopeLabel:'可见主题',
+      onExpand:t=>{
+        if (navigation_ref) void api('wiki-topic',{...input,topic_id:t.topic_id,navigation_ref},
+          {signal:controller.signal}).catch(()=>{})
+      },
       openSource:async(entry,archive)=>{
-        await openOverviewSource(byKey.get(entry.id) ?? entry)
+        await openOverviewSource({...byKey.get(entry.id),id:entry.id,title:entry.title,source_request:{navigation_ref}})
         if (archive) byId('detail-files')?.querySelector('a')?.focus()
       },
       readSources:(entry,signal)=>api('memory-sources',{id:entry.id},{signal})
@@ -529,7 +533,7 @@ searchForm.addEventListener('submit', async event => {
   const selected = scope()
   const updated_after = updatedSince()
   const knownAt=byId('search-known-at').value;
-  const extra={session_id:tabId,query_context:lastTopic,domains:byId('recall-domain').value||undefined,
+  const extra={track_wiki:true,session_id:tabId,query_context:lastTopic,domains:byId('recall-domain').value||undefined,
     knowledge_types:byId('recall-type').value||undefined}
   browsing = !query
   resetResults(query ? '正在检索…' : '正在读取更新记录…')
@@ -547,7 +551,7 @@ searchForm.addEventListener('submit', async event => {
           version:byId('search-version').value.trim() || undefined} : {})} : {})})
     if (before !== generation || sequence !== searchSequence) return
     if (query && !updated_after && !knownAt && !byId('search-version').value.trim() && !byId('search-as-of').value)
-      void navigateWiki(query,selected).catch(()=>{})
+      void navigateWiki(query,selected,data.navigation_ref).catch(()=>{})
     lastTopic=data.next_context
     byId('forget-topic').hidden=!lastTopic
     byId('forget-topic').textContent='取消继承 · '+(data.query_analysis?.subject??'').slice(0,24)

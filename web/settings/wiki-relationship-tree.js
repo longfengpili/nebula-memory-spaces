@@ -173,7 +173,7 @@ window.createWikiRelationshipTree = function createWikiRelationshipTree(containe
       cameraMoved=false
       status.textContent=''
       render()
-      if (expanded) void loadArchives(expanded)
+      if (expanded) { handlers.onExpand?.(expanded); void loadArchives(expanded) }
       return
     }
     for (const [id, position] of scene.positions) {
@@ -349,7 +349,7 @@ window.createWikiRelationshipTree = function createWikiRelationshipTree(containe
   const resize=new ResizeObserver(()=>render(!cameraMoved))
   resize.observe(viewport)
   render()
-  if (expanded) void loadArchives(expanded)
+  if (expanded) { handlers.onExpand?.(expanded); void loadArchives(expanded) }
   return ()=>{
     archiveRequest?.abort()
     resize.disconnect()

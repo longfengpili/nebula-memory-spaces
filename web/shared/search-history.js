@@ -351,6 +351,12 @@
       rank.append(text('p',hit.reason || '未记录更多排序依据。','muted'))
       ranking.append(rank)
     }
+    if (row.navigation?.length) {
+      const navigation=stage('Wiki 目录与来源','已返回',false,'本地')
+      const names={index:'目录主题',reuse:'复用已校验目录',tree:'关系树主题',topic:'展开主题返回来源',source:'读取正文'}
+      for (const event of row.navigation) navigation.append(text('p',
+        new Date(event.at).toLocaleTimeString()+' · '+names[event.action]+(event.action==='reuse'?'':' '+event.count+' 条'),'muted'))
+    }
     let check
     if (row.evidence) {
       check=stage(method==='sql'?'04 SQL 原件核验':method==='verify'?'04 证据核验':'04 Wiki 辅助核验',
@@ -383,6 +389,7 @@
       if(facts.length) li.append(text('p',facts.join(' · '),'muted'))
       ordered.append(li)
     }
+    if (Number.isInteger(row.task_adopted_count)) detail.append(text('p','验收回执 · 整个任务采用 '+row.task_adopted_count+' 条记忆','muted'))
     if (snapshot.length) detail.append(ordered)
     else if (!compact || returned) detail.append(text('p','未返回记忆。','muted'))
     if (!compact && row.total>snapshot.length) detail.append(text('p','仅保留前 '+snapshot.length+' 条快照','muted'))

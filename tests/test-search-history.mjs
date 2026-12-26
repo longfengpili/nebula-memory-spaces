@@ -518,3 +518,15 @@ test('Wiki 复选首篇按来源计重合，精简回执只统计实际引用，
   trace.reads=[a]
   assert.equal(wikiContribution(row).length,1)
 })
+
+test('目录轨迹按检索运行隔离，重复检索不继承前一轮访问',t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'wiki-history-'))
+  t.after(()=>fs.rmSync(root,{recursive:true,force:true}))
+  const h=new SearchHistory(root)
+  const run=()=>h.record({query:'知识',client:'web',operation:'global-recall',scope:{kind:'all'},hits:[],context:{navigation:true}})
+  const row=run(),ref=row.id+'.'+row.replay.run
+  assert.equal(h.recordNavigation(ref,'index',10),true)
+  assert.equal(h.get(row.id).navigation[0].count,10)
+  run()
+  assert.equal(h.recordNavigation(ref,'source',1),false)
+})
