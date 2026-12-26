@@ -780,6 +780,11 @@ function createMemoryDetail({ getCatalog, refreshCatalog, onOpen, onClose }) {
       renderArchiveFiles(byId('detail-files'), data, item.id);
       if(data.description)showDescription(item,data.description,controller.signal);
       if (item.scoring || data.ranking) showRanking(item,data.ranking,controller.signal);
+      if(data.last_verification && !item.history_revision_id){
+        const label={verified:'最近核验通过',stale:'最近回执失效',disputed:'存在争议'}[data.last_verification]
+        tags.append(memoryStatusTag('verification','核验状态',[label,'只针对最近一份回执中的具体结论。请在检索历史查看引文和依据。']))
+        tags.hidden=false
+      }
       if (data.ranking && /^business:\["[^"]+","(?:native|personal)\//.test(item.id)) showMergeOptions(item,controller.signal);
       for (const source of data.profile_sources ?? []) {
         const line=document.createElement('p');

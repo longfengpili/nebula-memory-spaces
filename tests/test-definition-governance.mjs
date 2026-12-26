@@ -72,6 +72,7 @@ for(const decision of ['confirm','reject','defer']) test('口径冲突复用巡�
   put('bb','修订为当日登录人数')
   assert.equal(search().level==='disputed',decision!=='reject')
   if(decision!=='reject'){
+    assert.ok(reviewQueue(service,{kind:'relation'},true).items.some(x=>x.review_id===item.review_id))
     const next=reviewDetail(service,{review_id:item.review_id},true)
     const request={review_id:item.review_id,decision:'use_left',reviewer:'管理员',reason:'核对计算原件',expected:next.resolution_pin}
     assert.throws(()=>reviewDecision(service,{...request,expected:'old'},true,owner),/变化/)

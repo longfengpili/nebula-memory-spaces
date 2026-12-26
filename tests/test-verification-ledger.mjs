@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
-import {issueProof,registerRequirement,readProof,checkAdoption} from '../lib/wiki/verification-ledger.mjs'
+import {manualTargets,manualProof,issueProof,registerRequirement,readProof,checkAdoption} from '../lib/wiki/verification-ledger.mjs'
 
 test('核验回执绑定结论、身份、范围、任务与版本',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'verification-'))
@@ -34,7 +34,14 @@ test('核验回执绑定结论、身份、范围、任务与版本',t=>{
   assert.throws(()=>deliver('已使用'),/缺少有效回执/)
   deliver('无适用共享知识',[])
   deliver('核验回执：'+JSON.stringify(item))
+  const manual={requirement_id:input.requirement_id,memory_id:item.memory_id,claim:'确认结论',quote:'原文',
+    revision:manualTargets(service,input.requirement_id)[0].revision}
+  const owner={isAdmin:true,actor_name:'本人'}
+  assert.throws(()=>manualProof(service,manual,{isAdmin:false}),/管理员/)
+  assert.throws(()=>manualProof(service,{...manual,quote:'编造'},owner),/引文/)
+  assert.equal(manualProof(service,manual,owner).method,'manual')
   put('新正文')
+  assert.throws(()=>manualProof(service,manual,owner),/来源/)
   assert.throws(()=>deliver('核验回执：'+JSON.stringify(item)))
   assert.equal(readProof(service,get).status,'stale')
   assert.throws(()=>check())

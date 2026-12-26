@@ -79,6 +79,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
 
   function visibleRelationGroups() {
+    if(kind.value==='relations' && relationGroup.value==='definitions') return ['candidates']
     if(kind.value==='relations') return relationGroup.value ? [relationGroup.value] : relationGroups
     return kind.value==='' && state.value==='pending' ? relationGroups : []
   }
@@ -191,6 +192,91 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
 
 
+  function renderResolution(view,query,candidate) {
+    const ordered=[candidate.from,candidate.to].map(id=>candidate.endpoints.find(e=>e.id===id))
+    const box=node('fieldset','','relation-review-controls')
+    box.append(node('legend','口径冲突裁定'))
+    const select=node('select')
+    select.setAttribute('aria-label','处理方式')
+    const choices={use_left:'以左侧为准',use_right:'以右侧为准',different_scope:'区分适用范围',
+      replace_version:'新版本替代',edit:'手动修订',merge_definitions:'合并为一条',
+      false_positive:'判定为误报',postpone:'暂缓处理',recheck:'复检已修订的口径'}
+    for(const [key,label] of Object.entries(choices)) select.add(new Option(label,key))
+    const area=node('div'),preview=node('div','','comparison')
+    const basis=node('textarea')
+    basis.placeholder='填写裁定依据，注明原件、版本或适用条件'
+    basis.setAttribute('aria-label','裁定依据')
+    basis.maxLength=600
+    const apply=button('确认裁定',async()=>{
+      if(!pending || box.disabled) return
+      box.disabled=true
+      try{
+        const result=await api('review-decision',pending,true)
+        await relationReviewChanged(result.resolution.closed?'已裁定并复检。':'已保存，复检通过前仍限制采用。')
+      }catch(error){reportRelation(view,error.message,true)}
+      finally{box.disabled=false}
+    },'primary')
+    let pending
+    const invalidate=()=>{pending=null;apply.disabled=true;preview.replaceChildren()}
+    const field=(label,value='',tag='textarea')=>{
+      const control=node(tag)
+      control.value=value
+      control.setAttribute('aria-label',label)
+      const wrap=node('label',label)
+      wrap.append(control)
+      area.append(wrap)
+      return control
+    }
+    function render(){
+      invalidate()
+      area.replaceChildren()
+      const mode=select.value
+      const inputs=ordered.map((e,i)=>{
+        const side=i?'右侧':'左侧'
+        if(mode==='edit') return field(side+'正文',e.body)
+        if(mode==='different_scope') return field(side+'适用范围',e.scope||'')
+        if(mode==='replace_version'){
+          const v=field(side+'版本',e.versions?.join('、')||'','input')
+          v.readOnly=Boolean(e.versions?.length)
+          return v
+        }
+      })
+      const merged=mode==='merge_definitions' && field('合并后正文（保留左侧入口）',ordered[0].body)
+      let older,start,end
+      if(mode==='replace_version'){
+        older=field('旧版本所在位置','','select')
+        older.add(new Option('左侧','0'));older.add(new Option('右侧','1'))
+        start=field('旧版生效日','','input');end=field('新版生效日','','input')
+        start.type=end.type='date'
+      }
+      if(mode==='recheck') area.append(node('p','请对照两侧原文。确认裁定即表示已核实差异不再影响采用。'))
+      area.append(button('预览变更',()=>{
+        invalidate()
+        if(!basis.value.trim()) return reportRelation(view,'请填写裁定依据。',true)
+        const changes=inputs.map(c=>c?{[mode==='edit'?'body':mode==='different_scope'?'scope':'version']:c.value}:{})
+        pending={...query,decision:mode,expected:candidate.resolution_pin,reason:basis.value.trim(),changes,
+          ...(merged?{merged_body:merged.value}:{}),...(older?{old_index:Number(older.value),old_from:start.value,new_from:end.value}:{}),
+          ...(mode==='recheck'?{confirmed:true}:{})}
+        ordered.forEach((e,i)=>{
+          const card=node('section')
+          const body=mode==='use_left'?ordered[0].body:mode==='use_right'?ordered[1].body:merged?merged.value:changes[i].body??e.body
+          card.append(node('h3',e.title),node('p',changes[i].scope??e.scope??''))
+          if(older) card.append(node('p',changes[i].version+' · '+(i===Number(older.value)?start.value+' 至 '+end.value+' 前（历史）':end.value+' 起')))
+          card.append(merged&&i?node('p','保留历史，合并至左侧'):markdown(body,'relation-queue-content'))
+          preview.append(card)
+        })
+        reportRelation(view,'请核对下方预览后确认「'+choices[mode]+'」。')
+        apply.disabled=false
+      }))
+    }
+    box.addEventListener('input',invalidate)
+    select.addEventListener('change',render)
+    box.append(select,basis,area,preview,apply)
+    view.body.append(box)
+    render()
+    reportRelation(view,candidate.resolution?.reason||'争议未解除前，不可直接采用。')
+  }
+
   function renderRelationCandidate(view, query, candidate) {
     appendAudit(view.body,candidate.review_events)
     const type = relationTypeNames[candidate.type] || candidate.type
@@ -216,7 +302,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       view.body.append(advice)
     }
     const comparison = node('div', '', 'comparison')
-    for (const endpoint of (candidate.type === 'update' ? [...candidate.endpoints].sort((a,b)=>Number(b.id===candidate.from)-Number(a.id===candidate.from)) : candidate.endpoints)) {
+    for (const endpoint of (candidate.type === 'update' && ai?.finding!=='conflict' ? [...candidate.endpoints].sort((a,b)=>Number(b.id===candidate.from)-Number(a.id===candidate.from)) : candidate.endpoints)) {
       const card = node('section')
       if (candidate.cross_project && endpoint.project_name) {
         const direction = candidate.type==='reference' ? (endpoint.id===candidate.from ? '引用方 · ' : '被引用方 · ') : ''
@@ -248,6 +334,14 @@ document.addEventListener('DOMContentLoaded',()=>{
       markReviewMarkdownChanges(comparison)
     }
     view.body.append(comparison)
+    if(ai?.finding==='conflict' && candidate.resolution_pin) {
+      renderResolution(view,query,candidate)
+      return
+    }
+    if(candidate.resolution?.closed){
+      reportRelation(view,'已裁定 · '+candidate.resolution.reason)
+      return
+    }
     if (!stillReviewable) {
       reportRelation(view, candidate.status==='confirmed' ? '已确认差异，请核对并修正有关记忆。' : '候选状态或证据已变化，请刷新清单。')
       return
@@ -865,7 +959,8 @@ document.addEventListener('DOMContentLoaded',()=>{
       } else if(group==='reviews') {
         for(const [type,message] of Object.entries(result.value.errors ?? {})) queueErrors.push(kinds[type]+' · '+message)
         items=result.value.items.filter(item=>item.review_type!=='relation')
-        relationItems.candidates=result.value.items.filter(item=>item.review_type==='relation')
+        relationItems.candidates=result.value.items.filter(item=>item.review_type==='relation' &&
+          (kind.value!=='relations'||relationGroup.value!=='definitions'||item.finding==='conflict'))
       }
       else relationItems[group]=result.value.items
     }
@@ -930,7 +1025,7 @@ document.addEventListener('DOMContentLoaded',()=>{
     const requestedKind=initial.get('kind')
     if (requestedKind==='relations' || Object.hasOwn(kinds,requestedKind)) kind.value=requestedKind
     const requestedGroup=initial.get('relation')
-    if (Object.hasOwn(relationNames,requestedGroup)) relationGroup.value=requestedGroup
+    if (requestedGroup==='definitions'||Object.hasOwn(relationNames,requestedGroup)) relationGroup.value=requestedGroup
     const wanted=initial.get('workspace')
     workspace.value=eligible.find(item=>item.workspace_id===wanted)?.workspace_id ?? ''
     if(requestedKind==='relations' && !workspace.value && (wanted || initial.get('project'))) {
