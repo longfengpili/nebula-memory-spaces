@@ -70,7 +70,25 @@ body:has(dialog[open]:not([data-inline])){overflow:hidden}
 .history-stage .history-rank{margin:6px 0;overflow-wrap:anywhere}
 .history-rank summary span[class^="arm-"]{color:var(--arm);border:1px solid var(--edge);padding:0 5px;border-radius:4px}
 .history-skipped,.history-final{border-top:1px solid var(--edge);padding-top:10px}
-.flow-result{font-weight:600}
+.flow-result{display:flex;align-items:baseline;gap:8px;font-size:13px;line-height:1.7;font-weight:600}
+.flow-result>span:last-child{text-wrap:balance}
+.processing-tag,.history-stage summary .processing-tag{display:inline-block;vertical-align:middle;
+  font-family:inherit;font-size:12px;font-weight:500;line-height:1.6;
+  margin-inline:8px 0;padding:0 6px;border-radius:5px;white-space:nowrap}
+.processing-local{color:#9ddcff;background:#143853}
+.processing-ai{color:#dbbeff;background:#392956}
+.flow-result .processing-tag,.recall-detail .model-step .processing-tag{margin:0}
+.model-steps{padding:0;margin:6px 0 14px;list-style:none;font-size:13px}
+.model-step{display:grid;align-items:center;grid-template-columns:auto 1fr 1fr auto;gap:6px;
+  padding:6px 0;border-bottom:1px solid var(--edge);overflow-wrap:anywhere}
+.recall-detail .model-step span{margin:0}
+.model-outcome,.model-time{color:var(--quiet)}
+.model-time{font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(max-width:550px){
+  .model-step{grid-template-columns:auto 1fr auto}
+  .model-outcome{grid-column:2/4}
+  .model-time{grid-column:3;grid-row:1}
+}
 .wiki-counts{font-size:13px;line-height:1.7;text-wrap:balance}
 .history-arm>strong{display:flex;align-items:center;justify-content:space-between;color:var(--arm);font-size:14px}
 .history-arm>strong span{font-weight:400;font-size:13px;font-variant-numeric:tabular-nums}

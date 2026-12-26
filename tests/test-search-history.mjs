@@ -329,6 +329,18 @@ test('历史命中、引文和过程链接使用各自记录的修订，旧引�
     evidence:{answer:'未返回的结论',citations:[{...source,quote:'未返回的长引文'},{...source,quote:'实际短引文'}]}
   },{getItem:()=>current,openHit:()=>{}})
   const content=node=>[node.textContent,...node.children.map(content)].join(' ')
+  function replayText(trace) {
+    const stagePane=element('section')
+    context.NebulaSearchHistory.renderDetail(stagePane,{hits:[],recall:{},replay:{trigger:'ordinary'},
+      ...(trace ? {evidence:{trace,status:'incomplete'}} : {})},{getItem:()=>null})
+    return content(stagePane)
+  }
+  assert.match(replayText(),/纯本地.*模型调用 0 次/)
+  assert.match(replayText({model_calls:6,decisions:[{verification:'supported'}]}),/AI 参与.*模型尝试 6 次.*旧记录仅保存/)
+  assert.match(replayText({model_calls:0,model_steps:[{purpose:'judge',sent:false,result:'budget'}]}),
+    /模型调用 0 次.*未发出.*判断证据.*额度不足/)
+  assert.match(replayText({model_calls:1,model_steps:[{purpose:'verify',sent:true,result:'failed',elapsed_ms:1250}]}),
+    /AI 参与.*模型调用 1 次.*复核结论.*执行失败.*1.25 秒/)
   const flow=content(compactPane)
   assert.match(flow,/01 检索条件.*02 四路召回.*03 合并与排序.*截断前 7 条候选.*未返回的候选.*04 .*05 最终返回结果.*实际短引文/)
   assert.doesNotMatch(flow.split('05 最终返回结果')[1],/未返回的/)
