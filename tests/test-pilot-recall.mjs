@@ -95,6 +95,10 @@ test('一次项目证据检索把补查、原文和最终引用存到同一条�
   assert.deepEqual(rows[0].evidence,result.evidence)
   assert.deepEqual(rows[0].evidence.trace.queries,['ordinary question','补查词'])
   assert.equal(rows[0].evidence.trace.model_calls,2)
+  const steps=rows[0].evidence.trace.model_steps
+  assert.deepEqual(steps.map(s=>s.purpose),['judge','verify'])
+  assert.ok(steps.every(s=>s.sent && Number.isInteger(s.elapsed_ms) && s.elapsed_ms>=0))
+  assert.deepEqual(Object.keys(steps[0]).sort(),['elapsed_ms','purpose','result','sent'])
   assert.ok(rows[0].evidence.trace.elapsed_ms>=0)
   assert.equal(rows[0].evidence.citations[0].path,'two')
   assert.equal(result.evidence_request,undefined)
@@ -124,7 +128,19 @@ test('服务无法判断或段号无效时返回原始命中及未完成状态',
     assert.equal(hits.length,1)
     assert.equal(evidence.status,'incomplete')
     assert.equal(evidence.trace.reads.length,1)
+    assert.equal(evidence.trace.model_calls,reply.status==='busy'?0:1)
+    assert.equal(evidence.trace.model_steps[0].result,reply.status==='busy'?'busy':'invalid_citation')
   }
+})
+
+test('发送后失败计入调用，保留耗时且不保存服务错误正文',async t=>{
+  const {run,service}=fixture(t)
+  service.inspectionModel.recallEvidence=async (_,dispatch)=>{dispatch();throw Error('private-response')}
+  const {evidence}=await run()
+  assert.equal(evidence.trace.model_calls,1)
+  assert.equal(evidence.trace.model_steps[0].result,'failed')
+  assert.ok(evidence.trace.model_steps[0].elapsed_ms>=0)
+  assert.doesNotMatch(JSON.stringify(evidence.trace),/private-response/)
 })
 
 test('拟判够时复核引文，不能支持的结论不返回且预算仍为三篇',async t=>{
@@ -163,6 +179,8 @@ test('复核仅驳回额外限定时，用同一原文修订并再次复核',asy
   assert.equal(evidence.citations[0].quote,'original one')
   assert.deepEqual(calls.map(call=>call.task),['recall_judge','recall_verify','recall_judge','recall_verify'])
   assert.equal(new Set(calls.map(call=>call.id)).size,4)
+  assert.deepEqual(evidence.trace.model_steps.map(s=>[s.purpose,s.result]),[
+    ['judge','sufficient'],['verify','revise_needed'],['revise','sufficient'],['reverify','supported']])
 })
 
 test('模型复核期间来源版本变化时，保留原召回且不返回旧引文',async t=>{
@@ -531,6 +549,7 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   const wikiEvidence=(await fallback.json()).evidence
   assert.equal(wikiEvidence.status,'sufficient')
   assert.equal(wikiEvidence.citations[0].route,'directory')
+  assert.deepEqual(wikiEvidence.trace.model_steps.map(s=>s.purpose),['topic','source','judge','verify'])
   assert.deepEqual(wikiEvidence.trace.directory.map(step=>step.step),['topic','source'])
   assert.deepEqual(operations,['recall_judge','recall_verify','recall_select','recall_select','recall_judge','recall_verify'])
   const withGap=await get('活跃统计的证据缺口')

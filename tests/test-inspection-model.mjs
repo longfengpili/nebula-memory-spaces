@@ -239,9 +239,13 @@ test('模型策略区分授权、手动提取、后台预留和全局暂停',asy
   const scopes={all:false,workspaces:['ok'],projects:[],personal:false}
   runner.configure({...config,scopes,daily_limit:2,policy:{reserve:1,enhance:true}})
   const job={task:'recall_describe',id:'test',scope:{workspace_id:'ok'},input:{}}
-  assert.equal((await runner.recallEvidence({...job,scope:{}})).status,'out_of_scope')
-  assert.equal((await runner.recallEvidence(job)).status,'ok')
-  assert.equal((await background.run('enhance',()=>runner.recallEvidence(job))).status,'budget')
+  let sent=0
+  const onDispatch=()=>sent++
+  assert.equal((await runner.recallEvidence({...job,scope:{}},onDispatch)).status,'out_of_scope')
+  assert.equal(sent,0)
+  assert.equal((await runner.recallEvidence(job,onDispatch)).status,'ok')
+  assert.equal((await background.run('enhance',()=>runner.recallEvidence(job,onDispatch))).status,'budget')
+  assert.equal(sent,1)
   runner.configure({policy:{background:false}})
   assert.equal((await background.run('wiki',()=>runner.directoryBatch({...job,task:'directory_wiki'}))).status,'paused')
   const info=aiFeatures(runner.settings(),runner.status(),{wiki:{},scope:job.scope,universal:true})

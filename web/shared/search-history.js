@@ -48,14 +48,51 @@
     node.addEventListener('click', click)
     return node
   }
+  const purposes={topic:'选择主题',subtopic:'选择子主题',source:'选择来源记忆',fallback:'选择同范围候选',
+    judge:'判断证据',verify:'复核结论',revise:'修订结论',reverify:'再次复核'}
+  const outcomes={selected:'已选中',skipped:'未选中',sufficient:'证据充分',insufficient:'证据不足',
+    supported:'复核通过',revise_needed:'需修订',rejected:'复核未通过',failed:'执行失败',
+    invalid_selection:'选项无效',invalid_citation:'引文无效',invalid_judgment:'判断格式无效',
+    busy:'模型忙',paused:'已暂停',budget:'额度不足',out_of_scope:'范围未授权',disabled:'未启用'}
+  const duration=ms=>ms>=1000?(ms/1000).toFixed(2)+' 秒':ms+' 毫秒'
+  const badge=(label,ai=false)=>text('span',label,'processing-tag '+(ai?'processing-ai':'processing-local'))
+  function processing(row,preview) {
+    const trace=row.evidence?.trace
+    const calls=trace?.model_calls
+    const legacy=!Array.isArray(trace?.model_steps)
+    const localRecall=preview || Boolean(row.recall) || ['hybrid','lexical','local'].includes(row.options?.mode)
+    const confirmed=trace?.decisions?.some(step=>step.verification!=='archived_sql') || trace?.directory?.length
+    if (calls>0) return {ai:!legacy || Boolean(confirmed),label:legacy && !confirmed?'AI 尝试':'AI 参与',
+      count:(legacy?'模型尝试 ':'模型调用 ')+calls+' 次'}
+    if (calls===0 || (!row.evidence && localRecall && (preview || row.replay?.trigger) &&
+        !['requested','automatic','explicit','manual'].includes(row.replay?.trigger) &&
+        row.options?.mode!=='dual'))
+      return {label:'纯本地',count:'模型调用 0 次'}
+    return {label:'调用情况未记录'}
+  }
+  function renderModelSteps(target,trace) {
+    const steps=trace.model_steps
+    if (!steps?.length) {
+      if (trace.model_calls>0) target.append(text('p','旧记录仅保存尝试次数，未记录逐次耗时与结果。','muted'))
+      return
+    }
+    const list=text('ol','','model-steps')
+    for (const step of steps) {
+      const li=text('li','','model-step')
+      li.append(badge(step.sent?'AI':'未发出',step.sent),text('span',purposes[step.purpose] ?? '模型请求'),
+        text('span',outcomes[step.result] ?? '未记录','model-outcome'),
+        text('span',step.sent && Number.isFinite(step.elapsed_ms)?duration(step.elapsed_ms):'—','model-time'))
+      list.append(li)
+    }
+    target.append(text('strong','模型调用明细'),list)
+  }
   function renderEvidenceTrace(trace,sourceLink,inline) {
     if (!trace) return null
     const details=document.createElement(inline?'section':'details')
     if (!inline) details.append(text('summary','证据检索过程'))
-    const usage=[Number.isFinite(trace.elapsed_ms) ? '证据处理 '+trace.elapsed_ms+' 毫秒' : '',
-      Number.isInteger(trace.model_calls) ? '模型尝试 '+trace.model_calls+' 次' : ''].filter(Boolean)
-    if (usage.length) details.append(text('p',usage.join(' · '),'muted'))
-    const ordered = (title, rows, item) => {
+    if (!inline && Number.isFinite(trace.elapsed_ms)) details.append(text('p','核验耗时 '+duration(trace.elapsed_ms),'muted'))
+    renderModelSteps(details,trace)
+    const ordered = (title, rows, item,kind) => {
       if (!rows?.length) return
       const list=document.createElement('ol')
       rows.forEach((row,index)=>{
@@ -63,19 +100,26 @@
         entry.append(item(row,index))
         list.append(entry)
       })
-      details.append(text('strong',title),list)
+      const heading=text('strong',title)
+      if (kind) heading.append(badge(kind,kind==='AI'))
+      details.append(heading,list)
     }
     ordered('检索内容',trace.queries,(query,index)=>text('span',(index ? '关键词补查 · ' : '原问 · ')+query))
     const steps={topic:'主题',subtopic:'子主题',source:'原文',fallback:'同范围候选'}
     const ranges={project:'项目',workspace:'空间',personal:'个人'}
     ordered('Wiki 选页',trace.directory,row=>text('span',
-      [ranges[row.range],steps[row.step],row.selection ?? '未选中'].filter(Boolean).join(' · ')))
-    ordered('实际读取的原文',trace.reads,row=>sourceLink(row))
+      [ranges[row.range],steps[row.step],row.selection ?? '未选中'].filter(Boolean).join(' · ')),'AI')
+    ordered('实际读取的原文',trace.reads,row=>sourceLink(row),'本地')
     ordered('证据判断',trace.decisions,row=>text('span',[
       row.revised ? '已用原文修订' : '',row.enough ? row.verification==='archived_sql' ? 'SQL 原件已核验' : '复核通过' :
         row.verification==='rejected' ? '复核未通过' : '证据不足',
       row.gap
-    ].filter(Boolean).join(' · ')))
+    ].filter(Boolean).join(' · ')),trace.route==='archived_sql'?'本地':trace.model_calls?'AI':null)
+    if (trace.citations_checked) {
+      const verified=text('strong','按段号核对原文引用')
+      verified.append(badge('本地'))
+      details.append(verified)
+    }
     return details
   }
   function renderEvidence(target,evidence,openCitation,{historical=false,traceTarget}={}) {
@@ -208,26 +252,30 @@
     const trace=row.evidence?.trace
     const method=row.signals?.method
     const citations=compact ? returned?.citations : row.evidence?.citations?.length
+    const processingInfo=processing(row,preview)
+    const summaryLine=text('p','','flow-result')
+    summaryLine.append(badge(processingInfo.label,processingInfo.ai),text('span',[
+      hitSummary(row),method==='wiki' && 'Wiki 参与',Number.isInteger(citations) && '最终引用 '+citations+' 条',
+      processingInfo.count,Number.isFinite(trace?.elapsed_ms) && '核验耗时 '+duration(trace.elapsed_ms)
+    ].filter(Boolean).join(' · ')))
     detail.append(text('h3',row.query),text('p',[clock(row.at),preview?'首页试跑':clients[row.client],
-      scopeLabel(row.scope)].filter(Boolean).join(' · '),'muted'),
-      text('p',[hitSummary(row),method==='wiki' && 'Wiki 参与',
-        Number.isInteger(citations) && '最终引用 '+citations+' 条',
-        Number.isFinite(trace?.elapsed_ms) && '核验耗时 '+trace.elapsed_ms+' 毫秒'].filter(Boolean).join(' · '),'flow-result'))
+      scopeLabel(row.scope)].filter(Boolean).join(' · '),'muted'),summaryLine)
     if (actions.length) {
       const toolbar=text('div','','history-actions')
       toolbar.append(...actions)
       detail.append(toolbar)
     }
-    function stage(title,hint='',open=false) {
+    function stage(title,hint='',open=false,kind='本地规则') {
       const block=text('details','','history-stage')
       block.open=open
       const summary=text('summary',title)
+      if (kind) summary.append(badge(kind,kind==='AI + 本地'))
       if (hint) summary.append(text('span',hint,'muted'))
       block.append(summary)
       detail.append(block)
       return block
     }
-    const conditions=stage('01 检索条件与问题理解')
+    const conditions=stage('01 检索条件与问题理解','',false,row.analysis || row.recall?'本地规则':null)
     if (row.applicable_profiles?.length || NebulaApplicableProfiles.choicesFrom(row).length) {
       conditions.append(button('查看项目适用画像',()=>NebulaApplicableProfiles.open(row,{historical:!preview})))
     }
@@ -253,7 +301,7 @@
     }
     if (!flags.length && !row.analysis) conditions.append(text('p','未记录更多检索条件。','muted'))
     const counts=row.recall ? Object.entries(arms).map(([arm,label])=>label+' '+(row.recall[arm]?.length ?? 0)).join(' · ') : '未记录分路明细'
-    const recall=stage('02 四路召回明细',counts)
+    const recall=stage('02 四路召回明细',counts,false,row.recall?'本地规则':null)
     if (!row.recall) recall.append(text('p','此检索入口未返回分路明细。','muted'))
     else {
       const hits = new Map(row.hits.filter(hit=>hit.id).map(hit=>[hit.id,hit]))
@@ -278,8 +326,8 @@
     const count=row.replay?.candidate_count
     const ranking=stage('03 合并与排序',[
       Number.isInteger(count)?'截断前 '+count+' 条候选':'截断前数量未记录',
-      '四路合并后保留 '+(row.total ?? row.hits.length)+' 条'
-    ].join(' · '))
+      (row.recall?'四路合并后保留 ':'保留 ')+(row.total ?? row.hits.length)+' 条'
+    ].join(' · '),false,row.recall || Number.isInteger(count)?'本地规则':null)
     const retry=row.analysis?.weak_retry ?? row.recall_run?.lexical?.retry
     if(retry) ranking.append(text('p',['补查词 '+(retry.queries ?? [retry.query]).filter(Boolean).join('、'),
       Number.isInteger(retry.returned) && '命中 '+retry.returned+' 条',
@@ -306,13 +354,17 @@
     let check
     if (row.evidence) {
       check=stage(method==='sql'?'04 SQL 原件核验':method==='verify'?'04 证据核验':'04 Wiki 辅助核验',
-        evidenceStates[row.evidence.status],true)
+        evidenceStates[row.evidence.status],true,processingInfo.ai?'AI + 本地':trace?.model_calls===0?'本地':null)
       renderDecision(check,row)
     } else {
       const reason=preview?'首页试跑未核验':renderDecision(null,row)
       detail.append(text('p','04 Wiki 辅助核验 · '+reason,'muted history-skipped'))
     }
-    detail.append(text('h4','05 最终返回结果','history-final'))
+    const finalTitle=text('h4','05 最终返回结果','history-final')
+    const usesModel=processingInfo.ai && (compact ? returned?.answer || returned?.citations : row.evidence?.answer || citations)
+    if ((!compact || returned) && (usesModel || !row.evidence || trace?.model_calls===0 || processingInfo.ai))
+      finalTitle.append(badge(usesModel?'AI + 本地':'本地整理',usesModel))
+    detail.append(finalTitle)
     if (compact) detail.append(text('p',returned ? hitSummary(row)+(returned.truncated?' · 精简响应已裁剪':' · 精简响应未裁剪') :
       '未记录精简响应，召回候选仅在合并与排序中展示。','muted'))
     const ordered = document.createElement('ol')
