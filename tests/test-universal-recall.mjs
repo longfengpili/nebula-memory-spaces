@@ -40,6 +40,9 @@ test('上下文绑定成员授权、项目、目录、任务和页签，过期�
   const first=run('日活怎么算')
   const query_context=first.finish({hits:[{}]}).next_context
   assert.equal(run('怎么核验',{query_context}).input.query,'日活 怎么核验')
+  const fragment='需要考虑  并不是所有的用户都有end'
+  assert.throws(()=>run(fragment),/请补充/)
+  assert.equal(run(fragment,{query_context}).input.query,'日活 '+fragment)
   assert.equal(run('付费怎么算',{query_context}).input.query,'付费怎么算')
   for(const key of Object.keys(scope))assert.throws(()=>run('怎么核验',{query_context,[key]:'other'}))
   assert.throws(()=>run('怎么核验',{query_context},'bob'))

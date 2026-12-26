@@ -82,6 +82,7 @@
       li.append(badge(step.sent?'AI':'未发出',step.sent),text('span',purposes[step.purpose] ?? '模型请求'),
         text('span',outcomes[step.result] ?? '未记录','model-outcome'),
         text('span',step.sent && Number.isFinite(step.elapsed_ms)?duration(step.elapsed_ms):'—','model-time'))
+      if (step.usage) li.append(text('span','Token 输入 '+step.usage.input+' · 输出 '+step.usage.output,'muted'))
       list.append(li)
     }
     target.append(text('strong','模型调用明细'),list)
@@ -144,6 +145,10 @@
       directory_unavailable:'当前范围暂无可用的 Wiki 条目'}
     const status = [evidenceStates[evidence.status] ?? '未完成',failures[evidence.reason]].filter(Boolean).join(' · ')
     target.replaceChildren(text('p',status,'muted'))
+    const traceInfo=evidence.trace
+    if (traceInfo?.initiator) target.append(text('p',[
+      traceInfo.initiator==='agent'?'Agent 申请':'显式核验',verificationLabels[traceInfo.reason],
+      traceInfo.reused?'已复用 · 本次未调用模型':''].filter(Boolean).join(' · '),'muted'))
     if (evidence.answer) target.append(text('p',evidence.answer,'wiki-answer'))
     if (evidence.gap && evidence.status!=='sufficient') target.append(text('p',evidence.gap,'muted'))
     if (evidence.candidates?.length) {
@@ -351,6 +356,19 @@
       rank.append(text('p',hit.reason || '未记录更多排序依据。','muted'))
       ranking.append(rank)
     }
+    if (row.verification) detail.append(verificationNote(row.verification))
+    if (row.wiki_shadow) {
+      const reasons={operation:'操作类请求',strong:'已有可靠匹配',disabled:'未开启评估',protected:'精确查询或范围受限',
+        unknown_quality:'未提供匹配等级',no_directory:'无可用目录',low_overlap:'匹配不足',duplicate:'首选已命中',
+        too_short:'关键词不足',weak:'弱命中且有新来源',zero:'零命中且有新来源',unavailable:'评估不可用'}
+      detail.append(text('p','Wiki 兜底评估 · '+(reasons[row.wiki_shadow.reason] ?? '未判定')+' · 未调用模型','muted'))
+    }
+    if (row.navigation?.length) {
+      const navigation=stage('Wiki 目录与来源','已返回',false,'本地')
+      const names={index:'目录主题',reuse:'复用已校验目录',tree:'关系树主题',topic:'展开主题返回来源',source:'读取正文'}
+      for (const event of row.navigation) navigation.append(text('p',
+        new Date(event.at).toLocaleTimeString()+' · '+names[event.action]+(event.action==='reuse'?'':' '+event.count+' 条'),'muted'))
+    }
     let check
     if (row.evidence) {
       check=stage(method==='sql'?'04 SQL 原件核验':method==='verify'?'04 证据核验':'04 Wiki 辅助核验',
@@ -383,6 +401,7 @@
       if(facts.length) li.append(text('p',facts.join(' · '),'muted'))
       ordered.append(li)
     }
+    if (Number.isInteger(row.task_adopted_count)) detail.append(text('p','验收回执 · 整个任务采用 '+row.task_adopted_count+' 条记忆','muted'))
     if (snapshot.length) detail.append(ordered)
     else if (!compact || returned) detail.append(text('p','未返回记忆。','muted'))
     if (!compact && row.total>snapshot.length) detail.append(text('p','仅保留前 '+snapshot.length+' 条快照','muted'))
@@ -413,7 +432,16 @@
 
   }
 
-  globalThis.NebulaSearchHistory = Object.freeze({ renderDetail, renderEvidence })
+  const verificationLabels={conflict:'口径冲突',requested:'要求核对原文',insufficient:'证据不足',
+    cross_source:'跨来源核对',version:'版本差异',decision:'关键决策',missing_subject:'主题不明确',
+    historical:'时间或版本受限',identifier:'精确标识',strong:'强命中',unknown:'未记录匹配强度',
+    weak:'弱命中',empty:'未命中',operation:'操作指令',checked:'已有核验记录'}
+  function verificationNote(info) {
+    const actions={verify:'建议独立核验',browse_wiki:'先浏览 Wiki',read_sources:'查看原文',
+      clarify:'请补充主题',use_results:'优先使用现有结果'}
+    return text('p',['本地建议',verificationLabels[info.reason],actions[info.next_action]].filter(Boolean).join(' · '),'muted')
+  }
+  globalThis.NebulaSearchHistory = Object.freeze({ renderDetail, renderEvidence, verificationNote })
 
   const dialog = byId('history-dialog')
   if (!dialog) return

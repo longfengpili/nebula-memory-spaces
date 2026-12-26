@@ -1003,3 +1003,18 @@ test('项目查询按准确口径命中，旧版本查询频次不改变指定�
   assert.deepEqual(search('留存统计 1.0.6'), ['native/metric-new'])
   assert.deepEqual(search('留存统计 1.0.5'), ['native/metric-old'])
 })
+
+test('版本条件与询问版本适用性分开，显式条件优先',()=>{
+  for(const query of ['11 月 23–24 日 UTC 原始注册入组关卡漏斗，文件夹写着 1.0.5+，实际是否限制版本？',
+    '漏斗是否只适用于 v3？','v2 是否适用？','文件夹写的是 1.0.5+，怎么解释？','报表限定在 1.0.5 版本吗？','目录名标注「1.0.5+」是什么意思？',
+    '该指标适用于 v2 吗','这个漏斗是否限定版本 1.0.5']){
+    assert.equal(projectRecallIntent({query}).version,'',query)
+    assert.equal(projectRecallIntent({query}).query,query)
+    assert.equal(projectRecallIntent({query,version:'v9'}).version,'v9')
+  }
+  for(const query of ['只查 1.0.5 是否适用该规则','只看 1.0.5 版本的漏斗','1.0.5 的广告是否展示？','按 1.0.5 查询，是否限制版本？',
+    '文件夹内查 1.0.5 的漏斗','1.0.5+ 漏斗','文件夹写着 v2，实际只查 1.0.5 的漏斗'])
+    assert.equal(projectRecallIntent({query}).version,'1.0.5',query)
+  assert.equal(projectRecallIntent({query:'对比 v1 和 v2'}).version,'')
+  assert.equal(projectRecallIntent({query:'s123456/v3 的原文'}).version,'')
+})

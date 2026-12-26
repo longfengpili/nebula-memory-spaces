@@ -28,8 +28,8 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
   const {workspace_id}=service.management.createWorkspace({name:'Team sample'})
   const {project_id}=service.management.createProject({workspace_id,name:'Evidence sample',project_type:'product'})
   const project={workspace_id,project_id}
-  async function member(actor,permissions,workspacePermissions) {
-    const activation=gate.access.issueActivation({actor_id:actor,actor_name:actor,client:'data-agent',client_type:'data-agent',
+  async function member(actor,permissions,workspacePermissions,client='data-agent') {
+    const activation=gate.access.issueActivation({actor_id:actor,actor_name:actor,client,client_type:client,
       grants:[{layer:'project',...project,permissions},...(workspacePermissions ?
         [{layer:'workspace',workspace_id,permissions:workspacePermissions}] : [])]},origin)
     const {token}=gate.access.activate(activation,origin)
@@ -41,6 +41,7 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
       })
       return {status:reply.status,body:await reply.json()}
     }
+    if (client!=='data-agent') return {request,credential}
     const bound=await request('bindings',{}, {layer:'project',...project,local_project_id:'10000000-0000-4000-8000-000000000001'})
     assert.equal(bound.status,200,JSON.stringify(bound.body))
     return {request,credential,context_id:bound.body.scope.context_id}
@@ -92,13 +93,59 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
   const policy=await reader.request('policy',{context_id:reader.context_id})
   const search=(actor,query,mode,options={})=>actor.request('search',{context_id:actor.context_id,
     query,...(mode ? {evidence_mode:mode} : {}),...options})
+  const nav={context_id:reader.context_id}
+  const index=await reader.request('wiki/index',nav)
+  assert.equal(index.status,200)
+  assert.ok(index.body.topics.length)
+  const topic=await reader.request('wiki/topics/'+index.body.topics[0].topic_id,nav)
+  assert.equal(topic.status,200)
+  assert.ok(topic.body.sources.some(s=>s.id==='native/reader-visible'))
+  assert.doesNotMatch(JSON.stringify([index.body,topic.body]),/PRIVATE_CONTEXT|foreign-private/)
+  const attached=await search(reader,'needle','off',{include_wiki_index:true})
+  assert.equal(attached.body.wiki_index.revision,index.body.revision)
+  const projectSearch=await reader.request('search',{query:'needle',include_wiki_index:true,wiki_context_id:reader.context_id})
+  assert.equal(projectSearch.body.wiki_index.revision,index.body.revision)
+  const wrong=await reader.request('search',{query:'needle',include_wiki_index:true,wiki_context_id:author.context_id})
+  assert.equal(wrong.body.wiki_index.unavailable,'unavailable')
   assert.equal(policy.body.result.wiki_evidence_verify,true)
   assert.ok((await search(reader,'needle')).body.hits.length)
   assert.equal((await search(reader,'needle','off')).body.evidence,undefined)
   assert.equal(jobs.length,0)
   assert.equal((await search(reader,'needle','verify',{context_id:author.context_id})).status,403)
   assert.equal(jobs.length,0)
-  const direct=await search(reader,'needle','verify')
+  for (const client of ['api','mcp']) {
+    const payload={layer:'project',...project,query:'needle',source_ids:['native/reader-visible']}
+    const denied=await member(client+'-denied',['read_memory','read_source'],null,client)
+    const before=jobs.length
+    assert.equal((await denied.request('wiki/verify',{},payload)).status,403)
+    assert.equal(jobs.length,before)
+    const accepted=await member(client+'-accepted',['read_memory','read_source','verify_wiki'],null,client)
+    const verified=await accepted.request('wiki/verify',{},payload)
+    assert.equal(verified.status,200,JSON.stringify(verified.body))
+    assert.equal(verified.body.evidence.citations[0].path,'native/reader-visible')
+    const claim={...payload,proposed_answer:'假设甲',task_id:'isolated',reason:'decision'}
+    const reviewed=await accepted.request('wiki/verify',{},claim)
+    assert.equal(reviewed.body.evidence.status,'sufficient')
+    assert.equal(jobs.at(-2).input.proposed_answer,'假设甲')
+    const count=jobs.length
+    const reuse=await accepted.request('wiki/verify',{},claim)
+    assert.equal(reuse.body.evidence.trace.reused,true)
+    const saved=await accepted.request('history',{id:reuse.body.history_id})
+    assert.equal(saved.body.result.verification_run.reused,true)
+    assert.doesNotMatch(JSON.stringify(saved.body),/假设甲|proposed_answer/)
+    assert.equal(jobs.length,count)
+    await accepted.request('wiki/verify',{},{...claim,proposed_answer:'假设乙'})
+    assert.ok(jobs.length>count)
+    const label=await accepted.request('wiki/verify',{},{...payload,query:'needle 文件夹写着 1.0.5+，是否限制版本？'})
+    assert.equal(label.body.evidence.citations[0].path,'native/reader-visible')
+    const beforeVersion=jobs.length
+    const limited=await accepted.request('wiki/verify',{},{...payload,query:'只查 1.0.5 的 needle'})
+    assert.equal(limited.body.evidence.citations.length,0)
+    assert.equal(jobs.length,beforeVersion)
+    assert.equal((await accepted.request('wiki/verify',{},{...payload,context_id:reader.context_id})).status,403)
+  }
+  const direct=await search(reader,'needle','verify',{include_wiki_index:true})
+  assert.equal(direct.body.wiki_index.revision,index.body.revision)
   assert.equal(direct.status,200,JSON.stringify(direct.body))
   assert.equal(direct.body.evidence.status,'sufficient')
   assert.match(direct.body.evidence.answer,/Visible needle/)
