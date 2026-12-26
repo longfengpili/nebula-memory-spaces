@@ -533,7 +533,7 @@ searchForm.addEventListener('submit', async event => {
   const selected = scope()
   const updated_after = updatedSince()
   const knownAt=byId('search-known-at').value;
-  const extra={track_wiki:true,session_id:tabId,query_context:lastTopic,domains:byId('recall-domain').value||undefined,
+  const extra={track_wiki:true,evidence_mode:'auto',session_id:tabId,query_context:lastTopic,domains:byId('recall-domain').value||undefined,
     knowledge_types:byId('recall-type').value||undefined}
   browsing = !query
   resetResults(query ? '正在检索…' : '正在读取更新记录…')

@@ -351,6 +351,12 @@
       rank.append(text('p',hit.reason || '未记录更多排序依据。','muted'))
       ranking.append(rank)
     }
+    if (row.wiki_shadow) {
+      const reasons={operation:'操作类请求',strong:'已有可靠匹配',disabled:'未开启评估',protected:'精确查询或范围受限',
+        unknown_quality:'未提供匹配等级',no_directory:'无可用目录',low_overlap:'匹配不足',duplicate:'首选已命中',
+        too_short:'关键词不足',weak:'弱命中且有新来源',zero:'零命中且有新来源',unavailable:'评估不可用'}
+      detail.append(text('p','Wiki 兜底评估 · '+(reasons[row.wiki_shadow.reason] ?? '未判定')+' · 未调用模型','muted'))
+    }
     if (row.navigation?.length) {
       const navigation=stage('Wiki 目录与来源','已返回',false,'本地')
       const names={index:'目录主题',reuse:'复用已校验目录',tree:'关系树主题',topic:'展开主题返回来源',source:'读取正文'}

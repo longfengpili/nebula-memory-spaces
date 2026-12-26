@@ -606,7 +606,22 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
         <div id="directory-recall-panel" class="workflow-panel" role="tabpanel" aria-labelledby="directory-recall-tab" hidden>
           <label class="toggle"><input type="checkbox" id="directory-enabled">启用 Wiki 辅助检索</label>
           <label class="toggle" id="directory-scope-enabled-field"><input type="checkbox" id="directory-scope-enabled"><span id="directory-scope-enabled-label">为当前范围启用</span></label>
-          <label>记忆总览核对方式 <select id="directory-web-trigger"><option value="automatic">符合条件时自动核对</option><option value="manual">点击「核对原文」时核对</option></select></label>
+          <div class="card" role="group" aria-label="Wiki 知识导航">
+            <h3>Wiki 知识导航</h3>
+            <p class="muted">只提供已启用范围内可见的主题。浏览目录不调用模型。</p>
+            <p><input type="checkbox" id="nav-agent" aria-label="向 Agent 提供目录"> 向 Agent 提供目录</p>
+            <p><input type="checkbox" id="nav-web" aria-label="网页相关主题"> 网页显示相关主题</p>
+            <label>首屏预算（估算 Token）<input type="number" id="nav-budget" min="500" max="10000" required></label>
+            <label>每页来源数<input type="number" id="nav-size" min="1" max="50" required></label>
+          </div>
+          <div class="card" role="group" aria-label="Wiki 证据核验">
+            <h3>Wiki 证据核验</h3>
+            <p><input type="checkbox" id="nav-verify" aria-label="允许主动核验"> 允许主动核验</p>
+            <p class="muted">每次最多读取 3 篇原文，沿用模型授权与预算。以下两项只记录判断，不调用模型。</p>
+            <p><input type="checkbox" id="nav-zero" aria-label="零命中评估"> 零命中评估</p>
+            <p><input type="checkbox" id="nav-weak" aria-label="弱命中评估"> 弱命中评估</p>
+          </div>
+          <label hidden>旧版记忆总览核对方式 <select id="directory-web-trigger"><option value="automatic">符合条件时自动核对</option><option value="manual">点击「核对原文」时核对</option></select></label>
           <div class="actions"><button class="primary" type="submit">保存 Wiki 设置</button></div>
         </div>
         <div id="directory-inspect-panel" class="workflow-panel" role="tabpanel" aria-labelledby="directory-inspect-tab" hidden>
@@ -2386,6 +2401,11 @@ function loadAiDirectories() {
     const preferred=directoryConfig.scopes.length===1 ? directoryConfig.scopes[0] : null;
     const workspace=currentWorkspace ?? (preferred ? preferred.workspace_id ?? '' : allDirectoryWorkspaces);
     const project=currentProject ?? preferred?.project_id;
+    const nav=directoryConfig.navigation ?? {}
+    for (const key of ['agent','web','verify','zero','weak'])
+      byId('nav-'+key).checked=nav[key] ?? !['zero','weak'].includes(key)
+    byId('nav-budget').value=nav.budget ?? 3000
+    byId('nav-size').value=nav.page_size ?? 20
     byId('directory-enabled').checked=directoryConfig.enabled;
     byId('directory-web-trigger').value=directoryConfig.web_trigger ?? 'automatic';
     const spaces=await nativeDirectoryWorkspaces();
@@ -2422,7 +2442,9 @@ directoryForm.addEventListener('submit',event=>{
     : directoryConfig.scopes.filter(item=>directoryKey(item)!==directoryKey(scope));
   if (scope!==null && byId('directory-scope-enabled').checked) scopes.push(scope);
   void directoryAction(async()=>{
-    directoryConfig=await api('directory-settings',{body:{enabled,scopes,web_trigger:byId('directory-web-trigger').value}});
+    directoryConfig=await api('directory-settings',{body:{enabled,scopes,navigation:{
+      ...Object.fromEntries(['agent','web','verify','zero','weak'].map(key=>[key,byId('nav-'+key).checked])),
+      budget:byId('nav-budget').valueAsNumber,page_size:byId('nav-size').valueAsNumber},web_trigger:byId('directory-web-trigger').value}});
     await showDirectory();
     report('directory-message','Wiki 设置已保存。');
   });
