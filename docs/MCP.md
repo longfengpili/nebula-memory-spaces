@@ -29,6 +29,11 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | 工具 | 行为 |
 |---|---|
 | `search_memories` | 返回与 HTTP 完全一致的结构化检索结果，包括命中顺序、各路召回明细及可用性。`scope` 支持 `global/personal/workspace/project/context`。省略时按已给范围推断。支持 `top_k`、`mode`、`version`、`as_of`、`recent`、`updated_after`、`layered`、`include_personal`；目录范围可用绑定目录或项目与上下文 ID 定位。 |
+| `get_wiki_index` | 按授权读取已发布主题。首屏可随 search_memories 的 include_wiki_index 返回。 |
+| `get_wiki_topic` | 指定 topic_id，展开子主题和来源。翻页携带 wiki_revision 与 offset。 |
+| `get_memory` | 使用来源所属范围和 memory_id 查看记忆正文。 |
+| `get_memory_source` | 按来源所属范围和 memory_id 读取有权查看的原文。 |
+| `verify_wiki_evidence` | 明确要求时按项目核验，source_ids 最多指定三个来源 id，可能产生模型费用。 |
 | `submit_memory` | 要求提供 `scope` 与 `text`，按下表归档。 |
 | `get_memory_stats` | 统计星云可见目录的条目和关系。 |
 | `create_profile` | 本机模式创建个人文本画像。团队模式也可在已授权的空间和项目中创建文本画像。个人层传 `layer=personal`、`source_type=text`、`title`、`text`。可附 `tags` 和 `importance`。 |

@@ -226,3 +226,15 @@ SQLite 实例的目录收录授权查询返回 `result.receipt_version = 1`。�
 查询单张回执使用 `GET /api/workspaces/{workspace_id}/projects/{project_id}/bindings/{context_id}/captures/{kind}/{task_id}`。可用查询参数 `receipt_id` 核对本地保存的编号。查询须通过当前目录绑定核验。关闭项目或目录的自动收录开关后，仍可查询此绑定已签发的回执。解绑或绑定失效后拒绝读取。没有权威回执时返回 404；编号不匹配时拒绝查询。
 
 响应继续使用 `{scope,result}`。原有 `status`、`issued_at` 和决定依据按签发时保留。`outcomes` 另附 `current_status`、`current_at`，正式记忆可见时附 `current_memory_id` 和整数 `current_version`。冲突已处理时附 `review_decision`、`review_reason` 和 `reviewed_at`。原状态为待审核的项目可转为已发布或已驳回，已发布项目可变为已替代。替代后，当前记忆编号与版本指向同目录、同口径且可见的现行条目。旧编号与签发时版本保留在原回执。失去目标可见性时显示 `unavailable`。最新结果与审核记录、正式修订从同一 SQLite 快照读取。
+
+## 混合 Wiki 导航
+
+本机前缀为 /api，团队为 /api/team。普通检索继续返回四路命中。可附 include_wiki_index=true 和 wiki_revision。目录不可用时保留原命中，不能用当前目录解释历史结果。
+
+| 方法与相对路径 | 用法 |
+|---|---|
+| GET wiki/index | 传 workspace_id、project_id，按需传 context_id、layered=true、include_personal=true。返回 topics、revision、next_offset。首屏版本未变可返回 unchanged。 |
+| GET wiki/topics/{topic_id} | 沿用范围及 wiki_revision，按 next_offset 翻页。子主题来源 id 用于核验，memory_id 用于读取正文。版本失效后从首页重取。 |
+| POST wiki/verify | JSON 指定 workspace_id、project_id、query，可附 source_ids 数组，最多 3 项。仅明确核验时调用。团队 API 和 MCP 的项目授权同时需要 verify_wiki、read_memory、read_source。data-agent 仍检查原有目录绑定。 |
+
+阅读可附 navigation_ref，团队使用原查询的 history_id。只将实际阅读记为导航，采用另按验收回执。auto 的零命中和弱命中只做影子判定，不发模型请求。显式核验仍受范围、模型设置及预算限制。详见 [七批计划及验收](wiki-navigation-plan.md)。
