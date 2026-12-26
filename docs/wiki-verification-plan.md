@@ -22,3 +22,26 @@
 4. 本机及远程 MCP 工具接收同一组参数，HTTP 契约通过，星域 5 项测试与副本回放通过。data-agent 记忆测试 92 通过、4 跳过，含 POST 材料断言。原有显式查询继续可用。
 
 5. Edge 无头浏览器在随机本机端口使用 SQLite 副本，核对默认开关、授权保存、三层手动入口、总览与历史建议一致、主题展开与原文弹窗。团队只留核验元数据。团队、导航、模型用量等 10 项通过。首次全量发现 CLI 与 HTTP 字段不一致，共用建议逻辑后该项复测通过。
+
+6. 目录对比结果同步本地建议，团队保留匹配强度。指定多篇时先读全所选原文再判断，缺证不扩到未指定的文章。支持主题节点 ID 和带空间的来源 ID，范围不符拒绝。显式与自主请求不共用缓存。
+
+## 复验方法与结果
+
+- 通过 SQLite 只读连接的 backup 将数据库复制到系统临时目录下的 wiki-copy- 前缀目录，文件名 nebula.sqlite3，先执行 PRAGMA quick_check。每项使用独立副本，关闭外网。不把私有问题、来源及测试库提交到仓库。
+- 在星域工作树执行 `node evals/wiki-navigation-replay.mjs <副本目录> <基线工作树> <本机设备登记文件>`。基线 2f4c07e，448 条历史项目问题的命中路径、顺序、分数、理由与四路依据逐条相等。核心检索 P95 为 30.588 / 30.409 ms，单次测量，不含 UI 和网络。影子规则新增触发 0 次，既有部分支持 4 条、缺证 7 条均未被影子规则挑出，保持自动兜底关闭。
+- `node evals/wiki-verification-replay.mjs <副本目录> <本机设备登记文件> <排除题集JSON>`。排除题集沿用本机 18 题数组，每行第二项为原问题。取 7 个范围另 28 道历史题，9 条建议优先采用，12 条建议读原文，7 条建议查目录，无自动调用。建议处理 P95 1.331 ms，仅测本地附加步骤。5 个有双来源的范围各模拟一次核验与一次复用，10 次模拟调用，10 个引文位置有效，不可见 ID 零调用。无模型语义评分。
+- 另用浏览器对副本手动核对个人、空间和项目，分别模拟 3、2、4 次模型调用，确认状态、引文、Token 用量和历史回读。模型调用只在点击后发生。全程真实外部调用 0，未产生外部模型费用。
+- 星域 `node --test --test-concurrency=4 "tests/test-*.mjs"` 456 通过、1 跳过（可选本人登录系统凭据浏览器用例）。HTTP 契约、编码检查通过。data-agent 指定 TEST_NEBULA_ROOT 后 `python -X utf8 -m pytest tests/memory -q` 93 通过、3 跳过（Windows 管道分工与两项 macOS 专用测试），22 个子测试通过。pytest 缓存目录警告不影响断言。
+
+## 使用与边界
+
+四路结果中的 verification 只做建议，分为 use_results、read_sources、browse_wiki、clarify、verify。关闭建议不影响显式核验。弱命中和零命中只建议查看目录，不自动调用。目录摘要只供定位。Agent 读原文后遇到冲突、证据不足、跨来源推论、版本适用性或重要决策仍有疑问时，才可按授权发起独立判断。SQL 先按完整标识追溯，历史条件不得以现行原文替代。
+
+HTTP 使用 POST /api/wiki/verify 或 /api/team/wiki/verify，MCP 使用 verify_wiki_evidence。传 query、layer（personal、workspace 或 project）和匹配的范围 ID，按需传 task_id、source_ids、proposed_answer。用户明确请求使用 explicit。自主请求使用 initiator=agent，提供已读来源和 reason（conflict、insufficient、cross_source、version 或 decision）。API 和网页仅显式。data-agent 使用 search --evidence --source-id 来源ID --agent-verify --verification-reason conflict。团队仍需已有绑定或成员授权。发起方式是客户端声明，不能充当授权凭据。拒绝或证据不足时保留四路结果，禁止改换身份或降为显式请求绕过设置。
+
+## 集中待决定
+
+1. 是否在后续试点为 data-agent 和 MCP 分别开启自主申请。建议先仅开 data-agent 小范围试用，两项默认均关。
+2. 是否另行授权独立新题集的真实 Agent 采用率、语义引文正确率和模型费用验收。建议先指定发送范围与成本上限。模拟结果不能替代真实使用或盲评。未配置单价时仅显示服务返回的 Token，不推算费用。
+
+保持自动兜底关闭，未推送、未部署。
