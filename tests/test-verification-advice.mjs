@@ -28,3 +28,14 @@ test('自主请求需逐端授权，复用按身份和内容版本隔离',()=>{
   assert.equal(memo('b',1).get(),undefined)
   assert.equal(memo('a',2).get(),undefined)
 })
+
+import {modelRequest} from '../lib/inspection/inspection-model-provider.mjs'
+test('只记服务端返回的有效用量，缺失不填零',async()=>{
+  for(const usage of [undefined,{prompt_tokens:-1,completion_tokens:1},{prompt_tokens:50,completion_tokens:4}]){
+    let measured
+    await modelRequest({settings:{base_url:'http://localhost',model:'fake'},
+      job:{task:'recall_judge',instruction:'',input:{},onUsage:value=>{measured=value}},
+      fetchImpl:async()=>new Response(JSON.stringify({usage,choices:[{message:{content:'{}'}}]}))})
+    assert.deepEqual(measured,usage?.prompt_tokens===50?{input:50,output:4}:undefined)
+  }
+})

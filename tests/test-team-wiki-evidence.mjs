@@ -130,6 +130,9 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
     const count=jobs.length
     const reuse=await accepted.request('wiki/verify',{},claim)
     assert.equal(reuse.body.evidence.trace.reused,true)
+    const saved=await accepted.request('history',{id:reuse.body.history_id})
+    assert.equal(saved.body.result.verification_run.reused,true)
+    assert.doesNotMatch(JSON.stringify(saved.body),/假设甲|proposed_answer/)
     assert.equal(jobs.length,count)
     await accepted.request('wiki/verify',{},{...claim,proposed_answer:'假设乙'})
     assert.ok(jobs.length>count)

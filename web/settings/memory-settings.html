@@ -617,6 +617,10 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
           <div class="card" role="group" aria-label="Wiki 证据核验">
             <h3>Wiki 证据核验</h3>
             <p><input type="checkbox" id="nav-verify" aria-label="允许主动核验"> 允许主动核验</p>
+            <p><input type="checkbox" id="nav-advice" aria-label="显示本地核验建议"> 显示本地核验建议</p>
+            <p><input type="checkbox" id="nav-agent_verify" aria-label="允许 data-agent 自主申请核验"> 允许 data-agent 自主申请核验</p>
+            <p><input type="checkbox" id="nav-mcp_verify" aria-label="允许 MCP 自主申请核验"> 允许 MCP 自主申请核验</p>
+            <p class="muted">自主申请须先允许主动核验，提供已读来源及理由。网页和 API 仅按明确请求核验。</p>
             <p class="muted">每次最多读取 3 篇原文，沿用模型授权与预算。以下两项只记录判断，不调用模型。</p>
             <p><input type="checkbox" id="nav-zero" aria-label="零命中评估"> 零命中评估</p>
             <p><input type="checkbox" id="nav-weak" aria-label="弱命中评估"> 弱命中评估</p>
@@ -2402,8 +2406,8 @@ function loadAiDirectories() {
     const workspace=currentWorkspace ?? (preferred ? preferred.workspace_id ?? '' : allDirectoryWorkspaces);
     const project=currentProject ?? preferred?.project_id;
     const nav=directoryConfig.navigation ?? {}
-    for (const key of ['agent','web','verify','zero','weak'])
-      byId('nav-'+key).checked=nav[key] ?? !['zero','weak'].includes(key)
+    for (const key of ['agent','web','verify','advice','agent_verify','mcp_verify','zero','weak'])
+      byId('nav-'+key).checked=nav[key] ?? !['agent_verify','mcp_verify','zero','weak'].includes(key)
     byId('nav-budget').value=nav.budget ?? 3000
     byId('nav-size').value=nav.page_size ?? 20
     byId('directory-enabled').checked=directoryConfig.enabled;
@@ -2443,7 +2447,7 @@ directoryForm.addEventListener('submit',event=>{
   if (scope!==null && byId('directory-scope-enabled').checked) scopes.push(scope);
   void directoryAction(async()=>{
     directoryConfig=await api('directory-settings',{body:{enabled,scopes,navigation:{
-      ...Object.fromEntries(['agent','web','verify','zero','weak'].map(key=>[key,byId('nav-'+key).checked])),
+      ...Object.fromEntries(['agent','web','verify','advice','agent_verify','mcp_verify','zero','weak'].map(key=>[key,byId('nav-'+key).checked])),
       budget:byId('nav-budget').valueAsNumber,page_size:byId('nav-size').valueAsNumber},web_trigger:byId('directory-web-trigger').value}});
     await showDirectory();
     report('directory-message','Wiki 设置已保存。');
