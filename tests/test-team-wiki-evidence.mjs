@@ -123,6 +123,12 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
     const verified=await accepted.request('wiki/verify',{},payload)
     assert.equal(verified.status,200,JSON.stringify(verified.body))
     assert.equal(verified.body.evidence.citations[0].path,'native/reader-visible')
+    const label=await accepted.request('wiki/verify',{},{...payload,query:'needle 文件夹写着 1.0.5+，是否限制版本？'})
+    assert.equal(label.body.evidence.citations[0].path,'native/reader-visible')
+    const beforeVersion=jobs.length
+    const limited=await accepted.request('wiki/verify',{},{...payload,query:'只查 1.0.5 的 needle'})
+    assert.equal(limited.body.evidence.citations.length,0)
+    assert.equal(jobs.length,beforeVersion)
     assert.equal((await accepted.request('wiki/verify',{},{...payload,context_id:reader.context_id})).status,403)
   }
   const direct=await search(reader,'needle','verify',{include_wiki_index:true})
