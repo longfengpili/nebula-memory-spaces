@@ -35,7 +35,7 @@ test('个人、空间关系增量发现、审核以及周期复核限定在同�
     const detail=reviewDetail(service,{review_id:item.review_id},true)
     assert.equal(detail.endpoints.length,2)
     assert.ok(detail.endpoints.every(x=>x.workspace_id===ws && !x.project_id))
-    assert.equal(reviewDecision(service,{review_id:item.review_id,decision:'confirm',reviewer:'核验'},true).status,'confirmed')
+    assert.equal(reviewDecision(service,{review_id:item.review_id,decision:'confirm',reviewer:'核验'},true,{isAdmin:true}).status,'confirmed')
     assert.equal(maintenance.claimAiInstance(Date.now(),service.profileRecommendations,['match_new'],null,permission),null)
   }
   assert.equal(maintenance.relations.stored().filter(edge=>!edge.automatic).length,2)

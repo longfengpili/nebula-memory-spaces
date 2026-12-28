@@ -211,8 +211,8 @@ test('手动修订保留原证据、历史和异议，来源变化后画像需�
   assert.equal(reviewQueue(service,{kind:'conflict',workspace_id:'other'},true).items.length,0)
   const [row]=reviewQueue(service,{kind:'conflict',workspace_id:'studio',project_id:'P001'},true).items
   const decision={review_id:row.review_id,decision:'coexist',confirmation_ref:'并存已核对'}
-  assert.throws(()=>reviewDecision(service,decision,false),/不允许/)
-  assert.equal(reviewDecision(service,decision,true).status,'confirmed')
+  assert.throws(()=>reviewDecision(service,decision,false,{isAdmin:true}),/不允许/)
+  assert.equal(reviewDecision(service,decision,true,{isAdmin:true}).status,'confirmed')
   assert.equal(db.memory(project.id).body,request.body)
   assert.equal(historyModule.memoryRevisionInfo(db,projectId,{pending:true}).revision_number,3)
   assert.equal(historyModule.memoryRevisionInfo(db,projectId,{pending:true}).pending_revision_number,undefined)

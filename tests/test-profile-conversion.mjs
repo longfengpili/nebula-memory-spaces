@@ -22,7 +22,7 @@ function fixture(t) {
 const request = ({id,revision})=>({profile_id:id,expected_revision:revision,confirm:true})
 const convert = (service,profile)=>convertProfile(service,request(profile))
 const version = (service,profile)=>service.authoredProfileRevisions(profile.id).revisions[0]
-const approve = (service,conversion)=>reviewDecision(service,{review_id:conversion.review_id,decision:'PASS'},true)
+const approve = (service,conversion)=>reviewDecision(service,{review_id:conversion.review_id,decision:'PASS'},true,{isAdmin:true})
 
 for (const [layer,decision] of [['personal','reject'],['project','reject'],['workspace','FAIL']]) {
   test(layer+' 画像转换驳回后可回看审核依据和时间，兼容无依据的旧记录',t=>{
@@ -44,7 +44,7 @@ for (const [layer,decision] of [['personal','reject'],['project','reject'],['wor
     assert.equal(queued('pending').reviews,undefined)
     assert.equal(detail().reviews,undefined)
     const evidence='已核对原始报表，周期不符'
-    reviewDecision(service,{review_id,decision,...(layer==='workspace'?{evidence_ref:evidence}:{confirmation_ref:evidence})},true)
+    reviewDecision(service,{review_id,decision,...(layer==='workspace'?{evidence_ref:evidence}:{confirmation_ref:evidence})},true,{isAdmin:true})
     const db=service.database.db
     const stored=JSON.parse(db.prepare('SELECT value FROM profile_memory_conversions WHERE id=?').get(id).value)
     assert.ok(Number.isFinite(Date.parse(stored.decided_at)))
@@ -107,7 +107,7 @@ test('个人画像复用已发布的等价同层记忆，冲突驳回时画像�
   const pending=convert(service,conflict)
   assert.equal(pending.status,'pending')
   assert.equal(version(service,conflict).enabled,true)
-  reviewDecision(service,{review_id:pending.review_id,decision:'reject'},true)
+  reviewDecision(service,{review_id:pending.review_id,decision:'reject'},true,{isAdmin:true})
   assert.equal(version(service,conflict).enabled,true)
   assert.equal(convert(service,conflict).status,'rejected')
 })
@@ -125,7 +125,7 @@ test('空间候选经现有审核发布，保留适用项目并保护送审后�
   assert.equal(version(service,profile).enabled,true)
   assert.equal(service.native.workspaceProfilePages(workspace_id,project_id,[]).length,0)
   assert(reviewQueue(service,{workspace_id},true).items.some(item=>item.review_id===pending.review_id))
-  assert.throws(()=>reviewDecision(service,{review_id:pending.review_id,decision:'PASS'},false),/网页/)
+  assert.throws(()=>reviewDecision(service,{review_id:pending.review_id,decision:'PASS'},false,{isAdmin:true}),/网页/)
   const published=approve(service,pending)
   assert.equal(published.status,'published')
   assert.equal(version(service,profile).enabled,false)
@@ -165,7 +165,7 @@ test('项目转换沿用项目和目录范围，口径冲突时等待审核', t=
   assert.equal(version(service,next).enabled,true)
   const item=reviewQueue(service,{workspace_id,project_id,kind:'conflict'},true).items.find(row=>row.review_id===pending.review_id)
   const decided=reviewDecision(service,{review_id:pending.review_id,decision:'coexist',
-    expected_conflict_ids:item.conflicts.map(row=>row.id),expected_conflict_revision:item.conflict_revision},true)
+    expected_conflict_ids:item.conflicts.map(row=>row.id),expected_conflict_revision:item.conflict_revision},true,{isAdmin:true})
   assert.equal(decided.status,'published')
   assert.equal(reviewDetail(service,{review_id:pending.review_id},true).reviews[0].decision,'coexist')
   assert.equal(version(service,next).enabled,false)
@@ -188,7 +188,7 @@ for (const [field,value] of [['definition','按自然日统计'],['scope','仅�
     const {review_id}=convert(service,profile)
     const before=reviewQueue(service,{kind:'conflict'},true).items.find(row=>row.review_id===review_id)
     const submit=item=>reviewDecision(service,{review_id,decision:'coexist',
-      expected_conflict_ids:item.conflicts.map(row=>row.id),expected_conflict_revision:item.conflict_revision},true)
+      expected_conflict_ids:item.conflicts.map(row=>row.id),expected_conflict_revision:item.conflict_revision},true,{isAdmin:true})
     const state=service.native.load(workspace_id)
     state.items.find(row=>row.id===before.conflicts[0].id)[field]=value
     service.native.save(workspace_id,state)

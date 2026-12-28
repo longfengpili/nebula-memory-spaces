@@ -395,6 +395,13 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   const otherCandidate = await post('/api/workspaces/other-native/memory-candidates', draft)
   assert.equal(otherCandidate.status, 200, await otherCandidate.clone().text())
   const { id:otherCandidateId } = await otherCandidate.json()
+  for (const kind of ['wiki','description']) {
+    const endpoint=new URL('/api/reviews?kind='+kind,url)
+    const api=await fetch(endpoint)
+    assert.equal(api.status,200)
+    const web=await fetch(endpoint,{headers:{'sec-fetch-site':'same-origin'}})
+    assert.deepEqual((await api.json()).items.map(r=>r.review_id),(await web.json()).items.map(r=>r.review_id))
+  }
   const allReviews = await fetch(new URL('/api/reviews', url))
   assert.equal(allReviews.status, 200, await allReviews.clone().text())
   const {items:allPending} = await allReviews.json()
@@ -561,9 +568,14 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   await assert.rejects(call('claim_inspection_task',{capabilities:['promote_workspace']}),/支持关系巡检和画像推荐/)
   assert.deepEqual(names.sort(), [
     'claim_inspection_task', 'create_profile', 'get_applicable_profiles', 'get_inspection_queue', 'get_memory',
-    'get_memory_source', 'get_memory_stats', 'get_verification_receipt', 'get_wiki_index', 'get_wiki_topic',
-    'search_memories', 'submit_inspection_result', 'submit_memory', 'validate_memory_adoption', 'verify_wiki_evidence'
+    'get_memory_source', 'get_memory_stats', 'get_review', 'get_review_source', 'get_verification_receipt', 'get_wiki_index', 'get_wiki_topic',
+    'list_reviews', 'search_memories', 'submit_inspection_result', 'submit_memory', 'validate_memory_adoption', 'verify_wiki_evidence'
   ])
+  const mcpPage=JSON.parse(await call('list_reviews',{status:'pending'}))
+  const webPage=await (await fetch(new URL('/api/reviews?status=pending&limit=50',url),{headers:webHeaders})).json()
+  assert.deepEqual(mcpPage.items.map(r=>r.review_id),webPage.items.map(r=>r.review_id))
+  assert.equal(JSON.parse(await call('get_review',{review_id:otherReview.review_id})).permissions.decide,false)
+  assert.ok(Array.isArray(JSON.parse(await call('get_review_source',{review_id:otherReview.review_id})).files))
   const personalText={layer:'personal',source_type:'text',title:'MCP 个人画像',text:'MCP 正文'}
   assert.deepEqual(JSON.parse(await call('create_profile',personalText)),{received:'profile'})
   for (const forbidden of [{layer:'workspace'},{layer:'project'},{source_type:'memory'},

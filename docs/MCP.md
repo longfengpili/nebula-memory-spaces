@@ -38,9 +38,16 @@ MCP 保留 stdio 接入。启动本机星云后，MCP 的 `search_memories` 和�
 | `get_memory_stats` | 统计星云可见目录的条目和关系。 |
 | `create_profile` | 本机模式创建个人文本画像。团队模式也可在已授权的空间和项目中创建文本画像。个人层传 `layer=personal`、`source_type=text`、`title`、`text`。可附 `tags` 和 `importance`。 |
 | `get_applicable_profiles` | 统一读取个人、空间及项目适用画像。见下方范围与参数。 |
+| `list_reviews` | 管理员查看审核队列，默认待处理。按 `kind`、`status`、空间或项目筛选，`offset` 从 0 开始，`limit` 默认 50、最多 100。 |
+| `get_review` | 按列表中的 `review_id` 查看审核详情及审核记录。 |
+| `get_review_source` | 按 `review_id` 查看来源、引文或关联端点。 |
 | `get_inspection_queue` | 查看已授权星域实例的巡检队列。 |
 | `claim_inspection_task` | 领取一项关系巡检或画像推荐，可用 `capabilities` 指定任务类型。 |
 | `submit_inspection_result` | 按任务和租约回传结果、跳过或重试。 |
+
+管理员本人通过本机 API 使用 `GET /api/reviews`，远程本人 API 连接使用 `GET /api/team/reviews`。在对应路径后追加 `/{review_id}` 或 `/{review_id}/source` 可查看详情和来源。与网页采用相同筛选时，队列包含 Wiki 主题调整和描述增强。`counts` 按网页类型统计分页前的条数，未出现的类型为零。巡检问题在 `issues` 中单列，计入关系巡检和 `queue_total`。`total` 仅用于 `items` 翻页。如有 `errors`，对应类型的数量未知。
+
+以上三个 MCP 工具只读。普通成员和 data-agent 不能通过这些入口查看全局审核队列。审核决定由管理员在星域办理，巡检任务回传不会代替审核。
 
 | `submit_memory.scope` | 补充字段 | 保存位置 |
 |---|---|---|

@@ -47,8 +47,8 @@ test('team recall admits exact layer before ranking, writing reuses without repl
   assert.equal(candidate.title,input.title)
   assert.deepEqual(reviewDetail(service,{review_id:candidate.review_id},false).allowed_actions,[])
   const decision={review_id:candidate.review_id,decision:'confirm',title:input.title,confirmation_ref:'管理员已核对差异'}
-  assert.throws(()=>reviewDecision(service,decision,false))
-  assert.equal(reviewDecision(service,decision,true).review_state,'confirmed')
+  assert.throws(()=>reviewDecision(service,decision,false,{isAdmin:true}))
+  assert.equal(reviewDecision(service,decision,true,{isAdmin:true}).review_state,'confirmed')
 
   const {project_id}=service.management.createProject({workspace_id,name:'已授权项目',project_type:'product'})
   const project={layer:'project',workspace_id,project_id}, workspace={layer:'workspace',workspace_id}
@@ -71,7 +71,7 @@ test('team recall admits exact layer before ranking, writing reuses without repl
   assert.equal(run(entry,'POST','memories',candidateInput).stored,false)
   assert(!run(entry,'GET','search',{...workspace,q:candidateInput.title}).hits.some(hit=>hit.id===wc.id))
   const wr=reviewQueue(service,{workspace_id,kind:'workspace'},true).items[0]
-  reviewDecision(service,{review_id:wr.review_id,decision:'PASS',evidence_ref:'已查看原文'},true)
+  reviewDecision(service,{review_id:wr.review_id,decision:'PASS',evidence_ref:'已查看原文'},true,{isAdmin:true})
   const opened=run(entry,'GET','source',{...workspace,id:wc.id})
   assert.equal(Buffer.from(opened.files[0].base64,'base64').toString(),candidateInput.text)
   assert(!Object.hasOwn(opened.files[0],'path'))
@@ -82,7 +82,7 @@ test('team recall admits exact layer before ranking, writing reuses without repl
   const submittedProject=run(entry,'POST','memories',{...project,title:'待审记录',text:'项目正文'})
   assert.equal(submittedProject.status,'pending')
   const review=reviewQueue(service,{workspace_id,project_id,kind:'project'},true).items.find(item=>item.title==='待审记录')
-  reviewDecision(service,{review_id:review.review_id,decision:'confirm',title:review.title,confirmation_ref:'管理确认'},true)
+  reviewDecision(service,{review_id:review.review_id,decision:'confirm',title:review.title,confirmation_ref:'管理确认'},true,{isAdmin:true})
   assert.equal(run(entry,'GET','detail',{...project,id:submittedProject.id}).item.text,'项目正文')
   const visible='business:'+JSON.stringify([workspace_id,'native/'+review.id])
   const spaceNode='business:'+JSON.stringify([workspace_id,'native/'+wr.id])

@@ -3,7 +3,7 @@ import test from 'node:test'
 import {inspectDirectory,directoryInspectionState,reviewDirectoryFinding} from '../lib/wiki/directory-inspection.mjs'
 import {directoryState,refreshDirectory} from '../lib/wiki/project-directory.mjs'
 import * as topics from '../lib/wiki/project-directory.mjs'
-import {reviewQueue,reviewDetail,reviewSource,reviewDecision} from '../lib/reviews/review-resources.mjs'
+import {readReviewResource,reviewQueue,reviewDetail,reviewSource,reviewDecision} from '../lib/reviews/review-resources.mjs'
 import {compileWiki,projectWiki} from '../lib/wiki/directory-wiki.mjs'
 
 const scope={workspace_id:'synthetic-wiki',project_id:'P000001'}
@@ -63,12 +63,16 @@ test('两个强匹配或无效的目标引文保留原文并记录归类待审',
   assert.throws(()=>reviewQueue(service,filter,false),{httpStatus:403})
   assert.equal(reviewQueue(service,{...filter,project_id:'P000002'},true).items.length,0)
   const [pending]=reviewQueue(service,filter,true).items
+  const api=readReviewResource(service,'reviews',filter)
+  assert.deepEqual(api.items.map(r=>r.review_id),[pending.review_id])
+  assert.equal(api.items[0].permissions.decide,false)
+  assert.equal(readReviewResource(service,'review-source',{review_id:pending.review_id}).sources.length,3)
   assert.equal(pending.id,review.id)
   assert.equal(reviewSource(service,{review_id:pending.review_id},true).sources.length,3)
   assert.throws(()=>reviewDetail(service,{review_id:pending.review_id,context_id:'wrong'},true),/范围不一致/)
-  assert.throws(()=>reviewDecision(service,{review_id:pending.review_id,decision:'accept',target_topic:'不存在'},true),/来源已变化/)
-  reviewDecision(service,{review_id:pending.review_id,decision:'accept',target_topic:pending.options[1]},true)
-  assert.throws(()=>reviewDecision(service,{review_id:pending.review_id,decision:'reject'},true),/已处理/)
+  assert.throws(()=>reviewDecision(service,{review_id:pending.review_id,decision:'accept',target_topic:'不存在'},true,{isAdmin:true}),/来源已变化/)
+  reviewDecision(service,{review_id:pending.review_id,decision:'accept',target_topic:pending.options[1]},true,{isAdmin:true})
+  assert.throws(()=>reviewDecision(service,{review_id:pending.review_id,decision:'reject'},true,{isAdmin:true}),/已处理/)
   assert.equal(reviewQueue(service,filter,true).items.length,0)
   assert.equal(reviewQueue(service,{...filter,status:'confirmed'},true).items[0].id,review.id)
   assert.equal(directoryState(service,scope).entries.find(row=>row.id==='native/new').topic,pending.options[1])

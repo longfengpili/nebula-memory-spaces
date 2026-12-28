@@ -62,7 +62,7 @@ for(const decision of ['confirm','reject','defer']) test('口径冲突复用巡�
   const adopt=()=>recordAcceptedMemoryUsage(service,{workspace_id:'w',project_id:'p',context_id:'c'},
     {kind:'formal',task_id:'t',task_summary:{review_status:'independent_reviewed'}},[job.from])
   assert.throws(adopt,/待治理冲突/)
-  reviewDecision(service,{review_id:item.review_id,decision,reviewer:'管理员'},true)
+  reviewDecision(service,{review_id:item.review_id,decision,reviewer:'管理员'},true,{isAdmin:true})
   assert.equal(search().adoption_allowed,decision==='reject')
   const single={hits:[{type:'memory',layer:'personal',id:'aa'}],evidence:{status:'sufficient',answer:'当日登录人数',citations:[{path:'personal/aa',quote:'DAU = 当日登录人数'}]}}
   const checked=withVerificationAdvice(service,{query:'DAU',evidence_mode:'verify'},single)
@@ -80,7 +80,7 @@ for(const decision of ['confirm','reject','defer']) test('口径冲突复用巡�
     assert.equal(reviewDecision(service,request,true,owner).resolution.closed,true)
     assert.notEqual(search().level,'disputed')
     assert.equal(db.memory('aa').body,db.memory('bb').body)
-    assert.throws(()=>reviewDecision(service,request,true))
+    assert.throws(()=>reviewDecision(service,request,true,{isAdmin:true}))
   }
 })
 
