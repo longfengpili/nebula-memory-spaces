@@ -78,6 +78,9 @@ document.addEventListener('DOMContentLoaded',()=>{
     return {query,label}
   }
 
+  const queueState=()=>kind.value==='relations'?'pending':state.value
+  let loadedState=null
+
   function visibleRelationGroups() {
     if(kind.value==='relations' && relationGroup.value==='definitions') return ['candidates']
     if(kind.value==='relations') return relationGroup.value ? [relationGroup.value] : relationGroups
@@ -135,7 +138,7 @@ document.addEventListener('DOMContentLoaded',()=>{
   }
 
   function refreshRelationsInQueue() {
-    if(visibleRelationGroups().length) void loadQueue()
+    if(queueState()==='pending') void loadQueue()
   }
 
   relationUpdates?.addEventListener('message',refreshRelationsInQueue)
@@ -475,21 +478,25 @@ document.addEventListener('DOMContentLoaded',()=>{
   function renderQueue(previousIndex=-1) {
     const term=byId('review-query').value.trim().toLocaleLowerCase()
     const matches=values=>!term || values.some(value=>String(value ?? '').toLocaleLowerCase().includes(term))
-    const visible=items.filter(item=>(!kind.value || itemKind(item)===kind.value) &&
+    // 类型数量按范围、状态和搜索词计算，类型和巡检分类只筛选列表。
+    const matched=items.filter(item=>
       matches([title(item),item.definition,item.reason,item.quote,item.from,item.to,item.description_review?.review.quote,
         ...Object.values(item.description_review?.review.suggestions ?? {}).flat(),summarize(item)]))
-    const relations=visibleRelationGroups().flatMap(group=>(relationItems[group] ?? []).filter(item=>matches([...(item.titles ?? []),item.evidence,relationIssueNames[item.kind],relationTypeNames[item.type],relationNames[group],'关系巡检'])).map(item=>({group,item})))
-    const records=[...visible.map(item=>({group:'memory',item})),...relations]
-    const count=records.length
-    const counts=new Map()
-    for(const {group,item} of records) {
-      const type=group==='memory' ? itemKind(item) : 'relations'
+    const relations=relationGroups.flatMap(group=>(relationItems[group] ?? []).filter(item=>matches([...(item.titles ?? []),item.evidence,relationIssueNames[item.kind],relationTypeNames[item.type],relationNames[group],'关系巡检'])).map(item=>({group,item})))
+    const counts=new Map([['relations',relations.length]])
+    for(const item of matched) {
+      const type=itemKind(item)
       counts.set(type,(counts.get(type) ?? 0)+1)
     }
+    const groups=visibleRelationGroups()
+    const visible=matched.filter(item=>!kind.value || itemKind(item)===kind.value)
+    const records=[...visible.map(item=>({group:'memory',item})),...relations.filter(({group,item})=>
+      groups.includes(group) && (kind.value!=='relations'||relationGroup.value!=='definitions'||item.finding==='conflict'))]
+    const count=records.length
     for(const option of kind.options) {
       option.dataset.label??=option.textContent
       const type=option.value
-      const available=type && !queueErrors.length && (!kind.value || kind.value===type)
+      const available=type && loadedState && !queueErrors.length
       option.textContent=available ? option.dataset.label+'（'+(counts.get(type) ?? 0)+'）' : option.dataset.label
     }
     const pages=Math.max(1,Math.ceil(count/pageSize))
@@ -939,18 +946,15 @@ document.addEventListener('DOMContentLoaded',()=>{
     reflectReviewLocation()
     const run=++generation
     const {query}=relationScope()
-    const groups=visibleRelationGroups()
-    const requests=[]
-    if(kind.value!=='relations' || groups.includes('candidates')) {
-      const filter={company:'workspace',relations:'relation'}[kind.value] || kind.value || undefined
-      requests.push(['reviews',api('reviews',{...query,status:kind.value==='relations'?'pending':state.value,kind:filter})])
-    }
-    if(groups.includes('issues')) requests.push(['issues',api('inspection-findings',{...query,kind:'issues'})])
+    const requestedState=queueState()
+    const requests=[['reviews',api('reviews',{...query,status:requestedState})]]
+    if(requestedState==='pending') requests.push(['issues',api('inspection-findings',{...query,kind:'issues'})])
     status.textContent='正在读取审核记录…'
     const results=await Promise.allSettled(requests.map(([,request])=>request))
     if(run!==generation) return
     items=[]
     relationItems={}
+    loadedState=requestedState
     queueErrors=[]
     for(const [index,result] of results.entries()) {
       const [group]=requests[index]
@@ -959,8 +963,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       } else if(group==='reviews') {
         for(const [type,message] of Object.entries(result.value.errors ?? {})) queueErrors.push(kinds[type]+' · '+message)
         items=result.value.items.filter(item=>item.review_type!=='relation')
-        relationItems.candidates=result.value.items.filter(item=>item.review_type==='relation' &&
-          (kind.value!=='relations'||relationGroup.value!=='definitions'||item.finding==='conflict'))
+        relationItems.candidates=result.value.items.filter(item=>item.review_type==='relation')
       }
       else relationItems[group]=result.value.items
     }
@@ -981,6 +984,7 @@ document.addEventListener('DOMContentLoaded',()=>{
 
   async function changeWorkspace(projectId='') {
     generation++
+    loadedState=null
     const run=++workspaceRequest
     project.replaceChildren(new Option('全部项目',''))
     selected=null
@@ -1007,9 +1011,17 @@ document.addEventListener('DOMContentLoaded',()=>{
   workspace.addEventListener('change',()=>{page=0;void changeWorkspace()})
   for(const filter of [project,state,kind,relationGroup]) filter.addEventListener('change',()=>{
     page=0
+    selected=null
+    selectedRelation=null
+    if((filter===kind || filter===relationGroup) && loadedState===queueState() && !queueErrors.length) {
+      configureReviewView()
+      reflectReviewLocation()
+      renderQueue()
+      return
+    }
+    loadedState=null
     items=[]
     relationItems={}
-    selected=null
     renderQueue()
     void loadQueue()
   })
@@ -1051,7 +1063,7 @@ document.addEventListener('DOMContentLoaded',()=>{
       await changeWorkspace(row.project_id)
       const exact=items.find(item=>item.review_id===reviewId)
       if (exact) {
-        page=Math.floor(items.indexOf(exact)/pageSize)
+        page=Math.floor(items.filter(item=>!kind.value || itemKind(item)===kind.value).indexOf(exact)/pageSize)
         renderQueue()
         select(exact)
       }
