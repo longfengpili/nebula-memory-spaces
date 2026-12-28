@@ -58,7 +58,7 @@ test('管理员独占审核，旧成员授权不能登录或提交决定',async 
   assert.equal(login.headers.get('set-cookie'),null)
   const reviewId=typedReviewId('workspace',{id:target,workspace_id:a})
   const decision={decision:'PASS',reviewer:'冒名'}
-  for(const url of ['/memory-reviews','/api/reviews']) assert.equal((await request(url)).status,403)
+  for(const url of ['/memory-reviews','/api/reviews','/api/team/reviews?reviewReader=true','/api/team/reviews/'+reviewId+'/source']) assert.equal((await request(url)).status,403)
   for(const url of ['/api/reviews/'+reviewId+'/decisions','/api/workspaces/'+a+'/memory-candidates/'+target+'/reviews']) {
     assert.equal((await request(url,{method:'POST',body:decision})).status,403)
   }

@@ -15,7 +15,7 @@ import { SourceArchive } from '../lib/storage/source-archive.mjs'
 import { handleTeamInspection } from '../lib/team/team-inspection.mjs'
 import { auditRelations, checkMaintenancePath } from '../lib/relations/relation-maintenance.mjs'
 
-import { reviewQueue, reviewDetail, reviewDecision, reviewSource } from '../lib/reviews/review-resources.mjs'
+import { readReviewResource, reviewQueue, reviewDetail, reviewDecision, reviewSource } from '../lib/reviews/review-resources.mjs'
 
 const workspace_id = 'studio'
 const project_id = 'P000001'
@@ -68,8 +68,8 @@ test('已提交的入库变更形成可复核候选，重复保存不重复，�
   const resource = {review_id:review.review_id}
   assert.deepEqual(reviewDetail(service,resource,false).allowed_actions,['confirm','reject','defer'])
   assert.equal(reviewSource(service,resource,false).endpoints.length,2)
-  assert.throws(()=>reviewDecision(service,{...resource,...choices(candidate.id),decision:'PASS'},false),/不允许/)
-  const deferred = reviewDecision(service,{...resource,...choices(candidate.id),decision:'defer'},false)
+  assert.throws(()=>reviewDecision(service,{...resource,...choices(candidate.id),decision:'PASS'},false,{isAdmin:true}),/不允许/)
+  const deferred = reviewDecision(service,{...resource,...choices(candidate.id),decision:'defer'},false,{isAdmin:true})
   assert.equal(deferred.status,'deferred')
   assert.equal(db.relationMaintenance.queue({ ...scope,kind:'candidates' })[0].status,'deferred')
   assert.equal(db.relationMaintenance.review({ ...choices(candidate.id), decision:'defer' }).decisions.length,1)
@@ -134,6 +134,10 @@ test('当前问题列表只展示可访问的端点，复查后移除已解决�
   db.writeRecord('relations','','edges',[{ from,to,type:'related' }])
   relationMaintenance.manualAudit()
   const [issue] = relationMaintenance.queue({ ...scope,kind:'issues' })
+  const api=readReviewResource({database:db},'reviews',{...scope,kind:'relation'})
+  assert.deepEqual(api.issues,[issue])
+  assert.equal(api.counts.relation,api.items.length+1)
+  assert.equal(api.queue_total,api.total+1)
   assert.equal(issue.kind,'edge-dangling')
   assert.equal(issue.references[0].id,from)
   assert.equal(issue.unavailable_count,1)
@@ -381,7 +385,7 @@ test('团队入口重领同项目新增巡检，旧租约失效且有效回传�
   assert.deepEqual(relations.stored(),[])
 
   const [review]=reviewQueue(service,{...scope,kind:'relation'},false).items
-  const confirmed=reviewDecision(service,{review_id:review.review_id,...choices(candidate.id),decision:'confirm'},false)
+  const confirmed=reviewDecision(service,{review_id:review.review_id,...choices(candidate.id),decision:'confirm'},false,{isAdmin:true})
   assert.equal(confirmed.status,'confirmed')
   assert.equal(confirmed.decisions.length,1)
   assert.deepEqual(relations.stored().map(relation=>relation.type),['difference'])

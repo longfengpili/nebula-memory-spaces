@@ -96,9 +96,9 @@
 | `compare-memory-candidate` | POST | `/api/memories/comparisons` | 个人或项目上下文 | 本机同源；项目须核验绑定与收录授权 | 已收录口径与入库比对结果 | HTTP、data-agent |
 | `save-personal-memory` | POST | `/api/memories` | 个人 | 本机同源 | 个人知识及原件归档 | HTTP、MCP |
 | `submit-project-note` | POST | `/api/workspaces/:workspace_id/projects/:project_id/memory-candidates` | 项目上下文 | 本机同源 | 候选、审核及发布记录 | HTTP、MCP |
-| `reviews` | GET | `/api/reviews` | 可见审核记录 | 本机同源 | 审核队列、来源及审核决定 | HTTP、关系维护 CLI |
-| `review-detail` | GET | `/api/reviews/:review_id` | 可见审核记录 | 本机同源 | 审核队列、来源及审核决定 | HTTP、关系维护 CLI |
-| `review-source` | GET | `/api/reviews/:review_id/source` | 可见审核记录 | 本机同源 | 审核队列、来源及审核决定 | HTTP |
+| `reviews` | GET | `/api/reviews` | 可见审核记录 | 管理员或本人 API、MCP 连接只读，成员不可访问 | 审核队列、来源及审核决定 | HTTP、MCP、关系维护 CLI |
+| `review-detail` | GET | `/api/reviews/:review_id` | 可见审核记录 | 管理员或本人 API、MCP 连接只读，成员不可访问 | 审核队列、来源及审核决定 | HTTP、MCP、关系维护 CLI |
+| `review-source` | GET | `/api/reviews/:review_id/source` | 可见审核记录 | 管理员或本人 API、MCP 连接只读，成员不可访问 | 审核队列、来源及审核决定 | HTTP、MCP |
 | `review-decision` | POST | `/api/reviews/:review_id/decisions` | 可见审核记录 | 按审核类型核对网页来源、项目绑定或关系范围 | 审核队列、来源及审核决定 | HTTP、data-agent、关系维护 CLI |
 | `workspace-candidates` | GET | `/api/workspaces/:workspace_id/memory-candidates` | 空间 | 本机同源 | 空间候选、来源、审核及发布记录 | HTTP |
 | `import-workspace-candidate` | POST | `/api/workspaces/:workspace_id/memory-candidates` | 空间 | 本机同源 | 空间候选、来源、审核及发布记录 | HTTP |

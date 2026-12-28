@@ -1,3 +1,7 @@
+import {runTeamOperation} from '../lib/team/team-operations.mjs'
+import {teamToolOperation} from '../lib/team/team-mcp.mjs'
+import {ownerPrincipal} from '../lib/owner/owner-principal.mjs'
+import {readReviewResource} from '../lib/reviews/review-resources.mjs'
 import {test} from 'node:test'
 import assert from 'node:assert/strict'
 import {mkdtempSync,rmSync} from 'node:fs'
@@ -237,10 +241,27 @@ test('统一审核按项目分页，保留描述证据、历史和审核权限',
   assert.equal(reviewQueue(service,{...scope,offset:'20',limit:'20'},true).items.length,6)
   assert.equal(reviewQueue(service,{...scope,project_id:'other'},true).items.length,0)
   const {review_id}=first.items[0]
+  const api=readReviewResource(service,'reviews',{...scope,limit:20})
+  assert.deepEqual(api.items.map(r=>r.review_id),first.items.map(r=>r.review_id))
+  assert.equal(api.counts.description,26)
+  assert.ok(api.items.every(r=>!r.permissions.decide&&!r.allowed_actions.length))
+  const principal=ownerPrincipal({workspaces:()=>[]},{client_type:'mcp'})
+  const call=(name,args)=>runTeamOperation({service,principal,...teamToolOperation(name,args)})
+  assert.deepEqual(call('list_reviews',{...scope,limit:20}),api)
+  assert.equal(call('get_review',{review_id}).permissions.decide,false)
+  assert.equal(call('get_review_source',{review_id}).quote,'每周到访用户')
+  assert.throws(()=>call('get_review',{review_id,project_id:'other'}),/范围不一致/)
+  for(const denied of [{grants:[],client_type:'mcp'},ownerPrincipal({workspaces:()=>[]},{client_type:'data-agent'})]){
+    assert.throws(()=>runTeamOperation({service,principal:denied,method:'GET',route:'reviews',
+      input:{isAdmin:true,reviewReader:true}}),{status:403})
+  }
+  assert.throws(()=>runTeamOperation({service,principal,method:'POST',route:'reviews/'+review_id+'/decisions',
+    input:{decision:'accept'}}),{status:403})
+  assert.throws(()=>reviewDecision(service,{review_id,decision:'accept'},true,principal),{httpStatus:403})
   assert.throws(()=>reviewDetail(service,{review_id,project_id:'other'},true),/范围不一致/)
   assert.equal(reviewSource(service,{review_id},true).quote,'每周到访用户')
   assert.throws(()=>reviewDecision(service,{review_id,decision:'accept'},false),{httpStatus:403})
-  assert.throws(()=>reviewDecision(service,{review_id,decision:'accept'},true,{}),/无效审核/)
+  assert.throws(()=>reviewDecision(service,{review_id,decision:'accept'},true,{}),{httpStatus:403})
   const admin={isAdmin:true,actor_name:'测试'}
   assert.deepEqual(reviewDecision(service,{review_id,decision:'accept'},true,admin),{approved:true})
   assert.throws(()=>reviewDecision(service,{review_id,decision:'accept'},true,admin),/已处理/)

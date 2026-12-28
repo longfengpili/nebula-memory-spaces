@@ -81,7 +81,7 @@ function expandGroups(groups, keys) {
   return metadata
 }
 
-const mcp = new Set('verification-receipt validate-adoption wiki-verify global-recall overview-search search applicable-profiles submit-project-note create-profile save-personal-memory catalog-source catalog relation-inspector-status relation-inspector-claim relation-inspector-finish'.split(' '))
+const mcp = new Set('reviews review-detail review-source verification-receipt validate-adoption wiki-verify global-recall overview-search search applicable-profiles submit-project-note create-profile save-personal-memory catalog-source catalog relation-inspector-status relation-inspector-claim relation-inspector-finish'.split(' '))
 const dataAgent = new Set('validate-adoption wiki-verify bindings settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search compare-memory-candidate applicable-profiles catalog-source policy candidates history authorize revoke capture capture-receipt review-decision propose review promote update-project link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
 
 function businessAccess(operation, method) {
@@ -92,6 +92,7 @@ function businessAccess(operation, method) {
   if (operation === 'create-inspection-run') return '本机同源；画像推荐须网页同源凭据'
   if (['publish-memory-revision','memory-ranking','memory-description','memory-merge'].includes(operation)) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'convert-profile') return '星域网页同源（须带 Origin 与 Sec-Fetch-Site），团队仅管理员'
+  if (['reviews','review-detail','review-source'].includes(operation)) return '管理员或本人 API、MCP 连接只读，成员不可访问'
   if (operation === 'review-decision') return '按审核类型核对网页来源、项目绑定或关系范围'
   if (operation.startsWith('relation-inspector-')) return '本机同源 + 实例 ID、Bearer 巡检授权'
   if (method !== 'GET' && (operation.includes('backup') || ['issue-inspection-authorization','revoke-inspection-authorization'].includes(operation))) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'

@@ -45,6 +45,14 @@ test('Streamable HTTP 协商、通知、团队工具与逐范围授权', async t
   assert.equal(notification.status,202)
   assert.equal(await notification.text(),'')
   assert.deepEqual((await call('tools/list')).result.tools,mcpTools(true))
+  const reviews=()=>call('tools/call',{name:'list_reviews',arguments:{}})
+  assert.equal((await reviews()).error.code,-32602)
+  const member=principal
+  principal={...member,reviewReader:true}
+  assert.deepEqual((await call('tools/list')).result.tools,mcpTools(true,true))
+  assert.ok(Array.isArray(JSON.parse((await reviews()).result.content[0].text).items))
+  principal=member
+  assert.equal((await reviews()).error.code,-32602)
   assert.deepEqual(mcpTools(false).find(t=>t.name==='submit_memory').inputSchema.properties.scope.enum,['personal','project'])
   assert.equal((await call('tools/call',{name:'invalid'})).error.code,-32602)
   const record=await tool('submit_memory',{scope:'workspace',workspace_id,title:'空间定义',text:'进入审核的定义'})

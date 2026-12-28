@@ -53,7 +53,7 @@ test('C003 和未绑定项目的两级升级、目录更新、目标范围与个
   const claim=task=>m.claimAiInstance(Date.now(),service.profileRecommendations,[task])
   const complete=(job,result)=>m.finishAiInstance({id:job.id,lease:job.lease,result},Date.now(),service.profileRecommendations)
   const queue=()=>reviewQueue(service,{kind:'promotion'},true).items
-  const decide=(row,args)=>reviewDecision(service,{review_id:row.review_id,decision:'PASS',...args},true)
+  const decide=(row,args)=>reviewDecision(service,{review_id:row.review_id,decision:'PASS',...args},true,{isAdmin:true})
   assert.equal(proposals('promote_workspace',{record_ids:['other']}),0)
   assert.equal(proposals('promote_workspace'),1)
   assert.equal(proposals('promote_workspace'),0)
@@ -227,8 +227,8 @@ test('个人知识已有归档原件时仅补来源，不复制或覆盖正文',
   const [row]=reviewQueue(service,{kind:'promotion'},true).items
   assert.equal(row.existing_target.read_only,true)
   const decision={review_id:row.review_id,decision:'PASS',portable:true}
-  assert.throws(()=>reviewDecision(service,{...decision,update_mode:'revise'},true),/不支持/)
-  assert.equal(reviewDecision(service,decision,true).published_id,archived.id)
+  assert.throws(()=>reviewDecision(service,{...decision,update_mode:'revise'},true,{isAdmin:true}),/不支持/)
+  assert.equal(reviewDecision(service,decision,true,{isAdmin:true}).published_id,archived.id)
   assert.equal(service.sourceArchive.document(archived.id).text,'保留个人原文')
   assert.equal(service.database.personalKnowledge().length,0)
   assert.equal(p.queueTargetChanges({task_type:'promote_personal',record_ids:[archived.id]}).queued,0)

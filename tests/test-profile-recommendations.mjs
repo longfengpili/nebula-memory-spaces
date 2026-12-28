@@ -101,8 +101,8 @@ test('个人与空间记忆进入实例队列并分别审核启用，无须绑�
     const resource = reviewQueue(service,{kind:'profile'},true).items.find(row=>row.id===candidate.id)
     const args = {review_id:resource.review_id,decision:'PASS'}
     assert.equal(reviewSource(service,args,true).source_id,candidate.source_id)
-    assert.throws(()=>reviewDecision(service,args,false),/网页/)
-    assert.equal(reviewDecision(service,args,true).review_state,'confirmed')
+    assert.throws(()=>reviewDecision(service,args,false,{isAdmin:true}),/网页/)
+    assert.equal(reviewDecision(service,args,true,{isAdmin:true}).review_state,'confirmed')
     assert.equal(getProfile().items[0].source.id,layer==='personal' ? receipt.id : candidate.source_id)
   }
   assert.equal(service.memoryReviewQueue({workspace_id,status:'confirmed'}).items.filter(item=>item.kind==='profile').length,1)
