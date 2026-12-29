@@ -12,7 +12,7 @@ const businessGroups = [
   ['实例', '空间登记', 'workspaces settings-workspace'],
   ['空间', '空间、项目及绑定登记', 'bindings settings-projects update-workspace settings-project'],
   ['项目', '项目设置', 'update-project settings-auto-memory'],
-  ['实例', '召回设置或行为设置', 'settings-recall settings-behavior'],
+  ['实例', '召回设置或行为设置', 'settings-recall settings-behavior settings-smart-review'],
   ['实例', 'SQLite、备份目录及 Git 快照', 'settings-backup backup-inspect backup-initialize backup-run'],
   ['实例', '恢复状态、暂存快照和目标数据库', 'backup-restore-status backup-restore-snapshots backup-restore-download backup-restore-cancel backup-restore-apply'],
   ['实例或指定项目', 'SQLite 关系维护设置与任务队列', 'settings-relation-maintenance settings-relation-ai inspection-findings create-inspection-run'],

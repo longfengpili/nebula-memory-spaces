@@ -858,3 +858,24 @@ test('实例巡检保留空间之间的隔离，即使项目和概念标识相�
   assert.equal(m.runAiDue(at+7*24*60*60*1000+100),0)
   assert.equal(m.claimAiInstance(),null)
 })
+
+import {manageSmartReviews,runSmartReviews} from '../lib/reviews/smart-review.mjs'
+test('智能关系审核核对引文，拒绝冲突，撤销后不循环通过',t=>{
+  for(const finding of ['scope','conflict']){
+    const {db,state,relations}=setup(t)
+    const m=db.relationMaintenance
+    m.configure({enabled:false})
+    db.saveBusiness(workspace_id,{...state,items:[row('old','分母取首关闯关人数'),row('new','分母取同组全部新增人数')]})
+    const pair=m.advicePair({...aiScope,from:aiId('old'),to:aiId('new')})
+    m.submitAdvice({...proposal(pair),finding})
+    const service={database:db,configRecord:()=>({relation:'smart'})}
+    assert.equal(runSmartReviews(service)[0].status,finding==='scope'?'accepted':'held')
+    if(finding==='scope'){
+      assert.equal(relations.stored().length,1)
+      manageSmartReviews(service,{undo:1},{isAdmin:true,actor_name:'本人'})
+      assert.deepEqual(runSmartReviews(service),[])
+    }
+    assert.equal(relations.stored().length,0)
+    assert.equal(m.list(scope)[0].status,'pending')
+  }
+})

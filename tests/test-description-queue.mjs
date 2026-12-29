@@ -377,3 +377,47 @@ test('每轮重连仍能越过 40 条无效记录，第三轮复核尾项且不�
     }
   }finally{rmSync(dir,{recursive:true,force:true})}
 })
+
+import {manageSmartReviews,runSmartReviews} from '../lib/reviews/smart-review.mjs'
+import {overview as smartOverview} from '../lib/reviews/smart-ledger.mjs'
+
+test('默认人工，智能审核仅通过保留完整主题的问法，撤销后保留原描述并防止重复通过',async t=>{
+  const {service,descriptors,reply,run}=fixture(t)
+  let settings
+  service.configRecord=(_,key)=>key==='smart-review'?settings:{universal:true}
+  service.saveConfigRecord=(_,key,value)=>{settings=value}
+  const admin={isAdmin:true,actor_name:'本人'}
+  Object.assign(reply,{questions:['如何理解口径？'],quote:'每周到访用户'})
+  assert.equal(await run(),'review')
+  const before=descriptors.get('business:1').payload
+  assert.deepEqual(runSmartReviews(service),[])
+  const body={kind:'description',mode:'smart'}
+  assert.throws(()=>manageSmartReviews(service,body,{}),/管理员/)
+  assert.throws(()=>manageSmartReviews(service,{...body,kind:'profile'},admin),/无效/)
+  manageSmartReviews(service,body,admin)
+  assert.deepEqual(runSmartReviews(service),[{kind:'description',status:'accepted'}])
+  assert.ok(descriptors.get('business:1').payload.questions.includes('如何理解口径？'))
+  const undo=smartOverview(service).records[0].seq
+  assert.throws(()=>manageSmartReviews(service,{undo},{}),/管理员/)
+  manageSmartReviews(service,{undo},admin)
+  assert.deepEqual(descriptors.get('business:1').payload,before)
+  assert.equal(reviewQueue(service,{kind:'description',status:'pending'},true).items.length,1)
+  assert.deepEqual(runSmartReviews(service),[])
+  assert.throws(()=>manageSmartReviews(service,{undo},admin),/撤销/)
+})
+
+test('推断限制不自动发布，来源变化后不覆盖人工描述',async t=>{
+  for(const restricted of [true,false]){
+    const {service,descriptors,reply,run}=fixture(t)
+    const read=service.configRecord
+    service.configRecord=(type,key)=>key==='smart-review'?{description:'smart'}:read(type,key)
+    Object.assign(reply,{questions:['请解释口径'],quote:'每周到访用户',...(restricted?{conditions:['仅工作日']}: {})})
+    assert.equal(await run(),'review')
+    assert.equal(runSmartReviews(service)[0].status,restricted?'held':'accepted')
+    if(restricted)continue
+    const {current,fingerprint}=descriptors.inspect('business:1')
+    descriptors.save({id:'business:1',revision:current.revision,fingerprint,payload:{...current.payload,questions:['人工问题']}})
+    assert.throws(()=>manageSmartReviews(service,{undo:1},{isAdmin:true}),/更新/)
+    assert.ok(descriptors.get('business:1').payload.questions.includes('人工问题'))
+  }
+})

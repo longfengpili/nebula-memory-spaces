@@ -29,6 +29,8 @@
 | `backup-restore-download` | POST | `/api/restores/downloads` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
 | `backup-restore-cancel` | DELETE | `/api/restores/:id` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
 | `backup-restore-apply` | POST | `/api/restores/:id/apply` | 实例 | 本机网页同源（须带 Origin 与 Sec-Fetch-Site） | 恢复状态、暂存快照和目标数据库 | HTTP |
+| `settings-smart-review` | GET | `/api/settings/smart-review` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
+| `settings-smart-review` | PATCH | `/api/settings/smart-review` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
 | `settings-behavior` | GET | `/api/settings/memory-behavior` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
 | `settings-behavior` | PATCH | `/api/settings/memory-behavior` | 实例 | 本机同源 | 召回设置或行为设置 | HTTP |
 | `settings-relation-maintenance` | GET | `/api/settings/inspections` | 实例或指定项目 | 本机同源 | SQLite 关系维护设置与任务队列 | HTTP |

@@ -173,9 +173,9 @@ button.primary{color:var(--cyan);border-color:#257386;background:#0b212b}
   .workflow-steps{gap:4px}
   .workflow-steps [role=tab]{padding:6px;font-size:13px}
 }
-:is(#runs-drawer,#description-drawer){position:fixed;inset:0 0 0 auto;margin:0;width:min(580px,100%);height:100dvh;max-height:none;max-width:none;padding:16px;border:0;border-left:1px solid var(--edge);border-radius:0;color:var(--ink);background:var(--panel)}
-:is(#runs-drawer,#description-drawer)[open]{display:flex;flex-direction:column}
-body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
+:is(#runs-drawer,#description-drawer,#smart-drawer){position:fixed;inset:0 0 0 auto;margin:0;width:min(580px,100%);height:100dvh;max-height:none;max-width:none;padding:16px;border:0;border-left:1px solid var(--edge);border-radius:0;color:var(--ink);background:var(--panel)}
+:is(#runs-drawer,#description-drawer,#smart-drawer)[open]{display:flex;flex-direction:column}
+body:has(:is(#runs-drawer,#description-drawer,#smart-drawer)[open]){overflow:hidden}
 #description-card progress{display:block;width:100%;height:8px;accent-color:var(--cyan);margin:8px 0 14px}
 #description-card .relation-maintenance-metrics{grid-template-columns:repeat(4,1fr);font-variant-numeric:tabular-nums}
 #description-card .relation-maintenance-metrics dd{font-size:20px;font-weight:600}
@@ -248,6 +248,14 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
 #ai-options .runs-heading:first-child{margin-bottom:12px}
 #ai-model-panel input[type=number],#ai-options input[type=number]{width:7em}
 #ai-history-panel li{overflow-wrap:anywhere}
+#smart-card{margin-top:12px}
+#smart-modes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:12px;margin:14px 0}
+#smart-modes select{width:100%;margin-top:5px}
+#smart-log{overflow:auto;min-height:0;overflow-wrap:anywhere}
+#smart-log article{border-top:1px solid var(--edge);padding:14px 0}
+#smart-log summary{cursor:pointer;color:var(--cyan)}
+#smart-log pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit}
+#smart-log button{margin-top:8px}
 </style>
 </head>
 <body class="site-document">
@@ -333,6 +341,12 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
     <p id="ai-notice" role="status" class="status"></p>
     <div id="ai-summary-panel" role="tabpanel" aria-labelledby="ai-summary-tab">
       <div id="ai-functions" class="ai-switches"></div>
+      <section class="card" id="smart-card" aria-labelledby="smart-heading">
+        <div class="runs-heading"><h2 id="smart-heading">自动审核</h2><button id="smart-open" type="button">查看审核记录</button></div>
+        <p class="muted">智能审核会分批处理存量与新增建议。证据不足、跨项目关系、替换和撤销、主题拆分和合并仍由管理员确认。</p>
+        <div id="smart-modes"></div>
+        <p id="smart-stats" aria-live="polite"></p><p id="smart-error" role="alert" hidden></p>
+      </section>
     </div>
     <div id="ai-model-panel" role="tabpanel" aria-labelledby="ai-model-tab" hidden>
       <section class="card"><h2>调用策略</h2><div class="ai-switches" id="ai-policy"></div>
@@ -422,7 +436,7 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
             <li><strong>版本替代异常</strong> 后续版本缺失、超出适用范围或替代链成环。</li>
             <li><strong>口径范围冲突</strong> 相同概念标识对应不同的适用范围或目录。</li>
           </ul>
-          <p>检测到的异常和候选关系进入「记忆审核」。候选关系由你确认。</p>
+          <p>检测到的异常和候选关系进入「记忆审核」。关系按「自动审核」中的设置处理。</p>
           <a href="/memory-reviews?kind=relations&amp;relation=issues" data-queue="issues">查看巡检记录</a>
         </div>
       </div>
@@ -924,6 +938,11 @@ body:has(:is(#runs-drawer,#description-drawer)[open]){overflow:hidden}
   <button type="button" onclick="this.closest('dialog').close()">关闭</button>
   <h2 id="description-edit-title">维护知识描述</h2><div id="description-edit-content"></div>
 </dialog>
+<dialog class="dialog" id="smart-drawer" aria-labelledby="smart-title">
+  <div class="runs-heading"><h2 id="smart-title">智能审核记录</h2><button id="smart-close">关闭</button></div>
+  <p class="muted">撤销后回到人工审核。来源或内容已变更时，将保留当前结果。</p>
+  <p id="smart-message" role="status"></p><div id="smart-log"></div>
+</dialog>
 <dialog class="dialog" id="runs-drawer" aria-labelledby="runs-drawer-title">
   <div class="runs-heading"><h2 id="runs-drawer-title">运行明细</h2>
     <div class="actions"><button id="inspection-runs-refresh" type="button">刷新记录</button><button id="runs-close" type="button" autofocus>关闭</button></div>
@@ -1019,6 +1038,87 @@ async function api(operation, {query, body} = {}) {
   if (!response.ok) throw new Error(data.error || '记忆服务暂不可用');
   return data.result ?? data;
 }
+
+const smartNames={relation:'关系巡检',wiki:'Wiki 主题调整',description:'描述增强'};
+const smartStatuses={accepted:'自动通过',failed:'复验失败',held:'转人工'};
+let smartGeneration=0,smartSaving=false;
+for(const [kind,name] of Object.entries(smartNames)){
+  const label=text('label',name), select=document.createElement('select');
+  select.id='smart-'+kind;
+  select.disabled=true;
+  select.add(new Option('人工审核','manual'));
+  select.add(new Option('智能审核','smart'));
+  select.addEventListener('change',()=>smartRefresh({kind,mode:select.value}));
+  label.append(select);
+  byId('smart-modes').append(label);
+}
+function smartRecords(data,append){
+  const log=byId('smart-log');
+  if(!append)log.replaceChildren();
+  log.querySelector('#smart-more')?.remove();
+  if(!data.records.length&&!append)log.append(text('p','暂无智能审核记录。'));
+  for(const row of data.records){
+    const block=document.createElement('article');
+    block.append(text('small',[smartNames[row.kind],row.undone?'已撤销':smartStatuses[row.status],new Date(row.at).toLocaleString()].join(' · '),'muted'),
+      text('h3',row.title),text('p',row.reason));
+    if(row.status==='accepted')block.append(text('p',row.evidence.verification?'审核方式 · 模型独立复核':'审核方式 · 本地规则复验'));
+    if(row.undone)block.append(text('small',row.actor+' 撤销于 '+new Date(row.undone).toLocaleString()));
+    const evidence=row.evidence;
+    if(Object.keys(evidence).length){
+      const details=document.createElement('details');
+      details.append(text('summary','查看依据'));
+      const lines=[evidence.reason,evidence.from&&evidence.from+' → '+evidence.to,
+        ...Object.values(evidence.quotes||{}),...(evidence.sources||[]).map(s=>s.title+' · '+s.version+'\n'+s.quote),
+        evidence.quote,evidence.suggestions&&Object.values(evidence.suggestions).flat().join('、'),
+        evidence.verification?.reason,evidence.verification?.model||evidence.model,
+        evidence.revisions&&'来源版本 · '+Object.values(evidence.revisions).join(' / '),evidence.error];
+      for(const line of lines.filter(Boolean))details.append(text('p',line));
+      block.append(details);
+    }
+    if(!row.undone&&row.status==='accepted'){
+      const undo=text('button','撤销审核');
+      undo.onclick=()=>{if(confirm('撤销这次自动审核并转回人工处理？'))void smartRefresh({undo:row.seq},true)};
+      block.append(undo);
+    }
+    log.append(block);
+  }
+  if(data.more){
+    const more=text('button','加载更多');
+    more.id='smart-more';
+    more.onclick=()=>smartRefresh(null,true,data.records.at(-1).seq);
+    log.append(more);
+  }
+}
+async function smartRefresh(body=null,records=false,before){
+  if(smartSaving||!records&&byId('smart-drawer').open)return;
+  const generation=++smartGeneration;
+  const controls=byId('smart-modes').querySelectorAll('select');
+  if(body){
+    smartSaving=true;
+    for(const select of controls)select.disabled=true;
+  }
+  const message=byId(records?'smart-message':'smart-error');
+  message.hidden=false;
+  message.textContent='';
+  try{
+    const data=await api('settings-smart-review',body?{body}:{query:{before:before??(records?Number.MAX_SAFE_INTEGER:0)}});
+    if(generation!==smartGeneration)return;
+    for(const key of Object.keys(smartNames)){
+      const select=byId('smart-'+key);
+      select.value=select.dataset.saved=data.modes[key];
+      select.disabled=false;
+    }
+    const c=data.counts;
+    byId('smart-stats').textContent='今日自动通过 '+c.accepted+' · 转人工 '+c.held+' · 失败 '+c.failed+' · 已撤销 '+c.undone;
+    if(records)smartRecords(data,Boolean(before));
+  }catch(error){
+    if(generation!==smartGeneration)return;
+    message.textContent=error.message;
+    for(const select of controls)if(select.dataset.saved){select.value=select.dataset.saved;select.disabled=false;}
+  }finally{if(body)smartSaving=false;}
+}
+byId('smart-open').onclick=()=>{byId('smart-drawer').showModal();void smartRefresh(null,true)};
+byId('smart-close').onclick=()=>byId('smart-drawer').close();
 
 const inspectionFlags = {
   enabled:'inspection-model-enabled', capture_comparison:'inspection-capture-comparison', relations:'inspection-relations', profiles:'inspection-profiles',
@@ -1686,6 +1786,7 @@ function syncStatsPolling(loadSettings = false) {
   if (!maintenanceVisible()) return;
   async function tick() {
     if (generation !== pollGeneration || !maintenanceVisible()) return;
+    void smartRefresh();
     if (!inspectionExecuting && !relationMaintenanceBusy) await refreshRunStats();
     if (generation === pollGeneration && maintenanceVisible()) pollTimer = setTimeout(tick, 30000);
   }
