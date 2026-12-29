@@ -287,14 +287,16 @@ document.addEventListener('DOMContentLoaded',()=>{
     const keep = ai?.action==='keep'
     const remove = ai?.action==='remove'
     const stillReviewable = candidate.permissions.decide && candidate.endpoints.length === 2
+    const summary = node('div', '', 'relation-summary')
+    view.body.append(summary)
     if (candidate.existing) {
       const existing = relationTypeNames[candidate.existing.type] || candidate.existing.type
       const suggestion = keep ? '建议保留' : remove ? '建议撤销' : '建议关系 ' + type
-      view.body.append(node('p', '已有关系 ' + existing + ' → ' + suggestion))
+      summary.append(node('p', '已有关系 ' + existing + ' → ' + suggestion))
       if (candidate.existing.reason) {
         view.body.append(node('p', '已有关系依据 ' + candidate.existing.reason, 'muted'))
       }
-    } else view.body.append(node('p', '建议关系 ' + type))
+    } else summary.append(node('p', '建议关系 ' + type))
     if (!ai || candidate.rule) view.body.append(node('p', candidate.evidence, 'muted'))
     if (ai) {
       const advice = node('section', null, 'relation-ai-advice')
@@ -357,7 +359,8 @@ document.addEventListener('DOMContentLoaded',()=>{
     reason.maxLength = 1000
     reason.rows = 2
     reasonLabel.append(reason)
-    controls.append(reasonLabel)
+    reasonLabel.hidden = true
+    reasonLabel.id = 'relation-decision-reason'
     const replace = document.createElement('input')
     replace.type = 'checkbox'
     if (candidate.existing && !keep) {
@@ -366,14 +369,26 @@ document.addEventListener('DOMContentLoaded',()=>{
       controls.append(replacement)
     }
     const actions = node('div', '', 'actions')
-    const decisions = { confirm:'确认', reject:'驳回', defer:'暂缓' }
+    const decisions = { confirm:'通过', reject:'拒绝', defer:'暂缓' }
     for (const [value,label] of Object.entries(decisions)) {
+      if (!candidate.allowed_actions.includes(value)) continue
       const button = node('button', label, value === 'confirm' ? 'primary' : '')
       button.type = 'submit'
       button.value = value
       actions.append(button)
     }
-    controls.append(actions)
+    const toggle = node('button', '填写依据', 'relation-reason-toggle')
+    toggle.type = 'button'
+    toggle.setAttribute('aria-controls',reasonLabel.id)
+    toggle.setAttribute('aria-expanded','false')
+    toggle.addEventListener('click',()=>{
+      reasonLabel.hidden = !reasonLabel.hidden
+      toggle.setAttribute('aria-expanded',String(!reasonLabel.hidden))
+      toggle.textContent = reasonLabel.hidden ? (reason.value.trim() ? '已填依据' : '填写依据') : '收起依据'
+      if (!reasonLabel.hidden) reason.focus()
+    })
+    actions.append(toggle)
+    controls.append(actions,reasonLabel)
     form.append(controls)
     form.addEventListener('submit', async event => {
       event.preventDefault()
@@ -401,7 +416,7 @@ document.addEventListener('DOMContentLoaded',()=>{
         controls.disabled = false
       }
     })
-    view.body.append(form)
+    summary.append(form)
   }
 
   function selectRelation(group,item,focus=false) {
