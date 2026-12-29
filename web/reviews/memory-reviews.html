@@ -59,6 +59,15 @@ textarea{resize:vertical}
 .relation-queue-content pre{overflow:auto}
 .relation-queue-content table{display:block;max-width:100%;overflow:auto}
 
+.relation-summary{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;margin:8px 0}
+.relation-summary p{margin:0}
+.relation-summary form{min-width:0;max-width:100%}
+.relation-summary fieldset{margin:0}
+.relation-summary button[value=reject]{color:#ffb9b9;border-color:#875762}
+.relation-summary .relation-reason-toggle{color:var(--cyan);border-color:transparent;background:none}
+.relation-summary .relation-review-controls label[hidden]{display:none}
+.relation-summary textarea{min-width:0;width:100%;resize:vertical}
+@media(max-width:650px){.relation-summary form{width:100%}.relation-summary button{min-height:44px;padding-inline:8px}}
 .relation-review-controls{display:grid;gap:8px;padding:0;border:0;min-width:0}
 .relation-review-controls label{display:grid;gap:4px}
 .relation-review-controls .toggle{display:flex;align-items:center}
