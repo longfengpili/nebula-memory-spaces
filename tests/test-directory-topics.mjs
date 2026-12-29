@@ -121,10 +121,14 @@ test('存量复盘发现错合并和漏合并，被驳回的同一建议跨巡�
   assert.equal(directoryState(service,scope).entries.find(row=>row.id==='native/a').topic,'首日广告 A')
 })
 
+import {DatabaseSync} from 'node:sqlite'
+import {manageSmartReviews} from '../lib/reviews/smart-review.mjs'
 test('单条强匹配经复核自动移动，整组合并人工确认并保留旧主题入口',async()=>{
   const pages=[page('a','首日广告','ads'),page('b','首日广告补登','ads'),
     page('c','漏斗口径','funnel'),page('d','漏斗补登','funnel'),page('e','关卡转化旧入口','funnel')]
-  const {service}=fixture(pages)
+  const {service,records}=fixture(pages)
+  service.database.db=new DatabaseSync(':memory:')
+  service.saveConfigRecord('settings','smart-review',{wiki:'smart'})
   const entries=topics.directoryInventory(service,scope).map(({id,title,version,source_context_id,body})=>({id,title,
     version,source_context_id,topic:['native/b','native/c','native/d'].includes(id)?'漏斗口径':title,summary:title,quote:body}))
   const wiki=await compileWiki(entries,null,({sources})=>({overview:{summary:'分组',ids:sources.map(row=>row.id)},children:[]}))
@@ -140,6 +144,13 @@ test('单条强匹配经复核自动移动，整组合并人工确认并保留�
   assert.equal(directoryState(service,scope).entries.find(row=>row.id==='native/b').topic,'首日广告')
   const [move,merge]=directoryInspectionState(service,scope).topic_reviews
   assert.equal(move.status,'applied')
+  assert.equal(service.database.db.prepare('SELECT count(*) AS n FROM smart_reviews').get().n,1)
+  const saved=new Map(records)
+  manageSmartReviews(service,{undo:1},{isAdmin:true,actor_name:'本人'})
+  assert.equal(directoryState(service,scope).entries.find(row=>row.id==='native/b').topic,'漏斗口径')
+  assert.equal(directoryInspectionState(service,scope).topic_reviews[0].status,'pending')
+  for(const [key,value] of saved)records.set(key,value)
+  service.database.db.close()
   assert.equal(merge.status,'stale')
   // Regeneration of affected knowledge pages preserves source membership and evidence fingerprints.
   await refreshDirectory(service,scope,{hierarchy:true})
