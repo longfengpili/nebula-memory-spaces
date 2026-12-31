@@ -297,3 +297,11 @@ test('脱敏仅保留已知模板类别，真实路径和其他内容仍交脱�
   assert.equal(redactWikiSample('`memory/<project_id>/` secret',redact),'`项目记忆目录` 隐藏')
   assert.equal(redactWikiSample('memory/private/ memory/<other>/ secret',redact),'隐藏 隐藏 隐藏')
 })
+
+test('指定对象的规则缺证不能用通用流程填充，其他有效事实和冲突保留',()=>{
+  assert.match(factChecklist('工作区 授权 协作'),/subject_missing/)
+  assert.doesNotMatch(factChecklist('协作通用方法'),/subject_missing/)
+  const items=assessClaims([a,{...b,depends_on:[]}],[{...ok,subject_missing:true},{...ok,id:'C2'}],1)
+  assert.deepEqual(items.map(x=>x.status),['missing','verified'])
+  assert.equal(assessClaims([a],[{...ok,subject_missing:true,status:'conflict'}],1)[0].status,'conflict')
+})
