@@ -281,3 +281,12 @@ test('补查过滤只有通用动作的条目，同段覆盖多个缺项优先',
   assert.deepEqual(supplementCandidates({...args,terms:['会话入口','命名']}).map(p=>p.id),['c','b'])
   assert.equal(supplementCandidates({...args,terms:['协作']})[0].id,'a')
 })
+
+test('短指标区分单次记录和统计方法，补查保留对象且不改写字段查询',()=>{
+  const rows=[{status:'missing',text:'统计方法'}]
+  assert.match(factChecklist('订单耗时'),/单次记录/)
+  assert.doesNotMatch(factChecklist('埋点时长'),/短指标名/)
+  assert.deepEqual(supplementTerms(rows,{query:'订单耗时'}).slice(0,2),['订单时长','订单耗时'])
+  assert.deepEqual(supplementTerms([],{query:'订单耗时'}),[])
+  assert.ok(!supplementTerms(rows,{query:'money.ads_order.duration'}).includes('订单时长'))
+})
