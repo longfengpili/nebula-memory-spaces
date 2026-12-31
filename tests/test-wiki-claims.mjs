@@ -173,7 +173,7 @@ test('保留限定条件、引用、区间和未证实的原意',()=>{
 })
 
 test('带时区与截止边界的附加解释可以单独复核，保留完整边界',()=>{
-  const row={...a,text:'统计期（UTC）分母是全部报名者，包括截至 00:00 UTC（不含）尚未签到的人。'}
+  const row={...a,text:'在本次统计期（UTC）内，以全部报名者为分母，包括截至 00:00 UTC（不含）尚未签到的人。'}
   const pair=splitDetails([row])
   assert.equal(pair.length,2)
   assert.equal(pair[0].text.slice(0,-1)+'，'+pair[1].text,row.text)
