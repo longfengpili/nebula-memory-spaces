@@ -562,3 +562,17 @@ test('问顺序和关联键时优先覆盖两者的规则，不凭另一流程�
   assert.match(selectionHint(question),/目标动作/)
   assert.equal(selectionHint(question,'已有断言'),'')
 })
+
+test('互补来源优先覆盖多个未证问点，保留不同原文的证据',()=>{
+  const query='发货顺序与核对单号'
+  const claims=[{...a,status:'verified'},...['发货顺序','核对单号'].map((text,i)=>({...b,id:'C'+(i+2),text,status:'missing',cites:[]}))]
+  const pages=new Map([['old',{body:'已知'}],['one',{title:'发货顺序',body:'说明'}],['both',{body:'发货顺序见下文。先验货再发货。\n核对单号。'}]])
+  const terms=supplementTerms(claims,{query})
+  const result=supplementCandidates({pages,query,terms,claims,seen:new Set(['old']),hits:[]})
+  assert.equal(result[0].id,'both')
+  const previous=claimOutcome({citations:[{ref:'1.1'}]},{items:claims,supported:false},null,1)
+  const items=claims.map((c,i)=>i?{...c,status:'verified',cites:['2.'+i]}:c)
+  const final=claimOutcome({citations:[{ref:'2.1'},{ref:'2.2'}]},{items,supported:true},previous,2)
+  assert.equal(final.status,'sufficient')
+  assert.deepEqual(final.citations.map(c=>c.ref),['1.1','2.1','2.2'])
+})
