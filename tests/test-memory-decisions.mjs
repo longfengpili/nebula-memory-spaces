@@ -9,3 +9,16 @@ test('临时要求、偏好和禁止保存不能混入正式交付',()=>{
   }
   guardCapture({definition:'指标按本次登录时间分组'})
 })
+
+import {usagePolicy,selectContext} from '../lib/decisions/context.mjs'
+test('条件和按需画像只在已有权限内选择，保留冲突',()=>{
+  const g={personal:[{id:'a',usage_policy:{key:'layout'}},{id:'rule'}],conflicts:[1],
+    workspace:[{id:'b',usage_policy:usagePolicy({mode:'conditional',domains:['design'],key:'layout'})}],
+    project:[{id:'c',usage_policy:{mode:'on_demand',key:'layout'}}]}
+  const r=selectContext(g,{domains:['design'],requested:['other']})
+  assert.deepEqual(r.personal,[{id:'rule'}])
+  assert.deepEqual(r.workspace,g.workspace)
+  assert.deepEqual(r.conflicts,[1])
+  assert.deepEqual(selectContext(g,{domains:['design'],requested:['c']}).workspace,[])
+  assert.throws(()=>usagePolicy({mode:'conditional',domains:[]}))
+})

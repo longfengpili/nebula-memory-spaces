@@ -18,3 +18,7 @@
 ### 1 区分临时要求、长期偏好与交付事实
 
 交付候选按明确前缀检查，整批暂缓不合适的输入，已收录的重试优先比对旧回执。data-agent memory intent 从标准输入读摘要，--scope 指定建议层级。副本 400 项非空正文扫描无拦截。星域 6 项、data-agent 25 项通过。启发规则不能代替敏感数据审查。
+
+### 2 按任务选择画像并保留完整快照
+
+文本画像经原更新接口携带 usage_policy 和 expected_revision，mode 支持 always、conditional（domains）、on_demand，null 清除。仅给可覆盖偏好配置 key。完整适用画像接口可附 task_context JSON（domains、requested、overrides 数组），按层单查维持原样。正式任务通过 --domains、--request-profile、--override-preference 选择；历史快照和冲突不丢弃。副本事务验证新建、更新、排除、按需选用及两版历史。星域 19 项通过，data-agent 100 项通过、4 跳过。
