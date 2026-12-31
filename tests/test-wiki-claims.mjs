@@ -603,3 +603,10 @@ test('待核实的原因不能充当必答项，逐问检查复核过的编号',
     assert.equal(r.supported,refs?.[1]?.[0]==='C2')
   }
 })
+
+test('独立问点缺失时从未读可见材料提取互补定位词，不使用已读材料和归档',async()=>{
+  const {pointTerms}=await import('../lib/wiki/claim-supplement.mjs')
+  const pages=new Map([['old',{title:'历史库存'}],['a',{title:'结算渠道'}],['b',{title:'用户等级'}],['z',{archive:true,title:'隐藏编号'}]])
+  const terms=pointTerms(['结算渠道如何刷新','用户等级如何更新','历史库存','隐藏编号'],pages,new Set(['old']))
+  assert.deepEqual(terms,['结算渠道','用户等级'])
+})
