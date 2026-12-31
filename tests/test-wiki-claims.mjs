@@ -198,3 +198,16 @@ test('初判、修订和独立复核都按原题区分方法、案例及实际�
     assert.match(prompt,/不得把明确的实际问题降为通用方法/)
   }
 })
+
+test('允许同证据的完整定义，独立缺证和真实冲突仍分开核验',()=>{
+  for(const prompt of [wikiEvidenceInstructions.judge,wikiEvidenceInstructions.revise]){
+    assert.match(prompt,/同一引文完整支持/)
+    assert.match(prompt,/单独缺证、冲突或需不同依据，必须分项/)
+  }
+  const definition={...a,text:'日均量按同日总量除以同日人数计算。'}
+  assert.deepEqual(splitDetails([definition]),[definition])
+  for(const status of ['missing','conflict']){
+    const items=assessClaims([definition],[{...ok,status,gap:'分母待核实'}],1)
+    assert.equal(claimOutcome({citations:[]},{items,supported:true},null,1).status,'insufficient')
+  }
+})
