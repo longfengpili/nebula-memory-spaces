@@ -45,3 +45,12 @@ test('核验归档文件和目标 schema，只返回唯一可定位的 SQL 原�
   fs.writeFileSync(pathToFile,bytes.toString().replace('count','max  '));
   assert.throws(()=>archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users'),scope),/source_changed/);
 })
+
+test('长表命中末行时带回原表头，超长唯一命中不能用邻行顶替',()=>{
+  const header='| 字段 | 日志级别 |'
+  const source=[header,'| --- | --- |',...Array(4000).fill('| login | 3 |'),'| task_event | 4 |'].join('\n')
+  const result=evidencePassages(source,'task_event',1)
+  assert.deepEqual(result[0],{ref:'1.1',line:header})
+  assert.equal(result.at(-1).line,'| task_event | 4 |')
+  assert.throws(()=>evidencePassages('旧说明\n'+'a'.repeat(32001)+'task_event\n后记','task_event',1),/source_too_long/)
+})
