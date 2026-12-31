@@ -95,6 +95,7 @@ test('一次项目证据检索把补查、原文和最终引用存到同一条�
   assert.deepEqual(rows[0].evidence,result.evidence)
   assert.deepEqual(rows[0].evidence.trace.queries,['ordinary question','补查词'])
   assert.equal(rows[0].evidence.trace.model_calls,2)
+  assert.deepEqual(rows[0].evidence.trace.model_document_numbers,[1])
   const steps=rows[0].evidence.trace.model_steps
   assert.deepEqual(steps.map(s=>s.purpose),['judge','verify'])
   assert.ok(steps.every(s=>s.sent && Number.isInteger(s.elapsed_ms) && s.elapsed_ms>=0))
