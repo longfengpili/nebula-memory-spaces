@@ -560,9 +560,9 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   const wikiEvidence=(await fallback.json()).evidence
   assert.equal(wikiEvidence.status,'sufficient')
   assert.equal(wikiEvidence.citations[0].route,'directory')
-  assert.deepEqual(wikiEvidence.trace.model_steps.map(s=>s.purpose),['topic','source','judge','verify'])
-  assert.deepEqual(wikiEvidence.trace.directory.map(step=>step.step),['topic','source'])
-  assert.deepEqual(operations,['recall_judge','recall_verify','recall_select','recall_select','recall_judge','recall_verify'])
+  assert.deepEqual(wikiEvidence.trace.model_steps.map(s=>s.purpose),['source','judge','verify'])
+  assert.deepEqual(wikiEvidence.trace.directory.map(step=>step.step),['source'])
+  assert.deepEqual(operations,['recall_judge','recall_verify','recall_select','recall_judge','recall_verify'])
   const withGap=await get('活跃统计的证据缺口')
   const feedbackEvidence=[]
   const writeConfig=service.saveConfigRecord.bind(service)

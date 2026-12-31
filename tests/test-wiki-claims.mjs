@@ -259,3 +259,17 @@ test('通用方法没有逐项核验材料时拒绝自由文本',()=>{
   assert.throws(()=>readOrderedDraft({general_only:true,enough:false,answer:'猜测',gap:'缺证',
     cites:['1.1']},[{paragraphs:[{ref:'1.1',line:'原文'}]}],[{}]),/invalid_judgment/)
 })
+
+import {selectFromWiki} from '../lib/wiki/directory-wiki-recall.mjs'
+test('小目录只询问一次未读来源，允许拒选且拒绝目录外编号',async()=>{
+  const visible=['a','b'].map(id=>({id,title:id,topic:'范围',summary:'定义'}))
+  const run=id=>selectFromWiki({state:{},visible,read:new Set(['a']),directOnly:true,
+    record:()=>{},ask:async(_,__,input)=>{
+      assert.deepEqual(input.catalog.map(row=>row.id),['b'])
+      assert.equal(input.step,'source')
+      return {id}
+    }})
+  assert.equal(await run('b'),'b')
+  assert.equal(await run(null),null)
+  await assert.rejects(run('a'),/invalid_selection/)
+})
