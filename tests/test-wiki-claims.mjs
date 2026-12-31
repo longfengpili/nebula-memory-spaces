@@ -675,3 +675,14 @@ test('括注中的部署状态独立复核，历史范围不丢失，当前问�
   for(const text of ['历史去重（线上部署尚未核实，存在例外）。','当前按历史执行（线上部署尚未核实）。','历史口径只有满足前提（线上部署尚未核实）才生效。'])
     assert.equal(splitDetails([{...a,text}],[],'历史规则').length,1)
 })
+
+test('落地缺口不因泛词补读，保留否定记录、混合缺口和历史模式',async()=>{
+  const {supplementCandidates}=await import('../lib/wiki/claim-supplement.mjs')
+  const pages=new Map([['a',{title:'交付协作',body:'需独立复核'}],['b',{title:'交付记录',body:'本次未启用'}]])
+  const input={pages,terms:['交付'],seen:new Set(),hits:[],query:'交付方式，已上线吗',
+    claims:[{...a,status:'verified'},{...b,text:'上线状态',status:'missing'}]}
+  assert.deepEqual(supplementCandidates(input).map(x=>x.id),['b'])
+  assert.equal(supplementCandidates({...input,skipRolloutFilter:true}).length,2)
+  assert.equal(supplementCandidates({...input,missingPoints:['部署步骤']}).length,2)
+  assert.equal(supplementCandidates({...input,claims:input.claims.slice(1)}).length,2)
+})
