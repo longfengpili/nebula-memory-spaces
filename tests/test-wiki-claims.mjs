@@ -171,3 +171,21 @@ test('保留限定条件、引用、区间和未证实的原意',()=>{
     assert.deepEqual(splitDetails([row]),[row])
   }
 })
+
+test('带时区与截止边界的附加解释可以单独复核，保留完整边界',()=>{
+  const row={...a,text:'统计期（UTC）分母是全部报名者，包括截至 00:00 UTC（不含）尚未签到的人。'}
+  const pair=splitDetails([row])
+  assert.equal(pair.length,2)
+  assert.equal(pair[0].text.slice(0,-1)+'，'+pair[1].text,row.text)
+})
+test('同一事实只在复核通过后补引，改写不能移植段号',()=>{
+  const prior={claims:[{...a,status:'verified'}],citations:[{ref:'1.1'}]}
+  const draft={claims:[{...a,cites:['2.1']}],citations:[{ref:'2.1'}]}
+  pinVerified(draft,prior)
+  assert.deepEqual(draft.claims[0].cites,['1.1','2.1'])
+  for(const status of ['verified','missing']){
+    const items=assessClaims(draft.claims,[{...ok,status}],2)
+    const result=claimOutcome(draft,{supported:true,items},prior,2)
+    assert.equal(result.citations.length,status==='verified'?2:1)
+  }
+})
