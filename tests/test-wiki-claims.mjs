@@ -109,3 +109,19 @@ test('复核前锁定原事实和引用，新材料仍可否决原事实',()=>{
   const items=assessClaims(draft.claims,[{...ok,status:'conflict'},{...ok,id:'C2'}],2)
   assert.equal(claimOutcome(draft,{items,supported:true},prior,2).status,'insufficient')
 })
+
+test('明确题外且缺证的新增项不参与回答或补查，已登记必答项与冲突不能降级',()=>{
+  const extra={...b,depends_on:[],text:'附加分析'}
+  const items=assessClaims([a,extra],[ok,{...ok,id:'C2',required:false,outside_question:true,status:'missing'}],2)
+  const draft={enough:true,citations:[{ref:'1.1'}]}
+  const review={supported:true,items}
+  assert.equal(assessClaims([extra],[{...ok,id:'C2',required:false,outside_question:true,status:'missing'}],1)[0].required,true)
+  const result=claimOutcome(draft,review,null,2)
+  assert.equal(result.status,'sufficient')
+  assert.equal(result.answer,a.text)
+  assert.deepEqual(supplementTerms(items),[])
+  assert.equal(claimOutcome(draft,review,{claims:[extra]},2).status,'partial')
+  assert.equal(claimOutcome(draft,{...review,supported:false},null,2).status,'partial')
+  items[1].status='conflict'
+  assert.equal(claimOutcome(draft,review,null,2).status,'partial')
+})
