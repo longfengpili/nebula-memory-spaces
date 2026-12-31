@@ -702,3 +702,24 @@ test('补查复核逐项裁决，附加解释缺证仍保留主项引文',async 
   assert.ok(!evidence.answer.includes('签到'))
   assert.deepEqual(evidence.citations.map(c=>c.ref),['1.1','2.1'])
 })
+
+test('名称关联缺证时保留独立核实的方法，不放行整体或带回无关引用',async t=>{
+  const {run,service}=fixture(t)
+  const claims=[{id:'C1',text:'先核对来源',required:true,cites:['1.1']},
+    {id:'C2',text:'名称对应',required:true,cites:[]}]
+  for(const reportedBy of ['recall_judge','recall_verify']){
+    service.inspectionModel.recallEvidence=async({task,instruction})=>{
+      assert.match(instruction,/general_only/)
+      return {status:'ok',reply:{general_only:task===reportedBy,gap:'',
+        ...(task==='recall_verify'?{supported:true,can_revise:true,reviews:claims.map(c=>({
+          id:c.id,status:c.cites.length?'verified':'missing',gap:'',required:true}))}:
+          {enough:true,answer:'待审',claims,cites:['1.1','2.1']})}}
+    }
+    const {evidence}=await run({query:'Example Wiki',source_ids:['one','two']})
+    assert.equal(evidence.status,'partial')
+    assert.match(evidence.answer,/未核实名称对应关系.*\n先核对来源/)
+    assert.match(evidence.gap,/名称与方法/)
+    assert.deepEqual(evidence.citations.map(c=>c.ref),['1.1'])
+    assert.equal(evidence.trace.model_calls,2)
+  }
+})

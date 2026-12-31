@@ -254,3 +254,8 @@ test('仅给名称先核对指向，完整问句和显式待证结论保留原�
   assert.doesNotMatch(factChecklist('Example Book','实际用了哪个版本'),/仅给名称/)
   assert.doesNotMatch(factChecklist('如何使用 Example Book？'),/仅给名称/)
 })
+
+test('通用方法没有逐项核验材料时拒绝自由文本',()=>{
+  assert.throws(()=>readOrderedDraft({general_only:true,enough:false,answer:'猜测',gap:'缺证',
+    cites:['1.1']},[{paragraphs:[{ref:'1.1',line:'原文'}]}],[{}]),/invalid_judgment/)
+})
