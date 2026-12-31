@@ -647,3 +647,14 @@ test('历史主项保留原编号和引文，当前状态依赖不能被拆掉',
   assert.equal(splitDetails([c,{...b,text:'当前可用'}],[],'历史规则').length,2)
   assert.deepEqual(splitDetails([c],[{...c,status:'verified'}],'历史规则'),[c])
 })
+
+test('仅缺上线状态时跳过重复模板，保留真实记录和其他问点',async()=>{
+  const {supplementCandidates}=await import('../lib/wiki/claim-supplement.mjs')
+  const pages=new Map([['a',{title:'交付报告模板',body:'格式'}],['b',{title:'交付报告模板',body:'实测已上线'}]])
+  const input={pages,terms:['交付'],seen:new Set(),hits:[],query:'交付方式？已上线吗？',
+    claims:[{...a,status:'verified'},{...b,text:'上线状态',status:'missing'}],missingPoints:['已上线吗']}
+  assert.deepEqual(supplementCandidates(input).map(x=>x.id),['b'])
+  assert.equal(supplementCandidates({...input,missingPoints:['已上线吗','格式如何']}).length,2)
+  pages.delete('b')
+  assert.equal(supplementCandidates(input).length,0)
+})
