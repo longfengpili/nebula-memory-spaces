@@ -429,3 +429,12 @@ test('历史算法和复用缺口分别复核，保留限制及依赖，不能�
   assert.deepEqual(splitDetails([c],[{...c,status:'verified'}]),[c])
   assert.equal(splitDetails([{...c,text:c.text.replace('复用','但复用')}]).length,1)
 })
+
+test('监控护栏触发与业务触发分开，保留同篇中的真实活动条件',()=>{
+  const pages=new Map([['a',{body:'资格分母需核实。未触发收入护栏。'}],
+    ['b',{body:'触发告警。达到门槛后触发签到。'}],['c',{body:'触发 SRM，资格分母待查。'}]])
+  const run=query=>supplementCandidates({pages,query,terms:['触发'],hits:[],seen:new Set()}).map(x=>x.id)
+  assert.deepEqual(run('会员达到什么门槛才能触发签到'),['b'])
+  assert.equal(run('触发护栏的原因').length,3)
+  assert.equal(run('达到什么门槛才能触发护栏').length,3)
+})
