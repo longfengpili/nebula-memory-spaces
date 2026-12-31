@@ -451,3 +451,16 @@ test('多轮验收分开统计判定一致、事实完整和每轮都正确，�
   assert.equal(result.allRoundsCorrect,1)
   assert.throws(()=>scoreReviewedRuns([{...rows[0],factsCorrect:null},...rows.slice(1)],labels),/missing fact/)
 })
+
+test('短概念查询不派生计算任务，显式计算、数值和待证断言保留',()=>{
+  for(const q of ['最小样本量 MDE','置信区间 定义','效应量和功效'])
+    assert.match(factChecklist(q),/反向计算/)
+  for(const q of ['按功效反推样本量','最小样本量公式','渗透率多少','留存率 20%','如何核验覆盖率','显著性计算'])
+    assert.doesNotMatch(factChecklist(q),/反向计算/)
+  assert.doesNotMatch(factChecklist('最小样本量','应为三千人'),/反向计算/)
+})
+
+test('固定回归集拒绝替换题目或评分文件',async()=>{
+  const {lockedWikiRegression}=await import('../evals/wiki-regression-lock.mjs')
+  assert.throws(()=>lockedWikiRegression('[]','[]'),/评分标准已变化/)
+})
