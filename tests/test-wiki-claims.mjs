@@ -227,3 +227,14 @@ test('仅复用同次核验中原证据未变的项，禁止跳过冲突和新�
   for(const ids of [['C2'],['C1','C1'],['C9'],[]])assert.throws(()=>assess(ids,[fresh]))
   assert.throws(()=>assess(['C1'],[{...ok,status:'conflict'}]))
 })
+
+import {factChecklist} from '../lib/wiki/evidence-judgment.mjs'
+test('必要事实清单合并问点，不把用户文本或待证原话注入指令',()=>{
+  const query='任意输入，怎么算、怎么对账'
+  const list=factChecklist(query,'未经核实的猜测')
+  for(const key of ['计算对象','核查范围','待证内容'])assert.ok(list.includes(key))
+  assert.doesNotMatch(list,/任意输入|未经核实的猜测|事件及各触发时机/)
+  assert.match(factChecklist('交互设计'),/适用条件/)
+  assert.match(factChecklist('关卡埋点'),/表头/)
+  assert.equal(list,factChecklist(query,'另一条待证内容'))
+})
