@@ -146,6 +146,9 @@ test('发送后失败计入调用，保留耗时且不保存服务错误正文',
 
 test('拟判够时复核引文，不能支持的结论不返回且预算仍为三篇',async t=>{
   const {run,service,reads}=fixture(t)
+  // 单独验证三篇阅读上限，为逐篇选页、判断与复核预留调用次数。
+  const config=service.configRecord
+  service.configRecord=(k,id)=>id==='ai-directory-settings'?{...config(k,id),navigation:{call_limit:12}}:config(k,id)
   service.inspectionModel.recallEvidence=async job=>{
     if (job.task==='recall_select') return {status:'ok',reply:{id:job.input.catalog[0].id}}
     if (job.task==='recall_verify') return {status:'ok',reply:{supported:false,gap:'缺少正式口径'}}
@@ -313,7 +316,7 @@ test('按主题、子主题、原文逐层选择，有缺口才跨范围，三�
     }))
     records.set(directoryKey(s),{...directorySnapshot(s,rows,wiki),version:'test'})
   }
-  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project,space,{}]} : records.get(key)
+  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project,space,{}],navigation:{call_limit:16}} : records.get(key)
   const calls=[]
   service.inspectionModel.recallEvidence=async job=>{
     if(job.task!=='recall_select') return {status:'ok',reply:{enough:false,answer:'仍缺项目证据',gap:'缺口',cites:['1.1']}}
@@ -557,9 +560,9 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   const wikiEvidence=(await fallback.json()).evidence
   assert.equal(wikiEvidence.status,'sufficient')
   assert.equal(wikiEvidence.citations[0].route,'directory')
-  assert.deepEqual(wikiEvidence.trace.model_steps.map(s=>s.purpose),['topic','source','judge','verify'])
-  assert.deepEqual(wikiEvidence.trace.directory.map(step=>step.step),['topic','source'])
-  assert.deepEqual(operations,['recall_judge','recall_verify','recall_select','recall_select','recall_judge','recall_verify'])
+  assert.deepEqual(wikiEvidence.trace.model_steps.map(s=>s.purpose),['source','judge','verify'])
+  assert.deepEqual(wikiEvidence.trace.directory.map(step=>step.step),['source'])
+  assert.deepEqual(operations,['recall_judge','recall_verify','recall_select','recall_judge','recall_verify'])
   const withGap=await get('活跃统计的证据缺口')
   const feedbackEvidence=[]
   const writeConfig=service.saveConfigRecord.bind(service)
@@ -578,4 +581,187 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   configureDirectory(service,{enabled:false,scopes:[projectScope]})
   assert.deepEqual(await (await read(repeated.evidence_request,sameOrigin)).json(),{evidence:null})
   assert.equal((await get('活跃人数')).evidence_request,undefined)
+})
+
+test('默认六次模型调用预算包含目录选择，不额外发起第七次',async t=>{
+  const {run,service}=fixture(t)
+  service.inspectionModel.recallEvidence=async ({task,input})=>({status:'ok',reply:
+    task==='recall_select'?{id:input.catalog[0].id}:task==='recall_verify'?{supported:false,gap:'不足'}:
+    {enough:true,answer:'猜测',gap:'',cites:['1.1']}})
+  const {evidence}=await run()
+  assert.equal(evidence.trace.model_calls,6)
+  assert.equal(evidence.reason,'model_call_limit')
+})
+
+test('缺口补证保留首轮引用，严格范围不扩展，补证后复核全部必要项',async t=>{
+  const {run,pages,service,reads}=fixture(t)
+  pages[1].definition='ad_show 统计展示事件'
+  service.source=({path})=>{reads.push(path);return {text:pages.find(row=>row.path===path).definition}}
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    const full=(input.documents??input.citations).length===2
+    const gap=full?'':'缺少 ad_show'
+    const claims=[{id:'C1',required:true,cites:['1.1'],text:'original one'},
+      {id:'C2',required:true,cites:full?['2.1']:[],text:'展示事件'}]
+    return {status:'ok',reply:task==='recall_verify'?{supported:full,gap,
+      reviews:claims.map(c=>({id:c.id,status:c.cites.length?'verified':'missing',required:true,gap:c.cites.length?'':gap}))}:
+      {enough:full,answer:'核对两项',gap,cites:claims.flatMap(c=>c.cites),claims}}
+  }
+  const strict=await run({source_ids:['one']})
+  assert.equal(strict.evidence.status,'partial')
+  assert.deepEqual(reads,['one'])
+  const {evidence}=await run({source_ids:['one'],source_mode:'preferred'})
+  assert.equal(evidence.status,'sufficient')
+  assert.deepEqual(evidence.citations.map(c=>c.quote),['original one','ad_show 统计展示事件'])
+  assert.equal(evidence.trace.model_calls,4)
+  assert.equal(evidence.trace.supplement.read,1)
+})
+
+test('补查输出无效时保留首轮已核验事实及引文，不能当作完整结论',async t=>{
+  const {run,pages,service}=fixture(t)
+  pages[1].definition='ad_show 展示事件'
+  const claims=[{id:'C1',required:true,cites:['1.1'],text:'original one'},
+    {id:'C2',required:true,cites:[],text:'缺少 ad_show'}]
+  service.inspectionModel.recallEvidence=async ({task,input})=>({status:'ok',reply:
+    task==='recall_verify'?{supported:false,gap:'缺少 ad_show',reviews:claims.map(c=>({
+      id:c.id,status:c.cites.length?'verified':'missing',required:true,gap:''}))}:
+    input.documents.length===1?{enough:false,answer:'original one',gap:'缺少 ad_show',cites:['1.1'],claims}:{}})
+  const {evidence}=await run({source_ids:['one'],source_mode:'preferred'})
+  assert.equal(evidence.trace.supplement.stop,'invalid_judgment')
+  assert.equal(evidence.status,'partial')
+  assert.equal(evidence.answer,'original one')
+  assert.equal(evidence.citations[0].quote,'original one')
+})
+
+test('逐篇补读，首篇解决即停，否则只按剩余缺项再选一篇',async t=>{
+  for(const limit of [2,3]){
+    const {service,pages,run,reads}=fixture(t)
+    pages[1].title='ad_show'
+    pages[2].definition='ad_show click_rate'
+    pages[3].title='click_rate'
+    service.source=({path})=>{reads.push(path);return {text:pages.find(p=>p.path===path).definition}}
+    service.inspectionModel.recallEvidence=async ({task,input})=>{
+      const done=reads.length===limit
+      const gap=done?'':reads.length===1?'ad_show':'click_rate'
+      const claims=[{id:'C1',required:true,cites:['1.1'],text:'original one'},
+        {id:'C2',required:true,cites:done?[limit+'.1']:[],text:gap||'完整'}]
+      return {status:'ok',reply:task==='recall_verify'?{supported:done,gap,
+        reviews:claims.map(c=>({id:c.id,status:c.cites.length?'verified':'missing',required:true,gap:''}))}:
+        {enough:done,answer:'核验',gap,cites:claims.flatMap(c=>c.cites),claims}}
+    }
+    const {evidence}=await run({source_ids:['one'],source_mode:'preferred'})
+    assert.deepEqual(reads,['one','two','four'].slice(0,limit))
+    assert.equal(evidence.trace.supplement.read,limit-1)
+    assert.equal(evidence.trace.model_calls,limit*2)
+    assert.equal(evidence.status,'sufficient')
+  }
+})
+
+test('复核主答案仅含必要事实，补充材料保留冲突检查和审核明细',async t=>{
+  const {run,service}=fixture(t)
+  const claims=[{id:'C1',required:true,text:'主结论',cites:['1.1']},
+    {id:'C2',required:false,text:'旁证',cites:['2.1']}]
+  let checked
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    if(task==='recall_verify'){
+      checked=input
+      return {status:'ok',reply:{supported:true,gap:'',reviews:claims.map(c=>({
+        id:c.id,required:c.required,status:c.required?'verified':'missing',gap:c.required?'':'题外缺口'}))}}
+    }
+    return {status:'ok',reply:{enough:true,answer:'主结论和旁证',gap:'',cites:['1.1','2.1'],claims}}
+  }
+  const {evidence}=await run({source_ids:['one','two']})
+  assert.equal(checked.answer,'主结论')
+  assert.equal(checked.citations.length,2)
+  assert.equal(evidence.status,'sufficient')
+  assert.equal(evidence.citations.length,1)
+  assert.deepEqual(evidence.trace.decisions.at(-1).supplementary,[{id:'C2',status:'missing'}])
+})
+
+test('补查复核逐项裁决，附加解释缺证仍保留主项引文',async t=>{
+  const {run,service,pages}=fixture(t)
+  pages[1].title='注册时长'
+  pages[1].definition='注册时长以全体报名者为分母'
+  service.source=({path})=>({text:pages.find(p=>p.path===path).definition})
+  let reviewed
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    if(task==='recall_judge'){
+      const found=input.documents.length>1
+      const claims=[{id:'C1',text:'原事实',required:true,cites:['1.1']},
+        {id:'C2',text:found?'注册时长分母是全体报名者，包括尚未签到的报名者。':'注册时长',required:true,cites:found?['2.1']:[]}]
+      return {status:'ok',reply:{enough:found,answer:'拟答',claims,cites:claims.flatMap(c=>c.cites),gap:found?'':'注册时长'}}
+    }
+    reviewed=input.claims
+    const done=reviewed.length===3
+    return {status:'ok',reply:{supported:done,gap:done?'':'注册时长',reviews:reviewed.map((c,i)=>({
+      id:c.id,status:i<2&&c.cites.length?'verified':'missing',required:i<2,outside_question:i===2,gap:i===2?'尚未签到者缺证':''}))}}
+  }
+  const {evidence}=await run({source_ids:['one'],source_mode:'preferred'})
+  assert.equal(reviewed.length,3)
+  assert.equal(evidence.status,'sufficient')
+  assert.ok(evidence.answer.includes('全体报名者'))
+  assert.ok(!evidence.answer.includes('签到'))
+  assert.deepEqual(evidence.citations.map(c=>c.ref),['1.1','2.1'])
+})
+
+test('名称关联缺证时保留独立核实的方法，不放行整体或带回无关引用',async t=>{
+  const {run,service}=fixture(t)
+  const claims=[{id:'C1',text:'先核对来源',required:true,cites:['1.1']},
+    {id:'C2',text:'名称对应',required:true,cites:[]}]
+  for(const reportedBy of ['recall_judge','recall_verify']){
+    service.inspectionModel.recallEvidence=async({task,instruction})=>{
+      assert.match(instruction,/general_only/)
+      return {status:'ok',reply:{general_only:task===reportedBy,gap:'',
+        ...(task==='recall_verify'?{supported:true,can_revise:true,reviews:claims.map(c=>({
+          id:c.id,status:c.cites.length?'verified':'missing',gap:'',required:true}))}:
+          {enough:true,answer:'待审',claims,cites:['1.1','2.1']})}}
+    }
+    const {evidence}=await run({query:'Example Wiki',source_ids:['one','two']})
+    assert.equal(evidence.status,'partial')
+    assert.match(evidence.answer,/未核实名称对应关系.*\n先核对来源/)
+    assert.match(evidence.gap,/名称与方法/)
+    assert.deepEqual(evidence.citations.map(c=>c.ref),['1.1'])
+    assert.equal(evidence.trace.model_calls,2)
+  }
+})
+
+test('案例复核发现漏答建议后补齐，保留实测项，不给只问结果的请求补建议',async t=>{
+  const {run,service}=fixture(t)
+  service.source=()=>({text:'流量增长。建议分开验证渠道与素材。'})
+  const observed={id:'C1',text:'流量增长',required:true,cites:['1.1']}
+  const advice={...observed,id:'C2',text:'建议分开验证渠道与素材'}
+  service.inspectionModel.recallEvidence=async({task,input,instruction})=>{
+    const revised=input.step==='revision'
+    const only=input.question.includes('只看')
+    const claims=revised?[observed,advice]:[observed]
+    if(task==='recall_judge'){
+      if(revised)assert.match(instruction,/补入独立建议项/)
+      return {status:'ok',reply:{enough:true,answer:'拟答',claims,cites:['1.1'],gap:''}}
+    }
+    assert.equal(instruction.includes('逐条检查同一案例'),!only)
+    const supported=only||revised
+    return {status:'ok',reply:{supported,can_revise:!supported,gap:supported?'':'漏答原文建议',
+      reviews:claims.map(c=>({id:c.id,status:'verified',required:true,gap:''}))}}
+  }
+  for(const query of ['研究案例','研究案例只看结果']){
+    const {evidence}=await run({query,source_ids:['one']})
+    assert.equal(evidence.status,'sufficient')
+    assert.equal(evidence.answer,query.includes('只看')?observed.text:observed.text+'\n'+advice.text)
+    assert.equal(evidence.claims[0].round,1)
+  }
+})
+
+test('修订丢失逐项编号时保留已独立复核的答案与原引用，禁止自由文本放行',async t=>{
+  const {run,service}=fixture(t)
+  const claims=[{id:'C1',text:'original one',required:true,cites:['1.1']},
+    {id:'C2',text:'缺少条件',required:true,cites:[]}]
+  service.inspectionModel.recallEvidence=async ({task,input})=>({status:'ok',reply:
+    task==='recall_verify'?{supported:false,can_revise:true,gap:'缺少条件',reviews:claims.map(c=>({
+      id:c.id,status:c.cites.length?'verified':'missing',required:true,gap:''}))}:
+    input.step==='revision'?{enough:true,answer:'强行改写',gap:'',cites:['1.1']}:
+    {enough:false,answer:'original one',gap:'缺少条件',cites:['1.1'],claims}})
+  const {evidence}=await run({source_ids:['one']})
+  assert.equal(evidence.status,'partial')
+  assert.equal(evidence.trace.stop,'invalid_judgment')
+  assert.equal(evidence.answer,'original one')
+  assert.equal(evidence.citations[0].quote,'original one')
 })

@@ -49,6 +49,7 @@ const businessGroups = [
   ['可见记忆', '记忆目录、正文、修订及星图', 'catalog memory-updates catalog-source memory-merge memory-description memory-ranking memory-sources memory-revisions publish-memory-revision memory-revision graph'],
   ['可见记忆对', '记忆关系和关系说明', 'memory-relations confirm-relation relation-reason'],
   ['实例', '检索历史、快照及重跑目标库', 'search-history search-history-entry search-history-remove search-history-clear search-history-rerun recent-hit-queries recall-queries homepage-recall'],
+  ['实例', '标记已定位的知识缺口，不执行模型调用', 'search-history-gap'],
   ['项目', '检索历史与 AI Wiki 证据', 'search-history-evidence'],
   ['已绑定任务', '交付物、引用记忆、候选与回执', 'homepage-delivery'],
   ['项目上下文', 'SQLite 交付回执、审核与记忆版本', 'capture-receipt'],
@@ -102,6 +103,7 @@ function businessAccess(operation, method) {
   if (['relation-pair','relation-advice','relation-ai-status','relation-ai-claim','relation-ai-finish'].includes(operation)) return '本机同源 + 原生空间目录绑定'
   if (operation === 'legacy-archive-file') return '仅历史归档链接；仍校验可见性'
   if (operation === 'archive-file') return '本机同源 + 归档可见性'
+  if (operation === 'search-history-gap') return '管理员网页同源，仅历史中已登记的缺口'
   if (operation === 'search-history-clear') return '本机同源 + confirm=true'
   return '本机同源'
 }

@@ -45,3 +45,33 @@ test('核验归档文件和目标 schema，只返回唯一可定位的 SQL 原�
   fs.writeFileSync(pathToFile,bytes.toString().replace('count','max  '));
   assert.throws(()=>archiveSqlEvidence(service,document,qualifiedSqlField('casual.user_daily.active_users'),scope),/source_changed/);
 })
+
+test('长表命中末行时带回原表头，超长唯一命中不能用邻行顶替',()=>{
+  const header='| 字段 | 日志级别 |'
+  const source=[header,'| --- | --- |',...Array(4000).fill('| login | 3 |'),'| task_event | 4 |'].join('\n')
+  const result=evidencePassages(source,'task_event',1)
+  assert.deepEqual(result[0],{ref:'1.1',line:header})
+  assert.equal(result.at(-1).line,'| task_event | 4 |')
+  assert.throws(()=>evidencePassages('旧说明\n'+'a'.repeat(32001)+'task_event\n后记','task_event',1),/source_too_long/)
+})
+
+test('补查在长文中优先保留缺项和原段号，短文不裁剪',()=>{
+  const target='以最早开始和最晚结束时间计算累计耗时。'
+  const body=[...Array(500).fill('流程概览'.repeat(22)),target].join('\n')
+  assert.ok(evidencePassages(body,'流程概览',2,['流程耗时']).some(r=>r.ref==='2.501'&&r.line===target))
+  assert.equal(evidencePassages('说明\n'+target,'概览',2,['耗时']).length,2)
+})
+
+test('long procedures keep the first prerequisite and nearby exception before filler',()=>{
+  const lines=['1. 固定同一天','2. '+'略'.repeat(31),'3. '+'略'.repeat(31),'4. DAU 对账','例外：未成熟排除']
+  const names=src=>evidencePassages(src,'DAU 对账',2,[],42).map(x=>x.ref)
+  assert.deepEqual(names(lines.join('\n')),['2.1','2.4','2.5'])
+  assert.deepEqual(names(['1. 旧步骤','# 新章节',...lines.slice(1)].join('\n')),['2.2','2.5','2.6'])
+  assert.throws(()=>evidencePassages('a','a',1,[],32001),/invalid_passage_limit/)
+})
+
+test('a compound metric query keeps the measured rows with their columns',()=>{
+  const lines=['# 实验用户留存','背景'.repeat(30),'| 时间 | 两组 |','|---|---|','| D1 留存 | 3%、4% |','| D7 留存 | 1%、2% |']
+  const refs=evidencePassages(lines.join('\n'),'实验 用户留存',1,[],70).map(r=>r.ref)
+  assert.ok(['1.3','1.5','1.6'].every(ref=>refs.includes(ref)))
+})

@@ -149,7 +149,36 @@
     if (traceInfo?.initiator) target.append(text('p',[
       traceInfo.initiator==='agent'?'Agent 申请':'显式核验',verificationLabels[traceInfo.reason],
       traceInfo.reused?'已复用 · 本次未调用模型':''].filter(Boolean).join(' · '),'muted'))
-    if (evidence.answer) target.append(text('p',evidence.answer,'wiki-answer'))
+    if (evidence.claims?.length) {
+      const list=text('ul','','wiki-evidence-list')
+      const labels={verified:'已核实',missing:'缺证',conflict:'有冲突'}
+      for(const claim of evidence.claims){
+        const item=document.createElement('li')
+        item.append(text('strong',(labels[claim.status]??'未完成')+' · '+claim.id+' '),
+          claim.status==='verified'?claim.text:(claim.gap||'待补证'))
+        if(claim.status==='verified') for(const ref of claim.cites){
+          const source=evidence.citations?.find(row=>row.ref===ref)
+          if(source)item.append(' ',sourceLink(source,'['+ref+'] '))
+        }
+        list.append(item)
+      }
+      const items=document.createElement('details')
+      items.open=true
+      const count=evidence.claims.filter(c=>c.status==='verified').length
+      items.append(text('summary','逐项核验 · '+count+'/'+evidence.claims.length+' 项已核实'),list)
+      target.append(items)
+      if(evidence.status==='partial') target.append(text('p','仅可引用已核实项，整体尚未通过。','muted'))
+    }
+    const extra=traceInfo?.supplement
+    if(extra){
+      const stops={disabled_or_limited:'未开启或缺少具体线索',budget:'调用预算不足',no_version:'无适用版本',
+        no_candidate:'无匹配来源',source_limit:'已达原文上限',model_call_limit:'调用已达上限',model_time_limit:'已达时限',model_budget:'额度已用完'}
+      const methods={identifier:'字段精确匹配',relation:'关联记忆',recall:'四路召回',directory:'目录匹配'}
+      const routes=[...new Set((extra.methods??[]).map(k=>methods[k]).filter(Boolean))]
+      target.append(text('p',['缺口补查',extra.terms?.join('、'),routes.join('、'),'候选 '+extra.candidates+' 篇',
+        '读取 '+extra.read+' 篇',stops[traceInfo.stop??extra.stop]].filter(Boolean).join(' · '),'muted'))
+    }
+    if (!evidence.claims?.length && evidence.answer) target.append(text('p',evidence.answer,'wiki-answer'))
     if (evidence.gap && evidence.status!=='sufficient') target.append(text('p',evidence.gap,'muted'))
     if (evidence.candidates?.length) {
       const candidates=text('ul','','wiki-evidence-list')
@@ -440,7 +469,7 @@
     if (!compact && row.total>snapshot.length) detail.append(text('p','仅保留前 '+snapshot.length+' 条快照','muted'))
     if (row.evidence) {
       const evidence = document.createElement('section')
-      const result=compact ? {...row.evidence,status:returned?.status,reason:returned?.reason,
+      const result=compact ? {...row.evidence,claims:undefined,status:returned?.status,reason:returned?.reason,
         answer:returned?.answer ? row.evidence.answer : '',gap:returned?.gap ? row.evidence.gap : '',
         candidates:row.evidence.candidates?.slice(0,returned?.candidate_files ?? 0),
         citations:(returned?.citation_positions ?? []).map(position=>row.evidence.citations?.[position-1]).filter(Boolean)} : row.evidence
@@ -655,7 +684,14 @@
       } catch (error) { status.textContent = error.message; remove.disabled = false }
     })
     renderDetail(detail, row, {
-      actions:[run,remove], getItem:id => byKey.get(id),
+      actions:[run,remove,...(!row.evidence?.trace?.conditions && !row.replay?.compact &&
+        row.evidence?.claims?.some(c=>c.status==='missing'&&c.required)?
+        [button('标记待补证',async()=>{
+          try{
+            const result=await ask('search-history-gap',{id:row.id},true)
+            status.textContent=result.marked?'已标记待补证，按 Wiki 巡检设置处理。':'没有可定位的当前版本缺口。'
+          }catch(error){status.textContent=error.message}
+        })]:[])], getItem:id => byKey.get(id),
       openHit(item, node) {
         if (!item) {
           status.textContent = '这条记忆当前不在可打开的目录中，当时返回的标题仍可查看。'

@@ -129,6 +129,7 @@
 | `search-history-evidence` | POST | `/api/search-history/:id/evidence` | 项目 | 本机网页同源和本次检索凭据 | 检索历史与 AI Wiki 证据 | HTTP |
 | `search-history-remove` | DELETE | `/api/search-history/:id` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `search-history-clear` | DELETE | `/api/search-history` | 实例 | 本机同源 + confirm=true | 检索历史、快照及重跑目标库 | HTTP |
+| `search-history-gap` | POST | `/api/search-history/:id/gap` | 实例 | 管理员网页同源，仅历史中已登记的缺口 | 标记已定位的知识缺口，不执行模型调用 | HTTP |
 | `search-history-rerun` | POST | `/api/search-history/:id/reruns` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `recent-hit-queries` | GET | `/api/search-history/recent-hits` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
 | `recall-queries` | GET | `/api/search-history/suggestions` | 实例 | 本机同源 | 检索历史、快照及重跑目标库 | HTTP |
