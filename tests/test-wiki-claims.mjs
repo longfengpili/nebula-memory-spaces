@@ -373,3 +373,13 @@ test('跨范围补查排除重复正文、孤立短词和其他指标，保留�
   assert.deepEqual(run(['流水','ROI','波动'],'流水 ROI 波动'),['r'])
   assert.deepEqual(run(['流水'],'流水'),['linked'])
 })
+
+test('短指标说明与复算条件分开，指定对象、版本与待核对结论保持严格',async()=>{
+  const {metricScopeHint,supplementInstruction}=await import('../lib/wiki/evidence-judgment.mjs')
+  const hint=metricScopeHint('任务耗时')
+  assert.match(hint,/若条件决定算式或统计对象本身/)
+  assert.ok(supplementInstruction('任务耗时').includes(hint))
+  for(const q of ['复算任务耗时','按版本复算关卡时长','VC103 关卡时长','埋点时长','当前版本关卡时长'])
+    assert.equal(metricScopeHint(q),'')
+  assert.equal(metricScopeHint('任务耗时','本月为五秒'),'')
+})
