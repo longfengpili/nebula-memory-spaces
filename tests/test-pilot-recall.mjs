@@ -723,3 +723,29 @@ test('名称关联缺证时保留独立核实的方法，不放行整体或带�
     assert.equal(evidence.trace.model_calls,2)
   }
 })
+
+test('案例复核发现漏答建议后补齐，保留实测项，不给只问结果的请求补建议',async t=>{
+  const {run,service}=fixture(t)
+  service.source=()=>({text:'流量增长。建议分开验证渠道与素材。'})
+  const observed={id:'C1',text:'流量增长',required:true,cites:['1.1']}
+  const advice={...observed,id:'C2',text:'建议分开验证渠道与素材'}
+  service.inspectionModel.recallEvidence=async({task,input,instruction})=>{
+    const revised=input.step==='revision'
+    const only=input.question.includes('只看')
+    const claims=revised?[observed,advice]:[observed]
+    if(task==='recall_judge'){
+      if(revised)assert.match(instruction,/补入独立建议项/)
+      return {status:'ok',reply:{enough:true,answer:'拟答',claims,cites:['1.1'],gap:''}}
+    }
+    assert.equal(instruction.includes('逐条检查同一案例'),!only)
+    const supported=only||revised
+    return {status:'ok',reply:{supported,can_revise:!supported,gap:supported?'':'漏答原文建议',
+      reviews:claims.map(c=>({id:c.id,status:'verified',required:true,gap:''}))}}
+  }
+  for(const query of ['研究案例','研究案例只看结果']){
+    const {evidence}=await run({query,source_ids:['one']})
+    assert.equal(evidence.status,'sufficient')
+    assert.equal(evidence.answer,query.includes('只看')?observed.text:observed.text+'\n'+advice.text)
+    assert.equal(evidence.claims[0].round,1)
+  }
+})
