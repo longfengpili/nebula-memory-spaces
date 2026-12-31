@@ -142,3 +142,32 @@ test('独立背景不进入回答与引用，真正依赖和冲突不能忽略',
   assert.equal(run({...note,status:'missing'},{...main,depends_on:['C1']}).status,'insufficient')
   assert.equal(run(note,{...main,depends_on:['C1']}).citations.length,2)
 })
+
+import {splitDetails} from '../lib/wiki/claims.mjs'
+test('主事实与附加说明分开核验，保留依赖和段号，禁止漏审、越权放行',()=>{
+  const row={...a,text:'统计对象是全部报名者，包括尚未签到的报名者。'}
+  const pair=splitDetails([row],[{...a,id:'C99',status:'missing'}])
+  assert.deepEqual(pair.map(c=>c.id),['C1','C98'])
+  assert.deepEqual(pair[1].depends_on,['C1'])
+  assert.deepEqual(pair[1].cites,row.cites)
+  assert.throws(()=>assessClaims(pair,[ok],2))
+  function outcome(status,required){
+    const items=assessClaims(pair,[ok,{id:'C98',status,required,outside_question:!required,gap:'待核实'}],2)
+    return claimOutcome({enough:true,citations:[{ref:'1.1'}]},{items,supported:true},null,2)
+  }
+  assert.equal(outcome('missing',false).answer,'统计对象是全部报名者。')
+  assert.equal(outcome('missing',false).status,'sufficient')
+  assert.equal(outcome('missing',true).status,'partial')
+  assert.equal(outcome('conflict',false).status,'partial')
+  assert.deepEqual(splitDetails([row,b]),[row,b])
+  assert.deepEqual(splitDetails([row],[b]),[row])
+  assert.deepEqual(splitDetails([row],[{...row,status:'verified'}]),[row])
+  const full=Array.from({length:16},(_,i)=>({...row,id:'C'+(i+1)}))
+  assert.deepEqual(splitDetails(full),full)
+})
+test('保留限定条件、引用、区间和未证实的原意',()=>{
+  for(const text of ['统计对象是全部报名者，但仅限当天。','样本为区间 [t,t+24h)，其中不含截止时刻。','计算采用「范围，其中包括部分用户」','占比分母是全体用户，其中是否包括访客无法确认。']){
+    const row={...a,text}
+    assert.deepEqual(splitDetails([row]),[row])
+  }
+})

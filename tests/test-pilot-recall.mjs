@@ -676,3 +676,29 @@ test('复核主答案仅含必要事实，补充材料保留冲突检查和审�
   assert.equal(evidence.citations.length,1)
   assert.deepEqual(evidence.trace.decisions.at(-1).supplementary,[{id:'C2',status:'missing'}])
 })
+
+test('补查复核逐项裁决，附加解释缺证仍保留主项引文',async t=>{
+  const {run,service,pages}=fixture(t)
+  pages[1].title='注册时长'
+  pages[1].definition='注册时长以全体报名者为分母'
+  service.source=({path})=>({text:pages.find(p=>p.path===path).definition})
+  let reviewed
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    if(task==='recall_judge'){
+      const found=input.documents.length>1
+      const claims=[{id:'C1',text:'原事实',required:true,cites:['1.1']},
+        {id:'C2',text:found?'注册时长分母是全体报名者，包括尚未签到的报名者。':'注册时长',required:true,cites:found?['2.1']:[]}]
+      return {status:'ok',reply:{enough:found,answer:'拟答',claims,cites:claims.flatMap(c=>c.cites),gap:found?'':'注册时长'}}
+    }
+    reviewed=input.claims
+    const done=reviewed.length===3
+    return {status:'ok',reply:{supported:done,gap:done?'':'注册时长',reviews:reviewed.map((c,i)=>({
+      id:c.id,status:i<2&&c.cites.length?'verified':'missing',required:i<2,outside_question:i===2,gap:i===2?'尚未签到者缺证':''}))}}
+  }
+  const {evidence}=await run({source_ids:['one'],source_mode:'preferred'})
+  assert.equal(reviewed.length,3)
+  assert.equal(evidence.status,'sufficient')
+  assert.ok(evidence.answer.includes('全体报名者'))
+  assert.ok(!evidence.answer.includes('签到'))
+  assert.deepEqual(evidence.citations.map(c=>c.ref),['1.1','2.1'])
+})
