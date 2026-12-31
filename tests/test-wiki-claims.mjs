@@ -589,3 +589,17 @@ test('独立上线限制单列，保留历史证据和显式落地问题',async(
   assert.deepEqual(splitDetails([item,b],[],'历史规范'),[item,b])
   assert.equal(splitDetails([{...a,text:'历史订单仅当部署后冻结。线上部署尚未核实。'}],[],'历史规范').length,1)
 })
+
+test('待核实的原因不能充当必答项，逐问检查复核过的编号',async()=>{
+  const {requiredQuestions,checkQuestionCoverage,unresolved}=await import('../lib/wiki/claims.mjs')
+  const points=requiredQuestions('缺失多少条，能确认具体原因吗？')
+  assert.equal(points.length,2)
+  assert.equal(requiredQuestions('订单金额、币种和时间？').length,0)
+  assert.equal(unresolved('具体原因待核实。'),true)
+  assert.equal(unresolved('数量已核实'),false)
+  for(const refs of [undefined,[['C1'],[]],[['C1'],['C9']],[['C1'],['C2']]]){
+    const r={items:[a,b].map(c=>({...c,status:'verified'})),question_claims:refs,supported:true}
+    checkQuestionCoverage(points,r)
+    assert.equal(r.supported,refs?.[1]?.[0]==='C2')
+  }
+})
