@@ -290,3 +290,10 @@ test('短指标区分单次记录和统计方法，补查保留对象且不改�
   assert.deepEqual(supplementTerms([],{query:'订单耗时'}),[])
   assert.ok(!supplementTerms(rows,{query:'money.ads_order.duration'}).includes('订单时长'))
 })
+
+import {redactWikiSample} from '../evals/wiki-redacted-category.mjs'
+test('脱敏仅保留已知模板类别，真实路径和其他内容仍交脱敏器',()=>{
+  const redact=s=>s.replace(/memory[/][^ ]+|secret/g,'隐藏')
+  assert.equal(redactWikiSample('`memory/<project_id>/` secret',redact),'`项目记忆目录` 隐藏')
+  assert.equal(redactWikiSample('memory/private/ memory/<other>/ secret',redact),'隐藏 隐藏 隐藏')
+})
