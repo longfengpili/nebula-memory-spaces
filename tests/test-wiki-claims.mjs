@@ -494,3 +494,14 @@ test('限定系统和文件格式按每项引用检查，拒绝泛化，保留�
   for(const q of ['JSON 与 HTML 预览对比','通用 PDF 交付方法','报告交付','UI 设计'])
     assert.equal(run(q).supported,true)
 })
+
+test('选篇先识别请求形态，不把原话注入指令，不改明确断言及 SQL',async()=>{
+  const {selectionHint,questionMode}=await import('../lib/wiki/question-mode.mjs')
+  for(const [q,mode] of [['人均浏览数','measure'],['商品 销售 退货','topic'],['Task.open_item','identifier'],['库存如何对账','procedure'],['导入报错','diagnosis']]){
+    assert.equal(questionMode(q),mode)
+    assert.ok(selectionHint(q))
+    assert.ok(!selectionHint(q).includes(q))
+    assert.equal(selectionHint(q,'待证结论'),'')
+  }
+  for(const q of ['da.ads_x.user_id','如何计算人均次数',''])assert.equal(selectionHint(q),'')
+})
