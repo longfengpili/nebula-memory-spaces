@@ -413,3 +413,19 @@ test('完整技术标识不能靠同前缀或通配符核验，保留冲突和�
   assert.equal(run('Order Book','通用方法').supported,true)
   assert.doesNotMatch(factChecklist('order_id'),/输出 general_only=true/)
 })
+
+test('历史算法和复用缺口分别复核，保留限制及依赖，不能整题放行',async()=>{
+  const {splitDetails,assessClaims,claimOutcome}=await import('../lib/wiki/claims.mjs')
+  const c={id:'C1',text:'历史算法按批次计算均值。复用时需入组条件，原文未给出具体门槛。',required:true,cites:['1.1'],depends_on:[]}
+  const parts=splitDetails([c])
+  assert.equal(parts.length,2)
+  assert.equal(parts.map(x=>x.text).join(''),c.text)
+  assert.deepEqual(parts[1].depends_on,['C1'])
+  const items=assessClaims(parts,parts.map(x=>({...x,status:'verified',gap:''})),1)
+  const outcome=claimOutcome({enough:true,citations:[{ref:'1.1'}]},{supported:true,items},null,1)
+  assert.equal(outcome.status,'partial')
+  assert.equal(outcome.answer,parts[0].text)
+  assert.match(outcome.gap,/门槛/)
+  assert.deepEqual(splitDetails([c],[{...c,status:'verified'}]),[c])
+  assert.equal(splitDetails([{...c,text:c.text.replace('复用','但复用')}]).length,1)
+})
