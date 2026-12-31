@@ -505,3 +505,17 @@ test('选篇先识别请求形态，不把原话注入指令，不改明确断�
   }
   for(const q of ['da.ads_x.user_id','如何计算人均次数',''])assert.equal(selectionHint(q),'')
 })
+
+test('限定名称须完整对应，断言、冲突及普通方法不受影响',async()=>{
+  const {guardIdentifier,factChecklist}=await import('../lib/wiki/evidence-judgment.mjs')
+  for(const quote of ['Task.open_item.','TaskXopen_item','Other.Task.open_item','Task.open_item.extra','open_item']){
+    const review={supported:true,items:[{status:'conflict'}]}
+    guardIdentifier('Task.open_item','',[{quote}],review)
+    assert.equal(review.supported,quote==='Task.open_item.')
+    assert.equal(review.items[0].status,'conflict')
+  }
+  for(const [q,hint] of [['用户留存','案例值'],['数据对账','执行前提'],['打印失败原因','实际根因'],['规则 名称','独立结论']]){
+    assert.ok(factChecklist(q).includes(hint))
+    assert.ok(!factChecklist(q,'显式条件').includes(hint))
+  }
+})
