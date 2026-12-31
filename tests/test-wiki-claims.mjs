@@ -189,3 +189,12 @@ test('同一事实只在复核通过后补引，改写不能移植段号',()=>{
     assert.equal(result.citations.length,status==='verified'?2:1)
   }
 })
+
+import {wikiEvidenceInstructions} from '../lib/wiki/evidence-judgment.mjs'
+test('初判、修订和独立复核都按原题区分方法、案例及实际执行',()=>{
+  for(const prompt of Object.values(wikiEvidenceInstructions)){
+    assert.match(prompt,/未指明对象的主题词优先解释方法/)
+    assert.match(prompt,/实际执行或达标情况必须有对应对象的记录/)
+    assert.match(prompt,/不得把明确的实际问题降为通用方法/)
+  }
+})
