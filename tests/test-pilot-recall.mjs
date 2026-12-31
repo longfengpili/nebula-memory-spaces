@@ -631,3 +631,27 @@ test('补查输出无效时保留首轮已核验事实及引文，不能当作�
   assert.equal(evidence.answer,'original one')
   assert.equal(evidence.citations[0].quote,'original one')
 })
+
+test('逐篇补读，首篇解决即停，否则只按剩余缺项再选一篇',async t=>{
+  for(const limit of [2,3]){
+    const {service,pages,run,reads}=fixture(t)
+    pages[1].title='ad_show'
+    pages[2].definition='ad_show click_rate'
+    pages[3].title='click_rate'
+    service.source=({path})=>{reads.push(path);return {text:pages.find(p=>p.path===path).definition}}
+    service.inspectionModel.recallEvidence=async ({task,input})=>{
+      const done=reads.length===limit
+      const gap=done?'':reads.length===1?'ad_show':'click_rate'
+      const claims=[{id:'C1',required:true,cites:['1.1'],text:'original one'},
+        {id:'C2',required:true,cites:done?[limit+'.1']:[],text:gap||'完整'}]
+      return {status:'ok',reply:task==='recall_verify'?{supported:done,gap,
+        reviews:claims.map(c=>({id:c.id,status:c.cites.length?'verified':'missing',required:true,gap:''}))}:
+        {enough:done,answer:'核验',gap,cites:claims.flatMap(c=>c.cites),claims}}
+    }
+    const {evidence}=await run({source_ids:['one'],source_mode:'preferred'})
+    assert.deepEqual(reads,['one','two','four'].slice(0,limit))
+    assert.equal(evidence.trace.supplement.read,limit-1)
+    assert.equal(evidence.trace.model_calls,limit*2)
+    assert.equal(evidence.status,'sufficient')
+  }
+})
