@@ -401,22 +401,40 @@
       if(facts.length) li.append(text('p',facts.join(' · '),'muted'))
       ordered.append(li)
     }
+    const reports=row.input_reports??[]
     if (row.usage_trace) {
       const u=row.usage_trace
-      const count=n=>n==null?'未回报':n+' 条'
-      detail.append(text('p','本次返回 '+count(u.returned)+' · Wiki 读取 '+count(u.wiki_reads)+
-        ' · 核验模型收到原文片段 '+count(u.model_documents)+' · 与任务采用重合 '+count(u.task_matches?.length),'muted'))
+      const count=(n,unit='条')=>n==null?'未回报':n+' '+unit
+      const flow=text('section','','usage-flow')
+      const line=(label,parts)=>{
+        const p=text('p','')
+        const values=text('span','','muted')
+        for(const part of parts.filter(Boolean))values.append(text('span',part))
+        p.append(text('strong',label),values)
+        flow.append(p)
+      }
+      line('已召回',['返回记忆 '+count(u.returned),row.evidence && 'Wiki 引用 '+count(u.returned_citations)])
+      line('已阅读',[u.source_reads?'客户端读取原文 '+count(u.source_reads,'次'):'客户端读取未回报',row.evidence &&
+        (trace?.reused?'Wiki 复用核验结果':'Wiki 读取 '+count(u.wiki_reads,'次'))])
+      line('已输入',[row.evidence && '核验模型收到原文 '+count(u.model_documents,'份'),
+        reports.length?'客户端声明 '+reports.length+' 次调用':'客户端未回报',
+        reports.length && '命中 '+count(u.client_input?.length),
+        reports.length && row.evidence && 'Wiki 引用 '+count(u.client_citations?.length)])
+      line('已采用',[u.task_match_count==null?'暂无可核对的任务采用回执':
+        '与任务正式采用重合 '+count(u.task_match_count)+'（按记忆去重）',
+        Number.isInteger(row.task_adopted_count) && '整个任务采用 '+count(row.task_adopted_count)])
+      detail.append(flow)
     }
-    const reports=row.input_reports??[]
-    const used=new Set(reports.flatMap(r=>r.positions))
-    detail.append(text('p','外部模型输入（客户端声明） · '+(reports.length?used.size+' 条，'+reports.length+' 次调用':'未回报'),'muted'))
     if(reports.length){
       const log=text('details','')
       log.append(text('summary','查看输入回执'))
-      for(const report of reports)log.append(text('p',report.call_id+' · '+(report.positions.map(i=>'第 '+i+' 条').join('、')||'未使用返回条目')))
+      for(const report of reports){
+        const items=[...report.positions.map(i=>'命中第 '+i+' 条'),
+          ...(report.citation_positions??[]).map(i=>'Wiki 引用第 '+i+' 条')]
+        log.append(text('p',report.call_id+' · '+(items.join('、')||'未使用返回条目')))
+      }
       detail.append(log)
     }
-    if (Number.isInteger(row.task_adopted_count)) detail.append(text('p','验收回执 · 整个任务采用 '+row.task_adopted_count+' 条记忆','muted'))
     if (snapshot.length) detail.append(ordered)
     else if (!compact || returned) detail.append(text('p','未返回记忆。','muted'))
     if (!compact && row.total>snapshot.length) detail.append(text('p','仅保留前 '+snapshot.length+' 条快照','muted'))
