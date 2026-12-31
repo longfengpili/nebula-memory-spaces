@@ -519,3 +519,14 @@ test('限定名称须完整对应，断言、冲突及普通方法不受影响',
     assert.ok(!factChecklist(q,'显式条件').includes(hint))
   }
 })
+
+test('来源重排仅在已有卡片内结合标题、简述与召回，不影响主题及同分顺序',async()=>{
+  const {rankSources}=await import('../lib/wiki/question-mode.mjs')
+  const catalog=[{id:'a',title:'引导'},{id:'b',description:'库存变化'},{id:'c',description:'库存变化'}]
+  const input={question:'库存变化',catalog,step:'source'}
+  const hits=[{path:'private'},{path:'c'}]
+  assert.deepEqual(rankSources(input,hits).catalog.map(x=>x.id),['c','b','a'])
+  assert.deepEqual(rankSources(input).catalog.map(x=>x.id),['b','c','a'])
+  assert.equal(rankSources({...input,step:'topic'},hits).catalog,catalog)
+  assert.equal(input.catalog[0].id,'a')
+})
