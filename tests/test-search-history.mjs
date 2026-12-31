@@ -1,3 +1,4 @@
+import { usageTrace } from '../lib/decisions/context.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import os from 'node:os'
@@ -517,6 +518,43 @@ test('Wiki 复选首篇按来源计重合，精简回执只统计实际引用，
   a.wiki_selected=false
   trace.reads=[a]
   assert.equal(wikiContribution(row).length,1)
+})
+
+for (const sqlite of [true,false]) test(`自主 Wiki 核验延续同任务客户端阅读，独立统计 Wiki 读取与输入回执（${sqlite?'SQLite':'文件'}）`,t=>{
+  const root=fs.mkdtempSync(path.join(os.tmpdir(),'wiki-read-'))
+  const db=sqlite ? new MemoryDatabase(new DatabaseSync(':memory:')) : undefined
+  t.after(()=>{db?.close();fs.rmSync(root,{recursive:true,force:true})})
+  const h=new SearchHistory(root,db)
+  const input={client:'data-agent',operation:'search',query:'新增活跃人均广告展示',task_id:'T002',
+    scope:{kind:'directory',workspace_id:'w',project_id:'p',context_id:'c'},hits:[]}
+  const run=(agentVerification,extra={})=>h.record({...input,...extra,context:{navigation:true,agentVerification}})
+  const first=run(false)
+  const ref=first.id+'.'+first.replay.run
+  for(const action of ['index','source','topic','source']) assert.ok(h.recordNavigation(ref,action,1))
+  h.updateRun(first.id,row=>{row.input_reports=[{positions:[],citation_positions:[]}];return true})
+  const checked=run(true,{evidence_request:'token'})
+  assert.equal(checked.id,first.id)
+  assert.equal(h.recordNavigation(ref,'source',1),false)
+  assert.ok(h.saveEvidence(checked.id,'token',{trace:{reads:[{id:'a'}]},citations:[]}))
+  const usage=()=>usageTrace(h.get(first.id))
+  assert.equal(usage().source_reads,2)
+  assert.equal(usage().wiki_reads,1)
+  assert.equal(usage().client_input,null)
+  assert.equal(usage().task_match_count,null)
+  assert.ok(h.recordNavigation(checked.id+'.'+checked.replay.run,'source',1))
+  assert.equal(usageTrace(run(true,{task_id:'T003'})).source_reads,null)
+  assert.equal(usageTrace(run(true,{scope:{...input.scope,context_id:'other'}})).source_reads,null)
+  run(true,{evidence_request:'retry'})
+  assert.ok(h.saveEvidence(first.id,'retry',{trace:{reused:true,reads:[{id:'a'}]},citations:[]}))
+  assert.equal(usage().source_reads,3)
+  assert.equal(usage().wiki_reads,0)
+  run(false)
+  assert.equal(usage().source_reads,null)
+  for(const extra of [{client:'web',task_id:'T002'},{task_id:undefined}]) {
+    const other=run(false,extra)
+    assert.ok(h.recordNavigation(other.id+'.'+other.replay.run,'source',1))
+    assert.equal(usageTrace(run(true,{task_id:extra.task_id})).source_reads,null)
+  }
 })
 
 test('目录轨迹按检索运行隔离，重复检索不继承前一轮访问',t=>{
