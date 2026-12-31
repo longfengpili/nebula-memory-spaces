@@ -146,6 +146,9 @@ test('发送后失败计入调用，保留耗时且不保存服务错误正文',
 
 test('拟判够时复核引文，不能支持的结论不返回且预算仍为三篇',async t=>{
   const {run,service,reads}=fixture(t)
+  // 单独验证三篇阅读上限，为逐篇选页、判断与复核预留调用次数。
+  const config=service.configRecord
+  service.configRecord=(k,id)=>id==='ai-directory-settings'?{...config(k,id),navigation:{call_limit:12}}:config(k,id)
   service.inspectionModel.recallEvidence=async job=>{
     if (job.task==='recall_select') return {status:'ok',reply:{id:job.input.catalog[0].id}}
     if (job.task==='recall_verify') return {status:'ok',reply:{supported:false,gap:'缺少正式口径'}}
@@ -313,7 +316,7 @@ test('按主题、子主题、原文逐层选择，有缺口才跨范围，三�
     }))
     records.set(directoryKey(s),{...directorySnapshot(s,rows,wiki),version:'test'})
   }
-  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project,space,{}]} : records.get(key)
+  service.configRecord=(_,key)=>key==='ai-directory-settings' ? {enabled:true,scopes:[project,space,{}],navigation:{call_limit:16}} : records.get(key)
   const calls=[]
   service.inspectionModel.recallEvidence=async job=>{
     if(job.task!=='recall_select') return {status:'ok',reply:{enough:false,answer:'仍缺项目证据',gap:'缺口',cites:['1.1']}}
@@ -578,4 +581,14 @@ test('网页四路结果先返回，证据请求受同源保护并更新同一�
   configureDirectory(service,{enabled:false,scopes:[projectScope]})
   assert.deepEqual(await (await read(repeated.evidence_request,sameOrigin)).json(),{evidence:null})
   assert.equal((await get('活跃人数')).evidence_request,undefined)
+})
+
+test('默认六次模型调用预算包含目录选择，不额外发起第七次',async t=>{
+  const {run,service}=fixture(t)
+  service.inspectionModel.recallEvidence=async ({task,input})=>({status:'ok',reply:
+    task==='recall_select'?{id:input.catalog[0].id}:task==='recall_verify'?{supported:false,gap:'不足'}:
+    {enough:true,answer:'猜测',gap:'',cites:['1.1']}})
+  const {evidence}=await run()
+  assert.equal(evidence.trace.model_calls,6)
+  assert.equal(evidence.reason,'model_call_limit')
 })

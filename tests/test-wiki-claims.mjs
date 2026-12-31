@@ -26,3 +26,15 @@ test('局部拒绝不删除已核验项，必要项缺失不能通过，冲突�
   const conflict=claimOutcome(draft,{supported:true,items:[{...a,status:'conflict'},{...b,status:'verified'}]},r,2)
   assert.deepEqual(conflict.citations,[])
 })
+
+import {supplementTerms,supplementCandidates} from '../lib/wiki/claim-supplement.mjs'
+import {verificationRequest} from '../lib/wiki/verification-request.mjs'
+test('指定原文默认严格，Agent 可限定；定向补查排除已读和其他 schema',()=>{
+  const q={source_ids:['a']}
+  assert.equal(verificationRequest(q).source_mode,'strict')
+  assert.equal(verificationRequest({...q,initiator:'agent'}).source_mode,'preferred')
+  assert.equal(verificationRequest({...q,initiator:'agent',source_mode:'strict'}).source_mode,'strict')
+  const terms=supplementTerms([{status:'missing',gap:'缺少 new_user_ad_show_cnt',text:'分子'}])
+  const pages=new Map(['da','money','read'].map(k=>[k,{body:k+'.dws_app new_user_ad_show_cnt'}]))
+  assert.deepEqual(supplementCandidates({terms,pages,seen:new Set(['read']),hits:[],query:'da.dws_app'}).map(m=>m.id),['da'])
+})
