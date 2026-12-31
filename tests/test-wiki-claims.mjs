@@ -273,3 +273,11 @@ test('小目录只询问一次未读来源，允许拒选且拒绝目录外编�
   assert.equal(await run(null),null)
   await assert.rejects(run('a'),/invalid_selection/)
 })
+
+test('补查过滤只有通用动作的条目，同段覆盖多个缺项优先',()=>{
+  const pages=new Map([['a',{body:'协作与命名'}],['b',{body:'会话入口\n其他对象的命名'}],
+    ['c',{body:'会话入口命名'}]])
+  const args={pages,seen:new Set(),hits:[{path:'b'}],query:'会话入口命名'}
+  assert.deepEqual(supplementCandidates({...args,terms:['会话入口','命名']}).map(p=>p.id),['c','b'])
+  assert.equal(supplementCandidates({...args,terms:['协作']})[0].id,'a')
+})
