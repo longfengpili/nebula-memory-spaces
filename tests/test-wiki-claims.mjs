@@ -238,3 +238,19 @@ test('必要事实清单合并问点，不把用户文本或待证原话注入�
   assert.match(factChecklist('关卡埋点'),/表头/)
   assert.equal(list,factChecklist(query,'另一条待证内容'))
 })
+
+import {decodeWikiDraft as readOrderedDraft} from '../lib/wiki/evidence-judgment.mjs'
+test('同一组引文按原文顺序复核，重复段号去重，不允许非法段号',()=>{
+  const refs=['1.2','1.10','2.1']
+  const docs=[refs.slice(0,2),refs.slice(2)].map(arr=>({paragraphs:arr.map(ref=>({ref,line:ref}))}))
+  const draft=cites=>readOrderedDraft({enough:true,answer:'定义',gap:'',cites,claims:[{...a,cites}]},docs,[{},{}])
+  const reversed=draft(['2.1','1.10','1.2','1.2'])
+  assert.deepEqual(reversed.citations,draft(refs).citations)
+  assert.deepEqual(reversed.claims[0].cites,refs)
+  assert.throws(()=>draft(['1.20']),/invalid_citation/)
+})
+test('仅给名称先核对指向，完整问句和显式待证结论保留原意',()=>{
+  assert.match(factChecklist('Example Book'),/名称对应关系/)
+  assert.doesNotMatch(factChecklist('Example Book','实际用了哪个版本'),/仅给名称/)
+  assert.doesNotMatch(factChecklist('如何使用 Example Book？'),/仅给名称/)
+})
