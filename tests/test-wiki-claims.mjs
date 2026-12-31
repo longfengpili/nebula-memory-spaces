@@ -346,3 +346,13 @@ test('异动归因要求实际对比与发现，方法题豁免，虚构段号�
   assert.equal(result.status,'partial')
   assert.equal(result.citations.length,1)
 })
+
+import {repeatability} from '../evals/wiki-repeatability.mjs'
+test('必要条件不推断必然发生，重复测试不把稳定错误当准确',()=>{
+  assert.match(factChecklist('审批后才能执行'),/必要条件与充分条件/)
+  const rows=[1,2,3].flatMap(rep=>[{n:1,rep,status:'sufficient'},{n:2,rep,status:'incomplete'}])
+  assert.deepEqual(repeatability(rows,['partial','sufficient']),
+    {stable:1,questions:2,negative:3,falsePass:3,correct:0,incomplete:3,total:6})
+  assert.throws(()=>repeatability(rows.slice(1),['partial','sufficient']))
+  assert.throws(()=>repeatability([...rows,rows[0]],['partial','sufficient']))
+})
