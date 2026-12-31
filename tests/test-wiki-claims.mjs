@@ -553,3 +553,12 @@ test('方法题不额外要求执行结果，明确的实施问题仍需单独�
   assert.doesNotMatch(factChecklist('如何核验订单','已完成'),/仅问操作方法/)
   assert.match(factChecklist('按设计如何分组，已经上线了吗'),/另外询问落地/)
 })
+
+test('问顺序和关联键时优先覆盖两者的规则，不凭另一流程加分',async()=>{
+  const {rankSources,selectionHint}=await import('../lib/wiki/question-mode.mjs')
+  const question='发货前应先做什么，复核按哪个单号？'
+  const catalog=[{id:'a',title:'发货复核清单',summary:'退货、发货与改单'},{id:'b',title:'发货规则',description:'先验货，再发货。复核按原单号。'}]
+  assert.equal(rankSources({question,catalog},[{path:'a'}]).catalog[0].id,'b')
+  assert.match(selectionHint(question),/目标动作/)
+  assert.equal(selectionHint(question,'已有断言'),'')
+})
