@@ -72,3 +72,11 @@ test('旧格式复核也不能把缺证答复放行',()=>{
   const r=wikiEvidenceOutcome({enough:true,answer:'分母无法确认'},{supported:true})
   assert.equal(r.decision.enough,false)
 })
+
+test('从待证对象和原问抽词，过滤审核措辞及已解决的字段',()=>{
+  const rows=[{status:'verified',text:'old_field'}, {status:'missing',gap:'该项未提供引文',text:'安装距注册时长的分母未获证实'}]
+  const terms=supplementTerms(rows,{query:'安装距注册时长的分母是什么？'})
+  assert.equal(terms[0],'安装距注册时长')
+  assert.ok(!terms.some(x=>x.includes('引文')||x==='old_field'))
+  assert.deepEqual(supplementTerms([{status:'missing',gap:'该项未提供引文',text:'分母'}]),[])
+})
