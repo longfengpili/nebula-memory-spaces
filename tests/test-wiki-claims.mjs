@@ -56,3 +56,19 @@ test('补查词出现其他 schema，或同一来源混有两套同名表时，�
   for(const terms of [['money.ads_daily.ad_show'],['ad_show']])
     assert.deepEqual(supplementCandidates({...args,terms}),[])
 })
+
+test('已知证据缺失不等于业务结论成立，保留明确的否定事实',()=>{
+  for(const text of ['分子尚未证实','分母未获原文证实','尚无法核实','not confirmed']){
+    const items=assessClaims([{...a,text},{...b}],[ok,{...ok,id:b.id}],1)
+    assert.deepEqual(items.map(i=>i.status),['missing','missing'])
+  }
+  const items=assessClaims([{...a,text:'未展示用户仍计入分母'}],[ok],1)
+  assert.equal(items[0].status,'verified')
+  assert.equal(claimOutcome({enough:false,citations:[{ref:'1.1'}]},{supported:true,items},null,1).status,'partial')
+})
+
+import {wikiEvidenceOutcome} from '../lib/wiki/evidence-judgment.mjs'
+test('旧格式复核也不能把缺证答复放行',()=>{
+  const r=wikiEvidenceOutcome({enough:true,answer:'分母无法确认'},{supported:true})
+  assert.equal(r.decision.enough,false)
+})
