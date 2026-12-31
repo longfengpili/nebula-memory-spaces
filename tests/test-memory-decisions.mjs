@@ -33,3 +33,15 @@ test('候选、精简返回、阅读、输入与任务回执分别取证',()=>{
   assert.deepEqual(usageTrace(row,['a','b']).task_matches,['b'])
   assert.equal(usageTrace(row).model_documents,1)
 })
+
+test('版本、任务与半开时间窗只收窄，不用现行画像冒充历史',()=>{
+  const from='2026-01-01T00:00:00Z',until='2026-01-02T00:00:00Z'
+  const policy=usagePolicy({mode:'always',versions:['104'],task_id:'T002',context_id:'c1',from,until})
+  const groups={scope:{context_id:'c1'},personal:[{id:'x',usage_policy:policy}]}
+  const select=extra=>selectContext(groups,{version:'104',task_id:'T002',as_of:from,...extra}).personal.length
+  assert.equal(select({}),1)
+  for(const extra of [{version:'1041'},{task_id:'T003'},{as_of:until},{known_at:from}])assert.equal(select(extra),0)
+  assert.throws(()=>usagePolicy({...policy,context_id:undefined}))
+  assert.throws(()=>usagePolicy({...policy,until:from}))
+  assert.throws(()=>usagePolicy({...policy,from:'2026-02-30T00:00:00Z'}))
+})
