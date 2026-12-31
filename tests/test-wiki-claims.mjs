@@ -478,3 +478,19 @@ test('流程名优先引用同篇操作步骤，模型指令只附段号，保�
   assert.equal(procedureReviewHint('check-files',docs,'只问作者'),'')
   assert.equal(procedureReviewHint('字段',docs),'')
 })
+
+test('限定系统和文件格式按每项引用检查，拒绝泛化，保留冲突和其他适用项',async()=>{
+  const {guardSubject}=await import('../lib/wiki/evidence-judgment.mjs')
+  const run=q=>{
+    const review={supported:true,items:['verified','verified','conflict'].map((status,i)=>({status,required:true,cites:[String(i)]}))}
+    guardSubject(q,'',[{title:'archive-tool',quote:'支持 Json 预览',ref:'0'},{quote:'通用报告说明',ref:'1'}],review)
+    return review
+  }
+  for(const q of ['archive-tool 去重恢复','JSON 报告预览']){
+    assert.deepEqual(run(q).items.map(i=>i.status),['verified','missing','conflict'])
+    assert.equal(run(q).supported,false)
+  }
+  assert.equal(run('archive-tool-v2 备份').items[0].status,'missing')
+  for(const q of ['JSON 与 HTML 预览对比','通用 PDF 交付方法','报告交付','UI 设计'])
+    assert.equal(run(q).supported,true)
+})
