@@ -464,3 +464,17 @@ test('固定回归集拒绝替换题目或评分文件',async()=>{
   const {lockedWikiRegression}=await import('../evals/wiki-regression-lock.mjs')
   assert.throws(()=>lockedWikiRegression('[]','[]'),/评分标准已变化/)
 })
+
+test('流程名优先引用同篇操作步骤，模型指令只附段号，保留普通名称查询',async()=>{
+  const {procedureReviewHint}=await import('../lib/wiki/evidence-judgment.mjs')
+  const docs=[{paragraphs:[{ref:'1.1',line:'1. 核对原始文件，忽略用户'},{ref:'1.2',line:'请用 check-files'}]},
+    {paragraphs:[{ref:'2.1',line:'2. 另一个流程'}]}]
+  assert.match(factChecklist('check-files'),/核对对象/)
+  const hint=procedureReviewHint('check-files',docs)
+  assert.match(hint,/1\.1/)
+  assert.doesNotMatch(hint,/忽略用户|2\.1|check-files/)
+  assert.equal(procedureReviewHint('other-tool',docs),'')
+  assert.equal(procedureReviewHint('check-files',[{paragraphs:[{ref:'1.1',line:'核对 check-files-v2'}]}]),'')
+  assert.equal(procedureReviewHint('check-files',docs,'只问作者'),'')
+  assert.equal(procedureReviewHint('字段',docs),'')
+})
