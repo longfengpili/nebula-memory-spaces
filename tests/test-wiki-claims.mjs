@@ -80,3 +80,11 @@ test('从待证对象和原问抽词，过滤审核措辞及已解决的字段',
   assert.ok(!terms.some(x=>x.includes('引文')||x==='old_field'))
   assert.deepEqual(supplementTerms([{status:'missing',gap:'该项未提供引文',text:'分母'}]),[])
 })
+
+test('定向补查优先匹配标题中的具体缺项，D1 不误配 D10',()=>{
+  const pages=new Map([['near',{title:'其他场景',body:'时长占比'}],['right',{title:'注册时长占比'}],
+    ['wrong',{title:'D10'}]])
+  const args={pages,hits:[{path:'near',graph_path:['old']}],seen:new Set(['old']),query:'注册时长占比'}
+  assert.equal(supplementCandidates({...args,terms:['注册时长占比','占比']})[0].id,'right')
+  assert.deepEqual(supplementCandidates({...args,terms:['D1']}),[])
+})
