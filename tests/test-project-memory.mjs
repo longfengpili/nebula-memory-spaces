@@ -569,7 +569,7 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
   assert.deepEqual(names.sort(), [
     'claim_inspection_task', 'create_profile', 'get_applicable_profiles', 'get_inspection_queue', 'get_memory',
     'get_memory_source', 'get_memory_stats', 'get_review', 'get_review_source', 'get_verification_receipt', 'get_wiki_index', 'get_wiki_topic',
-    'list_reviews', 'search_memories', 'submit_inspection_result', 'submit_memory', 'validate_memory_adoption', 'verify_wiki_evidence'
+    'list_reviews', 'report_memory_input', 'search_memories', 'submit_inspection_result', 'submit_memory', 'validate_memory_adoption', 'verify_wiki_evidence'
   ])
   const mcpPage=JSON.parse(await call('list_reviews',{status:'pending'}))
   const webPage=await (await fetch(new URL('/api/reviews?status=pending&limit=50',url),{headers:webHeaders})).json()

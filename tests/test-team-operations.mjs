@@ -99,3 +99,18 @@ test('team recall admits exact layer before ranking, writing reuses without repl
   assert.throws(()=>run(childOnly,'GET','revisions',{id:wc.id}))
   assert.equal(run(alice,'GET','revisions',{id:profile.id}).revisions.length,2)
 })
+
+test('团队画像保留使用规则和授权层级',t=>{
+  const dir=fs.mkdtempSync(path.join(os.tmpdir(),'team-profile-policy-'))
+  MemoryDatabase.prepare(dir).close()
+  const service=new ProjectMemory(dir)
+  t.after(()=>{ service.database.close(); fs.rmSync(dir,{recursive:true,force:true}) })
+  const input={layer:'personal'}
+  const principal={id:'test-grant',actor_id:'alice',actor_name:'Alice',client:'test',
+    grants:[{...input,permissions:['read_profile']}]}
+  const p=service.createAuthoredProfile({...input,title:'设置',text:'周报',enabled:true})
+  service.updateAuthoredProfile({profile_id:p.id,expected_revision:p.revision,usage_policy:{mode:'on_demand'}})
+  const {items}=runTeamOperation({principal,service,method:'GET',route:'profiles',input})
+  assert.equal(items[0].layer,'personal')
+  assert.deepEqual(items[0].usage_policy,{mode:'on_demand'})
+})

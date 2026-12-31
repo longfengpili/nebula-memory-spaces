@@ -9,7 +9,7 @@ import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { decideMemoryMerge,queueMemoryMerge } from '../lib/reviews/manual-memory-revisions.mjs'
 import { handleTeamOperation } from '../lib/team/team-operations.mjs'
-import { storeTeamSearch,readTeamSearch } from '../lib/team/team-search-history.mjs'
+import { storeTeamSearch,readTeamSearch,reportTeamInput } from '../lib/team/team-search-history.mjs'
 test('检索快照按接入隔离，缩小权限后旧快照不可读',()=>{
   const db=new DatabaseSync(':memory:')
   const database=new MemoryDatabase(db),service={database}
@@ -20,6 +20,12 @@ test('检索快照按接入隔离，缩小权限后旧快照不可读',()=>{
     const id=storeTeamSearch(db,user,'注册时间',snapshot)
     assert.deepEqual(readTeamSearch(service,user,id).result,snapshot)
     assert.equal(readTeamSearch(service,user).items[0].hit_count,1)
+    const payload={navigation_ref:id,positions:[1],call_id:'abc'}
+    assert.throws(()=>reportTeamInput(service,{...user,id:'B'},payload))
+    assert.throws(()=>reportTeamInput(service,{...user,grants:[]},payload))
+    assert.throws(()=>reportTeamInput(service,user,{...payload,layer:'project'}))
+    assert.equal(reportTeamInput(service,user,payload).origin,'client_reported')
+    assert.equal(readTeamSearch(service,user,id).result.input_reports.length,1)
     assert.throws(()=>readTeamSearch(service,{...user,id:'B'},id))
     assert.throws(()=>readTeamSearch(service,{...user,grants:[]},id))
     assert.equal(readTeamSearch(service,{...user,grants:[]}).items.length,0)

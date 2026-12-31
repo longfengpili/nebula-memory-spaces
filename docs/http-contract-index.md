@@ -50,6 +50,7 @@
 | `manual-proof` | POST | `/api/verification-requirements/:requirement_id/decisions` | 核验 | 同源管理员网页 | 管理员核对原文并签发回执 | HTTP |
 | `manual-targets` | GET | `/api/verification-requirements/:requirement_id/sources` | 核验 | 同源管理员网页 | 枚举要求中可核对的来源 | HTTP |
 | `verification-receipt` | GET | `/api/verification-receipts/:receipt_id` | 核验 | 本人连接或同源网页 | 读取当前身份与范围的核验结果 | HTTP、MCP |
+| `report-input` | POST | `/api/memory-input-reports` | 核验 | 本人连接或同源网页 | 检查任务与证据版本 | HTTP、MCP、data-agent |
 | `validate-adoption` | POST | `/api/memory-adoptions/validate` | 核验 | 本人连接或同源网页 | 检查任务与证据版本 | HTTP、MCP、data-agent |
 | `wiki-verify` | POST | `/api/wiki/verify` | 项目 | 本机同源 | 主动核对 Wiki 来源 | HTTP、MCP、data-agent |
 | `directory-library` | GET | `/api/settings/ai-directories/library` | 全局或指定范围 | 本机同源 | AI Wiki 概览与发布历史 | HTTP |
