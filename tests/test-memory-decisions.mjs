@@ -111,3 +111,29 @@ test('输入声明只认本轮实际返回，去重、拒绝改写、丢弃越�
   assert.throws(()=>reportLocalInput({updateRun:(id,fn)=>fn(row)},{...data,navigation_ref:'id.old'}))
   assert.equal(usageTrace(row).task_matches,null)
 })
+
+import {rememberAdoption} from '../lib/wiki/adoption-priority.mjs'
+test('空间与个人的正式采用只影响对应层当前版本，同一任务多来源只计一次',()=>{
+  let events=[]
+  const service={configRecord:()=>events,saveConfigRecord:(_,__,value)=>{events=value}}
+  const scope={workspace_id:'w',project_id:'p',context_id:'ctx'}
+  const pages=[
+    {level:'company',path:'native/a'},{level:'company',path:'native/b'},
+    {level:'personal',path:'personal/c'},{level:'personal_knowledge',path:'source-archive:d:v001'},
+    {level:'linked_scene',path:'native/e'},{level:'company',path:'native/f',workspace_id:'outside'},
+    {level:'project',path:'native/g',origin_project_id:'elsewhere'},
+    {level:'company',path:'native/h',superseded_by:'i'}]
+  const ids=pages.map(({level,path})=>path.startsWith('source-archive:')?path:
+    'business:'+JSON.stringify([level==='personal'?'personal':'w',path]))
+  rememberAdoption(service,scope,ids,pages,1)
+  const entries=events[0].sources
+  assert.deepEqual(entries.map(e=>e.layer),['workspace','workspace','personal','personal'])
+  const count=(owner,items=entries)=>adoptionTieBreak({scope:owner,entries:items,rows:[]},events,2)
+  assert.equal(count({workspace_id:'w'}),1)
+  assert.equal(count({workspace_id:'z'}),0)
+  assert.equal(count({}),1)
+  assert.equal(count({},entries.slice(0,2)),0)
+  assert.equal(count({workspace_id:'w'},entries.slice(2)),0)
+  assert.equal(count({},entries.map(e=>({...e,version:'changed'}))),0)
+  assert.equal(count({workspace_id:'w',project_id:'q'}),0)
+})
