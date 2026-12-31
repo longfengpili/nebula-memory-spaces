@@ -391,3 +391,12 @@ test('资格的正向事实独立保留，不默认反向排他或已执行',()=
   assert.match(hint,/另核对触发规则或记录/)
   assert.doesNotMatch(factChecklist('按钮颜色'),/排他断言/)
 })
+
+test('资格补查排除仅含触发动词的监控记录，保留门槛变更与来源关联',()=>{
+  const pages=new Map([['a',{body:'说明'}],['b',{body:'样本量触发告警'}],['e',{body:'20级触发'}],
+    ['c',{body:'修改参与条件，达到指定门槛触发'}],['d',{source_ids:['a'],body:'特殊途径触发'}]])
+  const run=query=>supplementCandidates({pages,terms:['活动','触发'],query,hits:[],seen:new Set(['a'])}).map(x=>x.id)
+  assert.deepEqual(run('满足要求才能触发活动').sort(),['c','d'])
+  assert.ok(run('触发').includes('b'))
+  assert.ok(run('20级才能触发').includes('e'))
+})
