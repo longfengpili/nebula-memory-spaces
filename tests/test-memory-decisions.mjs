@@ -60,3 +60,20 @@ test('未找到不推断物理删除，旧修订不冒认当前状态',()=>{
     assert.equal(check.version_matches,false)
   }finally{db.close()}
 })
+
+import {adoptionTieBreak,choosePriority} from '../lib/wiki/adoption-priority.mjs'
+test('仅同分同范围有效版本受正式采用影响，旧证据和跨目录不计',()=>{
+  const scope={workspace_id:'w',project_id:'p',context_id:'ctx'}
+  const entries=[{id:'m',version:'v1'}]
+  const priority={scope,rows:[{request_context:scope}],entries,score:3,at:2}
+  const event={...scope,at:3,sources:entries}
+  assert.equal(adoptionTieBreak(priority,[{...event,context_id:'elsewhere'},
+    {...event,workspace_id:'other'},{...event,at:6},{...event,at:-2e9},
+    {...event,sources:[{id:'m',version:'v0'}]}],5),0)
+  assert.equal(adoptionTieBreak(priority,Array(5).fill(event),5),3)
+  const service={configRecord:()=>[event]}
+  const earlier={priority:{...priority,entries:[],at:1}},used={priority}
+  assert.equal(choosePriority(service,[earlier,used],5),used)
+  earlier.priority.score=4
+  assert.equal(choosePriority(service,[earlier,used],5),earlier)
+})
