@@ -88,3 +88,13 @@ test('定向补查优先匹配标题中的具体缺项，D1 不误配 D10',()=>{
   assert.equal(supplementCandidates({...args,terms:['注册时长占比','占比']})[0].id,'right')
   assert.deepEqual(supplementCandidates({...args,terms:['D1']}),[])
 })
+
+test('补查改写已验证项时保留原文引文，未消除的变化不能放行',()=>{
+  const draft={enough:true,citations:[{ref:'1.1'}]}
+  const review={supported:true,items:[{...a,status:'verified'}]}
+  const prior=claimOutcome(draft,review,null,1)
+  const result=claimOutcome(draft,{...review,items:[{...review.items[0],text:'其他定义'}]},prior,2)
+  assert.deepEqual(result.citations,prior.citations)
+  assert.equal(result.answer,a.text)
+  assert.equal(result.status,'partial')
+})

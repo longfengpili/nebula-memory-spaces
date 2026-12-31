@@ -615,3 +615,19 @@ test('缺口补证保留首轮引用，严格范围不扩展，补证后复核�
   assert.equal(evidence.trace.model_calls,4)
   assert.equal(evidence.trace.supplement.read,1)
 })
+
+test('补查输出无效时保留首轮已核验事实及引文，不能当作完整结论',async t=>{
+  const {run,pages,service}=fixture(t)
+  pages[1].definition='ad_show 展示事件'
+  const claims=[{id:'C1',required:true,cites:['1.1'],text:'original one'},
+    {id:'C2',required:true,cites:[],text:'缺少 ad_show'}]
+  service.inspectionModel.recallEvidence=async ({task,input})=>({status:'ok',reply:
+    task==='recall_verify'?{supported:false,gap:'缺少 ad_show',reviews:claims.map(c=>({
+      id:c.id,status:c.cites.length?'verified':'missing',required:true,gap:''}))}:
+    input.documents.length===1?{enough:false,answer:'original one',gap:'缺少 ad_show',cites:['1.1'],claims}:{}})
+  const {evidence}=await run({source_ids:['one'],source_mode:'preferred'})
+  assert.equal(evidence.trace.supplement.stop,'invalid_judgment')
+  assert.equal(evidence.status,'partial')
+  assert.equal(evidence.answer,'original one')
+  assert.equal(evidence.citations[0].quote,'original one')
+})
