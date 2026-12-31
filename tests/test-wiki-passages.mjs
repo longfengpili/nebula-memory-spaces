@@ -54,3 +54,10 @@ test('长表命中末行时带回原表头，超长唯一命中不能用邻行�
   assert.equal(result.at(-1).line,'| task_event | 4 |')
   assert.throws(()=>evidencePassages('旧说明\n'+'a'.repeat(32001)+'task_event\n后记','task_event',1),/source_too_long/)
 })
+
+test('补查在长文中优先保留缺项和原段号，短文不裁剪',()=>{
+  const target='以最早开始和最晚结束时间计算累计耗时。'
+  const body=[...Array(500).fill('流程概览'.repeat(22)),target].join('\n')
+  assert.ok(evidencePassages(body,'流程概览',2,['流程耗时']).some(r=>r.ref==='2.501'&&r.line===target))
+  assert.equal(evidencePassages('说明\n'+target,'概览',2,['耗时']).length,2)
+})
