@@ -96,3 +96,18 @@ test('引用画像的策略保留在选用记录，取消选用后重选仍有�
   assert.equal(item.usage_policy,undefined)
   assert.throws(()=>set(true,{mode:'conditional'}))
 })
+
+import {appendInputReport,reportLocalInput} from '../lib/decisions/input-report.mjs'
+test('输入声明只认本轮实际返回，去重、拒绝改写、丢弃越界请求',()=>{
+  const row={hits:[{id:'a'},{id:'b'}],replay:{run:'r',compact:true,returned:{hits:[{id:'b'}]}}}
+  const data={navigation_ref:'id.r',call_id:'call1',positions:[1,1]}
+  const result=appendInputReport(row,data)
+  assert.deepEqual(result.positions,[1])
+  assert.equal(usageTrace(row).client_input[0].id,"b")
+  assert.deepEqual(appendInputReport(row,data),result)
+  assert.equal(row.input_reports.length,1)
+  for(const change of [{positions:[]},{positions:[2]},{prompt:'bad'},{positions:[-1]}])
+    assert.throws(()=>appendInputReport(row,{...data,...change}))
+  assert.throws(()=>reportLocalInput({updateRun:(id,fn)=>fn(row)},{...data,navigation_ref:'id.old'}))
+  assert.equal(usageTrace(row).task_matches,null)
+})

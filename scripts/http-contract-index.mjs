@@ -25,7 +25,7 @@ const businessGroups = [
   ['核验','管理员核对原文并签发回执','manual-proof'],
   ['核验','枚举要求中可核对的来源','manual-targets'],
   ['核验','读取当前身份与范围的核验结果','verification-receipt'],
-  ['核验','检查任务与证据版本','validate-adoption'],
+  ['核验','检查任务与证据版本','validate-adoption report-input'],
   ['全局或指定范围', 'AI Wiki 概览与发布历史', 'directory-library'],
   ['项目上下文', '已发布项目记忆及内置模型运行记录', 'project-directory-draft'],
   ['目录绑定', '星域绑定撤销记录', 'settings-unbind'],
@@ -81,12 +81,12 @@ function expandGroups(groups, keys) {
   return metadata
 }
 
-const mcp = new Set('reviews review-detail review-source verification-receipt validate-adoption wiki-verify global-recall overview-search search applicable-profiles submit-project-note create-profile save-personal-memory catalog-source catalog relation-inspector-status relation-inspector-claim relation-inspector-finish'.split(' '))
-const dataAgent = new Set('validate-adoption wiki-verify bindings settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search compare-memory-candidate applicable-profiles catalog-source policy candidates history authorize revoke capture capture-receipt review-decision propose review promote update-project link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
+const mcp = new Set('reviews review-detail review-source verification-receipt validate-adoption report-input wiki-verify global-recall overview-search search applicable-profiles submit-project-note create-profile save-personal-memory catalog-source catalog relation-inspector-status relation-inspector-claim relation-inspector-finish'.split(' '))
+const dataAgent = new Set('report-input validate-adoption wiki-verify bindings settings-projects relation-inspector-status relation-inspector-claim relation-inspector-finish search compare-memory-candidate applicable-profiles catalog-source policy candidates history authorize revoke capture capture-receipt review-decision propose review promote update-project link relation-pair relation-advice relation-ai-status relation-ai-claim relation-ai-finish'.split(' '))
 
 function businessAccess(operation, method) {
   if(['manual-proof','manual-targets'].includes(operation)) return '同源管理员网页'
-  if(['verification-receipt','validate-adoption'].includes(operation)) return '本人连接或同源网页'
+  if(['verification-receipt','validate-adoption','report-input'].includes(operation)) return '本人连接或同源网页'
   if (method !== 'GET' && (operation.includes('inspection-model') || operation==='project-directory-draft')) return '本机网页同源（须带 Origin 与 Sec-Fetch-Site）'
   if (operation === 'search-history-evidence') return '本机网页同源和本次检索凭据'
   if (operation === 'create-inspection-run') return '本机同源；画像推荐须网页同源凭据'

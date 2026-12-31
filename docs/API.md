@@ -242,3 +242,13 @@ SQLite 实例的目录收录授权查询返回 `result.receipt_version = 1`。�
 ## 检索核验与口径冲突
 
 检索结果可带 `verification`。读取 `level`、`next_action`、`reason` 和 `adoption_allowed`。当等级为 `disputed` 时，`governance.blocked` 列出受影响的可见条目，`governance.reviews` 可包含对应的审核编号。核验状态不授予模型调用权限。具体见[口径治理与核验分级](wiki-verification-plan.md#使用与边界)。
+
+### 客户端模型输入声明
+
+本机本人连接或同源网页检索时设置 track_usage=true，使用响应 navigation_ref。团队检索使用返回的 history_id 作为 navigation_ref。POST /api/memory-input-reports 或团队 POST /api/team/memory-input-reports，MCP 对应 report_memory_input。
+
+```json
+{"navigation_ref":"本次检索凭据","call_id":"call_01","positions":[1,3]}
+```
+
+序号以实际返回的 hits 为准，从 1 开始。空数组表示明确未用，未回报表示未知。相同调用可原样重试，每次检索最多 50 个调用。历史只保存调用编号、时间、来源和指向本次快照的序号。只在能确认模型输入时声明，不传原文或提示词。客户端声明不替代独立验收回执。

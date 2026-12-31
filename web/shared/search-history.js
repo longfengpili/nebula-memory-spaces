@@ -407,6 +407,15 @@
       detail.append(text('p','本次返回 '+count(u.returned)+' · Wiki 读取 '+count(u.wiki_reads)+
         ' · 核验模型收到原文片段 '+count(u.model_documents)+' · 与任务采用重合 '+count(u.task_matches?.length),'muted'))
     }
+    const reports=row.input_reports??[]
+    const used=new Set(reports.flatMap(r=>r.positions))
+    detail.append(text('p','外部模型输入（客户端声明） · '+(reports.length?used.size+' 条，'+reports.length+' 次调用':'未回报'),'muted'))
+    if(reports.length){
+      const log=text('details','')
+      log.append(text('summary','查看输入回执'))
+      for(const report of reports)log.append(text('p',report.call_id+' · '+(report.positions.map(i=>'第 '+i+' 条').join('、')||'未使用返回条目')))
+      detail.append(log)
+    }
     if (Number.isInteger(row.task_adopted_count)) detail.append(text('p','验收回执 · 整个任务采用 '+row.task_adopted_count+' 条记忆','muted'))
     if (snapshot.length) detail.append(ordered)
     else if (!compact || returned) detail.append(text('p','未返回记忆。','muted'))
