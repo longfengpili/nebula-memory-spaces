@@ -279,3 +279,60 @@ test('空间画像复用记忆修订读取，保留旧正文且支持相邻版�
   assert.deepEqual(readMemoryHistory(service,{id:'unknown'}),{supported:false,revisions:[]})
   assert.deepEqual(service.authoredProfileRevisions(old.id).revisions,exact)
 })
+
+test('Wiki 补证必须先审核，原文变动后不能发布旧建议',async t=>{
+  const {suggestWikiRevision,decideManualRevision}=await import('../lib/reviews/manual-memory-revisions.mjs')
+  const database=fixture(t)
+  const service={database}
+  const ref=id=>'business:'+JSON.stringify(['personal','personal/'+id])
+  const source=memory('personal',{id:'peer',body:'按事件统计'})
+  database.putMemory(memory('personal'))
+  database.putMemory(source)
+  const suggest=()=>suggestWikiRevision(service,ref('personal'),ref('peer'),'按事件统计','分子')
+  const result=suggest()
+  assert.equal(result.status,'pending')
+  assert.equal(database.memory('personal').body,'旧正文')
+  assert.equal(suggest(),undefined)
+  const decide=(id,decision)=>decideManualRevision(service,{id,decision,confirmation_ref:'管理员确认'})
+  database.putMemory({...source,body:'按人数统计'})
+  assert.throws(()=>decide(result.id,'coexist'),/补证原文已变化/)
+  decide(result.id,'reject')
+  database.putMemory(source)
+  decide(suggest().id,'coexist')
+  assert.equal(database.memoryRevisions('personal').length,2)
+  assert.ok(database.memory('personal').body.endsWith('按事件统计'))
+})
+
+test('两次独立缺口经完整性巡检进入管理员修订，不自动发布',async t=>{
+  const {directoryInventory,directoryKey,directorySnapshot,publishDirectory}=await import('../lib/wiki/project-directory.mjs')
+  const {recordWikiFeedback,wikiPriorityCandidates}=await import('../lib/wiki/wiki-inspection-priority.mjs')
+  const {maintainDirectories}=await import('../lib/wiki/directory-inspection.mjs')
+  const {manualRevisionReviews}=await import('../lib/reviews/manual-memory-revisions.mjs')
+  const database=fixture(t),values=new Map()
+  database.putMemory(memory('personal'))
+  database.putMemory(memory('personal',{id:'peer',body:'按实际展示事件统计',title:'补充依据'}))
+  const service={database,native:{personalPages:()=>['personal','peer'].map(id=>{
+    const row=database.memory(id)
+    return {path:'personal/'+id,title:row.title,definition:row.body,scope:row.record.scope}
+  })},personalKnowledge:()=>[],configRecord:(k,id)=>structuredClone(values.get(id)),
+    saveConfigRecord:(k,id,value)=>values.set(id,structuredClone(value)),
+    inspectionModel:{recallEvidence:async job=>{
+      assert.match(job.instruction,/知识完整性检查/)
+      return {status:'ok',reply:{findings:[],supplement:{id:'personal/peer',quote:'S2.1'}}}
+    }}}
+  values.set('ai-directory-settings',{enabled:true,inspection:true,scopes:[{}]})
+  const pages=directoryInventory(service,{})
+  const items=pages.map(p=>({...p,topic:'展示事件',summary:p.title,quote:p.body}))
+  publishDirectory(service,{},directorySnapshot({},items),null)
+  const target=items.find(row=>row.id==='personal/personal')
+  const evidence={status:'partial',claims:[{required:true,status:'missing',gap:'缺少分子'}],
+    trace:{reads:[{path:target.id,version:target.version}]}}
+  for(const task of ['A','B'])recordWikiFeedback(service,{task,scope:{},query:'旧标题如何统计',pages,
+    summaries:new Map(items.map(item=>[item.id,item])),evidence})
+  assert.equal(wikiPriorityCandidates(service,Date.now()).length,1)
+  await maintainDirectories(service,Date.now()+100)
+  assert.equal(database.memory('personal').body,'旧正文')
+  const [row]=manualRevisionReviews(service,{status:'pending'})
+  assert.ok(row?.wikiSource?.quote.includes('实际展示事件'))
+  assert.equal(values.get(directoryKey({})+'/inspection').cursor,0)
+})

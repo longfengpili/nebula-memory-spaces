@@ -592,3 +592,26 @@ test('默认六次模型调用预算包含目录选择，不额外发起第七�
   assert.equal(evidence.trace.model_calls,6)
   assert.equal(evidence.reason,'model_call_limit')
 })
+
+test('缺口补证保留首轮引用，严格范围不扩展，补证后复核全部必要项',async t=>{
+  const {run,pages,service,reads}=fixture(t)
+  pages[1].definition='ad_show 统计展示事件'
+  service.source=({path})=>{reads.push(path);return {text:pages.find(row=>row.path===path).definition}}
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    const full=(input.documents??input.citations).length===2
+    const gap=full?'':'缺少 ad_show'
+    const claims=[{id:'C1',required:true,cites:['1.1'],text:'original one'},
+      {id:'C2',required:true,cites:full?['2.1']:[],text:'展示事件'}]
+    return {status:'ok',reply:task==='recall_verify'?{supported:full,gap,
+      reviews:claims.map(c=>({id:c.id,status:c.cites.length?'verified':'missing',required:true,gap:c.cites.length?'':gap}))}:
+      {enough:full,answer:'核对两项',gap,cites:claims.flatMap(c=>c.cites),claims}}
+  }
+  const strict=await run({source_ids:['one']})
+  assert.equal(strict.evidence.status,'partial')
+  assert.deepEqual(reads,['one'])
+  const {evidence}=await run({source_ids:['one'],source_mode:'preferred'})
+  assert.equal(evidence.status,'sufficient')
+  assert.deepEqual(evidence.citations.map(c=>c.quote),['original one','ad_show 统计展示事件'])
+  assert.equal(evidence.trace.model_calls,4)
+  assert.equal(evidence.trace.supplement.read,1)
+})

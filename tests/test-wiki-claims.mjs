@@ -49,3 +49,10 @@ test('核验预算限制范围，单独修改不重置授权',()=>{
   for(const entry of [{extra_limit:3},{initial_limit:4},{call_limit:13},{time_limit:0},{allow_extra_sources:'true'}])
     assert.throws(()=>apply(entry),/导航参数无效/)
 })
+
+test('补查词出现其他 schema，或同一来源混有两套同名表时，不猜测来源',()=>{
+  const args={pages:new Map([['x',{body:'da.ads_daily money.ads_daily ad_show'}]]),
+    hits:[],seen:new Set(),query:'da.ads_daily'}
+  for(const terms of [['money.ads_daily.ad_show'],['ad_show']])
+    assert.deepEqual(supplementCandidates({...args,terms}),[])
+})
