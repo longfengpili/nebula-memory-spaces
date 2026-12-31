@@ -400,3 +400,16 @@ test('资格补查排除仅含触发动词的监控记录，保留门槛变更�
   assert.ok(run('触发').includes('b'))
   assert.ok(run('20级才能触发').includes('e'))
 })
+
+test('完整技术标识不能靠同前缀或通配符核验，保留冲突和普通名称方法',async()=>{
+  const {guardIdentifier}=await import('../lib/wiki/evidence-judgment.mjs')
+  function run(q,quote){
+    const review={supported:true,items:[{status:'verified'},{status:'conflict'}]}
+    guardIdentifier(q,'',[{quote}],review)
+    return review
+  }
+  assert.deepEqual(run('order_id','order_* order_id_v2').items.map(x=>x.status),['missing','conflict'])
+  assert.equal(run('order_id','表中 `order_id` 是订单号').supported,true)
+  assert.equal(run('Order Book','通用方法').supported,true)
+  assert.doesNotMatch(factChecklist('order_id'),/输出 general_only=true/)
+})
