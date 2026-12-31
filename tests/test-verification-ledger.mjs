@@ -5,7 +5,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import {MemoryDatabase} from '../lib/memory-database.mjs'
-import {manualTargets,manualProof,issueProof,registerRequirement,readProof,checkAdoption} from '../lib/wiki/verification-ledger.mjs'
+import {manualTargets,manualProof,issueClaimProofs,issueProof,registerRequirement,readProof,checkAdoption} from '../lib/wiki/verification-ledger.mjs'
 
 test('核验回执绑定结论、身份、范围、任务与版本',t=>{
   const root=fs.mkdtempSync(path.join(os.tmpdir(),'verification-'))
@@ -16,6 +16,16 @@ test('核验回执绑定结论、身份、范围、任务与版本',t=>{
   const input={query:'核对原文',task_id:'a'}
   const result={hits:[{path:'personal/test'}],evidence:{answer:'结论',status:'sufficient',citations:[{path:'personal/test',quote:'原文'}]}}
   input.requirement_id=database.transaction(()=>registerRequirement(service,input,result))
+  const limited={...result.evidence,status:'partial',claims:[{id:'C1',text:'定义',status:'verified',depends_on:[],cites:['1.1']}],
+    citations:[{...result.evidence.citations[0],ref:'1.1'}]}
+  const [part]=issueClaimProofs(service,input,{evidence:limited},'owner')
+  const entry={receipt_id:part.claim_receipt_id,claim_id:'C1',claim:'定义',memory_id:part.source_ids[0],requirement_id:input.requirement_id}
+  const validate=patch=>checkAdoption(service,{...input,items:[{...entry,...patch}]})
+  assert.equal(validate({})[0].status,'claim_verified')
+  assert.throws(()=>validate({claim:'另一结论'}))
+  assert.throws(()=>validate({claim_id:'C2'}))
+  assert.throws(()=>checkAdoption(service,{...input,task_id:'b',items:[entry]}))
+  assert.throws(()=>checkAdoption(service,{...input,items:[entry]},'other'))
   const proof=issueProof(service,input,result)
   assert.deepEqual(issueProof(service,input,result),proof)
   const get={...input,...proof}
@@ -28,9 +38,10 @@ test('核验回执绑定结论、身份、范围、任务与版本',t=>{
   assert.throws(()=>check({claim:'其他'}))
   assert.throws(()=>check({},{task_id:'b'}))
   assert.throws(()=>database.transaction(()=>{issueProof(service,{query:'other'},result);throw Error('rollback')}),/rollback/)
-  assert.equal(database.db.prepare('select count(*) n from verification_receipts').get().n,1)
+  assert.equal(database.db.prepare('select count(*) n from verification_receipts').get().n,2)
   const deliver=(usage,used=[item.memory_id])=>validateDelivery(service,{}, {task_id:'a',kind:'formal'},{usage,used},'owner')
   assert.throws(()=>deliver(undefined,[]),/知识使用记录/)
+  assert.throws(()=>deliver('核验回执：'+JSON.stringify(entry)))
   assert.throws(()=>deliver('已使用'),/缺少有效回执/)
   deliver('无适用共享知识',[])
   assert.throws(()=>validateDelivery(service,{}, {task_id:'b',kind:'formal',
