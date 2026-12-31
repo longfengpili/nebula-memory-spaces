@@ -329,3 +329,20 @@ test('补查允许不同计算路径分别引用，明确指定字段或待证�
   assert.equal(result.status,'sufficient')
   assert.deepEqual(result.citations.map(c=>c.ref),['1.1','2.1'])
 })
+
+import {checkAttribution} from '../lib/wiki/evidence-judgment.mjs'
+test('异动归因要求实际对比与发现，方法题豁免，虚构段号和缺项不能放行',()=>{
+  const check=(query,attribution)=>{
+    const review={supported:true,gap:'',attribution}
+    checkAttribution(query,review,[{ref:'1.1'},{ref:'2.1'}])
+    return review
+  }
+  assert.ok(check('订单下降归因方法').supported)
+  assert.ok(!check('订单下降归因').supported)
+  assert.ok(!check('订单下降归因',{comparison:['1.1'],findings:['2.3']}).supported)
+  assert.ok(check('订单下降归因',{comparison:['1.1'],findings:['2.1']}).supported)
+  const result=claimOutcome({enough:true,citations:[{ref:'1.1'}]},
+    {...check('订单下降归因'),items:[{...a,status:'verified'}]},null,1)
+  assert.equal(result.status,'partial')
+  assert.equal(result.citations.length,1)
+})
