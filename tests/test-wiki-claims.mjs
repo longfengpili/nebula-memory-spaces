@@ -530,3 +530,18 @@ test('来源重排仅在已有卡片内结合标题、简述与召回，不影�
   assert.equal(rankSources({...input,step:'topic'},hits).catalog,catalog)
   assert.equal(input.catalog[0].id,'a')
 })
+
+test('通用设计只支持方法，不能证明上线，保留有据部分和冲突',async()=>{
+  const {guardApplicability}=await import('../lib/wiki/evidence-judgment.mjs')
+  const draft={enough:true}
+  const review={supported:true,items:['建议开启','已经上线','已执行'].map((text,i)=>({text,cites:['1'],status:i===2?'conflict':'verified',required:true}))}
+  guardApplicability('应如何操作，已经上线了吗？','',[{ref:'1',title:'设计方案',quote:'建议开启'}],review,draft)
+  assert.deepEqual(review.items.map(x=>x.status),['verified','missing','conflict'])
+  assert.equal(draft.enough,false)
+  assert.equal(review.supported,false)
+  for(const [query,quote] of [['如何操作','建议开启'],['已经上线了吗','上线记录显示已完成']]){
+    const d={enough:true,answer:'已完成'}
+    guardApplicability(query,'',[{title:'设计方案',quote}],{supported:true},d)
+    assert.equal(d.enough,true)
+  }
+})
