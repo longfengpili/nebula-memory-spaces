@@ -131,6 +131,15 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
     const adoption={...project,items:[{receipt_id,claim:answer,memory_id:citations[0].id}]}
     assert.equal((await accepted.request('memory-adoptions/validate',{},adoption)).body.items[0].status,'verified')
     const claim={...payload,proposed_answer:'假设甲',task_id:'isolated',reason:'decision'}
+    const inputReport={...project,layer:'project',navigation_ref:verified.body.history_id,
+      call_id:'agent_1',positions:[],citation_positions:[1]}
+    const sent=await accepted.request('memory-input-reports',{},inputReport)
+    assert.equal(sent.status,200,JSON.stringify(sent.body))
+    assert.equal(sent.body.scope.project_id,project.project_id)
+    assert.notEqual((await denied.request('memory-input-reports',{},inputReport)).status,200)
+    const log=await accepted.request('history',{id:verified.body.history_id})
+    assert.deepEqual(log.body.result.usage_trace.client_citations,[1])
+    assert.equal(log.body.result.evidence,undefined)
     const reviewed=await accepted.request('wiki/verify',{},claim)
     assert.equal(reviewed.body.evidence.status,'sufficient')
     assert.equal(jobs.at(-2).input.proposed_answer,'假设甲')
@@ -157,9 +166,19 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
   assert.equal(direct.body.evidence.status,'sufficient')
   assert.match(direct.body.evidence.answer,/Visible needle/)
   assert.ok(direct.body.history_id)
-  const noHit=await search(reader,'zz-absent-term','verify')
+  const noHit=await search(reader,'zz-absent-term','verify',{task_id:'T009'})
   assert.deepEqual(noHit.body.hits,[])
   assert.match(noHit.body.evidence.answer,/Visible needle/)
+  const ref=noHit.body.evidence.citations[0].id
+  const report={...project,layer:'project',context_id:reader.context_id,navigation_ref:noHit.body.history_id,
+    call_id:'citation_only',positions:[],citation_positions:[1]}
+  assert.equal((await reader.request('memory-input-reports',{},report)).status,200)
+  assert.notEqual((await author.request('memory-input-reports',{},report)).status,200)
+  const read=async()=> (await reader.request('history',{id:noHit.body.history_id})).body.result.usage_trace
+  assert.equal((await read()).task_match_count,null)
+  const key='recall-accepted-receipt:'+JSON.stringify([project.workspace_id,project.project_id,reader.context_id,'T009'])
+  service.database.writeRecord('settings','',key,{ids:[ref,'not-visible']})
+  assert.equal((await read()).task_match_count,1)
   const historical=await search(reader,'needle','verify',{known_at:'2026-07-01T00:00:00Z'})
   assert.equal(historical.status,200)
   assert.equal(historical.body.evidence.reason,'evidence_unavailable')
@@ -226,4 +245,9 @@ test('团队显式搜证只读当前有权限的目录，撤权后中止', async
   assert.equal(revoked.status,401)
   assert.equal(revoked.body.evidence,undefined)
   assert.deepEqual(jobs.slice(before).map(job=>job.task),['recall_judge'])
+  const metadata=service.native.load(project.workspace_id)
+  delete metadata.team_contexts[reader.context_id]
+  service.native.save(project.workspace_id,metadata)
+  assert.equal((await reader.request('memory-input-reports',{},report)).status,403)
+  assert.equal((await read()).task_match_count,null)
 })

@@ -251,4 +251,4 @@ SQLite 实例的目录收录授权查询返回 `result.receipt_version = 1`。�
 {"navigation_ref":"本次检索凭据","call_id":"call_01","positions":[1,3]}
 ```
 
-序号以实际返回的 hits 为准，从 1 开始。空数组表示明确未用，未回报表示未知。相同调用可原样重试，每次检索最多 50 个调用。历史只保存调用编号、时间、来源和指向本次快照的序号。只在能确认模型输入时声明，不传原文或提示词。客户端声明不替代独立验收回执。
+目录级 `POST /api/wiki/verify` 也返回独立的 `navigation_ref`，团队核验使用本次 `history_id`。必填 `positions` 对应本次返回的 `hits`，可选 `citation_positions` 对应 `evidence.citations`，两组均从 1 开始。仅输入第一条 Wiki 引用时传 `"positions":[], "citation_positions":[1]`。两组均为空表示明确未用，未回报表示未知。相同调用可原样重试，每次检索最多 50 个调用。历史只保存调用编号、时间、来源和指向本次快照的序号。只在能确认模型输入时声明，不传原文或提示词。客户端声明不替代独立验收回执。

@@ -137,3 +137,24 @@ test('空间与个人的正式采用只影响对应层当前版本，同一任�
   assert.equal(count({},entries.map(e=>({...e,version:'changed'}))),0)
   assert.equal(count({workspace_id:'w',project_id:'q'}),0)
 })
+
+test('零命中时可回报 Wiki 引用，精简返回按实际序号，正式采用独立去重',()=>{
+  const row={hits:[],replay:{compact:true,returned:{hits:[],citation_positions:[2]}},
+    evidence:{citations:[{id:'hidden'},{id:'b'}],trace:{reads:[{id:'b'}],model_document_numbers:[1]}}}
+  const report={call_id:'agent1',positions:[],citation_positions:[1,1]}
+  assert.equal(usageTrace(row).client_citations,null)
+  assert.deepEqual(appendInputReport(row,report).citation_positions,[1])
+  appendInputReport(row,report)
+  assert.equal(row.input_reports.length,1)
+  for(const positions of [[2],[0],['1'],null,[]])
+    assert.throws(()=>appendInputReport(row,{...report,citation_positions:positions}))
+  assert.throws(()=>appendInputReport(row,{...report,call_id:'bad',positions:[1]}))
+  assert.equal(usageTrace(row).task_match_count,null)
+  assert.equal(usageTrace(row,['hidden','b']).task_match_count,1)
+  assert.deepEqual(usageTrace(row).client_citations,[1])
+  assert.equal(usageTrace(row).returned,0)
+  assert.equal(usageTrace(row).returned_citations,1)
+  const mixed={hits:[{id:'b'}],evidence:row.evidence,navigation:[{action:'source'}]}
+  assert.equal(usageTrace(mixed).source_reads,1)
+  assert.equal(usageTrace(mixed,['b']).task_match_count,1)
+})
