@@ -125,3 +125,20 @@ test('明确题外且缺证的新增项不参与回答或补查，已登记必�
   items[1].status='conflict'
   assert.equal(claimOutcome(draft,review,null,2).status,'partial')
 })
+
+test('独立背景不进入回答与引用，真正依赖和冲突不能忽略',()=>{
+  const note={...a,required:false,status:'verified'}
+  const main={...b,depends_on:[],cites:['2.1'],status:'verified'}
+  const draft={enough:true,citations:[{ref:'1.1'},{ref:'2.1'}]}
+  const run=(left,right=main)=>claimOutcome(draft,{supported:true,items:[left,right]},null,2)
+  for(const status of ['verified','missing']){
+    const r=run({...note,status})
+    assert.equal(r.status,'sufficient')
+    assert.deepEqual(r.claims.map(c=>c.id),['C2'])
+    assert.equal(r.answer,main.text)
+    assert.deepEqual(r.citations,[{ref:'2.1'}])
+  }
+  assert.equal(run({...note,status:'conflict'}).status,'partial')
+  assert.equal(run({...note,status:'missing'},{...main,depends_on:['C1']}).status,'insufficient')
+  assert.equal(run(note,{...main,depends_on:['C1']}).citations.length,2)
+})

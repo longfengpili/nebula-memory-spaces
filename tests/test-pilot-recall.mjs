@@ -655,3 +655,24 @@ test('逐篇补读，首篇解决即停，否则只按剩余缺项再选一篇',
     assert.equal(evidence.status,'sufficient')
   }
 })
+
+test('复核主答案仅含必要事实，补充材料保留冲突检查和审核明细',async t=>{
+  const {run,service}=fixture(t)
+  const claims=[{id:'C1',required:true,text:'主结论',cites:['1.1']},
+    {id:'C2',required:false,text:'旁证',cites:['2.1']}]
+  let checked
+  service.inspectionModel.recallEvidence=async ({task,input})=>{
+    if(task==='recall_verify'){
+      checked=input
+      return {status:'ok',reply:{supported:true,gap:'',reviews:claims.map(c=>({
+        id:c.id,required:c.required,status:c.required?'verified':'missing',gap:c.required?'':'题外缺口'}))}}
+    }
+    return {status:'ok',reply:{enough:true,answer:'主结论和旁证',gap:'',cites:['1.1','2.1'],claims}}
+  }
+  const {evidence}=await run({source_ids:['one','two']})
+  assert.equal(checked.answer,'主结论')
+  assert.equal(checked.citations.length,2)
+  assert.equal(evidence.status,'sufficient')
+  assert.equal(evidence.citations.length,1)
+  assert.deepEqual(evidence.trace.decisions.at(-1).supplementary,[{id:'C2',status:'missing'}])
+})
