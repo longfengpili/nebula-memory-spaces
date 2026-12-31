@@ -98,3 +98,14 @@ test('补查改写已验证项时保留原文引文，未消除的变化不能�
   assert.equal(result.answer,a.text)
   assert.equal(result.status,'partial')
 })
+
+import {pinVerified} from '../lib/wiki/claims.mjs'
+test('复核前锁定原事实和引用，新材料仍可否决原事实',()=>{
+  const prior={claims:[{...a,status:'verified'}],citations:[{ref:'1.1'}]}
+  const draft={claims:[{...a,text:'反向表述',cites:['2.1']},b],citations:[{ref:'2.1'}]}
+  pinVerified(draft,prior)
+  assert.deepEqual(draft.claims[0],a)
+  assert.deepEqual(draft.citations.map(c=>c.ref),['2.1','1.1'])
+  const items=assessClaims(draft.claims,[{...ok,status:'conflict'},{...ok,id:'C2'}],2)
+  assert.equal(claimOutcome(draft,{items,supported:true},prior,2).status,'insufficient')
+})
