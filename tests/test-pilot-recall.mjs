@@ -749,3 +749,19 @@ test('案例复核发现漏答建议后补齐，保留实测项，不给只问�
     assert.equal(evidence.claims[0].round,1)
   }
 })
+
+test('修订丢失逐项编号时保留已独立复核的答案与原引用，禁止自由文本放行',async t=>{
+  const {run,service}=fixture(t)
+  const claims=[{id:'C1',text:'original one',required:true,cites:['1.1']},
+    {id:'C2',text:'缺少条件',required:true,cites:[]}]
+  service.inspectionModel.recallEvidence=async ({task,input})=>({status:'ok',reply:
+    task==='recall_verify'?{supported:false,can_revise:true,gap:'缺少条件',reviews:claims.map(c=>({
+      id:c.id,status:c.cites.length?'verified':'missing',required:true,gap:''}))}:
+    input.step==='revision'?{enough:true,answer:'强行改写',gap:'',cites:['1.1']}:
+    {enough:false,answer:'original one',gap:'缺少条件',cites:['1.1'],claims}})
+  const {evidence}=await run({source_ids:['one']})
+  assert.equal(evidence.status,'partial')
+  assert.equal(evidence.trace.stop,'invalid_judgment')
+  assert.equal(evidence.answer,'original one')
+  assert.equal(evidence.citations[0].quote,'original one')
+})
