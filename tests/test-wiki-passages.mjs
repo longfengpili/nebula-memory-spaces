@@ -61,3 +61,17 @@ test('补查在长文中优先保留缺项和原段号，短文不裁剪',()=>{
   assert.ok(evidencePassages(body,'流程概览',2,['流程耗时']).some(r=>r.ref==='2.501'&&r.line===target))
   assert.equal(evidencePassages('说明\n'+target,'概览',2,['耗时']).length,2)
 })
+
+test('long procedures keep the first prerequisite and nearby exception before filler',()=>{
+  const lines=['1. 固定同一天','2. '+'略'.repeat(31),'3. '+'略'.repeat(31),'4. DAU 对账','例外：未成熟排除']
+  const names=src=>evidencePassages(src,'DAU 对账',2,[],42).map(x=>x.ref)
+  assert.deepEqual(names(lines.join('\n')),['2.1','2.4','2.5'])
+  assert.deepEqual(names(['1. 旧步骤','# 新章节',...lines.slice(1)].join('\n')),['2.2','2.5','2.6'])
+  assert.throws(()=>evidencePassages('a','a',1,[],32001),/invalid_passage_limit/)
+})
+
+test('a compound metric query keeps the measured rows with their columns',()=>{
+  const lines=['# 实验用户留存','背景'.repeat(30),'| 时间 | 两组 |','|---|---|','| D1 留存 | 3%、4% |','| D7 留存 | 1%、2% |']
+  const refs=evidencePassages(lines.join('\n'),'实验 用户留存',1,[],70).map(r=>r.ref)
+  assert.ok(['1.3','1.5','1.6'].every(ref=>refs.includes(ref)))
+})
