@@ -38,3 +38,14 @@ test('指定原文默认严格，Agent 可限定；定向补查排除已读和�
   const pages=new Map(['da','money','read'].map(k=>[k,{body:k+'.dws_app new_user_ad_show_cnt'}]))
   assert.deepEqual(supplementCandidates({terms,pages,seen:new Set(['read']),hits:[],query:'da.dws_app'}).map(m=>m.id),['da'])
 })
+
+import {configureDirectory} from '../lib/wiki/project-directory.mjs'
+test('核验预算限制范围，单独修改不重置授权',()=>{
+  let saved={enabled:true,inspection:false,scopes:[],navigation:{agent_verify:false}}
+  const store={configRecord:()=>saved,saveConfigRecord:(_,key,value)=>{saved=value}}
+  const apply=navigation=>configureDirectory(store,{navigation})
+  apply({initial_limit:2,extra_limit:2,allow_extra_sources:false,call_limit:6,time_limit:45})
+  assert.equal(saved.navigation.agent_verify,false)
+  for(const entry of [{extra_limit:3},{initial_limit:4},{call_limit:13},{time_limit:0},{allow_extra_sources:'true'}])
+    assert.throws(()=>apply(entry),/导航参数无效/)
+})
