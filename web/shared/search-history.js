@@ -401,6 +401,12 @@
       if(facts.length) li.append(text('p',facts.join(' · '),'muted'))
       ordered.append(li)
     }
+    if (row.usage_trace) {
+      const u=row.usage_trace
+      const count=n=>n==null?'未回报':n+' 条'
+      detail.append(text('p','本次返回 '+count(u.returned)+' · Wiki 读取 '+count(u.wiki_reads)+
+        ' · 核验模型收到原文片段 '+count(u.model_documents)+' · 与任务采用重合 '+count(u.task_matches?.length),'muted'))
+    }
     if (Number.isInteger(row.task_adopted_count)) detail.append(text('p','验收回执 · 整个任务采用 '+row.task_adopted_count+' 条记忆','muted'))
     if (snapshot.length) detail.append(ordered)
     else if (!compact || returned) detail.append(text('p','未返回记忆。','muted'))

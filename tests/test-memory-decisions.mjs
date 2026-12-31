@@ -22,3 +22,14 @@ test('条件和按需画像只在已有权限内选择，保留冲突',()=>{
   assert.deepEqual(selectContext(g,{domains:['design'],requested:['c']}).workspace,[])
   assert.throws(()=>usagePolicy({mode:'conditional',domains:[]}))
 })
+
+import {usageTrace} from '../lib/decisions/context.mjs'
+test('候选、精简返回、阅读、输入与任务回执分别取证',()=>{
+  const row={hits:[{id:'a'},{id:'b'}],replay:{compact:true,returned:{hits:[{id:'b'}]}}}
+  assert.equal(usageTrace(row).task_matches,null)
+  row.evidence={trace:{reads:[{id:'a'}],model_steps:[{sent:false,document_numbers:[1]}]}}
+  assert.equal(usageTrace(row).model_documents,null)
+  row.evidence.trace.model_steps.push({sent:true,document_numbers:[1]})
+  assert.deepEqual(usageTrace(row,['a','b']).task_matches,['b'])
+  assert.equal(usageTrace(row).model_documents,1)
+})

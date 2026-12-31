@@ -22,3 +22,7 @@
 ### 2 按任务选择画像并保留完整快照
 
 文本画像经原更新接口携带 usage_policy 和 expected_revision，mode 支持 always、conditional（domains）、on_demand，null 清除。仅给可覆盖偏好配置 key。完整适用画像接口可附 task_context JSON（domains、requested、overrides 数组），按层单查维持原样。正式任务通过 --domains、--request-profile、--override-preference 选择；历史快照和冲突不丢弃。副本事务验证新建、更新、排除、按需选用及两版历史。星域 19 项通过，data-agent 100 项通过、4 跳过。
+
+### 3 分开呈现检索返回、原文输入和正式任务采用
+
+星域按实际发送的判定请求记录文档序号，引用复核及目录选择不算全文输入。历史详情只匹配同范围同任务验收回执；与任务采用重合不代表本轮促成采用。data-agent 在 planning/memory-returns 留存返回凭据，Wiki 阅读另见 wiki-reads，外部 Agent 实际输入未知。副本 1000 条历史，取真实零命中记录在 localhost Edge 独立渲染详情组件，未回报标识通过。星域 57 项、data-agent 101 项通过，4 跳过。
