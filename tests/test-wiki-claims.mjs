@@ -658,3 +658,20 @@ test('仅缺上线状态时跳过重复模板，保留真实记录和其他问�
   pages.delete('b')
   assert.equal(supplementCandidates(input).length,0)
 })
+
+test('括注中的部署状态独立复核，历史范围不丢失，当前问题不放行',async()=>{
+  const {splitDetails,claimOutcome}=await import('../lib/wiki/claims.mjs')
+  for(const q of ['历史代码如何去重','历史代码当前是否仍执行']){
+    const item={...a,text:'按历史代码（线上部署尚未核实），记录按日去重。'}
+    const parts=splitDetails([item],[],q)
+    assert.equal(parts[0].text,'按历史代码，记录按日去重。')
+    assert.equal(parts[1].required,q.includes('当前'))
+    const items=assessClaims(parts,[ok,{...ok,id:parts[1].id,required:false}],1)
+    const outcome=claimOutcome({citations:[{ref:'1.1'}]},{items,supported:true},null,1)
+    assert.equal(outcome.status,q.includes('当前')?'partial':'sufficient')
+    assert.equal(outcome.answer,parts[0].text)
+    assert.deepEqual(splitDetails([item],[],''),[item])
+  }
+  for(const text of ['历史去重（线上部署尚未核实，存在例外）。','当前按历史执行（线上部署尚未核实）。','历史口径只有满足前提（线上部署尚未核实）才生效。'])
+    assert.equal(splitDetails([{...a,text}],[],'历史规则').length,1)
+})
