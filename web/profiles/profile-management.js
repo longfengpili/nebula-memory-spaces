@@ -136,6 +136,49 @@
     },{kind:'published',version:saved.revision_number,changed_at:saved.at,snapshot:saved}, {headings:['来源最新版','原选用版本']})
     history.open=true
   }
+  function policyEditor(item,feedback) {
+    const policy=item.usage_policy ?? {}
+    const panel=element('details',null,'usage-policy')
+    const modes={always:'始终适用',conditional:'条件适用',on_demand:'按需使用'}
+    const mode=element('select')
+    for(const [value,name] of Object.entries(modes)) mode.add(new Option(name,value))
+    mode.value=policy.mode ?? 'always'
+    panel.append(element('summary','使用策略 · '+modes[mode.value]))
+    const field=(name,input)=>{
+      const label=element('label',name)
+      label.append(input)
+      panel.append(label)
+      return label
+    }
+    field('加载方式',mode)
+    const domains=element('input')
+    domains.value=(policy.domains??[]).join('，')
+    domains.placeholder='例如 design，analysis'
+    const group=field('领域标识（多个用逗号分隔）',domains)
+    const toggle=()=>{group.hidden=mode.value!=='conditional'}
+    mode.addEventListener('change',toggle)
+    toggle()
+    const key=element('input')
+    key.value=policy.key??''
+    key.placeholder='仅可覆盖的偏好填写，例如 report.layout'
+    field('偏好键（可选）',key)
+    panel.append(element('p','仅影响任务加载，保留原有版本、有效期和任务限制。权限和业务口径请勿设置偏好键。','muted'))
+    const save=action('保存使用策略',()=>{
+      const next={...policy,mode:mode.value}
+      delete next.domains
+      delete next.key
+      if(key.value.trim())next.key=key.value.trim()
+      if(mode.value==='conditional'){
+        next.domains=domains.value.split(/[,，]/).map(s=>s.trim()).filter(Boolean)
+        if(!next.domains.length){feedback.textContent='请填写至少一个领域标识';domains.focus();return}
+      }
+      return mutate(save,'update-profile',{profile_id:item.profile_id??item.id,
+        expected_revision:item.revision??item.source.revision,usage_policy:next},item.id,feedback)
+    })
+    panel.append(save)
+    return panel
+  }
+
   function show(item,readonly=false) {
     clearDetail()
     const buttons=element('div',null,'actions')
@@ -176,6 +219,7 @@
     } else {
       detail.append(element('p',meta,'muted'))
     }
+    if(!readonly && (item.authored || item.selected && item.state==='eligible'))detail.append(policyEditor(item,feedback))
     if(item.authored){
       buttons.append(action('编辑',()=>editor(item)),action(item.selected?'停用':'启用',event=>
         mutate(event.currentTarget,'update-profile',{

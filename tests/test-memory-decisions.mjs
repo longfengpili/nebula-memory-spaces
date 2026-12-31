@@ -80,3 +80,19 @@ test('仅同分同范围有效版本受正式采用影响，旧证据和跨目�
   earlier.priority.score=4
   assert.equal(choosePriority(service,[earlier,used],5),earlier)
 })
+
+import {ProfileSelections,priorProfileSelections} from '../lib/profiles/profile-selections.mjs'
+test('引用画像的策略保留在选用记录，取消选用后重选仍有效',()=>{
+  const rows=new Map()
+  const store=new ProfileSelections('.',null,{records:()=>[...rows],writeRecord:(_,owner,id,row)=>rows.set(id,row)})
+  const item={id:'a',title:'规则',definition:'test',source:{revision:'v1'},memory_reference:true}
+  const set=(enabled,usage_policy)=>store.set('personal',null,item,{id:item.id,enabled,usage_policy})
+  set(true)
+  set(true,{mode:'on_demand'})
+  set(false)
+  set(true)
+  assert.equal(store.resolve('personal',null,[item]).items[0].usage_policy.mode,'on_demand')
+  assert.equal(priorProfileSelections(rows.get('a'))[1].enabled,false)
+  assert.equal(item.usage_policy,undefined)
+  assert.throws(()=>set(true,{mode:'conditional'}))
+})
