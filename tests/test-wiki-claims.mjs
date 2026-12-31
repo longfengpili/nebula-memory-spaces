@@ -211,3 +211,19 @@ test('允许同证据的完整定义，独立缺证和真实冲突仍分开核�
     assert.equal(claimOutcome({citations:[]},{items,supported:true},null,1).status,'insufficient')
   }
 })
+
+import {retainedIds,expandReviews} from '../lib/wiki/claims.mjs'
+test('仅复用同次核验中原证据未变的项，禁止跳过冲突和新增项',()=>{
+  const claims=[a,b]
+  const prior=claims.map(c=>({...c,status:'verified'}))
+  assert.deepEqual(retainedIds(claims,prior),['C1','C2'])
+  for(const patch of [{text:'改写'},{cites:['1.1','2.1']},{required:false},{status:'missing'}]){
+    assert.deepEqual(retainedIds(claims,[{...prior[0],...patch},prior[1]]),[])
+  }
+  const fresh={...ok,id:'C2'}
+  const assess=(unchanged,reviews)=>assessClaims(claims,expandReviews({unchanged,reviews},['C1'],claims),2)
+  assert.deepEqual(assess(['C1'],[fresh]).map(x=>x.status),['verified','verified'])
+  assert.deepEqual(assess([],[{...ok,status:'conflict'},fresh]).map(x=>x.status),['conflict','missing'])
+  for(const ids of [['C2'],['C1','C1'],['C9'],[]])assert.throws(()=>assess(ids,[fresh]))
+  assert.throws(()=>assess(['C1'],[{...ok,status:'conflict'}]))
+})
