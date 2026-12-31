@@ -316,3 +316,16 @@ test('第二范围压缩简述不删候选、不改原文和版本，大目录�
   const large=[...rows,rows[0]]
   assert.equal(crossScopeCards(large),large)
 })
+
+import {supplementInstruction} from '../lib/wiki/evidence-judgment.mjs'
+test('补查允许不同计算路径分别引用，明确指定字段或待证内容时不放宽',()=>{
+  assert.match(supplementInstruction('处理时长'),/不限定首篇字段/)
+  assert.doesNotMatch(supplementInstruction('字段时长'),/不限定首篇字段/)
+  assert.doesNotMatch(supplementInstruction('处理时长','指定断言'),/不限定首篇字段/)
+  const old={...a,status:'verified'}
+  const method={...b,depends_on:[],cites:['2.1'],status:'verified'}
+  const result=claimOutcome({enough:true,citations:[{ref:'2.1'}]},{supported:true,items:[old,method]},
+    {claims:[old],citations:[{ref:'1.1'}]},2)
+  assert.equal(result.status,'sufficient')
+  assert.deepEqual(result.citations.map(c=>c.ref),['1.1','2.1'])
+})
