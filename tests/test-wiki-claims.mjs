@@ -383,3 +383,11 @@ test('短指标说明与复算条件分开，指定对象、版本与待核对�
     assert.equal(metricScopeHint(q),'')
   assert.equal(metricScopeHint('任务耗时','本月为五秒'),'')
 })
+
+test('资格的正向事实独立保留，不默认反向排他或已执行',()=>{
+  const hint=factChecklist('审核通过后才可以发布')
+  assert.match(hint,/不能自行添加/)
+  assert.match(hint,/保留正向事实并单列缺口/)
+  assert.match(hint,/另核对触发规则或记录/)
+  assert.doesNotMatch(factChecklist('按钮颜色'),/排他断言/)
+})
