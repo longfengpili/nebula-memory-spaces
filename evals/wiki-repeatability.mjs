@@ -24,3 +24,16 @@ export function repeatability(rows,expected,rounds=3){
   }
   return {stable,questions:groups.length,negative,falsePass,correct,incomplete,total:rows.length}
 }
+
+// factsCorrect 由预先定义的事实清单独立判分，不以模型自报的充分性代替。
+export function scoreReviewedRuns(rows,expected,rounds=3){
+  const summary=repeatability(rows,expected,rounds)
+  const missed=new Set()
+  let strictCorrect=0
+  for(const {n,status,factsCorrect} of rows){
+    if(typeof factsCorrect!=='boolean')throw Error('missing fact review')
+    if(status===expected[n-1] && factsCorrect)strictCorrect++
+    else missed.add(n)
+  }
+  return {...summary,strictCorrect,allRoundsCorrect:expected.length-missed.size}
+}

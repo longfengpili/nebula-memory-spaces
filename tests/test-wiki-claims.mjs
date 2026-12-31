@@ -438,3 +438,16 @@ test('监控护栏触发与业务触发分开，保留同篇中的真实活动�
   assert.equal(run('触发护栏的原因').length,3)
   assert.equal(run('达到什么门槛才能触发护栏').length,3)
 })
+
+test('多轮验收分开统计判定一致、事实完整和每轮都正确，拒绝缺少事实评分的记录',async()=>{
+  const {scoreReviewedRuns}=await import('../evals/wiki-repeatability.mjs')
+  const rows=[1,2,3].flatMap(rep=>[1,2,3].map(n=>({rep,n,status:'sufficient',factsCorrect:n!==2||rep!==1})))
+  const labels=['sufficient','sufficient','partial']
+  const result=scoreReviewedRuns(rows,labels)
+  assert.equal(result.stable,3)
+  assert.equal(result.falsePass,3)
+  assert.equal(result.correct,6)
+  assert.equal(result.strictCorrect,5)
+  assert.equal(result.allRoundsCorrect,1)
+  assert.throws(()=>scoreReviewedRuns([{...rows[0],factsCorrect:null},...rows.slice(1)],labels),/missing fact/)
+})
