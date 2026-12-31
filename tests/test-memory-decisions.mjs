@@ -45,3 +45,18 @@ test('版本、任务与半开时间窗只收窄，不用现行画像冒充历�
   assert.throws(()=>usagePolicy({...policy,until:from}))
   assert.throws(()=>usagePolicy({...policy,from:'2026-02-30T00:00:00Z'}))
 })
+
+import {DatabaseSync} from 'node:sqlite'
+import {inspectChange} from '../lib/decisions/receipt.mjs'
+test('未找到不推断物理删除，旧修订不冒认当前状态',()=>{
+  const db=new DatabaseSync(':memory:')
+  try{
+    db.exec("CREATE TABLE profiles(origin,entry_id,attributes,owner_level,selection,status);CREATE TABLE personal_profile_revisions(profile_id)")
+    assert.equal(inspectChange(db,'profile','p','old').physical_deletion,'unknown')
+    db.prepare("INSERT INTO profiles VALUES('text','p',?,'personal',?,'published')").run(
+      JSON.stringify({profile_revision:'new',enabled:true}),JSON.stringify({enabled:false}))
+    const check=inspectChange(db,'profile','p','old')
+    assert.equal(check.enabled,false)
+    assert.equal(check.version_matches,false)
+  }finally{db.close()}
+})

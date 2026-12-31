@@ -30,3 +30,7 @@
 ### 4 按有效期、精确版本和目录内任务限制画像
 
 画像策略可选 from、until（UTC 秒，左闭右开）、versions 字符串列表及成对的 context_id、task_id。每次从正式任务快照重新筛选，显式 known_at 下当前画像标历史未知，不重建缺证据的旧版。副本验证过期边界；星域 31 项通过，data-agent 102 项通过、4 跳过。
+
+### 5 提供画像和记忆变更后的只读核对回执
+
+现有修订查询附 check_revision 可查文本画像修订令牌或业务记忆版本号，version_matches 仅指版本比对，当前状态另看 enabled 或 current。离线用 node scripts/inspect-memory-change.mjs 数据库文件 memory或profile entry_id 预期版本。FTS 行存在不代表可召回，归档数量仅查交付原件登记，未复核文件字节；缺失不推断物理删除。副本 400 条中所属范围 Wiki 对应版本一致 327 条、无条目 73 条；关闭画像后旧令牌失配，保留两次修订。54 项测试通过。
