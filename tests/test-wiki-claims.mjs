@@ -545,3 +545,11 @@ test('通用设计只支持方法，不能证明上线，保留有据部分和�
     assert.equal(d.enough,true)
   }
 })
+
+test('方法题不额外要求执行结果，明确的实施问题仍需单独核验',async()=>{
+  const {factChecklist}=await import('../lib/wiki/evidence-judgment.mjs')
+  assert.match(factChecklist('如何核验订单'),/仅问操作方法/)
+  for(const q of ['如何核验订单，实际结果是什么','对账是否成功'])assert.doesNotMatch(factChecklist(q),/仅问操作方法/)
+  assert.doesNotMatch(factChecklist('如何核验订单','已完成'),/仅问操作方法/)
+  assert.match(factChecklist('按设计如何分组，已经上线了吗'),/另外询问落地/)
+})
