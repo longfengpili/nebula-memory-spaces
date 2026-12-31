@@ -633,3 +633,17 @@ test('后问承接同一交付对象时仍检查格式',async()=>{
   guardQuestions(points,points.join('？'),'',[{ref:'1',quote:'下载 PDF'}],review,{})
   assert.equal(review.items[0].status,'missing')
 })
+
+test('历史主项保留原编号和引文，当前状态依赖不能被拆掉',async()=>{
+  const {splitDetails}=await import('../lib/wiki/claims.mjs')
+  const c={...a,text:'历史规则按创建日计算。该结论限于历史代码核查，尚未核实线上部署。'}
+  const parts=splitDetails([c,{...b,text:'历史计算'}],[],'历史规则是什么？')
+  assert.equal(parts.length,3)
+  assert.equal(parts[0].text,'历史规则按创建日计算。该结论限于历史代码核查。')
+  assert.deepEqual(parts[0].cites,c.cites)
+  assert.deepEqual(parts[2].depends_on,[parts[0].id])
+  assert.equal(parts[1].required,false)
+  assert.equal(splitDetails([c,b],[],'历史规则线上是否生效？').length,2)
+  assert.equal(splitDetails([c,{...b,text:'当前可用'}],[],'历史规则').length,2)
+  assert.deepEqual(splitDetails([c],[{...c,status:'verified'}],'历史规则'),[c])
+})
