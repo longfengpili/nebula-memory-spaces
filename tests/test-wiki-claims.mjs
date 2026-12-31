@@ -576,3 +576,16 @@ test('互补来源优先覆盖多个未证问点，保留不同原文的证据',
   assert.equal(final.status,'sufficient')
   assert.deepEqual(final.citations.map(c=>c.ref),['1.1','2.1','2.2'])
 })
+
+test('独立上线限制单列，保留历史证据和显式落地问题',async()=>{
+  const {splitDetails}=await import('../lib/wiki/claims.mjs')
+  const item={...a,text:'按历史规范，订单首次写入后冻结。线上部署尚未核实。'}
+  const parts=splitDetails([item],[],'历史规范是否刷新订单？')
+  assert.equal(parts.length,2)
+  assert.equal(parts[1].required,false)
+  assert.deepEqual(parts[1].cites,[])
+  assert.equal(parts[0].text,'按历史规范，订单首次写入后冻结。')
+  assert.equal(splitDetails([item],[],'历史规范是否已经部署？')[1].required,true)
+  assert.deepEqual(splitDetails([item,b],[],'历史规范'),[item,b])
+  assert.equal(splitDetails([{...a,text:'历史订单仅当部署后冻结。线上部署尚未核实。'}],[],'历史规范').length,1)
+})
