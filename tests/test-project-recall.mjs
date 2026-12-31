@@ -375,7 +375,9 @@ test('历史引文与补查原文固定读取时的修订，撤回后不可回�
   assert.equal(service.searchHistory.saveEvidence(id,token,result.evidence),true)
   const {evidence}=service.searchHistory.get(id)
   assert.equal(evidence.status,'sufficient',JSON.stringify(evidence))
-  const [citation,scopeCitation]=evidence.citations
+  // 原文先列适用范围，再列正文。历史回读应保持原文顺序，即便模型逆序返回。
+  assert.equal(evidence.citations.length,2)
+  const [scopeCitation,citation]=evidence.citations
   assert.equal(scopeCitation.quote,'漏斗业务')
   assert.equal(scopeCitation.revision_id,citation.revision_id)
   assert.equal(citation.quote,'匹配专用词')
