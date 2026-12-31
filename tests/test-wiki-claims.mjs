@@ -610,3 +610,26 @@ test('独立问点缺失时从未读可见材料提取互补定位词，不使�
   const terms=pointTerms(['结算渠道如何刷新','用户等级如何更新','历史库存','隐藏编号'],pages,new Set(['old']))
   assert.deepEqual(terms,['结算渠道','用户等级'])
 })
+
+test('多问仅核对本问的文件格式与部署记录，错引与冲突仍阻断',async()=>{
+  const {guardQuestions}=await import('../lib/wiki/evidence-judgment.mjs')
+  const points=['周报写什么','HTML 如何交付','是否已经上线']
+  const sources=[{ref:'1',quote:'汇报进度'},{ref:'2',title:'HTML 设计方案',quote:'推荐离线交付'}]
+  const review={supported:true,question_claims:[['C1'],['C2'],['C3']],items:
+    ['1','2','2'].map((ref,i)=>({...ok,id:'C'+(i+1),text:i===2?'已经上线':'说明',cites:[ref]}))}
+  guardQuestions(points,points.join('？'),'',sources,review,{})
+  assert.deepEqual(review.items.map(c=>c.status),['verified','verified','missing'])
+  assert.equal(review.supported,false)
+  review.items[1].cites=['1']
+  review.items[2].status='conflict'
+  guardQuestions(points,points.join('？'),'',sources,review,{})
+  assert.deepEqual(review.items.map(c=>c.status),['verified','missing','conflict'])
+})
+
+test('后问承接同一交付对象时仍检查格式',async()=>{
+  const {guardQuestions}=await import('../lib/wiki/evidence-judgment.mjs')
+  const points=['HTML 如何交付','它怎么打开']
+  const review={supported:true,question_claims:[[],['C1']],items:[{...ok,cites:['1']}]}
+  guardQuestions(points,points.join('？'),'',[{ref:'1',quote:'下载 PDF'}],review,{})
+  assert.equal(review.items[0].status,'missing')
+})
