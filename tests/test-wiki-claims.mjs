@@ -364,3 +364,12 @@ test('多行为的直接定义和顺序约束分离，异常题先保留公式',
   assert.match(verificationFacets('收入异常归因')[0],/公式与缺测/)
   assert.deepEqual(verificationFacets('收入异常归因方法'),[])
 })
+
+test('跨范围补查排除重复正文、孤立短词和其他指标，保留同指标和关联来源',()=>{
+  const pages=new Map([['p',{project_id:'p',body:'流水 ROI'}],['dup',{body:'流水 ROI'}],
+    ['other',{body:'流水波动来自订单量'}],['r',{title:'ROI 波动',body:'分渠道 ROI'}],
+    ['linked',{body:'每日流水',source_ids:['p']}]])
+  const run=(terms,query)=>supplementCandidates({pages,terms,query,hits:[],seen:new Set(['p'])}).map(x=>x.id)
+  assert.deepEqual(run(['流水','ROI','波动'],'流水 ROI 波动'),['r'])
+  assert.deepEqual(run(['流水'],'流水'),['linked'])
+})
