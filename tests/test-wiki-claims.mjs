@@ -356,3 +356,11 @@ test('必要条件不推断必然发生，重复测试不把稳定错误当准�
   assert.throws(()=>repeatability(rows.slice(1),['partial','sufficient']))
   assert.throws(()=>repeatability([...rows,rows[0]],['partial','sufficient']))
 })
+
+import {verificationFacets} from '../lib/wiki/evidence-judgment.mjs'
+test('多行为的直接定义和顺序约束分离，异常题先保留公式',()=>{
+  assert.match(verificationFacets('开始、失败、再次尝试')[0],/定义不依赖/)
+  assert.deepEqual(verificationFacets('event_retry'),[])
+  assert.match(verificationFacets('收入异常归因')[0],/公式与缺测/)
+  assert.deepEqual(verificationFacets('收入异常归因方法'),[])
+})
