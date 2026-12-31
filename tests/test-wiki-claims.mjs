@@ -305,3 +305,14 @@ test('指定对象的规则缺证不能用通用流程填充，其他有效事�
   assert.deepEqual(items.map(x=>x.status),['missing','verified'])
   assert.equal(assessClaims([a],[{...ok,subject_missing:true,status:'conflict'}],1)[0].status,'conflict')
 })
+
+import {crossScopeCards} from '../lib/wiki/directory-wiki-recall.mjs'
+test('第二范围压缩简述不删候选、不改原文和版本，大目录仍分层',()=>{
+  const rows=Array.from({length:60},(_,id)=>({id,title:'范围'+id,version:3,summary:'定义'.repeat(190)}))
+  const cards=crossScopeCards(rows)
+  assert.equal(cards.length,60)
+  assert.deepEqual(cards[59],{...rows[59],summary:'定义'.repeat(60)})
+  assert.equal(rows[59].summary.length,380)
+  const large=[...rows,rows[0]]
+  assert.equal(crossScopeCards(large),large)
+})
