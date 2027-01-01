@@ -9,6 +9,7 @@ import { MemoryDatabase } from '../lib/memory-database.mjs'
 import { ProjectMemory } from '../lib/project-memory.mjs'
 import { handleRemoteMcp } from '../lib/team/team-remote-mcp.mjs'
 import { mcpTools } from '../lib/team/team-mcp-tools.mjs'
+import { readTeamSearch } from '../lib/team/team-search-history.mjs'
 
 test('Streamable HTTP 协商、通知、团队工具与逐范围授权', async t=>{
   const dir=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-remote-'))
@@ -65,6 +66,25 @@ test('Streamable HTTP 协商、通知、团队工具与逐范围授权', async t
   assert.equal(denied.isError,true)
   const limited=await tool('get_inspection_queue',{})
   assert.equal(limited.isError,true)
+  await t.test('团队 MCP 个人检索后按工具声明读取原文，仅匹配范围时累计',async()=>{
+    principal={...member,grants:[{layer:'personal',permissions:['read_memory']}]}
+    service.database.putPersonalKnowledge({id:'1',title:'原文',definition:'原文'})
+    const {tools}=(await call('tools/list')).result
+    const schema=tools.find(item=>item.name==='get_memory').inputSchema
+    assert.ok(schema.properties.layer?.enum.includes('personal'))
+    const search=await tool('search_memories',{scope:'personal',query:'原文',task_id:'T'})
+    assert.ok(!search.isError)
+    const {history_id,hits,scope}=JSON.parse(search.content[0].text)
+    assert.equal(scope.layer,'personal')
+    const args={id:hits[0].id,task_id:'T',navigation_ref:history_id}
+    const reads=()=>readTeamSearch(service,principal,history_id,{trace:true}).result.usage_trace.source_reads
+    assert.ok(!(await tool('get_memory',args)).isError)
+    assert.equal(reads(),null)
+    const detail=await tool('get_memory',{...args,layer:scope.layer})
+    assert.ok(!detail.isError)
+    assert.equal(JSON.parse(detail.content[0].text).item.id,args.id)
+    assert.equal(reads(),1)
+  })
   principal=null
   assert.equal((await post({jsonrpc:'2.0',id:999,method:'tools/list'})).status,401)
 })
