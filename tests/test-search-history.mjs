@@ -330,12 +330,16 @@ test('历史命中、引文和过程链接使用各自记录的修订，旧引�
     evidence:{answer:'未返回的结论',citations:[{...source,quote:'未返回的长引文'},{...source,quote:'实际短引文'}]}
   },{getItem:()=>current,openHit:()=>{}})
   const content=node=>[node.textContent,...node.children.map(content)].join(' ')
-  function replayText(trace) {
+  function replayText(trace,usage_trace) {
     const stagePane=element('section')
-    context.NebulaSearchHistory.renderDetail(stagePane,{hits:[],recall:{},replay:{trigger:'ordinary'},
+    context.NebulaSearchHistory.renderDetail(stagePane,{hits:[],recall:{},usage_trace,replay:{trigger:'ordinary'},
       ...(trace ? {evidence:{trace,status:'incomplete'}} : {})},{getItem:()=>null})
     return content(stagePane)
   }
+  assert.match(replayText(null,{source_reads:0}),/客户端读取原文 0 次/)
+  assert.match(replayText(null,{source_reads:null}),/客户端读取未回报/)
+  assert.match(replayText(null,{source_reads:60}),/客户端读取原文 60 次/)
+  assert.match(replayText(null,{source_reads:1,source_reads_lower_bound:true}),/至少 1 次.*导航明细可能已截断/)
   assert.match(replayText(),/纯本地.*模型调用 0 次/)
   assert.match(replayText({model_calls:6,decisions:[{verification:'supported'}]}),/AI 参与.*模型尝试 6 次.*旧记录仅保存/)
   assert.match(replayText({model_calls:0,model_steps:[{purpose:'judge',sent:false,result:'budget'}]}),

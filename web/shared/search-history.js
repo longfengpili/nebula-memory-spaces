@@ -394,6 +394,8 @@
     }
     if (row.navigation?.length) {
       const navigation=stage('Wiki 目录与来源','已返回',false,'本地')
+      if(row.navigation_stats?.navigation_truncated)
+        navigation.append(text('p','仅显示最近 50 条导航明细。','muted'))
       const names={index:'目录主题',reuse:'复用已校验目录',tree:'关系树主题',topic:'展开主题返回来源',source:'读取正文'}
       for (const event of row.navigation) navigation.append(text('p',
         new Date(event.at).toLocaleTimeString()+' · '+names[event.action]+(event.action==='reuse'?'':' '+event.count+' 条'),'muted'))
@@ -443,7 +445,9 @@
         flow.append(p)
       }
       line('已召回',['返回记忆 '+count(u.returned),row.evidence && 'Wiki 引用 '+count(u.returned_citations)])
-      line('已阅读',[u.source_reads?'客户端读取原文 '+count(u.source_reads,'次'):'客户端读取未回报',row.evidence &&
+      const reads=u.source_reads==null?'客户端读取未回报':
+        '客户端读取原文 '+(u.source_reads_lower_bound?'至少 ':'')+count(u.source_reads,'次')
+      line('已阅读',[reads,u.source_reads_lower_bound && '旧记录的导航明细可能已截断，无法确认完整阅读次数',row.evidence &&
         (trace?.reused?'Wiki 复用核验结果':'Wiki 读取 '+count(u.wiki_reads,'次'))])
       line('已输入',[row.evidence && '核验模型收到原文 '+count(u.model_documents,'份'),
         reports.length?'客户端声明 '+reports.length+' 次调用':'客户端未回报',

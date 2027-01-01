@@ -237,7 +237,7 @@ SQLite 实例的目录收录授权查询返回 `result.receipt_version = 1`。�
 | GET wiki/topics/{topic_id} | 沿用范围及 wiki_revision，按 next_offset 翻页。子主题来源 id 用于核验，memory_id 用于读取正文。版本失效后从首页重取。 |
 | POST wiki/verify | JSON 指定 workspace_id、project_id、query，可附 source_ids 数组，最多 3 项。仅明确核验时调用。团队 API 和 MCP 的项目授权同时需要 verify_wiki、read_memory、read_source。data-agent 仍检查原有目录绑定。 |
 
-阅读可附 navigation_ref，团队使用原查询的 history_id。只将实际阅读记为导航，采用另按验收回执。auto 的零命中和弱命中只做影子判定，不发模型请求。显式核验仍受范围、模型设置及预算限制。详见 [七批计划及验收](wiki-navigation-plan.md)。
+阅读可附 navigation_ref。团队仅向同一授权最新一次检索的 history_id 追加导航，层级、空间、项目和上下文须与检索一致。检索时如带 task_id，阅读时须传入相同的 task_id。旧编号和缺少任务校验信息的旧版记录仍可按权限回看，读取成功也不会向其追加导航。只将实际阅读记为导航，采用另按验收回执。auto 的零命中和弱命中只做影子判定，不发模型请求。显式核验仍受范围、模型设置及预算限制。详见 [七批计划及验收](wiki-navigation-plan.md)。
 
 ## 检索核验与口径冲突
 
