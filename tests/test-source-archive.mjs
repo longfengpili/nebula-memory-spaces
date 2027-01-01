@@ -4,7 +4,29 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
-import { SourceArchive } from '../lib/storage/source-archive.mjs'
+import { MemoryDatabase } from '../lib/memory-database.mjs'
+import { SourceArchive, deliverySourceId } from '../lib/storage/source-archive.mjs'
+
+test('SQLite 项目导入下载选择同范围的最新附件，原版仍能独立读取', t => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-source-versions-'))
+  const database = MemoryDatabase.open(root)
+  t.after(() => { database.close(); fs.rmSync(root, { recursive:true, force:true }) })
+  const archive = new SourceArchive(root, database.db)
+  const scope = { workspace_id:'fixture',project_id:'P000001',context_id:null }
+  const taskId = 'project-import-reading-guide'
+  const id = deliverySourceId(scope, taskId)
+  const file = path.join(root, 'guide.md')
+  const request = { id, title:'归档资料', files:[{source:file,name:'guide.md'}] }
+  fs.writeFileSync(file, '旧版摘要')
+  archive.save({ ...request, scope, version:'v001' })
+  fs.writeFileSync(file, '正文第 2 版导读')
+  archive.save({ ...request, scope, version:'v002' })
+  archive.save({ ...request, scope:{...scope,project_id:'P000002'}, version:'v003' })
+  const current = archive.deliveryDocument(scope,taskId)
+  assert.equal(current.archive_id, 'source-archive:' + id + ':v002')
+  assert.equal(fs.readFileSync(archive.file(current.archive_id,'0').path,'utf8'), '正文第 2 版导读')
+  assert.equal(fs.readFileSync(archive.file('source-archive:' + id + ':v001','0').path,'utf8'), '旧版摘要')
+})
 
 test('原件归档保留原字节，重试幂等，同版本内容冲突时保留已登记快照', t => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nebula-source-'))
