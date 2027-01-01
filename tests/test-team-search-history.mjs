@@ -81,3 +81,30 @@ test('撤回前身目录后整条历史快照不可回读，保留同项目其�
   assert(listed.includes(unaffected))
   assert(!listed.includes(saved.history_id) && !listed.includes(legacy))
 })
+
+test('团队详情读取成功时也不向同授权旧检索、异任务或异范围追加事件',async t=>{
+  const directory=fs.mkdtempSync(path.join(os.tmpdir(),'nebula-team-navigation-'))
+  MemoryDatabase.prepare(directory).close()
+  const service=new ProjectMemory(directory),{database}=service
+  t.after(()=>{database.close();fs.rmSync(directory,{recursive:true,force:true})})
+  const principal={id:'reader',grants:[{layer:'personal',permissions:['read_memory']}]}
+  database.putPersonalKnowledge({id:'1',title:'原文',definition:'原文'})
+  const run=async(route,input)=>{
+    const url=new URL('/api/team/'+route+'?'+new URLSearchParams(input),'http://localhost')
+    let status,result
+    await handleTeamOperation({req:{method:'GET'},res:{writeHead(code){status=code},end(body){result=JSON.parse(body)}},
+      url,principal,service})
+    assert.equal(status,200,JSON.stringify(result))
+    return result
+  }
+  const query={layer:'personal',task_id:'T',q:'原文'}
+  const old=(await run('search',query)).history_id
+  const current=(await run('search',query)).history_id
+  const detail={layer:'personal',task_id:'T',id:'1',navigation_ref:current}
+  await run('detail',{...detail,navigation_ref:old})
+  await run('detail',{...detail,task_id:'other'})
+  await run('detail',{...detail,layer:'global'})
+  await run('detail',detail)
+  assert.equal((await run('history',{id:old})).result.usage_trace.source_reads,null)
+  assert.equal((await run('history',{id:current})).result.usage_trace.source_reads,1)
+})
