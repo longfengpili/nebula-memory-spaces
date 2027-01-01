@@ -61,6 +61,39 @@ for(const team of [false,true]) test((team?'团队':'本机')+'导航截断后�
   assert.deepEqual(results,saved.map(item=>item.expected))
 })
 
+for(const field of ['task_id','workspace_id','project_id','context_id']){
+  test('本机核验只改变 '+field+' 时不继承阅读累计和明细',t=>{
+    const database=new MemoryDatabase(new DatabaseSync(':memory:'))
+    t.after(()=>database.close())
+    const history=new SearchHistory('.',database)
+    const scope={kind:'project',workspace_id:'W',project_id:'P',context_id:'C'}
+    const save=changes=>history.record({
+      query:'同一检索',operation:'search',client:'data-agent',hits:[],task_id:'T',scope,
+      context:{navigation:true,agentVerification:true},...changes
+    })
+    const append=row=>history.recordNavigation(row.id+'.'+row.replay.run,'source',1)
+    const first=save()
+    for(let i=0;i<51;i++)assert.ok(append(first))
+    const verified=save()
+    assert.equal(verified.id,first.id)
+    assert.equal(append(first),false)
+    const original=history.get(verified.id)
+    assert.equal(usageTrace(original).source_reads,51)
+    assert.equal(original.navigation.length,50)
+
+    const next=save(field==='task_id'?{task_id:'other'}:{scope:{...scope,[field]:'other'}})
+    assert.notEqual(next.id,verified.id)
+    const fresh=history.get(next.id)
+    assert.equal(usageTrace(fresh).source_reads,null)
+    assert.equal(fresh.navigation?.length??0,0)
+    assert.ok(append(next))
+    const updated=history.get(next.id)
+    assert.equal(usageTrace(updated).source_reads,1)
+    assert.equal(updated.navigation.length,1)
+    assert.deepEqual(history.get(verified.id),original)
+  })
+}
+
 test('旧导航只从可见明细起算一次，后续截断保留下限和未知状态',()=>{
   const row={navigation:Array.from({length:49},()=>({action:'topic'}))}
   assert.equal(usageTrace(row).source_reads,null)

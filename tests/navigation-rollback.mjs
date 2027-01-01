@@ -1,4 +1,4 @@
-// 单独运行。只从本地 Git 读取原 PR 父版本的三个历史模块，不切换工作区。
+// 只从本地 Git 读取原 PR 父版本的三个历史模块，不切换工作区。
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
 import { promisify } from 'node:util'
@@ -15,10 +15,20 @@ import { usageTrace } from '../lib/decisions/context.mjs'
 
 const base='ec19b236b9c23a8607b541833c9120d883e7bb8a'
 const cwd=fileURLToPath(new URL('../',import.meta.url))
+const git=(...args)=>promisify(execFile)('git',['-c','safe.directory='+path.resolve(cwd),...args],
+  {cwd,encoding:'utf8',env:{...process.env,GIT_ALLOW_PROTOCOL:''}})
+// 浅克隆可能不含基线。直接运行时仍要求基线可用。
+if(process.argv.includes('--skip-missing-base')){
+  try {await git('rev-parse','--verify','--quiet',base+'^{commit}')}
+  catch(error){
+    if(error.code===1)process.exit(77)
+    throw error
+  }
+}
 const sources=new Map()
 for(const file of ['lib/recall/search-history.mjs','lib/team/team-search-history.mjs','lib/decisions/context.mjs']){
   sources.set(new URL('../'+file,import.meta.url).href,
-    (await promisify(execFile)('git',['show',base+':'+file],{cwd,encoding:'utf8'})).stdout)
+    (await git('show',base+':'+file)).stdout)
 }
 const hooks=registerHooks({
   resolve(specifier,context,next){
