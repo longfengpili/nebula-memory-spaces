@@ -324,6 +324,30 @@ test('HTTP、MCP 和 CLI 返回同一项目结果，MCP 旧入口走统一检索
     notes:[{ title:'项目接口手册', concept_key:'project-api', definition:'项目验证口径', scope:'测试项目' }], original:upload
   })
   assert.equal(imported.status, 200, await imported.clone().text())
+  const { ids:[importedId], archive_id:originalArchive } = await imported.json()
+  const importedMemory = new URL('/api/memories/' + encodeURIComponent(
+    'business:' + JSON.stringify(['native','native/' + importedId])), url)
+  const readImported = async () => (await fetch(importedMemory)).json()
+  const downloadGuideVersion = archive => fetch(new URL('/api/sources/' + encodeURIComponent(archive) + '/files/0', url))
+  const beforeGuide = await readImported()
+  assert.equal(beforeGuide.archive_id, originalArchive)
+  const manifest = service.sourceArchive.manifest(originalArchive)
+  const guide = path.join(root, 'reading-guide.md')
+  fs.writeFileSync(guide, beforeGuide.text)
+  service.sourceArchive.save({id:manifest.id,version:'v002',title:'中文导读',scope:manifest.scope,
+    files:[{source:guide,name:'reading-guide.md'}]})
+  service.sourceArchive.save({id:manifest.id,version:'v003',title:'错误项目',scope:{...manifest.scope,project_id:'P999999'},
+    files:[{source:guide,name:'reading-guide.md'}]})
+  service.sourceArchive.save({id:manifest.id,version:'v004',title:'其他目录',scope:{...manifest.scope,context_id:'C999999'},
+    files:[{source:guide,name:'reading-guide.md'}]})
+  assert.notEqual((await downloadGuideVersion('source-archive:' + manifest.id + ':v004')).status, 200)
+  const afterGuide = await readImported()
+  assert.equal(afterGuide.text, beforeGuide.text)
+  assert.equal(afterGuide.archive_id, 'source-archive:' + manifest.id + ':v002')
+  assert.equal(afterGuide.files[0].name, 'reading-guide.md')
+  assert.equal(await (await downloadGuideVersion(afterGuide.archive_id)).text(), afterGuide.text)
+  assert.deepEqual(Buffer.from(await (await downloadGuideVersion(originalArchive)).arrayBuffer()), original)
+  assert.notEqual((await downloadGuideVersion('source-archive:' + manifest.id + ':v003')).status, 200)
   const report = '<!doctype html><html lang="zh-CN"><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width,initial-scale=1">' +
     '<meta http-equiv="Content-Security-Policy" content="default-src \'none\';style-src \'unsafe-inline\'">' +
